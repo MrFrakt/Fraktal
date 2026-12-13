@@ -2,7 +2,9 @@
 
 A standard and reference implementation for composing PLC equipment from reusable Control Modules, Equipment Modules and Units. A generic operator HMI discovers their published contracts and renders the module forest, commands, diagnostics and sequence views.
 
-**Alpha preparation.** The public export contains the TwinCAT libraries, the [three-module starter](FraktalCore/PLC/TwinCAT/Starter/README.md), native tests, a two-root example, and the generic HMI/gateway. The starter has passed its native and live ADS checkpoints. Illustrated teaching projects, second-person cold-start and release acceptance follow separately. Dated evidence states the scope actually built and run.
+Documentation and tutorials: **[fraktalautomation.org](https://fraktalautomation.org)**.
+
+**Alpha 1.** This repository contains the TwinCAT libraries and three-module starters for [TwinCAT 3](FraktalCore/PLC/TwinCAT/Starter/README.md), [Siemens TIA Portal](FraktalCore/PLC/Siemens/Starter/README.md) and [Allen-Bradley Studio 5000](FraktalCore/PLC/Allen-Bradley/Starter/README.md), with native tests and the generic HMI/gateway. [Versions and compatibility](Specification/COMPATIBILITY.md) lists what each starter has passed. Dated evidence states the scope actually built and run.
 
 ## Start here
 
