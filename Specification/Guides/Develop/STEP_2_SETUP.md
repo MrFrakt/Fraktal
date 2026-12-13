@@ -22,9 +22,9 @@ checks, and the route to a physical controller.
    source checks on every commit
    ([Engineering rules: verification commands](../../../ENGINEERING_RULES.md#verification-commands)).
 4. Decide where the source checks and compiles run as CI. The PLC compile and
-   runtime gates need a licensed engineering host; the
-   [CI runtime gate runbook](../CI_RUNTIME_GATE_RUNBOOK.md) describes the
-   TwinCAT one.
+   runtime gates need a licensed engineering host; for TwinCAT, the
+   [XAE workflow §5–§6](../TWINCAT_XAE_WORKFLOW.md#5-maintained-hidden-xae-object-check-gate)
+   describes the object check and the isolated runtime test gate.
 5. Prepare the route to the physical controller: its address, the credentials
    and certificates it needs, and who owns them. Keep credentials out of the
    repository and out of screenshots.
@@ -57,11 +57,12 @@ Use the released runtime library L5X named in Versions and compatibility, and
 Studio 5000 at the controller's firmware major revision. Record the
 controller's slot and serial number: the `cip://` endpoint pins both. Record
 the write posture and the controller baseline before anything else
-([new project guide](../AB_NEW_PROJECT_GUIDE.md),
-[Deploy to a real controller §1](../AB_FIRST_DEPLOYMENT.md#1-answer-two-questions-first)).
+([Deploy to a real controller §1](../AB_FIRST_DEPLOYMENT.md#1-answer-two-questions-first)).
 
 ## Deliverable
 
 A workstation that builds the starter with the pinned versions, commits
 through the pre-commit hook, and can reach the target controller, with every
 version recorded.
+
+Next: [design the machine model](STEP_3_MODEL.md).

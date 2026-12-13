@@ -35,8 +35,8 @@ not a passing test, and a simulated test is not a commissioned machine
 TcUnit suites, run on an isolated usermode runtime with boot autostart off; the
 starter's `StarterTests` is the station pattern. The repository scripts install
 the libraries, run the object check and run the isolated test gate
-([XAE workflow §5–§6](../TWINCAT_XAE_WORKFLOW.md#5-maintained-hidden-xae-object-check-gate),
-[CI runtime gate runbook](../CI_RUNTIME_GATE_RUNBOOK.md)).
+([XAE workflow §5–§6](../TWINCAT_XAE_WORKFLOW.md#5-maintained-hidden-xae-object-check-gate)),
+and a self-hosted CI runner on a licensed engineering host can run the same gate.
 
 ### Siemens TIA Portal
 
