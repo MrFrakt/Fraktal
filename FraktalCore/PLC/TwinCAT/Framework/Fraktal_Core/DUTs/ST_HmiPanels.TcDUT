@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_HmiPanels" Id="{48a536ec-05c7-4e0c-98ae-16959663ebe9}">
+    <Declaration><![CDATA[// HMI cluster SPEC §3.4 - the panel registry as every root publishes it,
+// read-only, as <Root>.Panels. The rows are the same data under every root; an
+// HMI reads them once per PLC, by OwnerPath, and sends registry requests to that
+// root only. OwnerPath '' = no registry attached, or none of its roots owns it.
+TYPE ST_HmiPanels :
+STRUCT
+    OwnerPath  : STRING(80);    // the one root whose mailbox accepts registry requests
+    Count      : INT;           // rows in use: Rows[1..Count]
+    Generation : UDINT;         // changes with every row change, a heartbeat included
+    Rows       : ARRAY[1..PL_Fraktal.MAX_HMI_PANELS] OF ST_HmiPanel;
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

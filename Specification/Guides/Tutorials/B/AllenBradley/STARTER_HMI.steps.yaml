@@ -1,0 +1,1765 @@
+{
+  "schema_version": 1,
+  "tutorial_id": "ab-hmi",
+  "title": "Operate the Allen-Bradley starter with the generic HMI",
+  "track": "B",
+  "brand": "ab",
+  "profile": "ab-studio-v38-logix-echo",
+  "guide": "Specification/Guides/Tutorials/B/AllenBradley/STARTER_HMI.md",
+  "slug": "tutorials/ab-hmi",
+  "status": "draft",
+  "fraktal_revision": "5d2f8125fa2847c4776d85f1beaa03f6a195c8e2",
+  "versions": {
+    "starter": "starter-ab-v0.2.10",
+    "ide": "Studio 5000 Logix Designer v38",
+    "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
+    "hmi": "Fraktal HMI and gateway built from 5d2f8125f (Web HMI through the gateway; Windows desktop HMI over cip://)",
+    "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
+    "libraries": {
+      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.6 (inside Starter.L5X)"
+    }
+  },
+  "environment": {
+    "profile_id": "ab-capture-clean-v1",
+    "capture_language": "en-US",
+    "window_pixels": [
+      1600,
+      900
+    ],
+    "scale_factor": 1,
+    "theme": "vendor-default",
+    "synthetic_values": [
+      "SN-0001",
+      "127.0.0.1",
+      "SN-DDOI",
+      "SN-OOOI"
+    ],
+    "forbidden_text": [
+      "Fraktal-I5.0",
+      "SoftIndVM",
+      "MrFrakt",
+      "fraktal-ab-finish",
+      "Users\\SoftIndVM"
+    ]
+  },
+  "introduction": "This chapter connects the generic HMI to the Allen-Bradley starter running on your Echo controller. It first runs a read-only gateway and shows it refusing a command, then reads the controller directly from the desktop HMI, then runs a write-enabled gateway to home the Cell, run AUTO, stop gracefully, inject a cylinder fault, read the diagnosis and recover with one reset.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so the starter runs on your Echo controller and you know its serial number. Build or install the gateway and the HMI (the gateway folder holds `fraktal_gateway.exe` and the Web HMI in `web`).\n\nWrite access is a gateway setting, not PLC code. This chapter enables it only for the emulated Echo controller on your own computer, on loopback. A real controller needs the authenticated same-host proxy and least-privilege roles first (Part III §11.2.1); decide and record that posture per station.\n\nNot covered here: the Pusher's manual Push and Retract. They need a login, and the starter ships with no PLC users. *Register a first user and command the Pusher* adds a user and walks them.\n\nEvery action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
+  "troubleshooting": {
+    "label": "AB starter troubleshooting",
+    "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
+  },
+  "source_inputs": {
+    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "bfa17b639276acbac1417c2b30b9d72a8ad51864ca0fece5acc8183e9347b607"
+  },
+  "steps": [
+    {
+      "step_id": "ab-hmi-001",
+      "page_anchor": "ab-hmi-001",
+      "section": "Start a read-only gateway",
+      "action": "In PowerShell, in the gateway folder, enter the command below with your controller's address, slot and serial number.",
+      "starting_state": "starter-ab 0.2.10 running on your Echo controller",
+      "input_values": {
+        "Command": ".\\fraktal_gateway.exe --instance-name echo-view --plc-endpoint \"cip://127.0.0.1?slot=0&serial=601FC87B\" --port 8081 --web-root .\\web"
+      },
+      "expected_result": "The command names the controller by address, slot and serial number, a port of its own and the Web HMI folder. It has no --write-root.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In PowerShell, in the gateway folder, enter the command below with your controller's address, slot and serial number."
+      },
+      "expect_text": [
+        "fraktal_gateway",
+        "8081"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start a read-only gateway",
+      "alt_text": "Start a read-only gateway: The command names the controller by address, slot and serial number, a port of its own and the Web HMI folder. It has no --write-root.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            8,
+            48,
+            1182,
+            38
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-002",
+      "page_anchor": "ab-hmi-002",
+      "action": "Press Enter.",
+      "starting_state": "Expected result of ab-hmi-001",
+      "input_values": {},
+      "expected_result": "The gateway warns that it is READ-ONLY and every HMI command will be refused, connects to the controller by its serial number (stage=connected transport=cip) and listens on 127.0.0.1:8081.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Enter."
+      },
+      "expect_text": [
+        "READ-ONLY",
+        "listen"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read its first lines",
+      "alt_text": "Read its first lines: The gateway warns that it is READ-ONLY and every HMI command will be refused, connects to the controller by its serial number (stage=connected transport=cip) and listens on 127.0.0.1:8081.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            6,
+            124,
+            1164,
+            40
+          ]
+        },
+        {
+          "box": [
+            6,
+            162,
+            1112,
+            80
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-003",
+      "page_anchor": "ab-hmi-003",
+      "section": "Connect the Web HMI",
+      "action": "Open http://127.0.0.1:8081/ in a browser.",
+      "starting_state": "Expected result of ab-hmi-002",
+      "input_values": {},
+      "expected_result": "The gateway serves the HMI. Its first-run wizard asks for the operator languages; the device language is ticked.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open http://127.0.0.1:8081/ in a browser."
+      },
+      "expect_text": [
+        "Select HMI languages"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the Web HMI",
+      "alt_text": "Open the Web HMI: The gateway serves the HMI. Its first-run wizard asks for the operator languages; the device language is ticked.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            508,
+            250,
+            584,
+            50
+          ]
+        },
+        {
+          "box": [
+            508,
+            830,
+            584,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-004",
+      "page_anchor": "ab-hmi-004",
+      "action": "Click Continue.",
+      "starting_state": "Expected result of ab-hmi-003",
+      "input_values": {},
+      "expected_result": "Step 2 of 5 offers the themes; Process Grey is selected.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Continue."
+      },
+      "expect_text": [
+        "Appearance"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Keep the appearance",
+      "alt_text": "Keep the appearance: Step 2 of 5 offers the themes; Process Grey is selected.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            448,
+            325,
+            132,
+            118
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-005",
+      "page_anchor": "ab-hmi-005",
+      "action": "Scroll to the end of the page.",
+      "starting_state": "Expected result of ab-hmi-004",
+      "input_values": {},
+      "expected_result": "Control size and Continue are at the end of the page.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Scroll to the end of the page."
+      },
+      "expect_text": [
+        "Control size"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Continue",
+      "alt_text": "Continue: Control size and Continue are at the end of the page.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1034,
+            806,
+            120,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-006",
+      "page_anchor": "ab-hmi-006",
+      "action": "Click Continue.",
+      "starting_state": "Expected result of ab-hmi-005",
+      "input_values": {},
+      "expected_result": "Step 3 of 5: the panel can only add requirements on top of the PLC's own access policy. Keep the defaults.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Continue."
+      },
+      "expect_text": [
+        "Access and permissions"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Keep the panel access",
+      "alt_text": "Keep the panel access: Step 3 of 5: the panel can only add requirements on top of the PLC's own access policy. Keep the defaults.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1034,
+            776,
+            120,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-007",
+      "page_anchor": "ab-hmi-007",
+      "action": "Click Continue.",
+      "starting_state": "Expected result of ab-hmi-006",
+      "input_values": {},
+      "expected_result": "Step 4 of 5 fills the endpoint from the page's own origin: ws://127.0.0.1:8081/fraktal.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Continue."
+      },
+      "expect_text": [
+        "fraktal",
+        "Save and connect"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the endpoint",
+      "alt_text": "Check the endpoint: Step 4 of 5 fills the endpoint from the page's own origin: ws://127.0.0.1:8081/fraktal.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            548,
+            494,
+            504,
+            50
+          ]
+        },
+        {
+          "box": [
+            548,
+            606,
+            504,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-008",
+      "page_anchor": "ab-hmi-008",
+      "action": "Click Save and connect.",
+      "starting_state": "Expected result of ab-hmi-007",
+      "input_values": {},
+      "expected_result": "Discovery found one root Unit, Cell.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Save and connect."
+      },
+      "expect_text": [
+        "Select Unit modules",
+        "Cell"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find the root Unit",
+      "alt_text": "Find the root Unit: Discovery found one root Unit, Cell.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            520,
+            478,
+            560,
+            50
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-009",
+      "page_anchor": "ab-hmi-009",
+      "action": "Tick Cell.",
+      "starting_state": "Expected result of ab-hmi-008",
+      "input_values": {},
+      "expected_result": "Save assignment is enabled.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Tick Cell."
+      },
+      "expect_text": [
+        "Save assignment"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Assign Cell",
+      "alt_text": "Assign Cell: Save assignment is enabled.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1026,
+            499,
+            36,
+            36
+          ]
+        },
+        {
+          "box": [
+            924,
+            564,
+            168,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-010",
+      "page_anchor": "ab-hmi-010",
+      "action": "Click Save assignment.",
+      "starting_state": "Expected result of ab-hmi-009",
+      "input_values": {},
+      "expected_result": "Cell is in MANUAL with good count 0. The simulation notice (a commissioning gate) is shown and cannot be dismissed.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Save assignment."
+      },
+      "expect_text": [
+        "MANUAL",
+        "Commissioning gate active"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "See the station",
+      "alt_text": "See the station: Cell is in MANUAL with good count 0. The simulation notice (a commissioning gate) is shown and cannot be dismissed.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            322,
+            212,
+            406,
+            234
+          ]
+        },
+        {
+          "box": [
+            4,
+            96,
+            560,
+            96
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-011",
+      "page_anchor": "ab-hmi-011",
+      "action": "Expand Pusher in the tree and select Cell.",
+      "starting_state": "Expected result of ab-hmi-010",
+      "input_values": {},
+      "expected_result": "Exactly Cell, Pusher and Cylinder. Cell is READY in MANUAL.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Expand Pusher in the tree and select Cell."
+      },
+      "expect_text": [
+        "Cylinder",
+        "READY"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the three modules",
+      "alt_text": "Check the three modules: Exactly Cell, Pusher and Cylinder. Cell is READY in MANUAL.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            6,
+            245,
+            292,
+            120
+          ]
+        },
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        },
+        {
+          "box": [
+            1538,
+            198,
+            52,
+            70
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-012",
+      "page_anchor": "ab-hmi-012",
+      "action": "Look at the gateway window.",
+      "starting_state": "Expected result of ab-hmi-011",
+      "input_values": {},
+      "expected_result": "One client is connected; discovery revision 1 published 4941 paths.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at the gateway window."
+      },
+      "expect_text": [
+        "discovery",
+        "paths"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read discovery in the gateway",
+      "alt_text": "Read discovery in the gateway: One client is connected; discovery revision 1 published 4941 paths.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            4,
+            258,
+            734,
+            41
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-013",
+      "page_anchor": "ab-hmi-013",
+      "section": "A read-only gateway refuses commands",
+      "action": "Select Pusher in the tree.",
+      "starting_state": "Expected result of ab-hmi-012",
+      "input_values": {},
+      "expected_result": "Cell.Pusher is READY.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select Pusher in the tree."
+      },
+      "expect_text": [
+        "Cell.Pusher"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open Pusher",
+      "alt_text": "Open Pusher: Cell.Pusher is READY.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            20,
+            288,
+            278,
+            38
+          ]
+        },
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-014",
+      "page_anchor": "ab-hmi-014",
+      "action": "Click MANUAL on the right-hand rail.",
+      "starting_state": "Expected result of ab-hmi-013",
+      "input_values": {},
+      "expected_result": "The menu offers AUTO, MANUAL and HOME.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click MANUAL on the right-hand rail."
+      },
+      "expect_text": [
+        "HOME"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the mode menu",
+      "alt_text": "Open the mode menu: The menu offers AUTO, MANUAL and HOME.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1476,
+            200,
+            112,
+            158
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-015",
+      "page_anchor": "ab-hmi-015",
+      "action": "Choose HOME.",
+      "starting_state": "Expected result of ab-hmi-014",
+      "input_values": {},
+      "expected_result": "Mode change blocked: the read-only gateway refused it before the controller saw it, and the mode stays MANUAL. The HMI names the cause: this gateway is read-only for this Unit and refuses commands before the PLC receives them.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose HOME."
+      },
+      "expect_text": [
+        "Mode change blocked"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Try a mode change",
+      "alt_text": "Try a mode change: Mode change blocked: the read-only gateway refused it before the controller saw it, and the mode stays MANUAL. The HMI names the cause: this gateway is read-only for this Unit and refuses commands before the PLC receives them.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            12,
+            206,
+            586,
+            76
+          ]
+        },
+        {
+          "box": [
+            1538,
+            292,
+            52,
+            70
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-016",
+      "page_anchor": "ab-hmi-016",
+      "section": "Read the controller directly from the desktop HMI",
+      "action": "Start the desktop HMI (fraktal_hmi.exe) on the same computer.",
+      "starting_state": "Expected result of ab-hmi-015",
+      "input_values": {},
+      "expected_result": "A new installation opens the same first-run wizard. Continue through languages, appearance and access as in the Web HMI.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Start the desktop HMI (fraktal_hmi.exe) on the same computer."
+      },
+      "expect_text": [
+        "Select HMI languages"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start the desktop HMI",
+      "alt_text": "Start the desktop HMI: A new installation opens the same first-run wizard. Continue through languages, appearance and access as in the Web HMI.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            508,
+            830,
+            584,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-017",
+      "page_anchor": "ab-hmi-017",
+      "action": "Click Continue three times (scroll the appearance page to its end first). At Step 4 of 5, replace the proposed endpoint with your controller's.",
+      "starting_state": "Expected result of ab-hmi-016",
+      "input_values": {
+        "Endpoint": "cip://127.0.0.1?slot=0&serial=601FC87B"
+      },
+      "expected_result": "The endpoint names address, slot and serial number: cip://127.0.0.1?slot=0&serial=601FC87B.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Continue three times (scroll the appearance page to its end first). At Step 4 of 5, replace the proposed endpoint with your controller's."
+      },
+      "expect_text": [
+        "cip"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Enter the controller",
+      "alt_text": "Enter the controller: The endpoint names address, slot and serial number: cip://127.0.0.1?slot=0&serial=601FC87B.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            548,
+            494,
+            504,
+            50
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-018",
+      "page_anchor": "ab-hmi-018",
+      "action": "Click Save and connect.",
+      "starting_state": "Expected result of ab-hmi-017",
+      "input_values": {},
+      "expected_result": "The desktop HMI discovered Cell itself, with no gateway.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Save and connect."
+      },
+      "expect_text": [
+        "Cell"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find Cell",
+      "alt_text": "Find Cell: The desktop HMI discovered Cell itself, with no gateway.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            520,
+            478,
+            560,
+            50
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-019",
+      "page_anchor": "ab-hmi-019",
+      "action": "Tick Cell, click Save assignment and expand Pusher.",
+      "starting_state": "Expected result of ab-hmi-018",
+      "input_values": {},
+      "expected_result": "The top bar says read-only: no mode rail, no Start button, Login disabled. Direct desktop CIP only reads; commands go through a write-enabled gateway.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Tick Cell, click Save assignment and expand Pusher."
+      },
+      "expect_text": [
+        "read-only",
+        "Cylinder"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read-only by design",
+      "alt_text": "Read-only by design: The top bar says read-only: no mode rail, no Start button, Login disabled. Direct desktop CIP only reads; commands go through a write-enabled gateway.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            4,
+            96,
+            120,
+            28
+          ]
+        },
+        {
+          "box": [
+            6,
+            274,
+            292,
+            120
+          ]
+        },
+        {
+          "box": [
+            1460,
+            46,
+            76,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-020",
+      "page_anchor": "ab-hmi-020",
+      "section": "Command the starter through a write-enabled gateway",
+      "action": "Close the desktop HMI. Stop the read-only gateway (Ctrl+C) and start one that may command Cell.",
+      "starting_state": "Expected result of ab-hmi-019",
+      "input_values": {
+        "Command": ".\\fraktal_gateway.exe --instance-name echo --plc-endpoint \"cip://127.0.0.1?slot=0&serial=601FC87B\" --port 8080 --web-root .\\web --write-root Cell"
+      },
+      "expected_result": "The same command, now on port 8080, with --write-root Cell.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Close the desktop HMI. Stop the read-only gateway (Ctrl+C) and start one that may command Cell."
+      },
+      "expect_text": [
+        "write-enabled",
+        "8080"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start a write-enabled gateway",
+      "alt_text": "Start a write-enabled gateway: The same command, now on port 8080, with --write-root Cell.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            8,
+            48,
+            1182,
+            38
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-021",
+      "page_anchor": "ab-hmi-021",
+      "action": "Press Enter.",
+      "starting_state": "Expected result of ab-hmi-020",
+      "input_values": {},
+      "expected_result": "writeRoots=Cell, connected by serial number, listening on 127.0.0.1:8080. Only your own Echo controller may be commanded this way; a real controller also needs the authenticated proxy.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Enter."
+      },
+      "expect_text": [
+        "writeRoots",
+        "8080"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the write root",
+      "alt_text": "Check the write root: writeRoots=Cell, connected by serial number, listening on 127.0.0.1:8080. Only your own Echo controller may be commanded this way; a real controller also needs the authenticated proxy.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            4,
+            86,
+            1172,
+            42
+          ]
+        },
+        {
+          "box": [
+            4,
+            182,
+            1068,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-022",
+      "page_anchor": "ab-hmi-022",
+      "action": "Open http://127.0.0.1:8080/, finish the wizard as before and expand Pusher.",
+      "starting_state": "Expected result of ab-hmi-021",
+      "input_values": {},
+      "expected_result": "The same three modules, now through the write-enabled gateway.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open http://127.0.0.1:8080/, finish the wizard as before and expand Pusher."
+      },
+      "expect_text": [
+        "Cell.Pusher"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Connect the Web HMI again",
+      "alt_text": "Connect the Web HMI again: The same three modules, now through the write-enabled gateway.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            6,
+            245,
+            292,
+            120
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-023",
+      "page_anchor": "ab-hmi-023",
+      "section": "Home the Cell",
+      "action": "Select Cell, open the mode menu and choose HOME.",
+      "starting_state": "Expected result of ab-hmi-022",
+      "input_values": {},
+      "expected_result": "The rail shows HOME and a Start button appears. No login is needed: the starter's PLC user table is empty and its access gates are level 0, so authentication is the gateway's.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select Cell, open the mode menu and choose HOME."
+      },
+      "expect_text": [
+        "HOME"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Choose HOME",
+      "alt_text": "Choose HOME: The rail shows HOME and a Start button appears. No login is needed: the starter's PLC user table is empty and its access gates are level 0, so authentication is the gateway's.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1538,
+            198,
+            52,
+            70
+          ]
+        },
+        {
+          "box": [
+            1536,
+            836,
+            54,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-024",
+      "page_anchor": "ab-hmi-024",
+      "action": "Click Start.",
+      "starting_state": "Expected result of ab-hmi-023",
+      "input_values": {},
+      "expected_result": "HOME retracts the cylinder and Cell reports DONE.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Start."
+      },
+      "expect_text": [
+        "DONE"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start HOME",
+      "alt_text": "Start HOME: HOME retracts the cylinder and Cell reports DONE.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        },
+        {
+          "box": [
+            1536,
+            836,
+            54,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-025",
+      "page_anchor": "ab-hmi-025",
+      "section": "Run AUTO and stop gracefully",
+      "action": "Click HOME on the rail.",
+      "starting_state": "Expected result of ab-hmi-024",
+      "input_values": {},
+      "expected_result": "AUTO, MANUAL and HOME.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click HOME on the rail."
+      },
+      "expect_text": [
+        "AUTO"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the mode menu",
+      "alt_text": "Open the mode menu: AUTO, MANUAL and HOME.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1476,
+            200,
+            112,
+            158
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-026",
+      "page_anchor": "ab-hmi-026",
+      "action": "Choose AUTO.",
+      "starting_state": "Expected result of ab-hmi-025",
+      "input_values": {},
+      "expected_result": "Cell is READY in AUTO.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose AUTO."
+      },
+      "expect_text": [
+        "AUTO"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Choose AUTO",
+      "alt_text": "Choose AUTO: Cell is READY in AUTO.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1538,
+            198,
+            52,
+            70
+          ]
+        },
+        {
+          "box": [
+            1536,
+            836,
+            54,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-027",
+      "page_anchor": "ab-hmi-027",
+      "action": "Click Start, then open the Sequence tab.",
+      "starting_state": "Expected result of ab-hmi-026",
+      "input_values": {},
+      "expected_result": "Cell is BUSY. The chart lists N0, N100 Push (Pusher.PUSH) and N999, with the active step and its time.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Start, then open the Sequence tab."
+      },
+      "expect_text": [
+        "Push",
+        "Sequence complete"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start AUTO",
+      "alt_text": "Start AUTO: Cell is BUSY. The chart lists N0, N100 Push (Pusher.PUSH) and N999, with the active step and its time.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            310,
+            326,
+            1210,
+            154
+          ]
+        },
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-028",
+      "page_anchor": "ab-hmi-028",
+      "action": "Watch the chart.",
+      "starting_state": "Expected result of ab-hmi-027",
+      "input_values": {},
+      "expected_result": "Step 100 repeats; its time is measured by the PLC.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Watch the chart."
+      },
+      "expect_text": [
+        "PUSH"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Watch it cycle",
+      "alt_text": "Watch it cycle: Step 100 repeats; its time is measured by the PLC.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            310,
+            378,
+            1210,
+            50
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-029",
+      "page_anchor": "ab-hmi-029",
+      "action": "Click the overview button in the top bar.",
+      "starting_state": "Expected result of ab-hmi-028",
+      "input_values": {},
+      "expected_result": "Cell in AUTO with Good 38: at least ten complete cycles.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the overview button in the top bar."
+      },
+      "expect_text": [
+        "Good"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Count good parts",
+      "alt_text": "Count good parts: Cell in AUTO with Good 38: at least ten complete cycles.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            524,
+            376,
+            86,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-030",
+      "page_anchor": "ab-hmi-030",
+      "action": "Select Cell, open Sequence and click Stop while a cycle runs.",
+      "starting_state": "Expected result of ab-hmi-029",
+      "input_values": {},
+      "expected_result": "The running cycle finishes; Cell is READY, the cylinder retracted.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select Cell, open Sequence and click Stop while a cycle runs."
+      },
+      "expect_text": [
+        "READY"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Stop gracefully",
+      "alt_text": "Stop gracefully: The running cycle finishes; Cell is READY, the cylinder retracted.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        },
+        {
+          "box": [
+            1536,
+            836,
+            54,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-031",
+      "page_anchor": "ab-hmi-031",
+      "section": "Inject a fault and read the diagnosis",
+      "action": "In Studio, go online with your project and add the tags below to a Quick Watch.",
+      "starting_state": "Expected result of ab-hmi-030",
+      "input_values": {
+        "Tags": "FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.ErrorID"
+      },
+      "expected_result": "FRK_Cell_FaultCylinder is 0 and the cylinder is idle.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In Studio, go online with your project and add the tags below to a Quick Watch."
+      },
+      "expect_text": [
+        "FaultCylinder"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Prepare the fault",
+      "alt_text": "Prepare the fault: FRK_Cell_FaultCylinder is 0 and the cylinder is idle.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            346,
+            282,
+            560,
+            67
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-032",
+      "page_anchor": "ab-hmi-032",
+      "action": "In the HMI, click Start in AUTO.",
+      "starting_state": "Expected result of ab-hmi-031",
+      "input_values": {},
+      "expected_result": "Cell is BUSY at step 100.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In the HMI, click Start in AUTO."
+      },
+      "expect_text": [
+        "BUSY"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start AUTO",
+      "alt_text": "Start AUTO: Cell is BUSY at step 100.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        },
+        {
+          "box": [
+            1536,
+            836,
+            54,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-033",
+      "page_anchor": "ab-hmi-033",
+      "action": "In Studio, set FRK_Cell_FaultCylinder to 1 while the cycle runs.",
+      "starting_state": "Expected result of ab-hmi-032",
+      "input_values": {
+        "FRK_Cell_FaultCylinder": 1
+      },
+      "expected_result": "The simulated cylinder stops moving; after its travel timeout it reports ErrorID 10101 (not extended).",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In Studio, set FRK_Cell_FaultCylinder to 1 while the cycle runs."
+      },
+      "expect_text": [
+        "10101"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Block the cylinder",
+      "alt_text": "Block the cylinder: The simulated cylinder stops moving; after its travel timeout it reports ErrorID 10101 (not extended).",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            346,
+            282,
+            560,
+            67
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-034",
+      "page_anchor": "ab-hmi-034",
+      "action": "Look at the HMI.",
+      "starting_state": "Expected result of ab-hmi-033",
+      "input_values": {},
+      "expected_result": "Cylinder not extended, source Cell.Pusher.Cylinder: the cylinder's first-out, adopted by Pusher and Cell. The awaited row N100 is marked.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at the HMI."
+      },
+      "expect_text": [
+        "Cylinder not extended"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the diagnosis",
+      "alt_text": "Read the diagnosis: Cylinder not extended, source Cell.Pusher.Cylinder: the cylinder's first-out, adopted by Pusher and Cell. The awaited row N100 is marked.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            16,
+            160,
+            340,
+            26
+          ]
+        },
+        {
+          "box": [
+            6,
+            249,
+            292,
+            124
+          ]
+        },
+        {
+          "box": [
+            310,
+            382,
+            1210,
+            50
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-035",
+      "page_anchor": "ab-hmi-035",
+      "action": "Select Cylinder in the tree.",
+      "starting_state": "Expected result of ab-hmi-034",
+      "input_values": {},
+      "expected_result": "Cell.Pusher.Cylinder is in ERROR.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select Cylinder in the tree."
+      },
+      "expect_text": [
+        "Cell.Pusher.Cylinder",
+        "ERROR"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Follow it to the source",
+      "alt_text": "Follow it to the source: Cell.Pusher.Cylinder is in ERROR.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            36,
+            333,
+            262,
+            40
+          ]
+        },
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-036",
+      "page_anchor": "ab-hmi-036",
+      "section": "Recover with one reset",
+      "action": "In Studio, set FRK_Cell_FaultCylinder back to 0.",
+      "starting_state": "Expected result of ab-hmi-035",
+      "input_values": {},
+      "expected_result": "The cause is gone; the latched fault stays until a reset.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In Studio, set FRK_Cell_FaultCylinder back to 0."
+      },
+      "expect_text": [
+        "FaultCylinder"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Clear the cause",
+      "alt_text": "Clear the cause: The cause is gone; the latched fault stays until a reset.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            346,
+            282,
+            560,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-037",
+      "page_anchor": "ab-hmi-037",
+      "action": "Select Cell in the HMI.",
+      "starting_state": "Expected result of ab-hmi-036",
+      "input_values": {},
+      "expected_result": "Cell is still in ERROR; the reset button at the top right is red.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select Cell in the HMI."
+      },
+      "expect_text": [
+        "ERROR"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find Operator Reset",
+      "alt_text": "Find Operator Reset: Cell is still in ERROR; the reset button at the top right is red.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1550,
+            46,
+            34,
+            34
+          ]
+        },
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-038",
+      "page_anchor": "ab-hmi-038",
+      "action": "Click the reset button once.",
+      "starting_state": "Expected result of ab-hmi-037",
+      "input_values": {},
+      "expected_result": "Reset accepted by 1 Unit(s). Cell is READY.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the reset button once."
+      },
+      "expect_text": [
+        "Reset accepted"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Reset once",
+      "alt_text": "Reset once: Reset accepted by 1 Unit(s). Cell is READY.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            0,
+            852,
+            300,
+            46
+          ]
+        },
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-039",
+      "page_anchor": "ab-hmi-039",
+      "action": "Choose HOME in the mode menu.",
+      "starting_state": "Expected result of ab-hmi-038",
+      "input_values": {},
+      "expected_result": "Cell in HOME, READY.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose HOME in the mode menu."
+      },
+      "expect_text": [
+        "HOME"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Home again",
+      "alt_text": "Home again: Cell in HOME, READY.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1538,
+            198,
+            52,
+            70
+          ]
+        },
+        {
+          "box": [
+            1536,
+            836,
+            54,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-040",
+      "page_anchor": "ab-hmi-040",
+      "action": "Click Start.",
+      "starting_state": "Expected result of ab-hmi-039",
+      "input_values": {},
+      "expected_result": "Retract to home runs and Cell reports DONE.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Start."
+      },
+      "expect_text": [
+        "DONE",
+        "Retract to home"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start HOME",
+      "alt_text": "Start HOME: Retract to home runs and Cell reports DONE.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        },
+        {
+          "box": [
+            310,
+            326,
+            1210,
+            154
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-041",
+      "page_anchor": "ab-hmi-041",
+      "action": "Choose AUTO and click Start.",
+      "starting_state": "Expected result of ab-hmi-040",
+      "input_values": {},
+      "expected_result": "Cell is BUSY in AUTO.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose AUTO and click Start."
+      },
+      "expect_text": [
+        "BUSY"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "AUTO again",
+      "alt_text": "AUTO again: Cell is BUSY in AUTO.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        },
+        {
+          "box": [
+            1536,
+            836,
+            54,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-042",
+      "page_anchor": "ab-hmi-042",
+      "action": "Click the overview button.",
+      "starting_state": "Expected result of ab-hmi-041",
+      "input_values": {},
+      "expected_result": "Good 84: production resumed after one reset.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the overview button."
+      },
+      "expect_text": [
+        "Good"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Count again",
+      "alt_text": "Count again: Good 84: production resumed after one reset.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            524,
+            376,
+            86,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hmi-043",
+      "page_anchor": "ab-hmi-043",
+      "action": "Select Cell and click Stop.",
+      "starting_state": "Expected result of ab-hmi-042",
+      "input_values": {},
+      "expected_result": "The cycle finishes and Cell is READY. Stop the gateway with Ctrl+C when you are done.",
+      "source_kind": "hmi-gateway-live",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select Cell and click Stop."
+      },
+      "expect_text": [
+        "READY"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Stop and leave it idle",
+      "alt_text": "Stop and leave it idle: The cycle finishes and Cell is READY. Stop the gateway with Ctrl+C when you are done.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1438,
+            202,
+            80,
+            32
+          ]
+        },
+        {
+          "box": [
+            1536,
+            836,
+            54,
+            54
+          ]
+        }
+      ]
+    }
+  ]
+}

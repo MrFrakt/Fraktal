@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ProbeRecipeChildUnit" Id="{1e073e23-025e-4fb3-91be-ccf01fa57311}" SpecialFunc="None">
+    <Declaration><![CDATA[// §3.8b probe root: FB_ProbeRecipeUnit over a child with a recipe value of its
+// own, which is how the press stands. Its model sets hold the root's model
+// record alone; the child's value never enters one.
+FUNCTION_BLOCK FB_ProbeRecipeChildUnit EXTENDS FB_ProbeRecipeUnit
+VAR_OUTPUT
+    Child : FB_ProbeRecipeCM;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Cyclic();]]></ST>
+    </Implementation>
+    <Method Name="Setup" Id="{354056a2-f1bd-41d0-ad4a-3b09ba3095cb}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name     : STRING(80);
+    Provider : I_RecipeProvider;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Setup := SUPER^.Setup(Name := Name, Provider := Provider);
+Setup := Child.Setup(Name := CONCAT(Name, '.Child')) AND Setup;
+IF Setup THEN
+    Setup := _M_Register(Child := Child);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

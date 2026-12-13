@@ -1,0 +1,461 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_Starter_Tests" Id="{eff172c1-f73c-408e-8651-b31ace51f212}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Starter_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    Cell : FB_CellUnit;
+    Hal : ST_CylinderHal;
+    Sim : FB_CylinderSim;
+    Recipe : FB_LocalRecipeProvider;
+    PusherCfg : ST_PusherParCfg;
+    CylinderCfg : ST_CylinderParCfg;
+    _model : ST_ModelId;
+    _fault : ST_Diagnostic;
+    _scenario : INT := 1;
+    _phase : INT;
+    _goodBefore : UDINT;
+    _initialized, _setupOk, _blocked : BOOL;
+    _deadline, _holdTimer : TON;
+    _holdCylinder : BOOL;
+    _report : ST_ReleaseReport;
+    _loadedPusherCfg : ST_PusherParCfg;
+    _alarmSlot : INT;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[IF NOT _initialized THEN
+    _initialized := TRUE;
+    CylinderCfg.ResetOnTimeout := TRUE;
+    _setupOk := Recipe.Register(ModelCode := '', RecipeKey := 'CylinderCM', pData := ADR(CylinderCfg), Size := SIZEOF(CylinderCfg));
+    _setupOk := Recipe.Register(ModelCode := 'DEFAULT', RecipeKey := 'PusherEM', pData := ADR(PusherCfg), Size := SIZEOF(PusherCfg)) AND _setupOk;
+    Hal.RetractedFb := TRUE;
+    _setupOk := Cell.Setup(Name := 'Cell', HalRef := Hal, Recipe := Recipe) AND _setupOk;
+    _setupOk := Sim.Setup(HalRef := Hal, TravelTime := T#500MS) AND _setupOk;
+    _model.ModelCode := 'DEFAULT';
+    _setupOk := Cell.SetModel(Id := _model) AND _setupOk;
+    _setupOk := Cell.RegisterAvailableModel(Id := _model) AND _setupOk;
+END_IF
+IF _blocked THEN Hal.ExtendedFb := FALSE; Hal.RetractedFb := FALSE; ELSE Sim(); END_IF
+Cell.Pusher.Cylinder.SetAreaSafe(Ok := NOT _holdCylinder, DescriptionKey := 'std.interlock.areaSafe');
+Cell();
+_deadline(IN := _scenario <= 13, PT := T#25S);
+S1_Three_module_contract();
+S2_Manual_boot_idle();
+S3_Manual_push_and_retract();
+S4_Home_and_ten_auto_cycles();
+S5_Stop_finishes_current_cycle();
+S6_Missing_feedback_first_out();
+S7_One_reset_home_auto_restart();
+S8_Abort_cancels_descendants();
+S9_Unsupported_manual_command_rejected();
+S10_Hold_pauses_stroke_and_rolls_up_without_timeout();
+S11_Manual_cylinder_and_pusher_mutual_exclusion();
+S12_Config_dwell_read_write_and_range_refusal();
+S13_Shelve_unshelve_and_expire();]]></ST></Implementation>
+    <Method Name="S1_Three_module_contract" Id="{bdcb09f1-d59d-4bd3-a991-294c0f2075ca}">
+      <Declaration><![CDATA[METHOD S1_Three_module_contract]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S1_Three_module_contract');
+IF _scenario <> 1 THEN RETURN; END_IF
+AssertEquals_STRING(Expected := 'Cell', Actual := Cell.Status.Name, Message := 'root identity');
+AssertEquals_STRING(Expected := 'Cell.Pusher', Actual := Cell.Pusher.Status.Name, Message := 'EM identity');
+AssertEquals_STRING(Expected := 'Cell.Pusher.Cylinder', Actual := Cell.Pusher.Cylinder.Status.Name, Message := 'CM identity');
+AssertTrue(Condition := Cell.ModuleType = E_ModuleType.UNIT, Message := 'one Unit root');
+AssertTrue(Condition := Cell.Pusher.ModuleType = E_ModuleType.EQUIPMENT_MODULE, Message := 'one equipment module');
+AssertTrue(Condition := Cell.Pusher.Cylinder.ModuleType = E_ModuleType.CONTROL_MODULE, Message := 'one leaf control module');
+AssertTrue(Condition := _setupOk, Message := 'recipe and HAL wiring succeeds');
+_M_Next(); TEST_FINISHED();
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S2_Manual_boot_idle" Id="{8804e184-7c64-4c62-8db0-536c0ed11af3}">
+      <Declaration><![CDATA[METHOD S2_Manual_boot_idle]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S2_Manual_boot_idle');
+IF _scenario <> 2 THEN RETURN; END_IF
+IF _phase = 0 THEN _phase := 1; RETURN; END_IF
+AssertTrue(Condition := Cell.ModeActive = E_Mode.MANUAL, Message := 'MANUAL boot');
+AssertTrue(Condition := Cell.State = E_ExecState.READY, Message := 'idle boot');
+AssertTrue(Condition := Cell.OutImm.Homed, Message := 'Homed is derived from retracted feedback');
+AssertFalse(Condition := Hal.ExtendOut OR Hal.RetractOut, Message := 'no motion on boot');
+_M_Next(); TEST_FINISHED();
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S3_Manual_push_and_retract" Id="{b6e09667-3818-4a2d-b402-967b5b299fd0}">
+      <Declaration><![CDATA[METHOD S3_Manual_push_and_retract]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S3_Manual_push_and_retract');
+IF _scenario <> 3 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    AssertTrue(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher', Value := 1), Message := 'manual PUSH accepted');
+    _phase := 1;
+1:
+    IF Cell.Pusher.Cylinder.OutImm.Extended THEN
+        AssertFalse(Condition := Cell.OutImm.Homed, Message := 'moving away clears derived Homed');
+        _phase := 2;
+    END_IF
+2:
+    IF Cell.Pusher.State = E_ExecState.READY AND Cell.OutImm.Homed THEN
+        AssertTrue(Condition := Cell.Pusher.OutCmd.Confirmed, Message := 'PUSH result confirmed');
+        AssertTrue(Condition := Cell.Pusher.Timing.Rows[1].Count > 0, Message := 'EM command timing is recorded');
+        AssertTrue(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher', Value := 2), Message := 'manual RETRACT accepted');
+        _phase := 3;
+    END_IF
+3:
+    IF Cell.Pusher.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Cell.OutImm.Homed, Message := 'manual operation returns retracted');
+        AssertFalse(Condition := Cell.Error, Message := 'manual commands do not fault the Unit');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S4_Home_and_ten_auto_cycles" Id="{d3f52e9b-02c5-48a0-bc90-eb00c8527a42}">
+      <Declaration><![CDATA[METHOD S4_Home_and_ten_auto_cycles]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S4_Home_and_ten_auto_cycles');
+IF _scenario <> 4 THEN RETURN; END_IF
+CASE _phase OF
+0: Cell.SetMode(Mode := E_Mode.HOME); _phase := 1;
+1:
+    IF Cell.ModeActive = E_Mode.HOME AND Cell.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Cell.Start(), Message := 'HOME starts'); _phase := 2;
+    END_IF
+2:
+    IF Cell.Done THEN
+        AssertTrue(Condition := Cell.OutCmd.HomeCompleted AND Cell.OutImm.Homed, Message := 'HOME completes retracted');
+        Cell.SetMode(Mode := E_Mode.AUTO); _phase := 3;
+    END_IF
+3:
+    IF Cell.ModeActive = E_Mode.AUTO AND Cell.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Cell.Start(), Message := 'AUTO starts'); _phase := 4;
+    END_IF
+4:
+    IF Cell.GoodCount >= 10 THEN
+        AssertFalse(Condition := Cell.Error, Message := 'ten AUTO cycles without a fault');
+        AssertEquals_INT(Expected := 3, Actual := Cell.SequenceStepCount, Message := 'AUTO chart contains start, push and completion');
+        AssertTrue(Condition := Cell.SequenceSteps[2].LastDuration >= T#1S, Message := 'PLC retains completed PUSH step duration');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S5_Stop_finishes_current_cycle" Id="{f61ee14d-7212-4b7c-a66a-941768fbe3c6}">
+      <Declaration><![CDATA[METHOD S5_Stop_finishes_current_cycle]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S5_Stop_finishes_current_cycle');
+IF _scenario <> 5 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Hal.ExtendOut THEN
+        _goodBefore := Cell.GoodCount;
+        AssertTrue(Condition := Cell.Stop(), Message := 'Stop accepted in motion');
+        AssertTrue(Condition := Cell.Busy AND Cell.StopPending, Message := 'Stop is pending until cycle end');
+        _phase := 1;
+    END_IF
+1:
+    IF NOT Cell.Busy THEN
+        AssertTrue(Condition := Cell.OutImm.Homed, Message := 'graceful stop leaves cylinder retracted');
+        AssertEquals_UDINT(Expected := _goodBefore + 1, Actual := Cell.GoodCount, Message := 'exactly current cycle finishes');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S6_Missing_feedback_first_out" Id="{70068b5a-0187-4f58-96a7-848de73c7210}">
+      <Declaration><![CDATA[METHOD S6_Missing_feedback_first_out]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S6_Missing_feedback_first_out');
+IF _scenario <> 6 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Cell.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Cell.Start(), Message := 'fault fixture starts AUTO'); _phase := 1;
+    END_IF
+1:
+    IF Hal.ExtendOut THEN _blocked := TRUE; _phase := 2; END_IF
+2:
+    IF Cell.Error THEN _phase := 3; END_IF
+3:
+    IF Cell.Error THEN
+        _fault := Cell.GetFaultSummary();
+        AssertTrue(Condition := Cell.Pusher.Error AND Cell.Pusher.Cylinder.Error, Message := 'fault rolls through both owning tiers');
+        AssertEquals_STRING(Expected := 'Cell.Pusher.Cylinder', Actual := _fault.SourcePath, Message := 'first out names the cylinder');
+        AssertEquals_DWORD(Expected := Cell.Pusher.Cylinder.ErrorID, Actual := Cell.ErrorID, Message := 'Unit preserves cylinder reason');
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ModuleReasons.CYL_NOT_EXTENDED), Actual := Cell.ErrorID, Message := 'missing extend feedback is the travel-timeout reason');
+        AssertFalse(Condition := Hal.ExtendOut OR Hal.RetractOut, Message := 'fault withdraws outputs');
+        AssertTrue(Condition := Cell.AlarmLog.Blocking, Message := 'manual reset event blocks restart');
+        AssertTrue(Condition := Cell.SequenceSteps[2].ErrorActive, Message := 'awaited PUSH chart row is marked with the error');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S7_One_reset_home_auto_restart" Id="{42968381-dd9a-41f2-ad45-38d720e98798}">
+      <Declaration><![CDATA[METHOD S7_One_reset_home_auto_restart]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S7_One_reset_home_auto_restart');
+IF _scenario <> 7 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    _blocked := FALSE;
+    AssertTrue(Condition := Cell.OperatorReset(), Message := 'one operator reset accepted');
+    _phase := 1;
+1:
+    IF Cell.State = E_ExecState.READY THEN
+        AssertFalse(Condition := Cell.AlarmLog.Blocking, Message := 'reset clears event latch');
+        AssertFalse(Condition := Cell.Start(), Message := 'reset does not bypass missing home position');
+        Cell.SetMode(Mode := E_Mode.HOME); _phase := 2;
+    END_IF
+2:
+    IF Cell.ModeActive = E_Mode.HOME AND Cell.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Cell.Start(), Message := 'HOME starts after the same reset'); _phase := 3;
+    END_IF
+3:
+    IF Cell.Done THEN Cell.SetMode(Mode := E_Mode.AUTO); _phase := 4; END_IF
+4:
+    IF Cell.ModeActive = E_Mode.AUTO AND Cell.State = E_ExecState.READY THEN
+        _goodBefore := Cell.GoodCount;
+        AssertTrue(Condition := Cell.Start(), Message := 'AUTO restart accepted'); _phase := 5;
+    END_IF
+5:
+    IF Cell.GoodCount > _goodBefore THEN
+        AssertFalse(Condition := Cell.Error, Message := 'new cycle completes after one reset');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S8_Abort_cancels_descendants" Id="{32198e4e-9c1a-4450-84b9-b694bc4449ad}">
+      <Declaration><![CDATA[METHOD S8_Abort_cancels_descendants]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S8_Abort_cancels_descendants');
+IF _scenario <> 8 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Hal.ExtendOut THEN
+        Cell.Abort := TRUE; _phase := 1;
+    END_IF
+1:
+    AssertTrue(Condition := Cell.Aborted, Message := 'Unit abort reported');
+    AssertFalse(Condition := Hal.ExtendOut OR Hal.RetractOut, Message := 'abort withdraws child outputs immediately');
+    AssertFalse(Condition := (Cell.Pusher.State = E_ExecState.BUSY) OR (Cell.Pusher.Cylinder.State = E_ExecState.BUSY), Message := 'descendants cancelled');
+    Cell.Abort := FALSE; _phase := 2;
+2:
+    AssertFalse(Condition := Cell.Busy, Message := 'held run command does not resume after abort');
+    Cell.Stop(); Cell.SetMode(Mode := E_Mode.MANUAL); _phase := 3;
+3:
+    IF Cell.ModeActive = E_Mode.MANUAL AND Cell.State = E_ExecState.READY THEN
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S9_Unsupported_manual_command_rejected" Id="{2dfecd1e-756e-4c3e-8f3c-2bf67e7f2e78}">
+      <Declaration><![CDATA[METHOD S9_Unsupported_manual_command_rejected]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S9_Unsupported_manual_command_rejected');
+IF _scenario <> 9 THEN RETURN; END_IF
+AssertFalse(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher', Value := 99), Message := 'unpublished command rejected');
+AssertTrue(Condition := Cell.AlarmLog.Ring[Cell.AlarmLog.RingHead].ReasonCode = E_Reason.UNSUPPORTED_COMMAND, Message := 'rejected value is audited as unsupported command');
+AssertFalse(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Missing', Value := 1), Message := 'unknown target rejected');
+AssertFalse(Condition := Cell.Error OR Cell.Pusher.Error, Message := 'rejection is not a machine fault');
+AssertFalse(Condition := Hal.ExtendOut OR Hal.RetractOut, Message := 'invalid request cannot move hardware');
+_M_Next(); TEST_FINISHED();
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S10_Hold_pauses_stroke_and_rolls_up_without_timeout" Id="{532731dd-7c08-4a42-bb2e-3af482b451e1}">
+      <Declaration><![CDATA[METHOD S10_Hold_pauses_stroke_and_rolls_up_without_timeout]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S10_Hold_pauses_stroke_and_rolls_up_without_timeout');
+IF _scenario <> 10 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    Cell.SetMode(Mode := E_Mode.AUTO);
+    _phase := 1;
+1:
+    IF Cell.ModeActive = E_Mode.AUTO AND Cell.State = E_ExecState.READY THEN
+        _goodBefore := Cell.GoodCount;
+        AssertTrue(Condition := Cell.Start(), Message := 'AUTO starts for Hold test');
+        _phase := 2;
+    END_IF
+2:
+    IF Hal.ExtendOut THEN
+        _holdCylinder := TRUE;
+        _phase := 3;
+    END_IF
+3:
+    _holdTimer(IN := TRUE, PT := Cell.Pusher.Cylinder.ParCfg.MoveTimeout + T#300MS);
+    AssertFalse(Condition := Hal.ExtendOut OR Hal.RetractOut, Message := 'Hold withdraws both coils');
+    IF _holdTimer.Q THEN
+        AssertTrue(Condition := Cell.Pusher.Cylinder.HoldActive AND Cell.Pusher.HoldActive
+            AND Cell.HoldActive AND Cell.Busy, Message := 'Hold rolls up from Cylinder to Cell');
+        AssertFalse(Condition := Cell.Error OR Cell.Pusher.Error OR Cell.Pusher.Cylinder.Error,
+            Message := 'Hold outlasts MoveTimeout without a fault');
+        AssertEquals_UDINT(Expected := _goodBefore, Actual := Cell.GoodCount, Message := 'no part counted during Hold');
+        AssertTrue(Condition := Cell.Stop(), Message := 'finish current cycle after releasing Hold');
+        _holdCylinder := FALSE;
+        _holdTimer(IN := FALSE);
+        _phase := 4;
+    END_IF
+4:
+    IF Cell.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Cell.OutImm.Homed, Message := 'release resumes and completes stroke');
+        AssertEquals_UDINT(Expected := _goodBefore + 1, Actual := Cell.GoodCount, Message := 'held cycle completes once');
+        Cell.SetMode(Mode := E_Mode.MANUAL);
+        _phase := 5;
+    END_IF
+5:
+    IF Cell.ModeActive = E_Mode.MANUAL THEN _M_Next(); TEST_FINISHED(); END_IF
+END_CASE
+IF _deadline.Q THEN
+    _holdCylinder := FALSE;
+    _holdTimer(IN := FALSE);
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next(); TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S11_Manual_cylinder_and_pusher_mutual_exclusion" Id="{75a7a5e9-ce7b-47da-b32e-3ee2fb5fac1f}">
+      <Declaration><![CDATA[METHOD S11_Manual_cylinder_and_pusher_mutual_exclusion]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S11_Manual_cylinder_and_pusher_mutual_exclusion');
+IF _scenario <> 11 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    AssertTrue(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher', Value := 1), Message := 'PUSH accepted');
+    AssertFalse(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher.Cylinder', Value := 2),
+        Message := 'PUSH reserves its subtree in the same scan');
+    _phase := 1;
+1:
+    IF Cell.Pusher.Cylinder.State = E_ExecState.READY AND Cell.Pusher.Cylinder.OutImm.Extended THEN
+        AssertTrue(Condition := Cell.Pusher.Busy, Message := 'Pusher dwelling with Cylinder idle');
+        AssertFalse(Condition := Cell.ReleaseReportManual(TargetPath := 'Cell.Pusher.Cylinder', Value := 2, Report := _report),
+            Message := 'Cylinder release reports ancestor conflict during dwell');
+        AssertEquals_STRING(Expected := 'Cell.Pusher', Actual := _report.Reasons[1].SourcePath, Message := 'report names Pusher');
+        AssertFalse(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher.Cylinder', Value := 2),
+            Message := 'Pusher dwell refuses independent Cylinder command');
+        _phase := 2;
+    END_IF
+2:
+    IF Cell.Pusher.State = E_ExecState.READY AND Cell.OutImm.Homed THEN
+        AssertTrue(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher.Cylinder', Value := 1), Message := 'Cylinder now available');
+        AssertFalse(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher', Value := 1),
+            Message := 'Cylinder reserves its ancestors in the same scan');
+        _phase := 3;
+    END_IF
+3:
+    IF Cell.Pusher.Cylinder.Busy THEN
+        AssertFalse(Condition := Cell.ReleaseReportManual(TargetPath := 'Cell.Pusher', Value := 1, Report := _report),
+            Message := 'Pusher release reports active descendant');
+        AssertEquals_STRING(Expected := 'Cell.Pusher.Cylinder', Actual := _report.Reasons[1].SourcePath, Message := 'report names Cylinder');
+        AssertFalse(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher', Value := 1), Message := 'Cylinder stroke excludes PUSH');
+        _phase := 4;
+    END_IF
+4:
+    IF Cell.Pusher.Cylinder.State = E_ExecState.READY AND Cell.Pusher.Cylinder.OutImm.Extended THEN
+        AssertTrue(Condition := Cell.ManualCommandTo(TargetPath := 'Cell.Pusher', Value := 2), Message := 'Pusher available after Cylinder completes');
+        _phase := 5;
+    END_IF
+5:
+    IF Cell.Pusher.State = E_ExecState.READY AND Cell.OutImm.Homed THEN _M_Next(); TEST_FINISHED(); END_IF
+END_CASE
+IF _deadline.Q THEN
+    _holdCylinder := FALSE;
+    _holdTimer(IN := FALSE);
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next(); TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="S12_Config_dwell_read_write_and_range_refusal" Id="{a43535e4-f84f-41ec-87dc-15401ec0dc0a}">
+      <Declaration><![CDATA[METHOD S12_Config_dwell_read_write_and_range_refusal]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S12_Config_dwell_read_write_and_range_refusal');
+IF _scenario <> 12 THEN RETURN; END_IF
+AssertTrue(Condition := Cell.WriteModelConfig(ModelIndex := 1, TargetPath := 'Cell.Pusher',
+    WriteKey := 'pusher.dwell', Revision := 1, TextValue := '750'), Message := 'DEFAULT Dwell write accepted');
+AssertTrue(Condition := Cell.Pusher.ParCfg.Dwell = T#750MS, Message := 'Dwell readback is live');
+AssertFalse(Condition := Cell.WriteModelConfig(ModelIndex := 1, TargetPath := 'Cell.Pusher',
+    WriteKey := 'pusher.dwell', Revision := 1, TextValue := '10001'), Message := 'out-of-range Dwell refused');
+AssertTrue(Condition := Cell.Pusher.ParCfg.Dwell = T#750MS, Message := 'refused write leaves Dwell unchanged');
+AssertTrue(Condition := Recipe.Load(ModelCode := 'DEFAULT', RecipeKey := 'PusherEM',
+    pParCfg := ADR(_loadedPusherCfg), Size := SIZEOF(_loadedPusherCfg)), Message := 'read the DEFAULT recipe');
+AssertTrue(Condition := _loadedPusherCfg.Dwell = T#750MS, Message := 'accepted Dwell saved to recipe');
+AssertTrue(Condition := Cell.WriteConfig(TargetPath := 'Cell.Pusher.Cylinder', WriteKey := 'cylinder.moveTimeout',
+    Revision := 1, TextValue := '1800'), Message := 'in-range MoveTimeout accepted');
+AssertFalse(Condition := Cell.WriteConfig(TargetPath := 'Cell.Pusher.Cylinder', WriteKey := 'cylinder.moveTimeout',
+    Revision := 1, TextValue := '499'), Message := 'below-minimum MoveTimeout refused');
+AssertTrue(Condition := Cell.Pusher.Cylinder.ParCfg.MoveTimeout = T#1800MS, Message := 'MoveTimeout readback');
+AssertTrue(Condition := Cell.Pusher.PrepareRecipe(Model := _model), Message := 'reload model after editing');
+Cell.Pusher.CommitRecipe();
+AssertTrue(Condition := Cell.Pusher.ParCfg.Dwell = T#750MS, Message := 'recipe reload keeps Dwell');
+AssertTrue(Condition := Cell.Pusher.Cylinder.ParCfg.MoveTimeout = T#1800MS, Message := 'station override survives model reload');
+_M_Next(); TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="S13_Shelve_unshelve_and_expire" Id="{bbeb9f6a-830e-49a5-9087-bb552b7eede9}">
+      <Declaration><![CDATA[METHOD S13_Shelve_unshelve_and_expire]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('S13_Shelve_unshelve_and_expire');
+IF _scenario <> 13 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    // Exercise the starter Unit's gated alarm actions with generated rationalization.
+    _alarmSlot := Cell.AlarmLog.Raise(Reason := E_Reason.TASK_JITTER_HIGH,
+        Text := 'std.system.taskJitterHigh', Source := Cell.Status.Name,
+        Severity := E_Severity.LOW, Category := E_Category.SYSTEM, ResetClass := E_ResetClass.AUTO_RESET);
+    AssertTrue(Condition := _alarmSlot > 0, Message := 'test event is active');
+    IF _alarmSlot <= 0 THEN _M_Next(); TEST_FINISHED(); RETURN; END_IF
+    AssertTrue(Condition := Cell.ShelveAlarm(Slot := _alarmSlot, DurationS := 30), Message := 'shelve accepted');
+    AssertTrue(Condition := Cell.AlarmLog.Active[_alarmSlot].Shelved, Message := 'shelf visible on active event');
+    AssertTrue(Condition := Cell.UnshelveAlarm(Slot := _alarmSlot), Message := 'operator unshelve accepted');
+    AssertFalse(Condition := Cell.AlarmLog.Active[_alarmSlot].Shelved, Message := 'operator cleared shelf');
+    AssertTrue(Condition := Cell.ShelveAlarm(Slot := _alarmSlot, DurationS := 2), Message := 'short timed shelf accepted');
+    AssertTrue(Condition := Cell.AlarmLog.Active[_alarmSlot].Shelved, Message := 'short shelf visible immediately');
+    _holdTimer(IN := TRUE, PT := T#1900MS);
+    _phase := 1;
+1:
+    _holdTimer(IN := TRUE, PT := T#1900MS);
+    IF NOT Cell.AlarmLog.Active[_alarmSlot].Shelved THEN
+        AssertTrue(Condition := _holdTimer.Q, Message := 'timed shelf did not expire early');
+        _holdTimer(IN := FALSE);
+        AssertTrue(Condition := Cell.AlarmLog.Active[_alarmSlot].ReasonCode = E_Reason.TASK_JITTER_HIGH,
+            Message := 'expiry restores the same active event');
+        Cell.AlarmLog.Gone(Slot := _alarmSlot);
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    _holdCylinder := FALSE;
+    _holdTimer(IN := FALSE);
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next(); TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Next" Id="{e466792b-15a5-401a-aa2a-0280a9fc50d4}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Next]]></Declaration>
+      <Implementation><ST><![CDATA[_scenario := _scenario + 1;
+_phase := 0;
+_deadline(IN := FALSE);]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ProbeDelayChain" Id="{b0203845-59fd-4bc2-858d-5c2402b10717}" SpecialFunc="None">
+    <Declaration><![CDATA[// §6.8 — one step whose transition is a delay AND a second condition (Gate), the
+// shape of a step that settles and then waits at a join. The delay's result is
+// published so a test can see it stay elapsed while the step is still active.
+FUNCTION_BLOCK FB_ProbeDelayChain EXTENDS FB_SequenceBase
+VAR_INPUT
+    Gate : BOOL;
+END_VAR
+VAR_OUTPUT
+    LastDelay : E_StepResult;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[;]]></ST>
+    </Implementation>
+    <Method Name="M_ChainRun" Id="{f992e4db-e9d3-42d0-a160-f181beed7511}">
+      <Declaration><![CDATA[METHOD M_ChainRun]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CASE _step OF
+    0:
+        M_Step(StepNo := 10, StepName := 'project.test.settle', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S);
+        LastDelay := M_Delay(PT := T#20MS);
+        IF Gate THEN
+            _retVal := LastDelay;
+        END_IF
+        M_Advance(OnAdvance := 999);
+    999:
+        M_Step(StepNo := 999, StepName := 'project.test.settled', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S);
+        Done := TRUE;
+ELSE
+    M_Fault(Reason := E_Reason.STEP_STALLED, DescriptionKey := 'std.error.undefinedStep');
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

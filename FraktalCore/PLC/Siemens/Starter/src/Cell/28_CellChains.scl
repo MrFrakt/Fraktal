@@ -1,0 +1,178 @@
+// Mode chains of the Cell, written on the shared sequence services. Each chain
+// records its steps for the step chart, commands the Pusher through a lease, and
+// lets the services name what a stalled step awaits.
+
+// HOME: retract, await Done.
+FUNCTION_BLOCK "FB_CellHome"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Run {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Reset {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    OwnerIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Delta {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Time;
+END_VAR
+VAR_IN_OUT
+    Pusher : "FB_PusherEM";
+END_VAR
+VAR
+    Seq {ExternalWritable := 'False'} : "FRK_SequenceCtx";
+    Row1 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row2 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row3 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Ready1 {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR CONSTANT
+    CHAIN : DInt := 2;
+    RETRACT : DInt := 2;
+END_VAR
+BEGIN
+    "FRK_SeqBegin"(Run := #Run, Reset := #Reset, OwnerIndex := #OwnerIndex, ChainIndex := #CHAIN, BranchIndex := 0,
+        ViewOffset := 0, ViewDepth := 0, Delta := #Delta, Seq := #Seq);
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Pusher.Lease, Execute := #Pusher.Execute, Abort := #Pusher.Abort,
+        TargetIndex := #Pusher.Core.RegIndex);
+    CASE #Seq.ScanStep OF
+        0:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 0, StepName := 'project.step.cellHomeInitialize', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row1);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 10, OnJump1 := -1);
+            END_IF;
+        10:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 10, StepName := 'project.step.cellHomeRetract', AwaitingLabel := 'Pusher.RETRACT',
+                    AwaitsPath := #Pusher.Status.Name, TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row2);
+                #Ready1 := "FRK_SeqCommand"(Seq := #Seq, Lease := #Pusher.Lease, Execute := #Pusher.Execute, Command := #Pusher.Command,
+                    Value := #RETRACT, Label := 'RETRACT', TargetIndex := #Pusher.Core.RegIndex, OwnFailure := FALSE);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := #Ready1, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 999, OnJump1 := -1);
+            END_IF;
+        999:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 999, StepName := 'project.step.cellHomeComplete', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row3);
+                "FRK_SeqComplete"(Seq := #Seq);
+            END_IF;
+        ELSE
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                #Seq.Error := TRUE;
+                #Seq.ErrorDiagnostic.ReasonCode := 2005;
+                #Seq.ErrorDiagnostic.Description := WSTRING#'std.error.undefinedStep';
+            END_IF;
+    END_CASE;
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Pusher.Lease, Execute := #Pusher.Execute, Abort := #Pusher.Abort,
+        TargetIndex := #Pusher.Core.RegIndex);
+END_FUNCTION_BLOCK
+
+// AUTO's cycle end, called by every rendition of the AUTO chain (SCL, GRAPH, LAD):
+// count the cycle once per visit, then end the run if a Stop is pending, else go
+// round. A GRAPH action admits no IF, so the decision lives here, written once.
+FUNCTION "F_CellAutoCycleEnd" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    StopRequested : Bool;
+END_VAR
+VAR_IN_OUT
+    Seq : "FRK_SequenceCtx";
+    Cycles : UDInt;
+END_VAR
+BEGIN
+    IF "FRK_SeqOnce"(Seq := #Seq, Enable := TRUE, Token := #Seq.Step) THEN
+        #Cycles := #Cycles + 1;
+        "FRK_SeqCycleEnd"(Seq := #Seq);
+    END_IF;
+    // A Stop is honoured only here, at the cycle boundary.
+    IF #StopRequested THEN
+        "FRK_SeqComplete"(Seq := #Seq);
+    ELSE
+        "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+    END_IF;
+END_FUNCTION
+
+// AUTO: await retracted, PUSH, await Done, loop. Stop ends the run at the cycle end.
+FUNCTION "F_CellInvalidStep" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Seq : "FRK_SequenceCtx";
+END_VAR
+BEGIN
+    IF #Seq.Running AND NOT #Seq.Error THEN
+        #Seq.Error := TRUE;
+        #Seq.ErrorDiagnostic.ReasonCode := 2005;
+        #Seq.ErrorDiagnostic.Description := WSTRING#'std.error.undefinedStep';
+    END_IF;
+END_FUNCTION
+
+FUNCTION_BLOCK "FB_CellAuto"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Run {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Reset {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    OwnerIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Delta {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Time;
+    StopRequested {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_IN_OUT
+    Pusher : "FB_PusherEM";
+END_VAR
+VAR
+    Seq {ExternalWritable := 'False'} : "FRK_SequenceCtx";
+    Row1 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row2 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row3 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row4 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Cycles {ExternalWritable := 'False'} : UDInt;
+    Ready1 {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR CONSTANT
+    CHAIN : DInt := 1;
+    PUSH : DInt := 1;
+END_VAR
+BEGIN
+    "FRK_SeqBegin"(Run := #Run, Reset := #Reset, OwnerIndex := #OwnerIndex, ChainIndex := #CHAIN, BranchIndex := 0,
+        ViewOffset := 0, ViewDepth := 0, Delta := #Delta, Seq := #Seq);
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Pusher.Lease, Execute := #Pusher.Execute, Abort := #Pusher.Abort,
+        TargetIndex := #Pusher.Core.RegIndex);
+    CASE #Seq.ScanStep OF
+        0:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 0, StepName := 'project.step.cellAutoInitialize', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row1);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 10, OnJump1 := -1);
+            END_IF;
+        10:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 10, StepName := 'project.step.cellAutoAwaitRetracted',
+                    AwaitingLabel := 'project.condition.pusherRetracted', AwaitsPath := #Pusher.Status.Name,
+                    TimeClass := 1, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row2);
+                #Ready1 := "FRK_SeqAwait"(Seq := #Seq, Label := 'project.condition.pusherRetracted', Ok := #Pusher.OutImm.Retracted);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := #Ready1, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 20, OnJump1 := -1);
+            END_IF;
+        20:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 20, StepName := 'project.step.cellAutoPush', AwaitingLabel := 'Pusher.PUSH',
+                    AwaitsPath := #Pusher.Status.Name, TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row3);
+                #Ready1 := "FRK_SeqCommand"(Seq := #Seq, Lease := #Pusher.Lease, Execute := #Pusher.Execute, Command := #Pusher.Command,
+                    Value := #PUSH, Label := 'PUSH', TargetIndex := #Pusher.Core.RegIndex, OwnFailure := FALSE);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := #Ready1, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 999, OnJump1 := -1);
+            END_IF;
+        999:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 999, StepName := 'project.step.cellAutoCycleEnd', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row4);
+                "F_CellAutoCycleEnd"(StopRequested := #StopRequested, Seq := #Seq, Cycles := #Cycles);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 10, OnJump1 := -1);
+            END_IF;
+        ELSE
+            "F_CellInvalidStep"(Seq := #Seq);
+    END_CASE;
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Pusher.Lease, Execute := #Pusher.Execute, Abort := #Pusher.Abort,
+        TargetIndex := #Pusher.Core.RegIndex);
+END_FUNCTION_BLOCK

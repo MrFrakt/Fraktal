@@ -1,0 +1,18 @@
+// Station data of the composition root. Nothing here is published to the HMI.
+DATA_BLOCK "Station"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+VAR
+    // The cylinder's semantic channels: written by the simulator or the I/O driver, read by Cell.Pusher.Cylinder.
+    CylinderHal {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_CylinderHal";
+    // Demonstrate a process hold by withdrawing the movement permit.
+    SimHoldCylinder {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    // Fault demonstration, simulation only: TRUE withholds both end-position feedbacks.
+    // Set it from a watch table in TIA Portal's online view.
+    SimFeedbackBlocked {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    // A functional abort of the Cell, e.g. from a stop circuit. Not a safety function.
+    Abort {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+BEGIN
+END_DATA_BLOCK

@@ -1,0 +1,35 @@
+// Adopt the earliest first-out of this module's direct children. The children's
+// own diagnostics already name the deepest failing source, so no project code
+// needs to know which child produced it.
+FUNCTION "FRK_AdoptChildFault" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Index : DInt;
+    Found : Bool;
+    FirstDiag : "ST_Diagnostic";
+END_VAR
+BEGIN
+    #FRK_AdoptChildFault := FALSE;
+    IF "FRK_Registry".Fault OR #Core.Exec = 3
+        OR #Core.RegIndex < 1 OR #Core.RegIndex > "FRK_Registry".Count
+        OR "FRK_Registry".Count > 16 THEN RETURN; END_IF;
+    FOR #Index := 1 TO "FRK_Registry".Count DO
+        IF "FRK_Registry".Rows[#Index].Valid
+            AND "FRK_Registry".Rows[#Index].Parent = #Core.RegIndex
+            AND "FRK_Registry".Rows[#Index].Exec = 3 THEN
+            IF NOT #Found OR "FRK_Registry".Rows[#Index].Diagnostic.Since < #FirstDiag.Since THEN
+                #FirstDiag := "FRK_Registry".Rows[#Index].Diagnostic;
+                #Found := TRUE;
+            END_IF;
+        END_IF;
+    END_FOR;
+    IF #Found THEN
+        "FRK_AdoptFault"(Core := #Core, Status := #Status, Diag := #FirstDiag);
+        #FRK_AdoptChildFault := TRUE;
+    END_IF;
+END_FUNCTION

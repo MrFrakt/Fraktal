@@ -1,0 +1,112 @@
+// Engineering-gate register (NA-TIA, Core section 7.5). Rendered from
+// Framework/Core/engineering_gates.scl.in for a station whose Units use the entry calls.
+//
+// A gate is a build constant of the composition root. The root declares each one
+// every scan, before calling its Units:
+//   "FRK_EngineeringGate"(Gate := 'USE_SIMULATION', DescriptionKey := 'std.engineering.simulation',
+//       Active := #USE_SIMULATION);
+// An inactive gate is not registered at all, so a production image has an empty
+// register. Every root Unit announces each registered gate as one LOW, SYSTEM,
+// AUTO_RESET event (FRK_UnitFrameFinish) and lists the register in its manifest.
+// Nothing reads the register to change behaviour; it only says what is switched on.
+
+// Register an active gate, or remove one that is no longer active.
+FUNCTION "FRK_EngineeringGate" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Gate : String;
+    DescriptionKey : String;
+    Active : Bool;
+END_VAR
+VAR_TEMP
+    Index : Int;
+    Found : Int;
+END_VAR
+BEGIN
+    IF "FRK_Engineering".Count < 0 OR "FRK_Engineering".Count > 8 THEN "FRK_Engineering".Count := 0; END_IF;
+    #Found := 0;
+    FOR #Index := 1 TO "FRK_Engineering".Count DO
+        IF "FRK_Engineering".Gates[#Index].Name = #Gate THEN #Found := #Index; END_IF;
+    END_FOR;
+    IF #Active THEN
+        IF #Found > 0 THEN
+            "FRK_Engineering".Gates[#Found].DescriptionKey := #DescriptionKey;
+        ELSIF "FRK_Engineering".Count < 8 THEN
+            "FRK_Engineering".Count := "FRK_Engineering".Count + 1;
+            "FRK_Engineering".Gates["FRK_Engineering".Count].Name := #Gate;
+            "FRK_Engineering".Gates["FRK_Engineering".Count].DescriptionKey := #DescriptionKey;
+        ELSE
+            // A gate that cannot be registered must not pass silently.
+            "FRK_Engineering".Overflow := TRUE;
+        END_IF;
+    ELSIF #Found > 0 THEN
+        FOR #Index := #Found TO "FRK_Engineering".Count - 1 DO
+            "FRK_Engineering".Gates[#Index] := "FRK_Engineering".Gates[#Index + 1];
+        END_FOR;
+        "FRK_Engineering".Gates["FRK_Engineering".Count] := "FRK_Engineering".Blank;
+        "FRK_Engineering".Count := "FRK_Engineering".Count - 1;
+    END_IF;
+    IF "FRK_Engineering".Count < 8 THEN "FRK_Engineering".Overflow := FALSE; END_IF;
+END_FUNCTION
+
+// Announce every registered gate from one root Unit. Slot 0 announces an overflow.
+FUNCTION "FRK_EngineeringTick" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Scope : String;
+END_VAR
+VAR_IN_OUT
+    Slots : Array[0..8] of Int;
+    AlarmLog : "FRK_AlarmLog";
+END_VAR
+VAR_TEMP
+    Index : Int;
+END_VAR
+BEGIN
+    FOR #Index := 1 TO 8 DO
+        "FRK_ConditionEvent"(Active := #Index <= "FRK_Engineering".Count, Reason := 2030,
+            Description := STRING_TO_WSTRING("FRK_Engineering".Gates[#Index].DescriptionKey), Source := STRING_TO_WSTRING(#Scope),
+            Slot := #Slots[#Index], AlarmLog := #AlarmLog);
+    END_FOR;
+    "FRK_ConditionEvent"(Active := "FRK_Engineering".Overflow, Reason := 2030,
+        Description := WSTRING#'std.engineering.registerFull', Source := STRING_TO_WSTRING(#Scope),
+        Slot := #Slots[0], AlarmLog := #AlarmLog);
+END_FUNCTION
+
+// The register as a root's manifest lists it; nothing when no gate is active.
+FUNCTION "FRK_EngineeringManifest" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Scope : String;
+    Access : "FRK_Access";
+END_VAR
+VAR_IN_OUT
+    Cursor : "FRK_ConfigCursor";
+    Page : "ST_ConfigPage";
+END_VAR
+VAR_TEMP
+    Index : Int;
+    Number : String[8];
+    Item : String[64];
+END_VAR
+BEGIN
+    IF "FRK_Engineering".Count < 1 OR "FRK_Engineering".Count > 8 THEN RETURN; END_IF;
+    #Number := INT_TO_STRING("FRK_Engineering".Count);
+    IF #Number[1] = '+' THEN #Number := DELETE(IN := #Number, L := 1, P := 1); END_IF;
+    "FRK_ConfigAppend"(Scope := #Scope, Item := 'Engineering/Count', ValueText := STRING_TO_WSTRING(#Number), ValueType := 1,
+        ReadLevel := #Access.Policy.Required[0], Readable := #Access.CurrentLevel >= #Access.Policy.Required[0], Cursor := #Cursor, Page := #Page);
+    FOR #Index := 1 TO "FRK_Engineering".Count DO
+        #Number := INT_TO_STRING(#Index);
+        IF #Number[1] = '+' THEN #Number := DELETE(IN := #Number, L := 1, P := 1); END_IF;
+        #Item := CONCAT(IN1 := 'Engineering/Gates/', IN2 := #Number);
+        "FRK_ConfigAppend"(Scope := #Scope, Item := CONCAT(IN1 := #Item, IN2 := '/Name'), ValueText := STRING_TO_WSTRING("FRK_Engineering".Gates[#Index].Name),
+            ValueType := 1, ReadLevel := #Access.Policy.Required[0], Readable := #Access.CurrentLevel >= #Access.Policy.Required[0],
+            Cursor := #Cursor, Page := #Page);
+        "FRK_ConfigAppend"(Scope := #Scope, Item := CONCAT(IN1 := #Item, IN2 := '/DescriptionKey'), ValueText := STRING_TO_WSTRING("FRK_Engineering".Gates[#Index].DescriptionKey),
+            ValueType := 1, ReadLevel := #Access.Policy.Required[0], Readable := #Access.CurrentLevel >= #Access.Policy.Required[0],
+            Cursor := #Cursor, Page := #Page);
+    END_FOR;
+END_FUNCTION

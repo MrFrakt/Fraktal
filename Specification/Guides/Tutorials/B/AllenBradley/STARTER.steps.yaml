@@ -1,0 +1,1901 @@
+{
+  "schema_version": 1,
+  "tutorial_id": "ab-starter",
+  "title": "Build and run the Allen-Bradley starter",
+  "track": "B",
+  "brand": "ab",
+  "profile": "ab-studio-v38-logix-echo",
+  "guide": "Specification/Guides/Tutorials/B/AllenBradley/STARTER.md",
+  "slug": "tutorials/ab-starter",
+  "status": "draft",
+  "fraktal_revision": "5d2f8125fa2847c4776d85f1beaa03f6a195c8e2",
+  "versions": {
+    "starter": "starter-ab-v0.2.10",
+    "ide": "Studio 5000 Logix Designer v38",
+    "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
+    "hmi": "not used in this chapter",
+    "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
+    "libraries": {
+      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.6 (inside Starter.L5X)"
+    }
+  },
+  "environment": {
+    "profile_id": "ab-capture-clean-v1",
+    "capture_language": "en-US",
+    "window_pixels": [
+      1600,
+      900
+    ],
+    "scale_factor": 1,
+    "theme": "vendor-default",
+    "synthetic_values": [
+      "SN-0001",
+      "127.0.0.1",
+      "SN-DDOI",
+      "SN-OOOI"
+    ],
+    "forbidden_text": [
+      "Fraktal-I5.0",
+      "SoftIndVM",
+      "MrFrakt",
+      "fraktal-ab-finish",
+      "Users\\SoftIndVM"
+    ]
+  },
+  "introduction": "This chapter builds your own Studio 5000 project from the Allen-Bradley starter, downloads it to an emulated controller and reads it in a Watch list. It does not commission physical I/O or safety.\n\nThe starter is distributed as `Starter.L5X` only. Studio turns it into a new `.ACD` project that is yours; no `.ACD` is shipped. The `Starter.L5X` you import already contains the released runtime library, the sixteen `FRK_` Add-On Instructions and their data types.\n\nBefore you start: install Studio 5000 Logix Designer v38 and FactoryTalk Logix Echo. In the Logix Echo Dashboard, add one emulated 1756-L81E controller at revision 38 in slot 0 and start it. Copy the repository's `FraktalCore/PLC/Allen-Bradley/Starter` folder to your disk, and create the folder for your project, `C:\\Fraktal\\Projects` below. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of the repository copy; replace it with yours. Keep the Studio project outside the repository, and download only to the one emulated controller whose serial number you identified.\n\nEvery action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#connect-the-generic-hmi).\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "troubleshooting": {
+    "label": "AB starter troubleshooting",
+    "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
+  },
+  "source_inputs": {
+    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "bfa17b639276acbac1417c2b30b9d72a8ad51864ca0fece5acc8183e9347b607"
+  },
+  "steps": [
+    {
+      "step_id": "ab-starter-001",
+      "page_anchor": "ab-starter-001",
+      "section": "Import Starter.L5X as your project",
+      "action": "Start Studio 5000 Logix Designer v38 and click File.",
+      "starting_state": "Prerequisites complete",
+      "input_values": {},
+      "expected_result": "The File menu lists Open. Opening an L5X makes a new project from it; Import Component is for adding parts to a project that is already open.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Start Studio 5000 Logix Designer v38 and click File."
+      },
+      "expect_text": [
+        "Open",
+        "Import Component"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the File menu",
+      "alt_text": "Open the File menu: The File menu lists Open. Opening an L5X makes a new project from it; Import Component is for adding parts to a project that is already open.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            16,
+            28,
+            30,
+            19
+          ]
+        },
+        {
+          "box": [
+            38,
+            70,
+            142,
+            20
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              14,
+              48,
+              168,
+              64
+            ],
+            "to": [
+              360,
+              200
+            ],
+            "scale": 2
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-002",
+      "page_anchor": "ab-starter-002",
+      "action": "Click Open. In the Open Project dialog type the starter folder of your copy of the repository in File name, press Enter and click Starter.L5X.",
+      "starting_state": "Expected result of ab-starter-001",
+      "input_values": {
+        "Folder (example; use your copy)": "C:\\Fraktal\\Source\\Fraktal\\FraktalCore\\PLC\\Allen-Bradley\\Starter"
+      },
+      "expected_result": "The address bar shows the Starter folder and File name shows Starter.L5X. The file type list, Logix Designer (*.acd;*.l5k;*.l5x...), includes L5X files.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Open. In the Open Project dialog type the starter folder of your copy of the repository in File name, press Enter and click Starter.L5X."
+      },
+      "expect_text": [
+        "Starter.L5X",
+        "Allen-Bradley"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Choose Starter.L5X",
+      "alt_text": "Choose Starter.L5X: The address bar shows the Starter folder and File name shows Starter.L5X. The file type list, Logix Designer (*.acd;*.l5k;*.l5x...), includes L5X files.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            229,
+            262,
+            140,
+            428
+          ]
+        },
+        {
+          "box": [
+            356,
+            184,
+            800,
+            28
+          ]
+        },
+        {
+          "box": [
+            392,
+            288,
+            600,
+            25
+          ]
+        },
+        {
+          "box": [
+            404,
+            700,
+            764,
+            25
+          ]
+        },
+        {
+          "box": [
+            1174,
+            700,
+            192,
+            25
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-003",
+      "page_anchor": "ab-starter-003",
+      "action": "Click the dialog's Open button. In Save Imported Project As type the project folder, ending with a backslash, in File name and press Enter. Then type the project name. Keep To at revision 38.",
+      "starting_state": "Expected result of ab-starter-002",
+      "input_values": {
+        "Project folder (create it first)": "C:\\Fraktal\\Projects\\",
+        "File name": "Starter"
+      },
+      "expected_result": "Save in shows the empty Projects folder, File name is Starter and Save as type is Logix Designer Project File (*.ACD). Without the backslash, a folder that does not exist is taken as the file name and the project is created one folder up.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the dialog's Open button. In Save Imported Project As type the project folder, ending with a backslash, in File name and press Enter. Then type the project name. Keep To at revision 38."
+      },
+      "expect_text": [
+        "Save Imported Project As",
+        "Revision"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Name the new project",
+      "alt_text": "Name the new project: Save in shows the empty Projects folder, File name is Starter and Save as type is Logix Designer Project File (*.ACD). Without the backslash, a folder that does not exist is taken as the file name and the project is created one folder up.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            317,
+            206,
+            266,
+            26
+          ]
+        },
+        {
+          "box": [
+            413,
+            597,
+            855,
+            25
+          ]
+        },
+        {
+          "box": [
+            413,
+            624,
+            855,
+            24
+          ]
+        },
+        {
+          "box": [
+            229,
+            689,
+            147,
+            72
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-004",
+      "page_anchor": "ab-starter-004",
+      "action": "Click Import.",
+      "starting_state": "Expected result of ab-starter-003",
+      "input_values": {},
+      "expected_result": "Studio converts the L5X into Starter.ACD in the folder you chose.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Import."
+      },
+      "expect_text": [
+        "Importing"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Import",
+      "alt_text": "Import: Studio converts the L5X into Starter.ACD in the folder you chose.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            229,
+            262,
+            140,
+            428
+          ]
+        },
+        {
+          "box": [
+            655,
+            382,
+            291,
+            149
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-005",
+      "page_anchor": "ab-starter-005",
+      "action": "Look at the Errors pane and the Controller Organizer.",
+      "starting_state": "Expected result of ab-starter-004",
+      "input_values": {},
+      "expected_result": "The import completes with 0 errors and 0 warnings. MainTask (10 ms) holds four programs, and I/O Configuration shows the 1756-L81E in slot 0. The Path box may already show a path Studio remembered from an earlier session; its trailing * means the project does not hold that path yet.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at the Errors pane and the Controller Organizer."
+      },
+      "expect_text": [
+        "Complete",
+        "MainTask"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the import result",
+      "alt_text": "Read the import result: The import completes with 0 errors and 0 warnings. MainTask (10 ms) holds four programs, and I/O Configuration shows the 1756-L81E in slot 0. The Path box may already show a path Studio remembered from an earlier session; its trailing * means the project does not hold that path yet.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            40,
+            273,
+            180,
+            92
+          ]
+        },
+        {
+          "box": [
+            64,
+            562,
+            140,
+            19
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              314,
+              703,
+              560,
+              47
+            ],
+            "to": [
+              660,
+              300
+            ],
+            "scale": 1.6
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-006",
+      "page_anchor": "ab-starter-006",
+      "section": "Inspect the station",
+      "action": "Right-click Controller Starter and click Properties.",
+      "starting_state": "Expected result of ab-starter-005",
+      "input_values": {},
+      "expected_result": "The menu offers Verify, Generate Report, Print and Properties.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click Controller Starter and click Properties."
+      },
+      "expect_text": [
+        "Properties",
+        "Verify"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the controller properties",
+      "alt_text": "Open the controller properties: The menu offers Verify, Generate Report, Print and Properties.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            117,
+            277,
+            152,
+            17
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              94,
+              196,
+              176,
+              100
+            ],
+            "to": [
+              420,
+              220
+            ],
+            "scale": 2
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-007",
+      "page_anchor": "ab-starter-007",
+      "action": "Read the General tab, then click Cancel.",
+      "starting_state": "Expected result of ab-starter-006",
+      "input_values": {},
+      "expected_result": "Type 1756-L81E ControlLogix 5580 Controller, revision 38.011, chassis 1756-A17, slot 0. The starter is qualified on this controller and revision.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Read the General tab, then click Cancel."
+      },
+      "expect_text": [
+        "1756-L81E",
+        "38.011"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the controller",
+      "alt_text": "Check the controller: Type 1756-L81E ControlLogix 5580 Controller, revision 38.011, chassis 1756-A17, slot 0. The starter is qualified on this controller and revision.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            505,
+            249,
+            300,
+            48
+          ]
+        },
+        {
+          "box": [
+            505,
+            404,
+            465,
+            52
+          ]
+        },
+        {
+          "box": [
+            870,
+            727,
+            74,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-008",
+      "page_anchor": "ab-starter-008",
+      "action": "Right-click MainTask (10 ms) and click Properties.",
+      "starting_state": "Expected result of ab-starter-007",
+      "input_values": {},
+      "expected_result": "The menu ends with Properties.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click MainTask (10 ms) and click Properties."
+      },
+      "expect_text": [
+        "Properties",
+        "Cross Reference"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the task properties",
+      "alt_text": "Open the task properties: The menu ends with Properties.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            134,
+            488,
+            170,
+            17
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              111,
+              287,
+              195,
+              220
+            ],
+            "to": [
+              420,
+              180
+            ],
+            "scale": 2
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-009",
+      "page_anchor": "ab-starter-009",
+      "action": "Open the Configuration tab.",
+      "starting_state": "Expected result of ab-starter-008",
+      "input_values": {},
+      "expected_result": "MainTask is Periodic with a period of 10 ms, priority 10 and a watchdog of 500 ms.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the Configuration tab."
+      },
+      "expect_text": [
+        "Periodic",
+        "Watchdog"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the task period",
+      "alt_text": "Check the task period: MainTask is Periodic with a period of 10 ms, priority 10 and a watchdog of 500 ms.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            640,
+            290,
+            74,
+            18
+          ]
+        },
+        {
+          "box": [
+            596,
+            330,
+            346,
+            102
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-010",
+      "page_anchor": "ab-starter-010",
+      "action": "Open the Program Schedule tab, then click Cancel.",
+      "starting_state": "Expected result of ab-starter-009",
+      "input_values": {},
+      "expected_result": "Four programs run in this order: FRK_NativeRegistration, FRK_NativeSeal, FRK_NativeMailbox, FRK_CellOwner.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the Program Schedule tab, then click Cancel."
+      },
+      "expect_text": [
+        "Program Schedule",
+        "Scheduled"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the program order",
+      "alt_text": "Check the program order: Four programs run in this order: FRK_NativeRegistration, FRK_NativeSeal, FRK_NativeMailbox, FRK_CellOwner.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            715,
+            289,
+            96,
+            20
+          ]
+        },
+        {
+          "box": [
+            787,
+            337,
+            164,
+            135
+          ]
+        },
+        {
+          "box": [
+            774,
+            614,
+            74,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-011",
+      "page_anchor": "ab-starter-011",
+      "action": "Expand FRK_CellOwner.",
+      "starting_state": "Expected result of ab-starter-010",
+      "input_values": {},
+      "expected_result": "Main, the mode chains and Pusher are the station code. HOME runs FRK_CellHomeSt. AUTO comes in three renditions of one chain: FRK_CellAutoSt in Structured Text (the default), the SFC FRK_CellAutoSfc run by FRK_CellAutoSfcRun, and the ladder FRK_CellAutoLd. The FRK_Cell_ routines are its services.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Expand FRK_CellOwner."
+      },
+      "expect_text": [
+        "Main",
+        "Pusher"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the owner program",
+      "alt_text": "Open the owner program: Main, the mode chains and Pusher are the station code. HOME runs FRK_CellHomeSt. AUTO comes in three renditions of one chain: FRK_CellAutoSt in Structured Text (the default), the SFC FRK_CellAutoSfc run by FRK_CellAutoSfcRun, and the ladder FRK_CellAutoLd. The FRK_Cell_ routines are its services.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            64,
+            346,
+            112,
+            19
+          ]
+        },
+        {
+          "box": [
+            82,
+            382,
+            138,
+            110
+          ]
+        },
+        {
+          "box": [
+            82,
+            688,
+            66,
+            19
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              64,
+              346,
+              232,
+              362
+            ],
+            "to": [
+              700,
+              150
+            ],
+            "scale": 1.4
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-012",
+      "page_anchor": "ab-starter-012",
+      "action": "Double-click Main.",
+      "starting_state": "Expected result of ab-starter-011",
+      "input_values": {},
+      "expected_result": "From line 10, Main sets the simulation inputs. With USE_SIMULATION set, FRK_Cell_FaultCylinder and FRK_Cell_HoldCylinder reach the cylinder; without it the unmapped physical stub keeps them at 0.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Double-click Main."
+      },
+      "expect_text": [
+        "SIMULATION THEN",
+        "Simulation inputs"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read Main",
+      "alt_text": "Read Main: From line 10, Main sets the simulation inputs. With USE_SIMULATION set, FRK_Cell_FaultCylinder and FRK_Cell_HoldCylinder reach the cylinder; without it the unmapped physical stub keeps them at 0.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            82,
+            382,
+            64,
+            19
+          ]
+        },
+        {
+          "box": [
+            380,
+            348,
+            598,
+            238
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-013",
+      "page_anchor": "ab-starter-013",
+      "action": "Scroll down in Main.",
+      "starting_state": "Expected result of ab-starter-012",
+      "input_values": {},
+      "expected_result": "JSR(Pusher, 0) runs the equipment module, FRK_NativeUnitV1 runs the released Unit, and the manual commands follow from line 28.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Scroll down in Main."
+      },
+      "expect_text": [
+        "JSR",
+        "manual commands"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find the Unit call",
+      "alt_text": "Find the Unit call: JSR(Pusher, 0) runs the equipment module, FRK_NativeUnitV1 runs the released Unit, and the manual commands follow from line 28.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            384,
+            298,
+            856,
+            102
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-014",
+      "page_anchor": "ab-starter-014",
+      "action": "Double-click Pusher in the organizer.",
+      "starting_state": "Expected result of ab-starter-013",
+      "input_values": {},
+      "expected_result": "Pusher begins with FRK_ModuleBeginV1 and calls the library cylinder FRK_M_CylinderR8RevL1, whose timeout comes from NativeR1PusherCylinderParCfg.MoveTimeout.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Double-click Pusher in the organizer."
+      },
+      "expect_text": [
+        "Pusher",
+        "MoveTimeout"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open Pusher",
+      "alt_text": "Open Pusher: Pusher begins with FRK_ModuleBeginV1 and calls the library cylinder FRK_M_CylinderR8RevL1, whose timeout comes from NativeR1PusherCylinderParCfg.MoveTimeout.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            82,
+            688,
+            66,
+            19
+          ]
+        },
+        {
+          "box": [
+            462,
+            140,
+            172,
+            18
+          ]
+        },
+        {
+          "box": [
+            377,
+            212,
+            785,
+            85
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-015",
+      "page_anchor": "ab-starter-015",
+      "action": "Scroll down to the CASE statement.",
+      "starting_state": "Expected result of ab-starter-014",
+      "input_values": {},
+      "expected_result": "Step 10 starts PUSH (command 1) at step 1010 and RETRACT (command 2) at step 2010. Any other command faults with reason 2008.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Scroll down to the CASE statement."
+      },
+      "expect_text": [
+        "CASE",
+        "2008"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find the command dispatch",
+      "alt_text": "Find the command dispatch: Step 10 starts PUSH (command 1) at step 1010 and RETRACT (command 2) at step 2010. Any other command faults with reason 2008.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            406,
+            327,
+            384,
+            153
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-016",
+      "page_anchor": "ab-starter-016",
+      "action": "Scroll down to step 1010.",
+      "starting_state": "Expected result of ab-starter-015",
+      "input_values": {},
+      "expected_result": "Step 1010 commands the cylinder to extend and 1011 waits for its Done. Step 1020 clears the dwell timer and 1021 adds each scan's time and compares it with NativeR1PusherParCfg.Dwell.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Scroll down to step 1010."
+      },
+      "expect_text": [
+        "1010",
+        "Dwell"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Follow the extend and dwell steps",
+      "alt_text": "Follow the extend and dwell steps: Step 1010 commands the cylinder to extend and 1011 waits for its Done. Step 1020 clears the dwell timer and 1021 adds each scan's time and compares it with NativeR1PusherParCfg.Dwell.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            430,
+            209,
+            490,
+            258
+          ]
+        },
+        {
+          "box": [
+            430,
+            499,
+            592,
+            123
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-017",
+      "page_anchor": "ab-starter-017",
+      "action": "Scroll down to step 1030.",
+      "starting_state": "Expected result of ab-starter-016",
+      "input_values": {},
+      "expected_result": "When the dwell has passed, step 1030 commands the cylinder to retract and 1031 waits for its Done. Step 1040 completes PUSH with CompleteReq := 1.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Scroll down to step 1030."
+      },
+      "expect_text": [
+        "1030",
+        "CompleteReq"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Follow the retract and completion",
+      "alt_text": "Follow the retract and completion: When the dwell has passed, step 1030 commands the cylinder to retract and 1031 waits for its Done. Step 1040 completes PUSH with CompleteReq := 1.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            430,
+            199,
+            490,
+            55
+          ]
+        },
+        {
+          "box": [
+            430,
+            286,
+            486,
+            155
+          ]
+        },
+        {
+          "box": [
+            430,
+            456,
+            486,
+            155
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-018",
+      "page_anchor": "ab-starter-018",
+      "action": "Collapse FRK_CellOwner, then expand Add-On Instructions under Assets.",
+      "starting_state": "Expected result of ab-starter-017",
+      "input_values": {},
+      "expected_result": "Sixteen FRK_ Add-On Instructions of the released runtime library, from FRK_AdoptChildV1 to FRK_NativeUnitV1. Leave them unchanged: they are the library release.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Collapse FRK_CellOwner, then expand Add-On Instructions under Assets."
+      },
+      "expect_text": [
+        "Add-On Instructions",
+        "AdoptChild"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find the library Add-On Instructions",
+      "alt_text": "Find the library Add-On Instructions: Sixteen FRK_ Add-On Instructions of the released runtime library, from FRK_AdoptChildV1 to FRK_NativeUnitV1. Leave them unchanged: they are the library release.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            62,
+            471,
+            196,
+            290
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              64,
+              472,
+              190,
+              288
+            ],
+            "to": [
+              1150,
+              175
+            ],
+            "scale": 1.5
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-019",
+      "page_anchor": "ab-starter-019",
+      "action": "Collapse Add-On Instructions and double-click Controller Tags. If Monitor Tags is active, click the Edit Tags tab at the bottom of the list.",
+      "starting_state": "Expected result of ab-starter-018",
+      "input_values": {},
+      "expected_result": "Cell has data type FRK_T_CellUnit and External Access Read Only; the Properties pane shows the same for the selected tag. Cell is the root the gateway discovers.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Collapse Add-On Instructions and double-click Controller Tags. If Monitor Tags is active, click the Edit Tags tab at the bottom of the list."
+      },
+      "expect_text": [
+        "CellUnit",
+        "Read Only"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find the published root",
+      "alt_text": "Find the published root: Cell has data type FRK_T_CellUnit and External Access Read Only; the Properties pane shows the same for the selected tag. Cell is the root the gateway discovers.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            45,
+            202,
+            106,
+            19
+          ]
+        },
+        {
+          "box": [
+            344,
+            217,
+            920,
+            20
+          ]
+        },
+        {
+          "box": [
+            446,
+            620,
+            60,
+            18
+          ]
+        },
+        {
+          "box": [
+            1304,
+            411,
+            274,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-020",
+      "page_anchor": "ab-starter-020",
+      "section": "Verify the project",
+      "action": "Click Logic > Verify > Controller.",
+      "starting_state": "Expected result of ab-starter-019",
+      "input_values": {},
+      "expected_result": "Verify offers Routine, Controller, Program, Instruction and Tags.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Logic > Verify > Controller."
+      },
+      "expect_text": [
+        "Verify",
+        "Controller"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Verify the controller",
+      "alt_text": "Verify the controller: Verify offers Routine, Controller, Program, Instruction and Tags.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            172,
+            29,
+            37,
+            17
+          ]
+        },
+        {
+          "box": [
+            197,
+            171,
+            166,
+            18
+          ]
+        },
+        {
+          "box": [
+            366,
+            192,
+            128,
+            18
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              172,
+              48,
+              325,
+              230
+            ],
+            "to": [
+              700,
+              260
+            ],
+            "scale": 1.6
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-021",
+      "page_anchor": "ab-starter-021",
+      "action": "Look at the Errors pane when Verify finishes, then save the project with Ctrl+S.",
+      "starting_state": "Expected result of ab-starter-020",
+      "input_values": {},
+      "expected_result": "Verify completes with 0 errors and 0 warnings; the status bar reads Verify complete with no errors or warnings.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at the Errors pane when Verify finishes, then save the project with Ctrl+S."
+      },
+      "expect_text": [
+        "program connections",
+        "Verify complete"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the verify result",
+      "alt_text": "Read the verify result: Verify completes with 0 errors and 0 warnings; the status bar reads Verify complete with no errors or warnings.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            3,
+            881,
+            232,
+            17
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              314,
+              703,
+              250,
+              47
+            ],
+            "to": [
+              650,
+              740
+            ],
+            "scale": 2
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-022",
+      "page_anchor": "ab-starter-022",
+      "section": "Download to the Echo controller",
+      "action": "Click Communications > Network Browser.",
+      "starting_state": "Expected result of ab-starter-021",
+      "input_values": {},
+      "expected_result": "The Communications menu lists Network Browser above Go Online, Upload and Download.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Communications > Network Browser."
+      },
+      "expect_text": [
+        "Network Browser",
+        "Go Online"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the Network Browser",
+      "alt_text": "Open the Network Browser: The Communications menu lists Network Browser above Go Online, Upload and Download.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            214,
+            29,
+            97,
+            17
+          ]
+        },
+        {
+          "box": [
+            238,
+            50,
+            156,
+            18
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              214,
+              48,
+              180,
+              120
+            ],
+            "to": [
+              700,
+              250
+            ],
+            "scale": 2
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-023",
+      "page_anchor": "ab-starter-023",
+      "action": "Look at the drivers under FactoryTalk Linx. If the browser opens on a controller from an earlier session, collapse Ethernet, EmulateEthernet first.",
+      "starting_state": "Expected result of ab-starter-022",
+      "input_values": {},
+      "expected_result": "Ethernet, EmulateEthernet is the FactoryTalk Logix Echo driver. Your computer name heads the tree; it is blurred here.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at the drivers under FactoryTalk Linx. If the browser opens on a controller from an earlier session, collapse Ethernet, EmulateEthernet first."
+      },
+      "expect_text": [
+        "Network Browser",
+        "Backplane"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find the Echo driver",
+      "alt_text": "Find the Echo driver: Ethernet, EmulateEthernet is the FactoryTalk Logix Echo driver. Your computer name heads the tree; it is blurred here.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            522,
+            297,
+            262,
+            46
+          ]
+        },
+        {
+          "box": [
+            556,
+            381,
+            150,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-024",
+      "page_anchor": "ab-starter-024",
+      "action": "Expand Ethernet, EmulateEthernet, then 127.0.0.1 and Backplane, Emulate 1756 Backplane, 17 Slot.",
+      "starting_state": "Expected result of ab-starter-023",
+      "input_values": {},
+      "expected_result": "Slot 00 holds the emulated controller. Its name is the project it holds now, not yours.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Expand Ethernet, EmulateEthernet, then 127.0.0.1 and Backplane, Emulate 1756 Backplane, 17 Slot."
+      },
+      "expect_text": [
+        "EmulateEthernet",
+        "Backplane"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the Echo controller",
+      "alt_text": "Open the Echo controller: Slot 00 holds the emulated controller. Its name is the project it holds now, not yours.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            522,
+            297,
+            262,
+            46
+          ]
+        },
+        {
+          "box": [
+            574,
+            402,
+            266,
+            93
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-025",
+      "page_anchor": "ab-starter-025",
+      "action": "Click 00, the controller in slot 0.",
+      "starting_state": "Expected result of ab-starter-024",
+      "input_values": {},
+      "expected_result": "Path shows EmulateEthernet\\127.0.0.1\\Backplane\\0. Path in Project is still <none>.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click 00, the controller in slot 0."
+      },
+      "expect_text": [
+        "Path",
+        "Backplane"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Select the controller",
+      "alt_text": "Select the controller: Path shows EmulateEthernet\\127.0.0.1\\Backplane\\0. Path in Project is still <none>.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            522,
+            297,
+            262,
+            30
+          ]
+        },
+        {
+          "box": [
+            521,
+            457,
+            462,
+            28
+          ]
+        },
+        {
+          "box": [
+            510,
+            545,
+            286,
+            38
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-026",
+      "page_anchor": "ab-starter-026",
+      "action": "Right-click the controller and click Device Properties.",
+      "starting_state": "Expected result of ab-starter-025",
+      "input_values": {},
+      "expected_result": "The menu lists Device Properties between Refresh and Device Statistics.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click the controller and click Device Properties."
+      },
+      "expect_text": [
+        "Device Properties",
+        "Device Statistics"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open its device properties",
+      "alt_text": "Open its device properties: The menu lists Device Properties between Refresh and Device Statistics.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            522,
+            297,
+            262,
+            30
+          ]
+        },
+        {
+          "box": [
+            705,
+            523,
+            255,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-027",
+      "page_anchor": "ab-starter-027",
+      "action": "Read the General tab, then close the dialog.",
+      "starting_state": "Expected result of ab-starter-026",
+      "input_values": {},
+      "expected_result": "Emulate 5580 Controller, revision 38.011, and its CIP serial number. Record the serial number: you check it again before the download, and the gateway is pinned to it.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Read the General tab, then close the dialog."
+      },
+      "expect_text": [
+        "CIP Serial Number",
+        "Emulate 5580 Controller"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check its identity",
+      "alt_text": "Check its identity: Emulate 5580 Controller, revision 38.011, and its CIP serial number. Record the serial number: you check it again before the download, and the gateway is pinned to it.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            698,
+            537,
+            222,
+            34
+          ]
+        },
+        {
+          "box": [
+            552,
+            165,
+            366,
+            147
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-028",
+      "page_anchor": "ab-starter-028",
+      "action": "Click Set Project Path.",
+      "starting_state": "Expected result of ab-starter-027",
+      "input_values": {},
+      "expected_result": "Path in Project shows EmulateEthernet\\127.0.0.1\\Backplane\\0, and the * after the path in the toolbar is gone: the project now holds its target.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Set Project Path."
+      },
+      "expect_text": [
+        "Path in Project",
+        "Set Project Path"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Set the project path",
+      "alt_text": "Set the project path: Path in Project shows EmulateEthernet\\127.0.0.1\\Backplane\\0, and the * after the path in the toolbar is gone: the project now holds its target.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            522,
+            297,
+            262,
+            30
+          ]
+        },
+        {
+          "box": [
+            510,
+            563,
+            286,
+            20
+          ]
+        },
+        {
+          "box": [
+            188,
+            88,
+            236,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-029",
+      "page_anchor": "ab-starter-029",
+      "action": "Click Download on the right of the Network Browser. Read Connected Controller before you confirm.",
+      "starting_state": "Expected result of ab-starter-028",
+      "input_values": {},
+      "expected_result": "The name, type ([Emulator] ControlLogix 5580 Controller), path and serial number are those you identified. The controller changes from Remote Run to Remote Program for the download. Click Cancel if anything differs.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Download on the right of the Network Browser. Read Connected Controller before you confirm."
+      },
+      "expect_text": [
+        "Connected Controller",
+        "Serial Number"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the download target",
+      "alt_text": "Check the download target: The name, type ([Emulator] ControlLogix 5580 Controller), path and serial number are those you identified. The controller changes from Remote Run to Remote Program for the download. Click Cancel if anything differs.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            522,
+            297,
+            72,
+            40
+          ]
+        },
+        {
+          "box": [
+            662,
+            309,
+            334,
+            100
+          ]
+        },
+        {
+          "box": [
+            660,
+            419,
+            352,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-030",
+      "page_anchor": "ab-starter-030",
+      "action": "Click Download in the dialog and wait for the download to finish.",
+      "starting_state": "Expected result of ab-starter-029",
+      "input_values": {},
+      "expected_result": "The log ends with 0 errors and 0 warnings, and Studio asks whether to change the controller mode back to Remote Run.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Download in the dialog and wait for the download to finish."
+      },
+      "expect_text": [
+        "Done downloading",
+        "Remote"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Download",
+      "alt_text": "Download: The log ends with 0 errors and 0 warnings, and Studio asks whether to change the controller mode back to Remote Run.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "blur": [
+            522,
+            297,
+            262,
+            30
+          ]
+        },
+        {
+          "box": [
+            309,
+            733,
+            428,
+            78
+          ]
+        },
+        {
+          "box": [
+            666,
+            393,
+            344,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-031",
+      "page_anchor": "ab-starter-031",
+      "action": "Click Yes.",
+      "starting_state": "Expected result of ab-starter-030",
+      "input_values": {},
+      "expected_result": "The Network Browser closes and Studio is online: Run Mode and Controller OK are lit, the mode reads Rem Run and the path is the Echo controller. In its first scans the starter registers its three modules and seals the manifest the gateway reads.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Yes."
+      },
+      "expect_text": [
+        "Rem Run",
+        "Run Mode"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Return to Run",
+      "alt_text": "Return to Run: The Network Browser closes and Studio is online: Run Mode and Controller OK are lit, the mode reads Rem Run and the path is the Echo controller. In its first scans the starter registers its three modules and seals the manifest the gateway reads.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "zoom": {
+            "from": [
+              10,
+              78,
+              420,
+              58
+            ],
+            "to": [
+              700,
+              300
+            ],
+            "scale": 2
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-032",
+      "page_anchor": "ab-starter-032",
+      "section": "Read the starter live",
+      "action": "Click Watch at the bottom left. If there is no Watch tab, use View > Watch (Alt+3).",
+      "starting_state": "Expected result of ab-starter-031",
+      "input_values": {},
+      "expected_result": "The Watch pane slides in with an empty Quick Watch list; it hides again when you click elsewhere.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Watch at the bottom left. If there is no Watch tab, use View > Watch (Alt+3)."
+      },
+      "expect_text": [
+        "Quick Watch",
+        "Force Mask"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the Watch pane",
+      "alt_text": "Open the Watch pane: The Watch pane slides in with an empty Quick Watch list; it hides again when you click elsewhere.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            6,
+            851,
+            58,
+            20
+          ]
+        },
+        {
+          "box": [
+            1558,
+            587,
+            18,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-033",
+      "page_anchor": "ab-starter-033",
+      "action": "Click the pin at the right of the Watch title bar.",
+      "starting_state": "Expected result of ab-starter-032",
+      "input_values": {},
+      "expected_result": "The Watch pane stays docked above the Errors pane, with Name, Scope, Value and Force Mask columns.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the pin at the right of the Watch title bar."
+      },
+      "expect_text": [
+        "Quick Watch",
+        "Force Mask"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Pin the Watch pane",
+      "alt_text": "Pin the Watch pane: The Watch pane stays docked above the Errors pane, with Name, Scope, Value and Force Mask columns.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            322,
+            449,
+            1268,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-034",
+      "page_anchor": "ab-starter-034",
+      "action": "Double-click the empty Name cell, type each entry and press Enter after each one. Then drag the right edge of the Name column header to widen it.",
+      "starting_state": "Expected result of ab-starter-033",
+      "input_values": {
+        "Row 1": "Cell.ModeActivePublished",
+        "Row 2": "Cell.Status.State",
+        "Row 3": "Cell.Pusher.Status.State",
+        "Row 4": "Cell.Pusher.Cylinder.Status.State",
+        "Row 5": "Cell.Pusher.Cylinder.Status.Name",
+        "Row 6": "Cell.Pusher.OutImm.Retracted",
+        "Row 7": "Cell.AlarmLog.Active[0].ReasonCode",
+        "Row 8": "Cell.Nameplate.SerialNumber"
+      },
+      "expected_result": "Each entry shows its live value. Eight rows do not fit yet: the list scrolls, and the first two rows are above the visible part.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Double-click the empty Name cell, type each entry and press Enter after each one. Then drag the right edge of the Name column header to widen it."
+      },
+      "expect_text": [
+        "Cell.Pusher.Cylinder",
+        "Quick Watch"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Enter the watch entries",
+      "alt_text": "Enter the watch entries: Each entry shows its live value. Eight rows do not fit yet: the list scrolls, and the first two rows are above the visible part.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            344,
+            469,
+            226,
+            138
+          ]
+        },
+        {
+          "box": [
+            770,
+            469,
+            131,
+            138
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-035",
+      "page_anchor": "ab-starter-035",
+      "action": "Close the Errors pane with the x at its right, then drag the Watch pane's top border up until all eight rows show.",
+      "starting_state": "Expected result of ab-starter-034",
+      "input_values": {},
+      "expected_result": "The values of a running, healthy starter. Nothing is written to the controller from this list.\n\n| Entry | Value | Meaning |\n|---|---|---|\n| `Cell.ModeActivePublished` | 1 | MANUAL |\n| `Cell.Status.State` | 0 | Cell is READY |\n| `Cell.Pusher.Status.State` | 0 | Pusher is READY |\n| `Cell.Pusher.Cylinder.Status.State` | 0 | Cylinder is READY |\n| `Cell.Pusher.Cylinder.Status.Name` | 'Cell.Pusher.Cylinder' | registered under its path |\n| `Cell.Pusher.OutImm.Retracted` | 1 | the cylinder is retracted |\n| `Cell.AlarmLog.Active[0].ReasonCode` | 2030 | the simulation notice |\n| `Cell.Nameplate.SerialNumber` | 'SN-0001' | the synthetic nameplate |",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Close the Errors pane with the x at its right, then drag the Watch pane's top border up until all eight rows show."
+      },
+      "expect_text": [
+        "Cell.ModeActivePublished",
+        "Quick Watch"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the eight values",
+      "alt_text": "Read the eight values: The values of a running, healthy starter. Nothing is written to the controller from this list.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            344,
+            490,
+            226,
+            184
+          ]
+        },
+        {
+          "box": [
+            776,
+            490,
+            134,
+            184
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-036",
+      "page_anchor": "ab-starter-036",
+      "action": "Click Communications > Go Offline.",
+      "starting_state": "Expected result of ab-starter-035",
+      "input_values": {},
+      "expected_result": "While Studio is online the menu offers Go Offline in place of Go Online.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Communications > Go Offline."
+      },
+      "expect_text": [
+        "Go Offline",
+        "Program Mode"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Go offline",
+      "alt_text": "Go offline: While Studio is online the menu offers Go Offline in place of Go Online.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            214,
+            29,
+            97,
+            17
+          ]
+        },
+        {
+          "box": [
+            238,
+            100,
+            156,
+            18
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              214,
+              48,
+              180,
+              262
+            ],
+            "to": [
+              700,
+              150
+            ],
+            "scale": 1.5
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "ab-starter-037",
+      "page_anchor": "ab-starter-037",
+      "action": "Look at the toolbar and the Watch pane.",
+      "starting_state": "Expected result of ab-starter-036",
+      "input_values": {},
+      "expected_result": "Studio shows Offline and the Watch pane now shows the project's offline values. Retracted (1 to 0) and the active alarm reason (2030 to 0) change: the scanning controller computes them, and the offline project only holds initial values. The identities, the mode and the serial number are initial values and stay. The Echo controller keeps running the starter for the gateway and the HMI.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at the toolbar and the Watch pane."
+      },
+      "expect_text": [
+        "Offline",
+        "Quick Watch"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Leave the controller running",
+      "alt_text": "Leave the controller running: Studio shows Offline and the Watch pane now shows the project's offline values. Retracted (1 to 0) and the active alarm reason (2030 to 0) change: the scanning controller computes them, and the offline project only holds initial values. The identities, the mode and the serial number are initial values and stay. The Echo controller keeps running the starter for the gateway and the HMI.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            125,
+            115,
+            66,
+            20
+          ]
+        },
+        {
+          "box": [
+            344,
+            606,
+            226,
+            46
+          ]
+        },
+        {
+          "box": [
+            776,
+            606,
+            134,
+            46
+          ]
+        }
+      ]
+    }
+  ]
+}

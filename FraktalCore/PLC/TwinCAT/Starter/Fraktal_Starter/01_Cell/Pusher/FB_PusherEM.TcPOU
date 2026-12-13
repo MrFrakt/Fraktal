@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_PusherEM" Id="{03de5c9a-3ec2-4710-8207-5bcad46a9585}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_PusherEM EXTENDS FB_EquipmentModuleBase
+VAR_INPUT
+    Command : E_PusherCommand;
+    ParCfg : ST_PusherParCfg;
+    ParCmd : ST_PusherParCmd;
+END_VAR
+VAR_OUTPUT
+    Cylinder : FB_CylinderCM;
+    OutCmd : ST_PusherOutCmd;
+    OutImm : ST_PusherOutImm;
+END_VAR
+VAR CONSTANT
+    MAX_DWELL_MS : UDINT := 10000;
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _recipe : I_RecipeProvider;
+    {attribute 'OPC.UA.DA' := '0'}
+    _store : I_RecipeStore;
+    _activeModel, _stagedModel : STRING(64);
+    _staged : ST_PusherParCfg;
+    _prepared : BOOL;
+    _dwell : TON;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
+    <Method Name="Setup" Id="{d57f12c3-681b-4db2-b511-5944ba8d9dbc}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name : STRING(80);
+    HalRef : REFERENCE TO ST_CylinderHal;
+    Recipe : I_RecipeProvider;
+END_VAR
+VAR
+    Ok : BOOL;
+    Initial : ST_ModelId;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_SetName(Name);
+_M_SetPresentation(DisplayNameKey := 'project.starter.pusher',
+    DescriptionKey := 'project.starter.pusherDescription', TypeKey := 'project.starter.pusher');
+_recipe := Recipe;
+Ok := Cylinder.Setup(Name := CONCAT(Name, '.Cylinder'), HalRef := HalRef, Recipe := Recipe);
+Ok := _M_Register(Child := Cylinder) AND Ok;
+_M_PublishCommand(Value := TO_DINT(E_PusherCommand.PUSH), Label := 'project.starter.push');
+_M_PublishCommand(Value := TO_DINT(E_PusherCommand.RETRACT), Label := 'std.command.retract');
+IF Recipe <> 0 THEN
+    Ok := __QUERYINTERFACE(Recipe, _store) AND Ok;
+END_IF
+Ok := _M_SetModelRegion(pRegion := ADR(ParCfg), Size := SIZEOF(ParCfg)) AND Ok;
+Ok := M_RegisterConfigDuration(Key := 'pusher.dwell', Item := 'ParCfg/Dwell',
+    LabelKey := 'project.starter.dwell', Kind := E_ConfigKind.PAR_CFG,
+    pTarget := ADR(ParCfg.Dwell), MinimumMs := 0, MaximumMs := MAX_DWELL_MS,
+    RequiresReady := TRUE) AND Ok;
+Initial.ModelCode := 'DEFAULT';
+Setup := PrepareRecipe(Model := Initial) AND Ok;
+IF Setup THEN CommitRecipe(); END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="PrepareRecipe" Id="{5dfb580b-3e51-46c5-85ff-903927b8a4e4}">
+      <Declaration><![CDATA[METHOD PrepareRecipe : BOOL
+VAR_INPUT
+    Model : ST_ModelId;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_prepared := FALSE;
+IF _recipe = 0 THEN
+    _staged := ParCfg;
+ELSIF NOT _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'PusherEM',
+    pParCfg := ADR(_staged), Size := SIZEOF(_staged)) THEN
+    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
+    PrepareRecipe := FALSE;
+    RETURN;
+END_IF
+IF (_staged.SchemaVersion <> 1) OR (TIME_TO_UDINT(_staged.Dwell) > MAX_DWELL_MS) THEN
+    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
+    PrepareRecipe := FALSE;
+    RETURN;
+END_IF
+PrepareRecipe := SUPER^.PrepareRecipe(Model := Model);
+_prepared := PrepareRecipe;
+IF _prepared THEN _stagedModel := Model.ModelCode; END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="CommitRecipe" Id="{12d704ad-bddf-4f21-9783-258ae71e4b38}">
+      <Declaration><![CDATA[METHOD CommitRecipe]]></Declaration>
+      <Implementation><ST><![CDATA[SUPER^.CommitRecipe();
+IF _prepared THEN
+    ParCfg := _staged;
+    _activeModel := _stagedModel;
+END_IF
+_prepared := FALSE;]]></ST></Implementation>
+    </Method>
+    <Method Name="AbortRecipe" Id="{2f59aa59-f885-4122-b619-7774c92c85a4}">
+      <Declaration><![CDATA[METHOD AbortRecipe]]></Declaration>
+      <Implementation><ST><![CDATA[SUPER^.AbortRecipe();
+_prepared := FALSE;]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCyclic" Id="{4e2ff377-c14f-404b-b2a5-361a34419a73}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+OutImm.Retracted := _M_State(Idx := 1, Key := 'project.starter.retracted',
+    Ok := Cylinder.OutImm.Retracted AND NOT Cylinder.OutImm.Extended);]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{31fa03ca-1102-4766-8d9c-abac6830aa50}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+OutCmd.Confirmed := FALSE;
+_dwell(IN := FALSE);]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{d223e39d-89fe-4410-b5ed-109d962b4ae7}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
+      <Implementation><ST><![CDATA[IF _manualReq THEN
+    _manualReq := FALSE;
+    Command := _manualCmd;
+END_IF
+IF (Command <> E_PusherCommand.PUSH) AND (Command <> E_PusherCommand.RETRACT) THEN
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'project.starter.unsupportedPusherCommand');
+    RETURN;
+END_IF
+IF Cylinder.Error THEN
+    _M_RollupFault();
+    // Keep the child first-out available until the inherited operator reset releases it.
+    RETURN;
+END_IF
+IF _M_RollupHold() THEN RETURN; END_IF
+IF Command = E_PusherCommand.PUSH THEN
+    _M_TagCommand(Id := 1, Label := 'project.starter.push');
+ELSE
+    _M_TagCommand(Id := 2, Label := 'std.command.retract');
+END_IF
+CASE _step OF
+    10:
+        Cylinder.Abort := FALSE;
+        Cylinder.Command := SEL(Command = E_PusherCommand.PUSH,
+            E_CylinderCommand.RETRACT, E_CylinderCommand.EXTEND);
+        Cylinder.Execute := TRUE;
+        _step := 20;
+    20:
+        IF Cylinder.Done THEN
+            Cylinder.Execute := FALSE;
+            IF Command = E_PusherCommand.PUSH THEN
+                _step := 30;
+            ELSE
+                OutCmd.Confirmed := TRUE;
+                _M_Complete();
+            END_IF
+        END_IF
+    30:
+        _dwell(IN := TRUE, PT := ParCfg.Dwell);
+        IF _dwell.Q THEN
+            _dwell(IN := FALSE);
+            _step := 40;
+        END_IF
+    40:
+        Cylinder.Abort := FALSE;
+        Cylinder.Command := E_CylinderCommand.RETRACT;
+        Cylinder.Execute := TRUE;
+        _step := 50;
+    50:
+        IF Cylinder.Done THEN
+            Cylinder.Execute := FALSE;
+            OutCmd.Confirmed := TRUE;
+            _M_Complete();
+        END_IF
+ELSE
+    _M_Fault(E_Reason.STEP_STALLED, 'std.error.undefinedStep');
+END_CASE]]></ST></Implementation>
+    </Method>
+      <Method Name="_M_OnConfigWrite" Id="{adbe245d-4ff5-40ba-80fc-822fc0e07ab1}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_OnConfigWrite : BOOL
+VAR_INPUT
+    WriteKey : STRING(160);
+    TextValue : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_OnConfigWrite := SUPER^._M_OnConfigWrite(WriteKey := WriteKey, TextValue := TextValue)
+    AND (M_ManualActivePath() = '');]]></ST></Implementation>
+    </Method>
+    <Method Name="M_ApplyConfigWrite" Id="{1452cbc5-b645-40e1-8d73-be4c4b09c911}">
+      <Declaration><![CDATA[METHOD M_ApplyConfigWrite : BOOL
+VAR_INPUT
+    Scope : STRING(255);
+    WriteKey : STRING(160);
+    Revision : UDINT;
+    TextValue : STRING(255);
+    RootReady : BOOL;
+END_VAR
+VAR
+    before : TIME;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[before := ParCfg.Dwell;
+M_ApplyConfigWrite := SUPER^.M_ApplyConfigWrite(Scope := Scope, WriteKey := WriteKey,
+    Revision := Revision, TextValue := TextValue, RootReady := RootReady);
+IF M_ApplyConfigWrite AND (WriteKey = 'pusher.dwell') AND (_store <> 0) THEN
+    M_ApplyConfigWrite := _store.Save(ModelCode := _activeModel, RecipeKey := 'PusherEM',
+        pData := ADR(ParCfg), Size := SIZEOF(ParCfg));
+    IF NOT M_ApplyConfigWrite THEN ParCfg.Dwell := before; END_IF
+END_IF]]></ST></Implementation>
+    </Method>
+</POU>
+</TcPlcObject>

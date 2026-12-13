@@ -1,0 +1,965 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_StaubliVal3Connector" Id="{148d5d06-5fd6-472d-bac6-13f4e37f8a5f}" SpecialFunc="None">
+    <Declaration><![CDATA[// Annex I I.3/I.5 - Staubli VAL3 connector: one conformant implementation of
+// I_RobotConnector, speaking a line protocol to a `fraktal_server` VAL3
+// application on the robot controller.
+//
+// WHY TCP AND NOT uniVAL/EtherCAT. Both are conformant behind this interface and
+// the parent Unit is unchanged either way (I.5), but only this one can be
+// developed and regression-tested with NO ARM: the Staubli Robotics Suite
+// Emulator answers the same TCP sockets as a real CS9 controller, whereas a
+// virtual controller cannot present an EtherCAT slave. uniVAL plc over EtherCAT
+// (Beckhoff TF5130) remains the production binding where cycle determinism
+// matters; this one is what makes O6 - commissioning before hardware - true for
+// a robot cell, and what S5.7 tests run against.
+//
+// A CONNECTOR, like FB_SimRobotConnector (Core §3.15.1): it is serviced by the
+// robot CM it is composed in (§3.15.3), so swapping the two changes a declaration
+// and not the module tree (I.5). Everything connector-shaped is INHERITED from
+// FB_DeviceConnectorBase - session, heartbeat, loss confirmation after
+// LinkTimeout, bounded reconnect with no self-resume (§3.15.2) - and the ASCII
+// framing and one-outstanding-request rule are FB_AsciiLink's, shared with the
+// device CMs (§1.1 O9). This type adds only the robot protocol.
+//
+// PROTOCOL (ASCII, one line per message, terminator from ParCfg):
+//   request   <CMD>[,<arg>]...
+//   response  <CMD>,OK[,<payload>]...   accepted / completed
+//             <CMD>,ERR,<code>,<text>   refused or faulted by the controller
+//   status    STA[,<out1>,...,<outN>]   the poll carries the to-robot user signals
+//             STA,OK,<busy>,<ref>,<mode>,<area>,<prot>,<resumable>,<x>,<y>,<z>,
+//                    <rx>,<ry>,<rz>,<power>,<pathIdx>,<due>,<in1>,...,<inN>
+//   <power>, <pathIdx>, <due> and the user values are appended fields: a server
+//   that predates them omits them, which reads as drives not reported powered, no
+//   path progress (-1), nothing due and inputs 0. <due> is a bit set: 1 = brake
+//   test due, 2 = safe reference run due. Riding
+//   the status poll costs the user channel no request slot of its own, so it can
+//   never refuse a motion command for being busy.
+//   offer     CAP -> CAP,OK,<commands>,<jogAxes>,<userSignals>, asked once per
+//             session; <commands> bit n = E_RobotCommand n. A server that answers
+//             ERR, or nothing, leaves the set unreported, which filters nothing.
+//   routines  BRK (brake test), SRF (safe reference run); completion and verdict
+//             through the poll (<busy>, <due>).
+//   refusal codes this connector classifies: UNKNOWN_ID (point, list or pallet not
+//             taught) -> ROBOT_POINT_UNKNOWN; any other -> ROBOT_CONTROLLER_FAULT.
+//             The controller's own text travels verbatim either way (S8.2).
+// Commands are ID-ADDRESSED (I.1): a point, list, pallet, tool, frame or load is
+// named by its identifier and never by a coordinate. The single exception the
+// standard permits - a bounded offset correction for a runtime-located target
+// (I.8a) - is not implemented here yet and is not smuggled in.
+//
+// ONE ON THE WIRE, TWO WAITING. The link allows one outstanding request, but the
+// CM sends the speed and then the move in the same scan, and the heartbeat's STA
+// (or the once-per-session CAP) can hold the slot at that very scan. Requests
+// arriving while the slot is taken wait in a two-deep queue, oldest first, and go
+// out as the replies land; only a third is refused. (One waiting place was not
+// enough: with the poll on the wire the speed took it and the move was refused.)
+// Abort empties the queue first, so a stop never sits behind the move it stops.
+//
+// STATUS IS THE HEARTBEAT: every ParCfg.StatusPeriod the connector issues STA, so
+// MotionBusy/Referenced/ActualMode/CurrentArea/ProtectiveStop/Resumable/pose stay
+// current without the robot originating traffic, and a controller that stops
+// answering is declared lost after LinkTimeout rather than trusted forever.
+FUNCTION_BLOCK FB_StaubliVal3Connector EXTENDS FB_DeviceConnectorBase IMPLEMENTS I_RobotConnector, I_RobotRoutines
+VAR_INPUT
+    ParCfg : ST_StaubliConnParCfg;
+END_VAR
+VAR_OUTPUT
+    LinkState    : E_ByteChannelState;   // the transport, for diagnosis
+    LastResponse : STRING(255);          // the controller's last reply, verbatim
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _link        : FB_AsciiLink;
+    _busy        : BOOL;
+    _referenced  : BOOL;
+    _mode        : E_RobotOpMode;
+    _reqMode     : E_RobotOpMode;
+    _area        : DWORD;
+    _protStop    : BOOL;
+    _resumable   : BOOL;
+    _pose        : ST_RobotPose;
+    _ctrlMsg     : ST_Diagnostic;
+    _lastResult  : ST_Diagnostic;
+    _statusPend  : BOOL;   // the outstanding request is the heartbeat's STA
+    _hbReply     : BOOL;   // a well-formed reply arrived since the heartbeat asked
+    _power       : BOOL;   // drives reported powered (STA field 15)
+    _pathIdx     : DINT := -1;   // last completed path point (STA field 16); -1 = none
+    _userIn      : ARRAY[1..PL_Robot.MAX_USER_SIGNALS] OF LREAL;   // reported by the robot program
+    _userOut     : ARRAY[1..PL_Robot.MAX_USER_SIGNALS] OF LREAL;   // handed to it with every poll
+    _userOutCount : INT;   // highest to-robot index ever written; 0 = plain STA
+    _queue       : ARRAY[1..2] OF STRING(255);   // requests waiting for the slot, oldest first
+    _queued      : INT;           // how many are waiting (0..2)
+    _caps        : ST_RobotCapabilities;   // the controller's answer to CAP
+    _capAsked    : BOOL;          // CAP was sent on this session
+    _capPend     : BOOL;          // the outstanding request is CAP
+    _due         : DWORD;         // STA field 17: 1 = brake test due, 2 = safe reference due
+    _wireCmd     : STRING(16);    // keyword of the request on the wire; '' = none
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Cyclic();]]></ST>
+    </Implementation>
+      <Method Name="SetupLink" Id="{c6f5de91-c6a9-4cc1-9bf9-e1a86e3db4d8}">
+        <Declaration><![CDATA[// Wire identity and transport. Called once from the composition root (S3.11);
+// the robot CM then services the connector every scan (§3.15.3).
+METHOD SetupLink : BOOL
+VAR_INPUT
+    Name    : STRING(80);
+    Chan    : I_ByteChannel;
+    DevHost : STRING(80);
+    DevPort : UINT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[SetupLink := FALSE;
+Setup(Name := Name);
+IF (Chan = 0) OR (DevHost = '') THEN
+    _lastResult.ReasonCode  := PL_TcpDevReasons.DEV_CFG_INVALID;
+    _lastResult.Description := 'std.error.deviceConnectionNotConfigured';
+    _lastResult.SourcePath  := Name;
+    RETURN;
+END_IF
+ParCfg.Host := DevHost;
+ParCfg.Port := DevPort;
+SetupLink := _link.M_Bind(Chan := Chan);]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="Cyclic" Id="{baed0918-2248-4ecf-a74e-e80249f9963d}">
+        <Declaration><![CDATA[// Run the link and parse what it delivered, then let the base run the session,
+// the heartbeat and the bounded reconnect exactly as for any connector.
+METHOD Cyclic : BOOL
+VAR
+    evt : E_AsciiLinkEvent;
+    i   : INT;
+    noPose : ST_RobotPose;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_link.Terminator := ParCfg.Terminator;
+_link.RespTimeout := ParCfg.RespTimeout;
+HbPeriod := ParCfg.StatusPeriod;
+evt := _link.M_Tick();
+LinkState := _link.State;
+CASE evt OF
+    E_AsciiLinkEvent.NONE:
+        ;
+    E_AsciiLinkEvent.RESPONSE:
+        LastResponse := _link.LastResponse;
+        _M_OnResponse(Response := _link.Response);
+    E_AsciiLinkEvent.TIMEOUT:
+        // Judged by what was actually on the wire, not by flags a stray reply
+        // may have left behind: a command's timeout must never pass as the
+        // poll's or CAP's, or the command waits for ever without a reason.
+        IF _wireCmd = 'STA' THEN
+            // An unanswered heartbeat is not a fault by itself: it stays PENDING,
+            // and the base declares the link lost only after LinkTimeout (§3.15.2).
+            _statusPend := FALSE;
+        ELSIF _wireCmd = 'CAP' THEN
+            // An unanswered CAP leaves the set unreported. It is not a robot
+            // request, so it leaves no reason behind (I.3 LastResult).
+            _capPend := FALSE;
+        ELSE
+            // A command the controller never acknowledged: its own first-out, which
+            // the robot CM adopts verbatim (§8.2).
+            _lastResult.ReasonCode  := PL_TcpDevReasons.DEV_RESP_TIMEOUT;
+            _lastResult.Description := 'std.error.deviceResponseTimeout';
+            _lastResult.SourcePath  := Name;
+            _busy := FALSE;
+            _M_PurgeQueue();
+        END_IF
+        _wireCmd := '';
+    E_AsciiLinkEvent.OVERFLOW:
+        _M_Lost(Reason := E_Reason.DEVICE_PROTOCOL_ERROR, Text := 'std.error.deviceResponseOverflow');
+    E_AsciiLinkEvent.CHANNEL_FAULT:
+        _M_Lost(Reason := E_Reason.LINK_TIMEOUT, Text := 'std.error.transportChannelFault');
+ELSE
+    _M_Lost(Reason := E_Reason.DEVICE_PROTOCOL_ERROR, Text := 'std.error.byteChannelStateInvalid');
+END_CASE
+// The peer closed the socket: the session is gone now, not after a timeout.
+IF _sessionUp AND (LinkState = E_ByteChannelState.CLOSED) THEN
+    _M_Lost(Reason := E_Reason.LINK_TIMEOUT, Text := 'std.error.robotLinkDown');
+END_IF
+// The oldest waiting request goes out the moment the slot frees - before the
+// heartbeat can take it again.
+IF (_queued > 0) AND Linked AND NOT _link.Pending THEN
+    IF _M_Send(Text := _queue[1]) THEN
+        _statusPend := FALSE;
+        _queue[1] := _queue[2];
+        _queued := _queued - 1;
+    ELSE
+        // The send failed: what waits behind it depended on it, exactly as after
+        // an ERR or a timeout (a MOV must not follow a SPD that never went out).
+        _lastResult := _M_MakeLinkDiag();
+        _busy := FALSE;
+        _queue[1] := _queue[2];
+        _queued := _queued - 1;
+        _M_PurgeQueue();
+    END_IF
+END_IF
+Cyclic := SUPER^.Cyclic();
+// Ask once per session what the controller offers. Housekeeping like the poll,
+// not a robot request: it never touches LastResult or MotionBusy, and it waits
+// for a free slot rather than queueing ahead of a command.
+IF Linked AND NOT _capAsked AND NOT _link.Pending AND (_queued = 0) THEN
+    _capAsked := TRUE;
+    _capPend  := _M_Send(Text := 'CAP');
+    IF _capPend THEN
+        _statusPend := FALSE;
+    END_IF
+END_IF
+// A lost link invalidates every cached fact. Publishing a stale pose or a stale
+// "not in protective stop" while disconnected would be worse than publishing
+// nothing, because both read as positive statements about a robot we cannot see.
+IF NOT Linked THEN
+    _busy       := FALSE;
+    _referenced := FALSE;
+    _mode       := E_RobotOpMode.UNKNOWN;
+    _area       := 0;
+    _resumable  := FALSE;
+    _power      := FALSE;
+    _pose       := noPose;   // no pose is known; a stale one reads as where the arm is
+    _pathIdx    := -1;       // no path progress is known either
+    _queued     := 0;
+    _due        := 0;
+    _caps.Reported := FALSE;   // asked again on the next session
+    _capAsked   := FALSE;
+    _capPend    := FALSE;
+    FOR i := 1 TO PL_Robot.MAX_USER_SIGNALS DO
+        _userIn[i] := 0.0;
+    END_FOR
+END_IF]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_Open" Id="{4a7c2e91-5b3d-4f08-8e6a-1d9c3b7f2e45}">
+        <Declaration><![CDATA[METHOD PROTECTED _M_Open : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_statusPend := FALSE;
+_hbReply := FALSE;
+_M_Open := _link.M_Open(Host := ParCfg.Host, Port := ParCfg.Port);]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_Close" Id="{b92d5f14-7e6a-4c38-a1f9-6e0c8d2b4a73}">
+        <Declaration><![CDATA[METHOD PROTECTED _M_Close : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_link.M_Close();
+_wireCmd := '';
+_statusPend := FALSE;
+_queued := 0;
+_capPend := FALSE;
+_busy := FALSE;
+_M_Close := TRUE;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_HbStart" Id="{e1f68b3c-2a95-4d7e-9c04-7b5a3e8d1f26}">
+        <Declaration><![CDATA[// The heartbeat IS the status poll. With a command reply still outstanding the
+// slot is taken, so that reply is awaited instead: any well-formed reply proves the
+// controller alive, and the one-outstanding-request rule is never broken by
+// housekeeping.
+METHOD PROTECTED _M_HbStart : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_hbReply := FALSE;
+IF _link.Pending THEN
+    _M_HbStart := TRUE;
+    RETURN;
+END_IF
+_M_HbStart := _M_Send(Text := _M_StatusRequest());
+_statusPend := _M_HbStart;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_HbPoll" Id="{5c3a9e27-8d14-4b6f-a2e1-0f7d6c9b3a58}">
+        <Declaration><![CDATA[METHOD PROTECTED _M_HbPoll : E_HbResult]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[IF _hbReply THEN
+    _M_HbPoll := E_HbResult.OK;
+    RETURN;
+END_IF
+// Nothing is answering this beat any more: its STA timed out, or the command reply
+// it waited for never came. Ask again as soon as the slot is free. Waiting on a
+// reply that can no longer arrive held the beat PENDING until LinkTimeout dropped
+// a controller that was answering every later request.
+IF NOT _link.Pending AND (_queued = 0) THEN
+    _statusPend := _M_Send(Text := _M_StatusRequest());
+END_IF
+_M_HbPoll := E_HbResult.PENDING;   // silence is judged by LinkTimeout in the base]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_OnResponse" Id="{eb7e03b9-de4a-4d32-a586-eb95e27bab48}">
+        <Declaration><![CDATA[// Parse one terminated reply. Status replies refresh the published facts; command
+// replies clear Busy or record the controller's own first-out.
+METHOD PROTECTED _M_OnResponse
+VAR_INPUT
+    Response : STRING(255);
+END_VAR
+VAR
+    _cmd  : STRING(16);
+    _stat : STRING(16);
+    i     : INT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[// Any well-formed reply is evidence the controller is alive (§3.15.2).
+_hbReply := TRUE;
+
+_cmd  := _M_Field(Response, 1);
+_stat := _M_Field(Response, 2);
+
+// A reply to anything but the request on the wire is stray - a late answer to a
+// request that already timed out. It proves the controller alive and nothing else:
+// taken as the current request's, a late MOV,OK would accept a SPD, a late STA would
+// publish a status from before the command, and a CAP flag would stay set.
+IF _cmd <> _wireCmd THEN
+    // The link took that line as the reply and freed the slot. The request on the
+    // wire is still unanswered: re-arm it, so it still times out and nothing else
+    // is sent before its own reply (review H1).
+    IF _wireCmd <> '' THEN
+        _link.M_Rearm();
+    END_IF
+    RETURN;
+END_IF
+_wireCmd := '';
+
+IF _cmd = 'CAP' THEN
+    // CAP,OK,<commands>,<jogAxes>,<userSignals>. A refusal - a server that
+    // predates the question - leaves the set unreported: nothing is filtered,
+    // and the controller's own refusals stay the authority.
+    _capPend := FALSE;
+    _statusPend := FALSE;
+    IF _stat = 'OK' THEN
+        _caps.Commands    := TO_LWORD(STRING_TO_LINT(_M_Field(Response, 3)));
+        _caps.JogAxes     := DINT_TO_INT(STRING_TO_DINT(_M_Field(Response, 4)));
+        _caps.UserSignals := DINT_TO_INT(STRING_TO_DINT(_M_Field(Response, 5)));
+        _caps.Reported    := TRUE;
+    END_IF
+    RETURN;
+END_IF
+
+IF _cmd = 'STA' THEN
+    // STA,OK,<busy>,... only. A status reply that is not OK carries no status:
+    // reading its fields would publish zeros (not busy, not referenced, mode
+    // UNKNOWN) as if the controller had reported them, and an STA error is the
+    // poll's, never the command's - it must not become the command's first-out.
+    _statusPend := FALSE;
+    IF _stat <> 'OK' THEN
+        RETURN;
+    END_IF
+    // A status that left the controller BEFORE a waiting request was sent says
+    // nothing about that request: with SPD/MOV queued behind the poll, its
+    // <busy> = 0 is the arm before the move, and taking it cleared MotionBusy
+    // so the robot CM completed a move the controller had not yet received.
+    IF _queued = 0 THEN
+        _busy := (_M_Field(Response, 3) = '1');
+    END_IF
+    _referenced := (_M_Field(Response, 4) = '1');
+    _mode       := _M_ToMode(_M_Field(Response, 5));
+    _area       := DINT_TO_DWORD(STRING_TO_DINT(_M_Field(Response, 6)));
+    _protStop   := (_M_Field(Response, 7) = '1');
+    _resumable  := (_M_Field(Response, 8) = '1');
+    _pose.X     := STRING_TO_LREAL(_M_Field(Response, 9));
+    _pose.Y     := STRING_TO_LREAL(_M_Field(Response, 10));
+    _pose.Z     := STRING_TO_LREAL(_M_Field(Response, 11));
+    _pose.RX    := STRING_TO_LREAL(_M_Field(Response, 12));
+    _pose.RY    := STRING_TO_LREAL(_M_Field(Response, 13));
+    _pose.RZ    := STRING_TO_LREAL(_M_Field(Response, 14));
+    _power      := (_M_Field(Response, 15) = '1');
+    IF _M_Field(Response, 16) = '' THEN
+        _pathIdx := -1;
+    ELSE
+        _pathIdx := STRING_TO_DINT(_M_Field(Response, 16));
+    END_IF
+    _due        := DINT_TO_DWORD(STRING_TO_DINT(_M_Field(Response, 17)));
+    FOR i := 1 TO PL_Robot.MAX_USER_SIGNALS DO
+        _userIn[i] := STRING_TO_LREAL(_M_Field(Response, 17 + i));
+    END_FOR
+    RETURN;
+END_IF
+
+IF _stat = 'ERR' THEN
+    // The controller refused or faulted. Carry ITS message verbatim rather than a
+    // paraphrase - a service technician needs the robot's own text (S8.2). The
+    // robot CM adopts it from LastResult as its first-out.
+    _ctrlMsg := _M_MakeCtrlDiag(Code := _M_Field(Response, 3),
+                                Text := _M_Field(Response, 4));
+    _lastResult := _ctrlMsg;
+    _busy := FALSE;
+    _statusPend := FALSE;
+    // What waited behind the refused request depended on it: a MOV queued after a
+    // refused SPD would otherwise go out on this very scan, without its speed
+    // ceiling. A stop or power-off that waits is kept.
+    _M_PurgeQueue();
+    RETURN;
+END_IF
+
+// A command reply. The robot has ACCEPTED it; completion is observed through the
+// status poll, so a long path does not hold the request slot for its duration.
+_statusPend := FALSE;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_Send" Id="{544e8aa0-6da8-4ca3-92e1-662e8dea43aa}">
+        <Declaration><![CDATA[// Every request goes out here, so the keyword of the one on the wire is always
+// known and each reply or timeout is matched to it (_M_OnResponse, Cyclic).
+METHOD PRIVATE _M_Send : BOOL
+VAR_INPUT
+    Text : STRING(255);
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_M_Send := _link.M_Send(Text := Text);
+IF _M_Send THEN
+    _wireCmd := _M_Field(Text, 1);
+END_IF]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_PurgeQueue" Id="{0b2e4ffa-6db7-4aa8-b744-3d233c16ad31}">
+        <Declaration><![CDATA[// Drop the requests waiting behind one the controller refused or never answered,
+// keeping only those that take motion or power AWAY (ABT, INT, PWR,0): a stop must
+// never be lost because the request ahead of it failed.
+METHOD PRIVATE _M_PurgeQueue
+VAR
+    i    : INT;
+    kept : INT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[kept := 0;
+FOR i := 1 TO _queued DO
+    IF (_queue[i] = 'ABT') OR (_queue[i] = 'INT') OR (_queue[i] = 'PWR,0') THEN
+        kept := kept + 1;
+        _queue[kept] := _queue[i];
+    END_IF
+END_FOR
+_queued := kept;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_Request" Id="{e5e3fff0-dd2d-4ce2-a901-18cf94100a4d}">
+        <Declaration><![CDATA[// Issue one ID-addressed request. FALSE = refused outright, with LastResult set,
+// which is what the CM turns into a first-out (S5.6).
+METHOD PRIVATE _M_Request : BOOL
+VAR_INPUT
+    Text : STRING(255);
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_M_Request := FALSE;
+IF NOT Linked THEN
+    _lastResult := _M_MakeLinkDiag();
+    RETURN;
+END_IF
+IF _link.Pending OR (_queued > 0) THEN
+    // The slot is taken (or others wait first): join the queue. A third waiting
+    // request is refused rather than silently dropped.
+    IF _queued >= 2 THEN
+        _lastResult := _M_MakeLinkDiag();
+        RETURN;
+    END_IF
+    _queued := _queued + 1;
+    _queue[_queued] := Text;
+ELSIF NOT _M_Send(Text := Text) THEN
+    _lastResult := _M_MakeLinkDiag();
+    RETURN;
+ELSE
+    _statusPend := FALSE;
+END_IF
+// Accepted for sending: this request has no reason against it (I.3 LastResult).
+// A reply ERR sets one; a stale reason from an EARLIER request must not be
+// adopted as this one's.
+_lastResult.ReasonCode  := E_Reason.NONE;
+_lastResult.Description := '';
+_lastResult.SourcePath  := Name;
+_busy := TRUE;
+_M_Request := TRUE;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_Field" Id="{2419b959-478b-45c5-b8bd-e7eae777b749}">
+        <Declaration><![CDATA[// n-th comma-separated field of a response, 1-based; '' when absent. Bounded and
+// allocation-free (O10).
+METHOD PRIVATE _M_Field : STRING(64)
+VAR_INPUT
+    Text : STRING(255);
+    N    : INT;
+END_VAR
+VAR
+    i, count, start, len_ : INT;
+    ch : STRING(1);
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_M_Field := '';
+count := 1;
+start := 1;
+len_ := LEN(Text);
+FOR i := 1 TO len_ DO
+    ch := MID(Text, 1, i);
+    IF ch = ',' THEN
+        IF count = N THEN
+            _M_Field := MID(Text, i - start, start);
+            RETURN;
+        END_IF
+        count := count + 1;
+        start := i + 1;
+    END_IF
+END_FOR
+IF count = N THEN
+    _M_Field := MID(Text, len_ - start + 1, start);
+END_IF]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_ToMode" Id="{29bb4005-178d-47ae-a9a5-2d09792c0ea9}">
+        <Declaration><![CDATA[// Controller mode text -> E_RobotOpMode. Anything unrecognised is UNKNOWN, never
+// a permissive mode: an unparsed reply must not read as "auto is granted".
+METHOD PRIVATE _M_ToMode : E_RobotOpMode
+VAR_INPUT
+    ModeText : STRING(64);
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[IF ModeText = 'AUTO' THEN
+    _M_ToMode := E_RobotOpMode.AUTO_REMOTE;
+ELSIF ModeText = 'MANR' THEN
+    _M_ToMode := E_RobotOpMode.MANUAL_REDUCED;
+ELSIF ModeText = 'MANH' THEN
+    _M_ToMode := E_RobotOpMode.MANUAL_HIGH;
+ELSE
+    _M_ToMode := E_RobotOpMode.UNKNOWN;
+END_IF]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_MakeCtrlDiag" Id="{d519db20-deb7-4591-bca1-846188b4f473}">
+        <Declaration><![CDATA[// Wrap the controller's own error into a Fraktal diagnostic without translating it.
+METHOD PRIVATE _M_MakeCtrlDiag : ST_Diagnostic
+VAR_INPUT
+    Code : STRING(64);
+    Text : STRING(64);
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[// One classification, by the controller's own code: an untaught ID is a
+// configuration fact with its own reason, everything else is the controller's.
+IF Code = 'UNKNOWN_ID' THEN
+    _M_MakeCtrlDiag.ReasonCode := PL_ModuleReasons.ROBOT_POINT_UNKNOWN;
+ELSE
+    _M_MakeCtrlDiag.ReasonCode := PL_ModuleReasons.ROBOT_CONTROLLER_FAULT;
+END_IF
+_M_MakeCtrlDiag.Description := CONCAT(CONCAT(Code, ' '), Text);
+_M_MakeCtrlDiag.SourcePath  := Name;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_MakeLinkDiag" Id="{6e83df8a-719c-4ade-9443-312017ac002f}">
+        <Declaration><![CDATA[// The link is the reason a request was refused; reuse the Framework band rather
+// than minting a robot code for a transport fact (Annex D).
+METHOD PRIVATE _M_MakeLinkDiag : ST_Diagnostic]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_M_MakeLinkDiag.ReasonCode  := E_Reason.LINK_TIMEOUT;
+_M_MakeLinkDiag.Description := 'std.error.robotLinkDown';
+_M_MakeLinkDiag.SourcePath  := Name;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="PowerOn" Id="{bbd99df2-eba9-4dfc-88ab-75ad65d57d61}">
+        <Declaration><![CDATA[METHOD PowerOn : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[PowerOn := _M_Request('PWR,1');]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="PowerOff" Id="{55270009-dace-45f8-8f1e-10268c8359a5}">
+        <Declaration><![CDATA[METHOD PowerOff : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[PowerOff := _M_Request('PWR,0');]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="Home" Id="{5f449656-2352-4bf8-aba9-b50defe8f7ef}">
+        <Declaration><![CDATA[METHOD Home : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Home := _M_Request('HOME');]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="MoveToPoint" Id="{7f11d6f5-f3ca-4b5d-b5a0-eb0f3261cea3}">
+        <Declaration><![CDATA[METHOD MoveToPoint : BOOL
+VAR_INPUT
+    PointId : DWORD;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[MoveToPoint := _M_Request(CONCAT('MOV,', DWORD_TO_STRING(PointId)));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="RunPath" Id="{04b0ab0c-3312-4a06-b1d8-a7965da81da9}">
+        <Declaration><![CDATA[METHOD RunPath : BOOL
+VAR_INPUT
+    ListId   : DWORD;
+    StartIdx : DINT;
+    EndIdx   : DINT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[RunPath := _M_Request(CONCAT(CONCAT(CONCAT(CONCAT(CONCAT(
+    'PTH,', DWORD_TO_STRING(ListId)), ','), DINT_TO_STRING(StartIdx)), ','),
+    DINT_TO_STRING(EndIdx)));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="Interrupt" Id="{327c88cb-1c44-44b0-ae81-226778fe9147}">
+        <Declaration><![CDATA[METHOD Interrupt : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Interrupt := _M_Request('INT');]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="Resume" Id="{59a5e84a-60c3-4452-98ad-d7b2a0090c74}">
+        <Declaration><![CDATA[METHOD Resume : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[// Refuse rather than execute when the arm has left the retained path (I.4b).
+IF NOT _resumable THEN
+    _lastResult.ReasonCode  := PL_ModuleReasons.ROBOT_RESUME_INVALID;
+    _lastResult.Description := 'std.error.robotResumeInvalid';
+    _lastResult.SourcePath  := Name;
+    Resume := FALSE;
+    RETURN;
+END_IF
+Resume := _M_Request('RES');]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="Abort" Id="{7a25c84d-c5d6-4caa-9b67-4021e7088ac1}">
+        <Declaration><![CDATA[METHOD Abort : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[// A stop never waits behind the move it stops: whatever was queued is dropped,
+// except what itself takes motion or power away (a queued PWR,0 survives, M4).
+_M_PurgeQueue();
+Abort := _M_Request('ABT');
+_busy := FALSE;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="ResetController" Id="{0f479641-7552-4115-836c-726980761004}">
+        <Declaration><![CDATA[METHOD ResetController : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[ResetController := _M_Request('RST');]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="RequestMode" Id="{eea2ae8b-2d1d-4c73-b27d-2443d7f719e2}">
+        <Declaration><![CDATA[METHOD RequestMode : BOOL
+VAR_INPUT
+    Mode : E_RobotOpMode;
+END_VAR
+VAR
+    _s : STRING(8);
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[CASE Mode OF
+    E_RobotOpMode.AUTO_REMOTE:    _s := 'AUTO';
+    E_RobotOpMode.MANUAL_REDUCED: _s := 'MANR';
+    E_RobotOpMode.MANUAL_HIGH:    _s := 'MANH';
+ELSE
+    // Requesting UNKNOWN is meaningless and must not reach the controller. The
+    // refusal carries its reason, as every refusal must (I.3 LastResult).
+    _lastResult.ReasonCode  := PL_ModuleReasons.ROBOT_MODE_NOT_PERMITTED;
+    _lastResult.Description := 'std.error.robotModeNotPermitted';
+    _lastResult.SourcePath  := Name;
+    RequestMode := FALSE;
+    RETURN;
+END_CASE
+// Record what we ASKED for. ActualMode stays whatever the controller reports, so
+// an ungranted request stays visibly ungranted (I.4a(a)).
+_reqMode := Mode;
+RequestMode := _M_Request(CONCAT('MOD,', _s));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="SetTool" Id="{129e2a2e-a7c1-4ec4-8af9-f4bd07dfc4a6}">
+        <Declaration><![CDATA[METHOD SetTool : BOOL
+VAR_INPUT
+    ToolId : DWORD;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[SetTool := _M_Request(CONCAT('TOO,', DWORD_TO_STRING(ToolId)));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="SetFrame" Id="{c1c45f1f-4fbe-447a-9d6b-a8a6f0209775}">
+        <Declaration><![CDATA[METHOD SetFrame : BOOL
+VAR_INPUT
+    FrameId : DWORD;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[SetFrame := _M_Request(CONCAT('FRM,', DWORD_TO_STRING(FrameId)));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="SetPayload" Id="{35ef4ac1-97ef-4267-a95d-15585babd33d}">
+        <Declaration><![CDATA[METHOD SetPayload : BOOL
+VAR_INPUT
+    LoadId : DWORD;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[SetPayload := _M_Request(CONCAT('PLD,', DWORD_TO_STRING(LoadId)));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="Jog" Id="{76bf5120-d5cf-476e-acf6-48a865a9e98c}">
+        <Declaration><![CDATA[METHOD Jog : BOOL
+VAR_INPUT
+    Mode : E_RobotJogMode;
+    Axis : INT;
+    Dir  : INT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[// Jogging requires a manual mode on the CONTROLLER, not merely a PLC release:
+// the mode is what physically bounds the motion (I.4a(a)).
+IF (_mode <> E_RobotOpMode.MANUAL_REDUCED) AND (_mode <> E_RobotOpMode.MANUAL_HIGH) THEN
+    _lastResult.ReasonCode  := PL_ModuleReasons.ROBOT_MODE_NOT_PERMITTED;
+    _lastResult.Description := 'std.error.robotModeNotPermitted';
+    _lastResult.SourcePath  := Name;
+    Jog := FALSE;
+    RETURN;
+END_IF
+Jog := _M_Request(CONCAT(CONCAT(CONCAT(CONCAT(CONCAT(
+    'JOG,', DINT_TO_STRING(Mode)), ','), INT_TO_STRING(Axis)), ','),
+    INT_TO_STRING(Dir)));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="RunPallet" Id="{a95bf979-7b9b-4afb-a12c-79bf849afc6a}">
+        <Declaration><![CDATA[METHOD RunPallet : BOOL
+VAR_INPUT
+    PalletId : DWORD;
+    Nest     : DINT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[RunPallet := _M_Request(CONCAT(CONCAT(CONCAT(
+    'PAL,', DWORD_TO_STRING(PalletId)), ','), DINT_TO_STRING(Nest)));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="MoveTemplate" Id="{b797f910-7b11-46e1-a786-6cdd195a3c4e}">
+        <Declaration><![CDATA[METHOD MoveTemplate : BOOL
+VAR_INPUT
+    FromPosId : DWORD;
+    ToPosId   : DWORD;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[MoveTemplate := _M_Request(CONCAT(CONCAT(CONCAT(
+    'TPL,', DWORD_TO_STRING(FromPosId)), ','), DWORD_TO_STRING(ToPosId)));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="MoveFromArea" Id="{008dd993-f65f-4557-b03e-d598268a793f}">
+        <Declaration><![CDATA[METHOD MoveFromArea : BOOL
+VAR_INPUT
+    ToPosId : DWORD;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[MoveFromArea := _M_Request(CONCAT('ARE,', DWORD_TO_STRING(ToPosId)));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="SetSpeedScale" Id="{98f50278-213d-414d-8f96-c6d33430fcd0}">
+        <Declaration><![CDATA[METHOD SetSpeedScale : BOOL
+VAR_INPUT
+    Percent : REAL;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[IF (Percent < 0.0) OR (Percent > 100.0) THEN
+    _lastResult.ReasonCode  := PL_ModuleReasons.ROBOT_PARAM_OOR;
+    _lastResult.Description := 'std.error.robotSpeedScaleOutOfRange';
+    _lastResult.SourcePath  := Name;
+    SetSpeedScale := FALSE;
+    RETURN;
+END_IF
+SetSpeedScale := _M_Request(CONCAT('SPD,', _M_Num(Value := REAL_TO_LREAL(Percent))));]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_StatusRequest" Id="{1a70f706-97d1-42e3-a7ec-fc69715e9e19}">
+        <Declaration><![CDATA[// The status poll, carrying every to-robot user value written so far: level
+// semantics, re-sent each poll, so a reconnect restores them with no extra step.
+METHOD PRIVATE _M_StatusRequest : STRING(255)
+VAR
+    i : INT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_M_StatusRequest := 'STA';
+FOR i := 1 TO _userOutCount DO
+    _M_StatusRequest := CONCAT(CONCAT(_M_StatusRequest, ','), _M_Num(Value := _userOut[i]));
+END_FOR]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_Num" Id="{40064bff-1188-4436-8936-a109ea9d0ed9}">
+        <Declaration><![CDATA[// A user value on the wire: a whole number without a fraction (flags and
+// integers are exact), anything else as LREAL text.
+METHOD PRIVATE _M_Num : STRING(32)
+VAR_INPUT
+    Value : LREAL;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[IF (Value >= -2147483648.0) AND_THEN (Value <= 2147483647.0)
+    AND_THEN (Value = DINT_TO_LREAL(LREAL_TO_DINT(Value))) THEN
+    _M_Num := DINT_TO_STRING(LREAL_TO_DINT(Value));
+ELSE
+    _M_Num := LREAL_TO_STRING(Value);
+END_IF]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="WriteUserSignal" Id="{e64b4ed3-b170-46f1-880b-fc252684a0b3}">
+        <Declaration><![CDATA[// Recorded and sent with the next status poll. Not a robot request: LastResult
+// is left as it was, and no request slot is taken.
+METHOD WriteUserSignal : BOOL
+VAR_INPUT
+    Index : INT;
+    Value : LREAL;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[IF (NOT Linked) OR (Index < 1) OR (Index > PL_Robot.MAX_USER_SIGNALS) THEN
+    WriteUserSignal := FALSE;
+    RETURN;
+END_IF
+_userOut[Index] := Value;
+IF Index > _userOutCount THEN
+    _userOutCount := Index;
+END_IF
+WriteUserSignal := TRUE;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="UserSignal" Id="{03ea983e-2019-4190-a233-520854f0aec6}">
+        <Declaration><![CDATA[METHOD UserSignal : LREAL
+VAR_INPUT
+    Index : INT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[IF (Index < 1) OR (Index > PL_Robot.MAX_USER_SIGNALS) THEN
+    UserSignal := 0.0;
+    RETURN;
+END_IF
+UserSignal := _userIn[Index];]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="RunBrakeTest" Id="{d1b7611e-397e-451d-9683-48af0e1c340a}">
+        <Declaration><![CDATA[METHOD RunBrakeTest : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[RunBrakeTest := _M_Request('BRK');]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="RunSafeReference" Id="{e2b4265e-646d-4457-9c48-361b23405239}">
+        <Declaration><![CDATA[METHOD RunSafeReference : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[RunSafeReference := _M_Request('SRF');]]></ST>
+        </Implementation>
+      </Method>
+      <Property Name="BrakeTestDue" Id="{e33e3baa-faff-4a06-b24d-574e51514253}">
+        <Declaration><![CDATA[PROPERTY BrakeTestDue : BOOL]]></Declaration>
+        <Get Name="Get" Id="{0d25fd7b-1f1f-4b12-b77d-3838cdb95280}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[BrakeTestDue := (_due AND DWORD#1) <> 0;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="SafeReferenceDue" Id="{398e1981-0b16-48a2-a7b3-c36d76769506}">
+        <Declaration><![CDATA[PROPERTY SafeReferenceDue : BOOL]]></Declaration>
+        <Get Name="Get" Id="{942627ca-97f4-4541-bd67-69dee3c49f35}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[SafeReferenceDue := (_due AND DWORD#2) <> 0;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="Capabilities" Id="{f381e6d9-8a24-4747-b990-8b6cbf024bc1}">
+        <Declaration><![CDATA[PROPERTY Capabilities : ST_RobotCapabilities]]></Declaration>
+        <Get Name="Get" Id="{59f829d2-a281-4857-9e98-a289a5e92cbc}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[Capabilities := _caps;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="PathIndex" Id="{30cc0fb0-79b2-42f2-bec5-e2246c1b9cca}">
+        <Declaration><![CDATA[PROPERTY PathIndex : DINT]]></Declaration>
+        <Get Name="Get" Id="{fc0ddd12-eb5c-4389-97da-adc7a642c673}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[PathIndex := _pathIdx;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="ArmPowerOn" Id="{8d7edeaa-ef08-4f82-8e93-7ee0a01ae201}">
+        <Declaration><![CDATA[PROPERTY ArmPowerOn : BOOL]]></Declaration>
+        <Get Name="Get" Id="{5fad7ff0-4a9b-48d0-8669-c04b5e9ac394}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[ArmPowerOn := _power;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="MotionBusy" Id="{f0956d54-6d38-48f0-9562-e484f5918809}">
+        <Declaration><![CDATA[// The ROBOT is moving. The base already owns Busy for its own command handshake;
+// conflating the two would make "is the arm moving" unanswerable.
+PROPERTY MotionBusy : BOOL]]></Declaration>
+        <Get Name="Get" Id="{a5381892-da6c-4060-99a7-114875be5e15}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[MotionBusy := _busy;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="Referenced" Id="{f6da5bbd-9170-46fe-aab6-4ba2d163df1f}">
+        <Declaration><![CDATA[PROPERTY Referenced : BOOL]]></Declaration>
+        <Get Name="Get" Id="{e4d5b359-438b-4310-af83-4702546b2dcf}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[Referenced := _referenced;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="ActualMode" Id="{89af3eb8-a92d-4ccd-98bd-6cb0964afaec}">
+        <Declaration><![CDATA[PROPERTY ActualMode : E_RobotOpMode]]></Declaration>
+        <Get Name="Get" Id="{280d8792-f34a-4c51-812b-f5e5a39ecaca}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[ActualMode := _mode;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="ActualPosition" Id="{3f97e406-bf94-4b90-8f90-d380f1ec8a44}">
+        <Declaration><![CDATA[PROPERTY ActualPosition : ST_RobotPose]]></Declaration>
+        <Get Name="Get" Id="{bfdc57d0-4645-4125-8e1d-5461943ae690}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[ActualPosition := _pose;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="ControllerMessage" Id="{db7e9172-e4a0-43b1-9b84-93f282013242}">
+        <Declaration><![CDATA[PROPERTY ControllerMessage : ST_Diagnostic]]></Declaration>
+        <Get Name="Get" Id="{ef80fc41-950d-4a20-b2c7-426cd57bc522}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[ControllerMessage := _ctrlMsg;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="CurrentArea" Id="{57b20bde-713f-4c6e-a7e5-838fa857a0b4}">
+        <Declaration><![CDATA[PROPERTY CurrentArea : DWORD]]></Declaration>
+        <Get Name="Get" Id="{38bfd89e-d8e1-4126-aa32-7ec41929589c}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[CurrentArea := _area;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="ProtectiveStop" Id="{60832d5a-56a5-4fcf-b9d2-86725d1e1509}">
+        <Declaration><![CDATA[PROPERTY ProtectiveStop : BOOL]]></Declaration>
+        <Get Name="Get" Id="{1dcc023c-0a2c-4c1c-9cc5-abc19da6b6bf}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[ProtectiveStop := _protStop;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="Resumable" Id="{c10d40f8-2956-48c3-af3f-f5e5e71f0541}">
+        <Declaration><![CDATA[PROPERTY Resumable : BOOL]]></Declaration>
+        <Get Name="Get" Id="{dbb1a353-2dba-49ac-b0d5-54f1a8bd5884}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[Resumable := _resumable;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+      <Property Name="LastResult" Id="{7dbf588b-8388-44db-bd78-d2b17a4d29c5}">
+        <Declaration><![CDATA[PROPERTY LastResult : ST_Diagnostic]]></Declaration>
+        <Get Name="Get" Id="{286175bc-89fc-47a8-a259-2b7d9f8d9c40}">
+          <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+          <Implementation>
+            <ST><![CDATA[LastResult := _lastResult;]]></ST>
+          </Implementation>
+        </Get>
+      </Property>
+  </POU>
+</TcPlcObject>

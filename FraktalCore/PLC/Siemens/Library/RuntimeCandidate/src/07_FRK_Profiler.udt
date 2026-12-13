@@ -1,0 +1,12 @@
+TYPE "FRK_Profiler"
+VERSION : 0.1
+   STRUCT
+      "LastCycle" {ExternalWritable := 'False'} : "FRK_CycleProfile";
+      "StepStats" {ExternalWritable := 'False'} : Array[1..8] of "ST_TimingRow";
+      "StatsTruncated" {ExternalWritable := 'False'} : Bool;
+      "LastCycleTime" {ExternalWritable := 'False'} : Time;
+      "MinCycleTime" {ExternalWritable := 'False'} : Time;
+      "History" {ExternalWritable := 'False'} : Array[1..60] of "ST_CycleSummary";
+      "HistoryHead" {ExternalWritable := 'False'} : Int;
+   END_STRUCT;
+END_TYPE

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_CellUnit" Id="{06fd2d2f-8d9b-4c5e-bfbf-d7fdd62e6ee3}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_CellUnit EXTENDS FB_UnitBase
+VAR_INPUT
+    ParCfg : ST_CellParCfg;
+    ParCmd : ST_CellParCmd;
+END_VAR
+VAR_OUTPUT
+    Pusher : FB_PusherEM;
+    OutCmd : ST_CellOutCmd;
+    OutImm : ST_CellOutImm;
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _autoSequence : FB_CellAuto;
+    {attribute 'OPC.UA.DA' := '0'}
+    _sfcAutoSequence : FB_SFC_CellAuto;
+    {attribute 'OPC.UA.DA' := '0'}
+    _ldAutoSequence : FB_LD_CellAuto;
+    {attribute 'OPC.UA.DA' := '0'}
+    _homeSequence : FB_CellHome;
+END_VAR
+VAR CONSTANT
+    // Which rendition of the AUTO chain runs. A constant on purpose: switching
+    // language is a source edit plus a download, never an online write, and the
+    // compiler drops the branches it does not select.
+    AUTO_SEQUENCE_LANGUAGE : E_RenditionLanguage := E_RenditionLanguage.STRUCTURED_TEXT;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
+    <Method Name="Setup" Id="{0d31e2c8-8c7d-4ed9-b6e2-4561eea1585f}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name : STRING(80);
+    HalRef : REFERENCE TO ST_CylinderHal;
+    Recipe : I_RecipeProvider;
+END_VAR
+VAR
+    Ok : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_SetName(Name);
+_M_SetPresentation(DisplayNameKey := 'project.starter.cell',
+    DescriptionKey := 'project.starter.cellDescription', TypeKey := 'project.starter.cell');
+Ok := Pusher.Setup(Name := CONCAT(Name, '.Pusher'), HalRef := HalRef, Recipe := Recipe);
+Ok := _M_Register(Child := Pusher) AND Ok;
+IF AUTO_SEQUENCE_LANGUAGE = E_RenditionLanguage.SEQUENTIAL_FUNCTION_CHART THEN
+    Ok := _sfcAutoSequence.Setup(Host := THIS^, Pusher := Pusher) AND Ok;
+ELSIF AUTO_SEQUENCE_LANGUAGE = E_RenditionLanguage.LADDER_DIAGRAM THEN
+    Ok := _ldAutoSequence.Setup(Host := THIS^, Pusher := Pusher) AND Ok;
+ELSE
+    Ok := _autoSequence.Setup(Host := THIS^, Pusher := Pusher) AND Ok;
+END_IF
+Ok := _homeSequence.Setup(Host := THIS^, Pusher := Pusher, OutCmd := OutCmd) AND Ok;
+Ok := SetMode(Mode := E_Mode.MANUAL) AND Ok;
+Setup := Ok;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Supports" Id="{0c235789-8c9d-4e86-b454-87dcb4b4f252}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Supports : BOOL
+VAR_INPUT
+    Mode : E_Mode;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_Supports := (Mode = E_Mode.MANUAL) OR (Mode = E_Mode.HOME) OR (Mode = E_Mode.AUTO);]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCyclic" Id="{4243095f-c0cc-4f33-a222-8032d5347cbf}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+OutImm.Homed := _M_State(Idx := 1, Key := 'project.starter.homed', Ok := Pusher.OutImm.Retracted);]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{b7b51055-d2bd-4b59-83bc-56c0921f4825}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+OutCmd.HomeCompleted := FALSE;
+_M_RestartSequences();]]></ST></Implementation>
+    </Method>
+    <Method Name="OnOperatorReset" Id="{9947f00f-33d6-4bb1-bdf6-c4d65a677033}">
+      <Declaration><![CDATA[METHOD PROTECTED OnOperatorReset : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnOperatorReset := SUPER^.OnOperatorReset();
+_M_RestartSequences();]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_AppendInterlocks" Id="{c9d86fb7-f115-45b1-a6cd-a6a53ec5665c}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_AppendInterlocks
+VAR_IN_OUT
+    Report : ST_ReleaseReport;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[SUPER^._M_AppendInterlocks(Report := Report);
+IF (ModeActive = E_Mode.AUTO) AND NOT Pusher.OutImm.Retracted THEN
+    _M_AddReason(Report := Report, Text := 'project.starter.requiresHome',
+        Reason := E_Reason.INTERLOCK_DROPPED, Kind := E_ReleaseKind.INTERLOCK);
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{5156dff6-c074-4f5a-8298-6d16064429c3}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
+      <Implementation><ST><![CDATA[CASE ModeActive OF
+    E_Mode.AUTO: _M_SequenceAuto();
+    E_Mode.HOME: _homeSequence.M_Run();
+ELSE
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'project.starter.unsupportedMode');
+END_CASE]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_SequenceAuto" Id="{96b7563f-65e0-497b-bb6e-048fe8ad04ec}">
+      <Declaration><![CDATA[// Runs the selected AUTO rendition. An ST chain's body is its M_Run method; an
+// SFC or LD chain's body is the chart itself, so the instance call runs it.
+METHOD PROTECTED _M_SequenceAuto]]></Declaration>
+      <Implementation><ST><![CDATA[IF AUTO_SEQUENCE_LANGUAGE = E_RenditionLanguage.SEQUENTIAL_FUNCTION_CHART THEN
+    _sfcAutoSequence();
+ELSIF AUTO_SEQUENCE_LANGUAGE = E_RenditionLanguage.LADDER_DIAGRAM THEN
+    _ldAutoSequence();
+ELSE
+    _autoSequence.M_Run();
+END_IF]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

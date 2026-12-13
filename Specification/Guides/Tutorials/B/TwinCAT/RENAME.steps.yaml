@@ -1,0 +1,1144 @@
+{
+  "schema_version": 1,
+  "tutorial_id": "tc3-rename",
+  "title": "Copy the starter and rename it as your machine",
+  "track": "B",
+  "brand": "tc3",
+  "profile": "tc3-4026.24-x64-ads",
+  "guide": "Specification/Guides/Tutorials/B/TwinCAT/RENAME.md",
+  "slug": "tutorials/tc3-rename",
+  "status": "draft",
+  "fraktal_revision": "2e71974bd1b474c6f4a4afe3a65150b585229000",
+  "versions": {
+    "starter": "starter-tc3-v0.2.0",
+    "ide": "Visual Studio 2026 / TwinCAT XAE 3.1.4026.24",
+    "runtime": "3.1.4026.24",
+    "hmi": "Fraktal HMI source checkpoint 2e71974bd",
+    "target_class": "isolated TwinCAT usermode runtime; simulation; no linked physical I/O",
+    "libraries": {
+      "Fraktal_Core": "0.26.11.0",
+      "Fraktal_Modules": "0.18.1.0"
+    }
+  },
+  "introduction": "Start every machine from a copy of the starter, never from the downloaded folder itself. This chapter copies the folder in File Explorer, opens the copy, and renames the solution, the TwinCAT project and the PLC project to `MyMachine`. Use your own machine name wherever `MyMachine` appears. No code changes here, so the copy must still build at the end.\n\nDo [the unmodified starter walkthrough](STARTER.md) first. The IDE applies each rename to the files on disk: after Save All the folder holds `MyMachine.slnx`, `MyMachine.tsproj` and `MyMachine_PLC/MyMachine_PLC.plcproj`.\n\nAfter the PLC project folder is renamed, close the app and update the 16 `Compile Include` links and six `Folder Include` entries in `StarterTests.plcproj` from `Fraktal_Starter` to `MyMachine_PLC`. Keep the logical `Link` labels. The [hand-authoring exercise](../../../../../FraktalCore/PLC/TwinCAT/Starter/HAND_AUTHORING.md) explains how to verify those paths and rename the application root from Cell to Line.\n\nEvery action below has a stable capture ID. This draft has not completed screenshot review or second-person clean-machine acceptance.",
+  "source_inputs": {
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/FB_StarterIoDriver.TcPOU": "1038fa120ed6325026f1276828fb23584c3f7f1c48a824ae994601643c37cbab",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/GVL_StarterIO.TcGVL": "e3725898104a07172af99ca85dfa85ae753b8ddb23ca06b3f95a5ace2d9845df",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/MAIN.TcPOU": "04d3c4c34a6665f03c58f358de585eb1e9d0e4a2f56fdb887f2b994b87164ab1",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/FB_CellUnit.TcPOU": "d4387b58656ca505a5baf72672a6f12888fa4abd07f43b217574b9dfd1728b02",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Pusher/FB_PusherEM.TcPOU": "e7e68344a69313b0a819024a57fb80b63c235cb20f743a439dec06dfeaa156bd",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_CellAuto.TcPOU": "4a94133467362628ba760b76c300898387e91030f6d49c317e4802634d94765a",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_CellHome.TcPOU": "2596ba7b686a1540e5771ec4ea151902e812202b8d5ce52b1d242f6f2a9b5347",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/E_PusherCommand.TcDUT": "536149786181f01298c8aacc167a4adf21ba54ea8ba8428968089936867d9b1c",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_CellOutCmd.TcDUT": "afb539993b640767f1883daaf49a2721e65b59333257963aafa243083d53cfa8",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_CellOutImm.TcDUT": "14966eaeca2ad702372b263b3ded5b9a2e8325076f81d24bf6cfc1182368366d",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_CellParCfg.TcDUT": "68d9107d068331b338321acba20f6970d34609526fc88c7788a09c644f7590f6",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_CellParCmd.TcDUT": "7a1e0290487d96e05bcc635163744e21efd6985b839d2f55696a7b2afba9ea06",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherOutCmd.TcDUT": "b911d8777f641143c1f441ac4db46a2cbaa33171b124e5d88d916ea5b3ce2e24",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherOutImm.TcDUT": "571cb8764000459addeb3b5b8f08b03eae1f57356e2c1f0d780c0c29739eb8fd",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherParCfg.TcDUT": "6cbb9d618620d0fe52bb379d1821f737471fd613c46f00334f806ef2328ff8a4",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherParCmd.TcDUT": "f4c056072a01ead54e18ec8a5e0180c15339192d61128da304ab659bc8b9da1e",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/Fraktal_Starter.plcproj": "b6032fcdf8c88d838c382bc93e18875d816e79ad8d9a404e85002270d08c5372",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/PlcTask.TcTTO": "1e962ce094a2525ff109fa617db0326ba27937c8e6c21bb5fe849f0ea3fcf45e",
+    "FraktalCore/PLC/TwinCAT/Starter/Starter.slnx": "b327018971ae3b05ea9df833c9e4156777949832bdd0a4967e182e868caf5e14",
+    "FraktalCore/PLC/TwinCAT/Starter/Starter.tsproj": "398a80d169354c17c276d4a0ea55233fb100884cd60e8473e074719bae8b7b22",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests.plcproj": "0dbe99d19e81738f76ecc87d73a37b1f7af1ddd51f72a49c83e3b55886cdfa98",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests.slnx": "e7cf781169dc0c7a4899b1fa07632a7217446341029a2a3c0b8789e6c8e81e33",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests.tsproj": "706e3f4a531562d3579270332b9bd414337ce84aab438cb30b3bd0797d7333d5",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests/FB_Starter_Tests.TcPOU": "285e938c4b92c3e97f62412f5659aceeca4006c0a3fd4812fe9e8cd1ecdb37f3",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests/PRG_StarterTestRunner.TcPOU": "9271b11aaf908f0025badcdfb2bfef329ad23398fe078c8436e2510b7f361a32",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests/PlcTask.TcTTO": "0e20247b4d7972f40f437d1c37e470246e4d3ab0fe83d8e458b5ab7ce9d55c7a"
+  },
+  "environment": {
+    "profile_id": "tc3-capture-clean-v1",
+    "capture_language": "en-US",
+    "window_pixels": [
+      1600,
+      900
+    ],
+    "scale_factor": 1,
+    "theme": "vendor-default-light",
+    "synthetic_values": [
+      "SN-0001",
+      "FRAKTAL-DEV",
+      "127.0.0.1",
+      "127.0.0.1.1.1",
+      "3.4.7.0",
+      "1.0.0.0",
+      "SN-OOOI",
+      "SN-DDOI"
+    ],
+    "forbidden_text": [
+      "Fraktal-I5.0",
+      "SoftIndVM",
+      "WORKSTATION"
+    ]
+  },
+  "steps": [
+    {
+      "step_id": "tc3-rename-001",
+      "page_anchor": "tc3-rename-001",
+      "action": "In the IDE open File and click Close Solution.",
+      "starting_state": "Prerequisites complete",
+      "input_values": {},
+      "expected_result": "The IDE closes the solution, or first asks whether to save.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In the IDE open File and click Close Solution."
+      },
+      "expect_text": [
+        "Close Solution"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Close the starter solution",
+      "alt_text": "Close the starter solution: The IDE closes the solution, or first asks whether to save.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            36,
+            212,
+            254,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-002",
+      "page_anchor": "tc3-rename-002",
+      "action": "If Save changes to the following items? appears, click Save.",
+      "starting_state": "Expected result of tc3-rename-001",
+      "input_values": {},
+      "expected_result": "The solution closes and the Visual Studio start window returns.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "If Save changes to the following items? appears, click Save."
+      },
+      "expect_text": [
+        "Save changes"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Save pending changes",
+      "alt_text": "Save pending changes: The solution closes and the Visual Studio start window returns.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            603,
+            566,
+            120,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-004",
+      "page_anchor": "tc3-rename-004",
+      "action": "In File Explorer click the address bar and type the folder that contains the downloaded Starter folder.",
+      "starting_state": "Expected result of tc3-rename-002",
+      "input_values": {
+        "Address": "C:\\Fraktal\\Source\\Fraktal\\FraktalCore\\PLC\\TwinCAT"
+      },
+      "expected_result": "The address bar holds the path. Press Enter to go there.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In File Explorer click the address bar and type the folder that contains the downloaded Starter folder."
+      },
+      "expect_text": [
+        "TwinCAT"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Go to the downloaded starter",
+      "alt_text": "Go to the downloaded starter: The address bar holds the path. Press Enter to go there.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            202,
+            48,
+            686,
+            32
+          ]
+        },
+        {
+          "blur": [
+            8,
+            140,
+            340,
+            550
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-005",
+      "page_anchor": "tc3-rename-005",
+      "action": "Click the Starter folder once, then press Ctrl+C.",
+      "starting_state": "Expected result of tc3-rename-004",
+      "input_values": {},
+      "expected_result": "Starter is selected and copied.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the Starter folder once, then press Ctrl+C."
+      },
+      "expect_text": [
+        "Starter"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Copy the Starter folder",
+      "alt_text": "Copy the Starter folder: Starter is selected and copied.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            377,
+            195,
+            598,
+            24
+          ]
+        },
+        {
+          "blur": [
+            8,
+            140,
+            340,
+            550
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-006",
+      "page_anchor": "tc3-rename-006",
+      "action": "Click the address bar, type the folder where you keep machine projects and press Enter.",
+      "starting_state": "Expected result of tc3-rename-005",
+      "input_values": {
+        "Address": "C:\\Fraktal\\Machines"
+      },
+      "expected_result": "The folder opens. Here it is still empty.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the address bar, type the folder where you keep machine projects and press Enter."
+      },
+      "expect_text": [
+        "Machines"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Go to your machines folder",
+      "alt_text": "Go to your machines folder: The folder opens. Here it is still empty.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            202,
+            48,
+            686,
+            32
+          ]
+        },
+        {
+          "blur": [
+            8,
+            140,
+            340,
+            550
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-007",
+      "page_anchor": "tc3-rename-007",
+      "action": "Press Ctrl+V.",
+      "starting_state": "Expected result of tc3-rename-006",
+      "input_values": {},
+      "expected_result": "A Starter folder appears.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Ctrl+V."
+      },
+      "expect_text": [
+        "Starter"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Paste the copy",
+      "alt_text": "Paste the copy: A Starter folder appears.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            377,
+            167,
+            598,
+            24
+          ]
+        },
+        {
+          "blur": [
+            8,
+            140,
+            340,
+            550
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-008",
+      "page_anchor": "tc3-rename-008",
+      "action": "Click the pasted Starter folder, press F2 and type the name.",
+      "starting_state": "Expected result of tc3-rename-007",
+      "input_values": {
+        "Folder name": "MyMachine"
+      },
+      "expected_result": "The name box holds MyMachine.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the pasted Starter folder, press F2 and type the name."
+      },
+      "expect_text": [
+        "MyMachine"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Type the machine name",
+      "alt_text": "Type the machine name: The name box holds MyMachine.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            377,
+            167,
+            598,
+            24
+          ]
+        },
+        {
+          "blur": [
+            8,
+            140,
+            340,
+            550
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-009",
+      "page_anchor": "tc3-rename-009",
+      "action": "Press Enter.",
+      "starting_state": "Expected result of tc3-rename-008",
+      "input_values": {},
+      "expected_result": "The folder is named MyMachine.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Enter."
+      },
+      "expect_text": [
+        "MyMachine"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Confirm the folder name",
+      "alt_text": "Confirm the folder name: The folder is named MyMachine.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            377,
+            167,
+            598,
+            24
+          ]
+        },
+        {
+          "blur": [
+            8,
+            140,
+            340,
+            550
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-010",
+      "page_anchor": "tc3-rename-010",
+      "action": "Double-click MyMachine.",
+      "starting_state": "Expected result of tc3-rename-009",
+      "input_values": {},
+      "expected_result": "Starter.slnx, Starter.tsproj and the Fraktal_Starter folder are still named after the starter.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Double-click MyMachine."
+      },
+      "expect_text": [
+        "Starter.slnx"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Look inside the copy",
+      "alt_text": "Look inside the copy: Starter.slnx, Starter.tsproj and the Fraktal_Starter folder are still named after the starter.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            377,
+            165,
+            598,
+            220
+          ]
+        },
+        {
+          "blur": [
+            8,
+            140,
+            340,
+            550
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-011",
+      "page_anchor": "tc3-rename-011",
+      "action": "In the Visual Studio start window click Open a project or solution.",
+      "starting_state": "Expected result of tc3-rename-010",
+      "input_values": {},
+      "expected_result": "The Open Project/Solution dialog appears.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In the Visual Studio start window click Open a project or solution."
+      },
+      "expect_text": [
+        "Open a project or solution"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the solution picker",
+      "alt_text": "Open the solution picker: The Open Project/Solution dialog appears.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1406,
+            117,
+            177,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-012",
+      "page_anchor": "tc3-rename-012",
+      "action": "Type the path of Starter.slnx inside your copy in File name, then click Open.",
+      "starting_state": "Expected result of tc3-rename-011",
+      "input_values": {
+        "File name": "C:\\Fraktal\\Machines\\MyMachine\\Starter.slnx"
+      },
+      "expected_result": "The copied solution starts loading.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Type the path of Starter.slnx inside your copy in File name, then click Open."
+      },
+      "expect_text": [
+        "File name",
+        "Open Project"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Enter the copied solution path",
+      "alt_text": "Enter the copied solution path: The copied solution starts loading.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            740,
+            549,
+            88,
+            26
+          ]
+        },
+        {
+          "blur": [
+            0,
+            117,
+            160,
+            395
+          ]
+        },
+        {
+          "blur": [
+            140,
+            42,
+            580,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-013",
+      "page_anchor": "tc3-rename-013",
+      "action": "Wait for Solution Explorer to fill.",
+      "starting_state": "Expected result of tc3-rename-012",
+      "input_values": {},
+      "expected_result": "Solution 'Starter' shows one TwinCAT project named Starter.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Wait for Solution Explorer to fill."
+      },
+      "expect_text": [
+        "Solution",
+        "Starter"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the copy is open",
+      "alt_text": "Check the copy is open: Solution 'Starter' shows one TwinCAT project named Starter.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            185,
+            340,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-014",
+      "page_anchor": "tc3-rename-014",
+      "action": "Right-click Solution 'Starter' and point at Rename.",
+      "starting_state": "Expected result of tc3-rename-013",
+      "input_values": {},
+      "expected_result": "Rename is highlighted in the context menu.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click Solution 'Starter' and point at Rename."
+      },
+      "expect_text": [
+        "Rename"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start renaming the solution",
+      "alt_text": "Start renaming the solution: Rename is highlighted in the context menu.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1259,
+            644,
+            334,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-015",
+      "page_anchor": "tc3-rename-015",
+      "action": "Click Rename and type the name.",
+      "starting_state": "Expected result of tc3-rename-014",
+      "input_values": {
+        "Solution name": "MyMachine"
+      },
+      "expected_result": "The name box holds MyMachine.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Rename and type the name."
+      },
+      "expect_text": [
+        "Solution Explorer"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Type the solution name",
+      "alt_text": "Type the solution name: The name box holds MyMachine.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            185,
+            340,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-016",
+      "page_anchor": "tc3-rename-016",
+      "action": "Press Enter.",
+      "starting_state": "Expected result of tc3-rename-015",
+      "input_values": {},
+      "expected_result": "The top node reads Solution 'MyMachine'.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Enter."
+      },
+      "expect_text": [
+        "MyMachine"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Confirm the solution name",
+      "alt_text": "Confirm the solution name: The top node reads Solution 'MyMachine'.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            185,
+            340,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-017",
+      "page_anchor": "tc3-rename-017",
+      "action": "Right-click the TwinCAT project Starter beneath the solution and point at Rename.",
+      "starting_state": "Expected result of tc3-rename-016",
+      "input_values": {},
+      "expected_result": "Rename is highlighted in the context menu.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click the TwinCAT project Starter beneath the solution and point at Rename."
+      },
+      "expect_text": [
+        "Rename"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start renaming the TwinCAT project",
+      "alt_text": "Start renaming the TwinCAT project: Rename is highlighted in the context menu.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1259,
+            461,
+            324,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-018",
+      "page_anchor": "tc3-rename-018",
+      "action": "Click Rename and type the name.",
+      "starting_state": "Expected result of tc3-rename-017",
+      "input_values": {
+        "Project name": "MyMachine"
+      },
+      "expected_result": "The name box holds MyMachine.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Rename and type the name."
+      },
+      "expect_text": [
+        "MyMachine"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Type the project name",
+      "alt_text": "Type the project name: The name box holds MyMachine.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            209,
+            340,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-019",
+      "page_anchor": "tc3-rename-019",
+      "action": "Press Enter.",
+      "starting_state": "Expected result of tc3-rename-018",
+      "input_values": {},
+      "expected_result": "The project node and the title bar read MyMachine.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Enter."
+      },
+      "expect_text": [
+        "MyMachine"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Confirm the project name",
+      "alt_text": "Confirm the project name: The project node and the title bar read MyMachine.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            209,
+            340,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-020",
+      "page_anchor": "tc3-rename-020",
+      "action": "Click the arrow beside PLC.",
+      "starting_state": "Expected result of tc3-rename-019",
+      "input_values": {},
+      "expected_result": "The PLC project Fraktal_Starter appears.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the arrow beside PLC."
+      },
+      "expect_text": [
+        "Fraktal_Starter"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Expand the PLC branch",
+      "alt_text": "Expand the PLC branch: The PLC project Fraktal_Starter appears.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            281,
+            340,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-021",
+      "page_anchor": "tc3-rename-021",
+      "action": "Right-click Fraktal_Starter beneath PLC and point at Rename.",
+      "starting_state": "Expected result of tc3-rename-020",
+      "input_values": {},
+      "expected_result": "Rename is highlighted in the context menu.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click Fraktal_Starter beneath PLC and point at Rename."
+      },
+      "expect_text": [
+        "Rename"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start renaming the PLC project",
+      "alt_text": "Start renaming the PLC project: Rename is highlighted in the context menu.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1259,
+            499,
+            305,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-022",
+      "page_anchor": "tc3-rename-022",
+      "action": "Click Rename and type the name.",
+      "starting_state": "Expected result of tc3-rename-021",
+      "input_values": {
+        "PLC project name": "MyMachine_PLC"
+      },
+      "expected_result": "The name box holds MyMachine_PLC.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Rename and type the name."
+      },
+      "expect_text": [
+        "Solution Explorer"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Type the PLC project name",
+      "alt_text": "Type the PLC project name: The name box holds MyMachine_PLC.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            305,
+            340,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-023",
+      "page_anchor": "tc3-rename-023",
+      "action": "Press Enter, read the TwinCAT PLC Control warning, then click Yes.",
+      "starting_state": "Expected result of tc3-rename-022",
+      "input_values": {},
+      "expected_result": "The warning says a renamed application needs an online change. Nothing is online yet, so Yes is correct.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Enter, read the TwinCAT PLC Control warning, then click Yes."
+      },
+      "expect_text": [
+        "rename an application"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Accept the rename warning",
+      "alt_text": "Accept the rename warning: The warning says a renamed application needs an online change. Nothing is online yet, so Yes is correct.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            983,
+            661,
+            75,
+            23
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-024",
+      "page_anchor": "tc3-rename-024",
+      "action": "Wait for Solution Explorer to refresh.",
+      "starting_state": "Expected result of tc3-rename-023",
+      "input_values": {},
+      "expected_result": "The PLC project, its Project node and its Instance node read MyMachine_PLC.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Wait for Solution Explorer to refresh."
+      },
+      "expect_text": [
+        "MyMachine_PLC"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the PLC project name",
+      "alt_text": "Check the PLC project name: The PLC project, its Project node and its Instance node read MyMachine_PLC.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            305,
+            340,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-025",
+      "page_anchor": "tc3-rename-025",
+      "action": "Open File and click Save All.",
+      "starting_state": "Expected result of tc3-rename-024",
+      "input_values": {},
+      "expected_result": "The IDE writes the renamed solution and projects to disk.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open File and click Save All."
+      },
+      "expect_text": [
+        "Save All"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Save everything",
+      "alt_text": "Save everything: The IDE writes the renamed solution and projects to disk.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            36,
+            337,
+            309,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-026",
+      "page_anchor": "tc3-rename-026",
+      "action": "Look at Solution Explorer after saving.",
+      "starting_state": "Expected result of tc3-rename-025",
+      "input_values": {},
+      "expected_result": "Solution, TwinCAT project and PLC project all carry the new names.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at Solution Explorer after saving."
+      },
+      "expect_text": [
+        "MyMachine"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the saved tree",
+      "alt_text": "Check the saved tree: Solution, TwinCAT project and PLC project all carry the new names.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            185,
+            340,
+            150
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-027",
+      "page_anchor": "tc3-rename-027",
+      "action": "Open Build and click Build Solution.",
+      "starting_state": "Expected result of tc3-rename-026",
+      "input_values": {},
+      "expected_result": "The build starts.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Build and click Build Solution."
+      },
+      "expect_text": [
+        "Build Solution"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Build the renamed solution",
+      "alt_text": "Build the renamed solution: The build starts.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            231,
+            34,
+            345,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-028",
+      "page_anchor": "tc3-rename-028",
+      "action": "Open Output and select Build in Show output from.",
+      "starting_state": "Expected result of tc3-rename-027",
+      "input_values": {},
+      "expected_result": "The Build pane ends with 2 succeeded or up-to-date, 0 failed.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Output and select Build in Show output from."
+      },
+      "expect_text": [
+        "succeeded",
+        "Build started"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the build result",
+      "alt_text": "Read the build result: The Build pane ends with 2 succeeded or up-to-date, 0 failed.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            10,
+            756,
+            1210,
+            70
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              14,
+              766,
+              640,
+              48
+            ],
+            "to": [
+              180,
+              420
+            ],
+            "scale": 2
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "tc3-rename-029",
+      "page_anchor": "tc3-rename-029",
+      "action": "Return to File Explorer and press F5.",
+      "starting_state": "Expected result of tc3-rename-028",
+      "input_values": {},
+      "expected_result": "The folder holds MyMachine.slnx, MyMachine.tsproj and MyMachine_PLC.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.0",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Return to File Explorer and press F5."
+      },
+      "expect_text": [
+        "MyMachine.slnx",
+        "MyMachine_PLC"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the files on disk",
+      "alt_text": "Check the files on disk: The folder holds MyMachine.slnx, MyMachine.tsproj and MyMachine_PLC.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            377,
+            165,
+            598,
+            240
+          ]
+        },
+        {
+          "blur": [
+            8,
+            140,
+            340,
+            550
+          ]
+        }
+      ]
+    }
+  ]
+}

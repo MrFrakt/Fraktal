@@ -1,0 +1,51 @@
+// Simulated double-acting cylinder: coils move a position, end positions give feedback.
+FUNCTION_BLOCK "FB_CylinderSim"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    TravelTime {ExternalWritable := 'False'} : Time;
+    Blocked {ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_IN_OUT
+    Hal : "ST_CylinderHal";
+END_VAR
+VAR
+    Initialized {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    LastMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    PositionMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+END_VAR
+VAR_TEMP
+    TravelMs : DInt;
+    DeltaWide : UDInt;
+    DeltaMs : DInt;
+END_VAR
+BEGIN
+    #TravelMs := TIME_TO_DINT(#TravelTime);
+    IF #TravelMs < 1 THEN
+        #TravelMs := 1;
+    END_IF;
+    #DeltaWide := "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #LastMs);
+    #LastMs := "FRK_Clock".NowMs;
+    IF NOT #Initialized THEN
+        #Initialized := TRUE;
+        #PositionMs := 0;
+        #DeltaWide := 0;
+    END_IF;
+    IF #DeltaWide > DINT_TO_UDINT(#TravelMs) THEN
+        #DeltaMs := #TravelMs;
+    ELSE
+        #DeltaMs := UDINT_TO_DINT(#DeltaWide);
+    END_IF;
+    IF #Hal.CoilExtend AND NOT #Hal.CoilRetract THEN
+        #PositionMs := #PositionMs + #DeltaMs;
+    ELSIF #Hal.CoilRetract AND NOT #Hal.CoilExtend THEN
+        #PositionMs := #PositionMs - #DeltaMs;
+    END_IF;
+    IF #PositionMs < 0 THEN
+        #PositionMs := 0;
+    ELSIF #PositionMs > #TravelMs THEN
+        #PositionMs := #TravelMs;
+    END_IF;
+    #Hal.FeedbackExtended := NOT #Blocked AND #PositionMs >= #TravelMs;
+    #Hal.FeedbackRetracted := NOT #Blocked AND #PositionMs <= 0;
+END_FUNCTION_BLOCK

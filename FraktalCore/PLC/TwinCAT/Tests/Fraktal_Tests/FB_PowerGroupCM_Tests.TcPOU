@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_PowerGroupCM_Tests" Id="{e63c9f76-4914-4dab-8e9a-08d69c4d19f4}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_PowerGroupCM_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    _group : FB_PowerGroupCM;
+    _hal : ST_PowerGroupHal;
+    _w : BOOL;
+    _to : FB_PowerGroupCM;
+    _toHal : ST_PowerGroupHal;
+    _toDone : BOOL;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Safety_trip_requires_deliberate_reenergize();
+Feedback_timeout_withdraws_the_request();]]></ST></Implementation>
+    <Method Name="Safety_trip_requires_deliberate_reenergize" Id="{ba6ca928-334b-43b3-a520-31165fbea984}">
+      <Declaration><![CDATA[METHOD Safety_trip_requires_deliberate_reenergize]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Safety_trip_requires_deliberate_reenergize');
+IF NOT _w THEN
+    _group.Setup(Name := 'Test.ValveZoneA', HalRef := _hal);
+    _hal.SafetyPermit := TRUE;
+    _hal.FieldbusHealthy := TRUE;
+    _w := TRUE;
+END_IF
+_group.Command := E_PowerGroupCommand.POWER_ON;
+_group.Execute := TRUE;
+_group();
+AssertTrue(Condition := _hal.EnableRequestOut, Message := 'Power On raises only the functional request');
+_hal.PowerFeedback := TRUE;
+_group();
+AssertTrue(Condition := _group.Done, Message := 'Power On completes on feedback');
+_hal.SafetyPermit := FALSE;
+_group();
+AssertFalse(Condition := _hal.EnableRequestOut, Message := 'safety permit drop withdraws request immediately');
+AssertTrue(Condition := _group.ControlPower.RearmRequired, Message := 'trip latches deliberate rearm');
+_hal.SafetyPermit := TRUE;
+_hal.PowerFeedback := FALSE;
+_group();
+AssertFalse(Condition := _hal.EnableRequestOut, Message := 'restored safety never self-reenergizes');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Feedback_timeout_withdraws_the_request" Id="{128c03f9-08dc-40de-95de-f054bb90724f}">
+      <Declaration><![CDATA[METHOD Feedback_timeout_withdraws_the_request]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Feedback_timeout_withdraws_the_request');
+// Bug hunt 2026-12-08: a POWER_ON whose feedback never came faulted with the
+// enable request still TRUE. A zero window times out on the first wait scan.
+IF _toDone THEN
+    RETURN;
+END_IF
+_to.ParCfg.FeedbackTimeout := T#0MS;
+_to.Setup(Name := 'Test.ValveZoneT', HalRef := _toHal);
+_toHal.SafetyPermit := TRUE;
+_toHal.FieldbusHealthy := TRUE;
+_to.Command := E_PowerGroupCommand.POWER_ON;
+_to.Execute := TRUE;
+_to();
+AssertTrue(Condition := _toHal.EnableRequestOut, Message := 'the request is raised');
+_to();
+AssertTrue(Condition := _to.Error, Message := 'no feedback within the window faults');
+AssertFalse(Condition := _toHal.EnableRequestOut, Message := 'and the request is withdrawn with the fault');
+_to();   // ControlPower is published in OnCyclic, before dispatch: it shows the trip one scan later
+AssertTrue(Condition := _to.ControlPower.RearmRequired, Message := 're-energizing is a deliberate act');
+_to.Execute := FALSE;
+_to();
+_toDone := TRUE;
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

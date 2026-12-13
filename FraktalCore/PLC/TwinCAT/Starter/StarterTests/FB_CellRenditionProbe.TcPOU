@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_CellRenditionProbe" Id="{74ced4e2-b9fc-4c89-ad26-91952ce1d28a}" SpecialFunc="None">
+    <Declaration><![CDATA[// Test-only: the starter Cell with its AUTO rendition chosen at test setup
+// instead of by AUTO_SEQUENCE_LANGUAGE, so one test build runs the SFC and the
+// ladder rendition through the real Unit lifecycle. Never deployed.
+FUNCTION_BLOCK FB_CellRenditionProbe EXTENDS FB_CellUnit
+VAR_OUTPUT
+    RenditionScans : UDINT;   // scans the selected chart actually ran
+END_VAR
+VAR
+    _language : E_RenditionLanguage;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
+    <Method Name="M_UseRendition" Id="{f7456602-fb08-4dd7-a2d1-f12385e1a88b}">
+      <Declaration><![CDATA[// Call after Setup: attaches the chosen chart to this Unit.
+METHOD M_UseRendition : BOOL
+VAR_INPUT
+    Language : E_RenditionLanguage;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_language := Language;
+IF Language = E_RenditionLanguage.SEQUENTIAL_FUNCTION_CHART THEN
+    M_UseRendition := _sfcAutoSequence.Setup(Host := THIS^, Pusher := Pusher);
+ELSIF Language = E_RenditionLanguage.LADDER_DIAGRAM THEN
+    M_UseRendition := _ldAutoSequence.Setup(Host := THIS^, Pusher := Pusher);
+ELSE
+    M_UseRendition := TRUE;
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_SequenceAuto" Id="{e13a9823-e343-4220-a90f-18daedd9f336}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_SequenceAuto]]></Declaration>
+      <Implementation><ST><![CDATA[IF _language = E_RenditionLanguage.SEQUENTIAL_FUNCTION_CHART THEN
+    RenditionScans := RenditionScans + 1;
+    _sfcAutoSequence();
+ELSIF _language = E_RenditionLanguage.LADDER_DIAGRAM THEN
+    RenditionScans := RenditionScans + 1;
+    _ldAutoSequence();
+ELSE
+    SUPER^._M_SequenceAuto();
+END_IF]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

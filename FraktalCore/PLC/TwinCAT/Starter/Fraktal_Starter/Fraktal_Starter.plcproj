@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <FileVersion>1.0.0.0</FileVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{a7d6c4bf-8586-4c9d-87e2-579da74aadf1}</ProjectGuid>
+    <SubObjectsSortedByName>True</SubObjectsSortedByName>
+    <Name>Fraktal_Starter</Name>
+    <ProgramVersion>3.1.4026.24</ProgramVersion>
+    <Application>{7c2a45e8-86cb-4251-b006-40e9939bc93a}</Application>
+    <TypeSystem>{369e7fff-b627-4141-85fe-cd7c4cfc6c15}</TypeSystem>
+    <Implicit_Task_Info>{1cbf4115-229a-4ae4-8d96-d643f4a03d12}</Implicit_Task_Info>
+    <Implicit_KindOfTask>{62a35f11-5d25-42bf-8e01-bd62aad101da}</Implicit_KindOfTask>
+    <Implicit_Jitter_Distribution>{0e960a71-3433-45f1-a8a0-df1ca2e13aee}</Implicit_Jitter_Distribution>
+    <LibraryReferences>{62cc24d0-259f-477f-b83b-5752b8def884}</LibraryReferences>
+    <DefaultNamespace>Fraktal_Starter</DefaultNamespace>
+    <Company>fraktal-automation</Company>
+    <Title>Fraktal_Starter</Title>
+    <ProjectVersion>0.2.0.0</ProjectVersion>
+    <Released>false</Released>
+    <Author>fraktal-automation</Author>
+    <Description>Single Unit, Pusher EM and library Cylinder CM starter.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="PlcTask.TcTTO">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="00_System\FB_StarterIoDriver.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="00_System\GVL_StarterCommissioning.TcGVL">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="00_System\GVL_StarterIO.TcGVL">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="00_System\MAIN.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\FB_CellUnit.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Pusher\FB_PusherEM.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Sequences\Mode\FB_CellAuto.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Sequences\Mode\FB_CellHome.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Sequences\Mode\FB_LD_CellAuto.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Sequences\Mode\FB_SFC_CellAuto.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\E_PusherCommand.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\E_RenditionLanguage.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_CellOutCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_CellOutImm.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_CellParCfg.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_CellParCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_PusherOutCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_PusherOutImm.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_PusherParCfg.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_PusherParCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="00_System" />
+    <Folder Include="01_Cell" />
+    <Folder Include="01_Cell\Pusher" />
+    <Folder Include="01_Cell\Sequences" />
+    <Folder Include="01_Cell\Sequences\Mode" />
+    <Folder Include="01_Cell\Types" />
+  </ItemGroup>
+  <ItemGroup>
+    <PlaceholderReference Include="Tc2_Standard">
+      <DefaultResolution>Tc2_Standard, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_Standard</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc2_System">
+      <DefaultResolution>Tc2_System, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_System</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc3_Module">
+      <DefaultResolution>Tc3_Module, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc3_Module</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Fraktal_Core">
+      <DefaultResolution>Fraktal_Core, 0.28.0.0 (fraktal-automation)</DefaultResolution>
+      <Namespace>Fraktal_Core</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Fraktal_Modules">
+      <DefaultResolution>Fraktal_Modules, 0.18.5.0 (fraktal-automation)</DefaultResolution>
+      <Namespace>Fraktal_Modules</Namespace>
+    </PlaceholderReference>
+  </ItemGroup>
+  <ProjectExtensions />
+</Project>

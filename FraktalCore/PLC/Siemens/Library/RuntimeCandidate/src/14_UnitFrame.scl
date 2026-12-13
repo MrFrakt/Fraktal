@@ -1,0 +1,403 @@
+// Unit frame entry calls (NA-TIA). A Unit, hand-written or generated, calls
+// these functions in the order they appear here and adds only its own logic
+// between them. Each body is the service sequence of the expanded Unit frame,
+// written once. Rendered from Framework/Core/unit_frame.scl.in; the view blocks
+// appear only in a profile with a sequence view, the configuration blocks only in
+// a station with configuration fields (14_UnitConfig). The Unit
+// never names a child for the shared services: release, manual routing, the
+// configuration manifest and alarm capture walk the module rows (14_ModuleRows).
+
+// 1. Mailbox, access and the run command edge.
+FUNCTION "FRK_UnitFrameBegin" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Abort : Bool;
+    InitialMode : DInt;
+    Timeout : Time;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    ModePolicy : Array[0..6] of "ST_ModePolicy";
+    HmiRequest : "ST_HmiRequest";
+    HmiResponse : "ST_HmiResponse";
+    Access : "FRK_Access";
+    AlarmLog : "FRK_AlarmLog";
+    ConfigRev : UDInt;
+    SupportedModes : Array[0..6] of Bool;
+    ConfigPersist : "ST_ConfigPersistStatus";
+    Model : "ST_ModelId";
+    AvailableModelCount : Int;
+    AvailableModels : Array[1..4] of "ST_ModelId";
+END_VAR
+BEGIN
+    IF #Startup OR #ConfigRev = 0 THEN #ConfigRev := "FRK_ConfigRevision"(Previous := #ConfigRev); END_IF;
+    "FRK_UnitPrepare"(Core := #Core, Unit := #Unit, Policy := #ModePolicy, Request := #HmiRequest, Response := #HmiResponse, Startup := #Startup, InitialMode := #InitialMode);
+    "FRK_AlarmBegin"(AlarmLog := #AlarmLog, Startup := #Startup);
+    "FRK_AccessPolicyBoot"(Access := #Access, Startup := #Startup, Root := #Core.ParentIndex = 0, Scope := #Status.Name);
+    "FRK_AccessCyclic"(Access := #Access, Startup := #Startup, SourcePath := STRING_TO_WSTRING(#Status.Name), AlarmLog := #AlarmLog, Revision := #ConfigRev);
+    "FRK_UnitMailbox"(Core := #Core, Unit := #Unit, Status := #Status, Policy := #ModePolicy, Access := #Access, Request := #HmiRequest, Response := #HmiResponse, Supported := #SupportedModes);
+    // The model catalog and the configuration status; a lost image may block Start.
+    "FRK_CfgUnitBegin"(Core := #Core, Status := #Status, Unit := #Unit, Access := #Access, AlarmLog := #AlarmLog,
+        ConfigPersist := #ConfigPersist, Model := #Model, AvailableModelCount := #AvailableModelCount, AvailableModels := #AvailableModels);
+    #Unit.ConfigBlocked := #Unit.ConfigBlocked OR #Access.PolicyLost;
+    #Unit.AbortReq := #Unit.AbortReq OR #Abort;
+    "FRK_Begin"(Core := #Core, Status := #Status, Execute := #Unit.RunReq, Abort := #Unit.AbortReq, Command := 1);
+    IF #Core.EvCommandStart THEN
+        "FRK_UnitRunStart"(Core := #Core, Status := #Status, Timeout := #Timeout, Label := 'Run');
+        IF #Unit.Mode = 3 THEN
+            "FRK_HostEmit"(Kind := 5, Scope := #Status.Name, PartUid := '', Subject := 'Model', Value := '', Verdict := 0, Reason := 0);
+        END_IF;
+    END_IF;
+END_FUNCTION
+
+// 2. Consume the request against the release state the Unit has just refreshed.
+FUNCTION "FRK_UnitFrameOperate" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    ModePolicy : Array[0..6] of "ST_ModePolicy";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    AlarmLog : "FRK_AlarmLog";
+    SupportedModes : Array[0..6] of Bool;
+    SupportedRunStyles : Array[0..2] of Bool;
+END_VAR
+VAR_TEMP
+    ConfigRoot : Int;
+    CommitPending : Bool;
+END_VAR
+BEGIN
+    IF #Core.RegIndex > 0 AND #Core.RegIndex <= 16 THEN "FRK_Registry".Rows[#Core.RegIndex].AlarmBlocking := #AlarmLog.Blocking; END_IF;
+    #Unit.AlarmBlocking := "FRK_AlarmTreeBlocking"(Owner := #Core.RegIndex);
+    #CommitPending := FALSE;
+    #ConfigRoot := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+    IF #ConfigRoot > 0 THEN
+        #CommitPending := "FRK_ConfigRuntime".CommitPending[#ConfigRoot];
+    END_IF;
+    IF #CommitPending AND #Unit.RequestPending AND
+        (#Unit.Request.Kind = 5 OR #Unit.Request.Kind = 11
+            OR #Unit.Request.Kind = 4) THEN
+        #HmiResponse.Accepted := FALSE;
+        #HmiResponse.Diagnostic := WSTRING#'std.error.hmiRequestRejected';
+        #HmiResponse.Report.Count := 0;
+        "FRK_ReleaseReason"(Report := #HmiResponse.Report, Description := #HmiResponse.Diagnostic,
+            Reason := 2011, Path := STRING_TO_WSTRING(#Status.Name), Kind := 4);
+    ELSE
+    "FRK_UnitConsume"(Core := #Core, Unit := #Unit, Status := #Status, Policy := #ModePolicy, Access := #Access, Response := #HmiResponse, Supported := #SupportedModes);
+    END_IF;
+    "FRK_UnitMode"(Core := #Core, Unit := #Unit);
+    #SupportedRunStyles[0] := TRUE;
+    "FRK_RunStylePrepare"(Owner := #Core.RegIndex, Startup := #Startup OR #Core.EvModeChanged OR #Unit.EvReset, Exec := #Core.Exec, Access := #Access, Supported := #SupportedRunStyles);
+    "FRK_RunStyleRequest"(Owner := #Core.RegIndex, Scope := #Status.Name, Exec := #Core.Exec, Supported := #SupportedRunStyles, Unit := #Unit, Access := #Access, Response := #HmiResponse);
+    "FRK_AlarmShelfRequest"(Scope := #Status.Name, Unit := #Unit, Access := #Access, Response := #HmiResponse, AlarmLog := #AlarmLog);
+END_FUNCTION
+
+// 3. Commit the mode and hand a manual request to the module it names. The
+// module answers in its own call; FRK_UnitFrameDispatch collects the answer.
+// A configuration request is staged the same way: every field call of this Unit
+// and its modules resolves it, and FRK_UnitFrameConfig answers.
+FUNCTION "FRK_UnitFrameResolve" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Timeout : Time;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    ModePolicy : Array[0..6] of "ST_ModePolicy";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    AlarmLog : "FRK_AlarmLog";
+    SupportedModes : Array[0..6] of Bool;
+    SequenceViewEnabled : Bool;
+    ConfigRev : UDInt;
+    Model : "ST_ModelId";
+END_VAR
+BEGIN
+    "FRK_UnitModeResolve"(Core := #Core, Unit := #Unit, Status := #Status, Policy := #ModePolicy, Timeout := #Timeout);
+    IF #Core.EvModeChanged THEN
+        "FRK_HostEmit"(Kind := 9, Scope := #Status.Name, PartUid := '', Subject := 'Mode', Value := DINT_TO_STRING(#Unit.Mode), Verdict := 0, Reason := 0);
+    END_IF;
+    // Each mode builds its own step chart; AUTO is the profiled cycle.
+    "FRK_SeqViewBegin"(Owner := #Core.RegIndex, Clear := #Startup OR #Core.EvModeChanged, ResetErrors := #Unit.EvReset, Enabled := #SequenceViewEnabled);
+    "FRK_SeqProfilePrepare"(Owner := #Core.RegIndex, Run := #Core.Exec = 1 AND #Unit.Mode = 0, Withdraw := #Startup OR #Core.EvModeChanged);
+    "FRK_DecisionCyclic"(Owner := #Core.RegIndex, Busy := #Core.Exec = 1, Reset := #Startup OR #Unit.EvReset OR #Core.EvModeChanged, AlarmLog := #AlarmLog);
+    "FRK_UnitFollow"(Core := #Core, Unit := #Unit, Status := #Status, Policy := #ModePolicy, Access := #Access, Supported := #SupportedModes);
+    IF #Unit.RequestPending AND (#Unit.Request.Kind = 11 OR #Unit.Request.Kind = 16) THEN
+        // The Unit's common manual conditions were evaluated by FRK_UnitConsume.
+        IF #Unit.AbortReq THEN
+            #HmiResponse.Accepted := FALSE;
+            #HmiResponse.Diagnostic := WSTRING#'std.audit.manualCommandRejected';
+        ELSE
+            "FRK_RouteClaim"(Owner := #Core.RegIndex, Status := #Status, Request := #Unit.Request, Report := #HmiResponse.Report);
+        END_IF;
+    END_IF;
+    "FRK_CfgClaim"(ConfigRev := #ConfigRev, Core := #Core, Status := #Status, Unit := #Unit, ModePolicy := #ModePolicy, Access := #Access,
+        HmiResponse := #HmiResponse, Model := #Model, SupportedModes := #SupportedModes);
+END_FUNCTION
+
+// 4. On an operator reset close the waiting and explicit alarms, and release every
+// command in the modules this Unit serves. Call it before the children, so they
+// release in this scan; FRK_UnitFrameFinish settles the captured faults after capture.
+FUNCTION "FRK_UnitFrameRelease" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Unit : "FRK_Unit";
+    AlarmLog : "FRK_AlarmLog";
+END_VAR
+BEGIN
+    IF #Unit.EvReset THEN "FRK_AlarmOperatorReset"(AlarmLog := #AlarmLog); END_IF;
+    IF #Core.ReleasePending OR #Unit.ReleaseChildren THEN
+        "FRK_ReleaseServed"(Owner := #Core.RegIndex);
+    END_IF;
+END_FUNCTION
+
+// 5. Serve a manifest page: the Unit's entries, then those of every module it serves.
+// With configuration fields, answer the request FRK_UnitFrameResolve staged: the
+// field calls have appended their entries, or stored a write, or prepared a model.
+FUNCTION "FRK_UnitFrameConfig" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    ModePolicy : Array[0..6] of "ST_ModePolicy";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    ConfigCursor : "FRK_ConfigCursor";
+    SequenceStepDef : Array[1..8] of "ST_SequenceStepDef";
+    SequenceStepCount : Int;
+    AlarmLog : "FRK_AlarmLog";
+    ConfigPersist : "ST_ConfigPersistStatus";
+    ConfigRev : UDInt;
+    Model : "ST_ModelId";
+END_VAR
+BEGIN
+    #Unit.CascadePending := FALSE;
+    // The step definitions are static and served once, with the manifest.
+    IF "FRK_CfgRoute".Owner = #Core.RegIndex AND #Core.RegIndex > 0 AND "FRK_CfgRoute".Kind = 1 AND "FRK_CfgRoute".ModelIndex = 0 THEN
+        "FRK_ViewManifest"(Scope := #Status.Name, Defs := #SequenceStepDef, Count := #SequenceStepCount, ReadLevel := #Access.Policy.Required[0], Readable := #Access.CurrentLevel >= #Access.Policy.Required[0], Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+    END_IF;
+    "FRK_CfgCollect"(Core := #Core, Status := #Status, Unit := #Unit, Access := #Access, HmiResponse := #HmiResponse, AlarmLog := #AlarmLog,
+        ConfigPersist := #ConfigPersist, ConfigCursor := #ConfigCursor, ConfigRev := #ConfigRev, Model := #Model);
+END_FUNCTION
+
+// 6. Answer the manual request now that the children have run, and route an
+// abort. TRUE: the run is active, so mode logic may run.
+FUNCTION "FRK_UnitFrameDispatch" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Abort : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    HmiResponse : "ST_HmiResponse";
+    Part : "ST_PartContext";
+    AlarmLog : "FRK_AlarmLog";
+END_VAR
+VAR_TEMP
+    Matched : Bool;
+END_VAR
+BEGIN
+    IF #Unit.RequestPending AND (#Unit.Request.Kind = 11 OR #Unit.Request.Kind = 16) THEN
+        #Matched := "FRK_RouteCollect"(Owner := #Core.RegIndex, Report := #HmiResponse.Report);
+        IF NOT #Matched THEN
+            "FRK_ReleaseReason"(Report := #HmiResponse.Report, Description := WSTRING#'std.error.unsupportedHmiRequest', Reason := 2008, Path := #Unit.Request.TargetPath, Kind := 4);
+        END_IF;
+        #HmiResponse.Accepted := #Unit.Request.Kind = 16 OR #HmiResponse.Report.Released;
+        IF #Unit.Request.Kind = 11 THEN
+            IF #HmiResponse.Accepted THEN #HmiResponse.Diagnostic := WSTRING#'std.audit.manualCommandAccepted'; ELSE #HmiResponse.Diagnostic := WSTRING#'std.audit.manualCommandRejected'; END_IF;
+        END_IF;
+    END_IF;
+    "FRK_RouteAbort"(Core := #Core, Abort := (#Abort OR #Unit.AbortReq));
+    IF #Core.EvAbort THEN
+        "FRK_PartAborted"(Core := #Core, Unit := #Unit, Status := #Status, Part := #Part, AlarmLog := #AlarmLog);
+    END_IF;
+    "FRK_SeqLifecycleUpdate"(Owner := #Core.RegIndex, Exec := #Core.Exec, Restart := #Startup OR #Core.EvModeChanged OR #Core.EvAbortInError);
+    "FRK_DiagComposite"(Core := #Core, Status := #Status, AdoptErrors := FALSE);
+    #FRK_UnitFrameDispatch := #Core.Dispatch AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault;
+END_FUNCTION
+
+// 7. Close the step view, the command lifecycle and the cycle profile, publish
+// the step chart, and capture the alarm state of the Unit and of every module
+// it serves.
+FUNCTION "FRK_UnitFrameEnd" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Timeout : Time;
+    CompletedGoodCycle : Bool;
+END_VAR
+VAR_OUTPUT
+    Busy : Bool;
+    Done : Bool;
+    Error : Bool;
+    Aborted : Bool;
+    Held : Bool;
+    ErrorID : DWord;
+    Timing : "ST_ModuleTiming";
+    CurrentStepElapsed : Time;
+    CurrentStepTimedOut : Bool;
+    Starved : Bool;
+    Blocked : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    AlarmLog : "FRK_AlarmLog";
+    Decision : "ST_DecisionRequest";
+    DecisionAnswer : Int;
+    Pending : "ST_Diagnostic";
+    SequenceViewEnabled : Bool;
+    SequenceStepDef : Array[1..8] of "ST_SequenceStepDef";
+    SequenceSteps : Array[1..8] of "ST_SequenceStep";
+    ActiveSteps : Array[0..1] of "ST_SequenceCursor";
+    SequenceAnnotations : Array[1..4] of "ST_SequenceAnnotation";
+    SequenceStepCount : Int;
+    SequenceAnnotationCount : Int;
+    CurrentStep : "ST_StepRecord";
+    Profiler : "FRK_Profiler";
+    ConfigRev : UDInt;
+END_VAR
+VAR_TEMP
+    Adopted : Bool;
+END_VAR
+BEGIN
+    IF #CompletedGoodCycle THEN #Unit.Good := #Unit.Good + 1; END_IF;
+    // After the chains: a chain that awaits the faulted child takes its first-out
+    // and marks its step. Only a fault no chain awaited is adopted here.
+    IF #Core.Exec = 1 AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault THEN
+        #Adopted := "FRK_AdoptChildFault"(Core := #Core, Status := #Status);
+    END_IF;
+    "FRK_SeqViewEnd"(Owner := #Core.RegIndex, Revision := #ConfigRev, Fallback := #Timeout);
+    "FRK_SeqViewDiagnostic"(Owner := #Core.RegIndex, Core := #Core, Status := #Status, Pending := #Pending);
+    IF "FRK_SeqViewMirror"(Owner := #Core.RegIndex, Defs := #SequenceStepDef, Rows := #SequenceSteps, Cursors := #ActiveSteps,
+        Notes := #SequenceAnnotations, Count := #SequenceStepCount, NoteCount := #SequenceAnnotationCount, Current := #CurrentStep) THEN
+        #CurrentStepElapsed := #ActiveSteps[0].Elapsed;
+        #CurrentStepTimedOut := #ActiveSteps[0].TimedOut;
+    ELSE
+        #SequenceViewEnabled := FALSE;
+        #CurrentStepElapsed := T#0ms;
+        #CurrentStepTimedOut := FALSE;
+    END_IF;
+    "FRK_End"(Core := #Core, Status := #Status,
+        Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing);
+    "FRK_SeqLifecycleUpdate"(Owner := #Core.RegIndex, Exec := #Core.Exec, Restart := FALSE);
+    IF #Core.Exec = 3 OR #Core.Exec = 4 THEN
+        "FRK_SeqProfilePrepare"(Owner := #Core.RegIndex, Run := FALSE, Withdraw := TRUE);
+    END_IF;
+    "FRK_SeqProfileEnd"(Owner := #Core.RegIndex, StepNo := #CurrentStep.StepNo, Expected := #CurrentStep.ExpectedTime, NowMs := "FRK_Clock".NowMs);
+    IF "FRK_SeqProfileMirror"(Owner := #Core.RegIndex, Profiler := #Profiler) THEN
+        #Starved := #Core.Exec = 1 AND #Unit.Mode = 0 AND #CurrentStep.TimeClass = 1;
+        #Blocked := #Core.Exec = 1 AND #Unit.Mode = 0 AND #CurrentStep.TimeClass = 2;
+    ELSE
+        #Starved := FALSE;
+        #Blocked := FALSE;
+    END_IF;
+    "FRK_DecisionCyclic"(Owner := #Core.RegIndex, Busy := #Core.Exec = 1, Reset := #Startup OR #Unit.EvReset OR #Core.EvModeChanged, AlarmLog := #AlarmLog);
+    "FRK_DecisionPublish"(Owner := #Core.RegIndex, Decision := #Decision, DecisionAnswer := #DecisionAnswer);
+    // The reset withdraws the Unit's own command, so its fault ends with the reset.
+    // A served module was released before it ran: one still in ERROR is captured.
+    IF NOT #Unit.EvReset THEN
+        "FRK_AlarmCapture"(AlarmLog := #AlarmLog, Core := #Core, Status := #Status);
+    END_IF;
+    "FRK_CaptureServed"(Owner := #Core.RegIndex, AlarmLog := #AlarmLog);
+END_FUNCTION
+
+// 8. Close the alarm scan, acknowledge the request and publish the Unit state.
+FUNCTION "FRK_UnitFrameFinish" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Timeout : Time;
+END_VAR
+VAR_OUTPUT
+    ModeActive : DInt;
+    Running : Bool;
+    StopPending : Bool;
+    GoodCount : UDInt;
+    NokCount : UDInt;
+    ReworkCount : UDInt;
+    NokReason : DInt;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    AlarmLog : "FRK_AlarmLog";
+    Part : "ST_PartContext";
+    History : Array[1..16] of "ST_Diagnostic";
+    HistoryHead : Int;
+    HostEvents : "FRK_HostEvents";
+    HostSeenSequence : UDInt;
+    HostDoneSeen : Bool;
+    RunStyle : DInt;
+    ConfigRev : UDInt;
+    EngineeringSlots : Array[0..8] of Int;
+END_VAR
+VAR_TEMP
+    ConfigRoot : Int;
+END_VAR
+BEGIN
+    IF #Unit.EvReset THEN
+        "FRK_AlarmResetEnd"(AlarmLog := #AlarmLog);
+    ELSE
+        "FRK_AlarmEnd"(AlarmLog := #AlarmLog);
+    END_IF;
+    IF #Core.RegIndex > 0 AND #Core.RegIndex <= 16 THEN "FRK_Registry".Rows[#Core.RegIndex].AlarmBlocking := #AlarmLog.Blocking; END_IF;
+    #Unit.AlarmBlocking := "FRK_AlarmTreeBlocking"(Owner := #Core.RegIndex);
+    "FRK_AccessPersist"(Access := #Access, Unit := #Unit, Response := #HmiResponse, SourcePath := STRING_TO_WSTRING(#Status.Name), AlarmLog := #AlarmLog);
+    IF #Unit.RequestPending AND #Unit.Request.Kind = 31
+        AND #HmiResponse.Accepted AND NOT #Access.PolicyLost THEN
+        #ConfigRoot := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+        IF #Core.ParentIndex = 0 AND #ConfigRoot > 0 THEN
+            "FRK_ConfigStore".Acknowledged[#ConfigRoot] := TRUE;
+        END_IF;
+    END_IF;
+    // Every active engineering gate of the station, announced by each root (14_EngineeringGates).
+    IF #Core.ParentIndex = 0 THEN
+        "FRK_EngineeringTick"(Scope := #Status.Name, Slots := #EngineeringSlots, AlarmLog := #AlarmLog);
+    END_IF;
+    IF #Core.Exec = 2 AND NOT #HostDoneSeen AND #Unit.Mode = 3 THEN
+        "FRK_HostEmit"(Kind := 6, Scope := #Status.Name, PartUid := '', Subject := 'Model', Value := '', Verdict := 0, Reason := 0);
+    END_IF;
+    #HostDoneSeen := #Core.Exec = 2;
+    "FRK_HostMirror"(Scope := #Status.Name, Startup := #Startup, Seen := #HostSeenSequence, View := #HostEvents);
+    "FRK_AccessFinish"(Access := #Access, Unit := #Unit, Response := #HmiResponse, SourcePath := STRING_TO_WSTRING(#Status.Name), AlarmLog := #AlarmLog, Revision := #ConfigRev);
+    "FRK_UnitFinish"(Core := #Core, Unit := #Unit, Response := #HmiResponse, Status := #Status, Part := #Part, AlarmLog := #AlarmLog, History := #History, Head := #HistoryHead);
+    #ModeActive := #Unit.Mode;
+    #Running := #Core.Exec = 1;
+    #StopPending := #Unit.StopReq AND #Core.Exec = 1;
+    #GoodCount := #Unit.Good;
+    #NokCount := #Unit.Nok;
+    #ReworkCount := #Unit.Rework;
+    #NokReason := #Unit.NokReason;
+    IF #Core.RegIndex > 0 AND #Core.RegIndex <= 16 THEN #RunStyle := "FRK_Registry".Rows[#Core.RegIndex].RunStyle; END_IF;
+    "FRK_DiagSync"(Index := #Core.RegIndex, Withdraw := FALSE, Status := #Status, Held := #Core.Held,
+        Timeout := #Timeout, ActiveTimeoutMs := #Core.TimeoutMs);
+END_FUNCTION

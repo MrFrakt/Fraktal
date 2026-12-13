@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <FileVersion>1.0.0.0</FileVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{e27adeba-0b23-43bf-91e3-1a186248487d}</ProjectGuid>
+    <SubObjectsSortedByName>True</SubObjectsSortedByName>
+    <Name>StarterTests</Name>
+    <ProgramVersion>3.1.4026.24</ProgramVersion>
+    <Application>{95948982-187d-4df7-85b0-0f93aeb44b21}</Application>
+    <TypeSystem>{b8371342-c6b7-4c2b-9944-6d17cbaee7ee}</TypeSystem>
+    <Implicit_Task_Info>{50065ed5-24be-495a-a6c2-154ec0b0e81e}</Implicit_Task_Info>
+    <Implicit_KindOfTask>{13881ba5-e80b-4efb-97e3-a322a4648f88}</Implicit_KindOfTask>
+    <Implicit_Jitter_Distribution>{2bb781f8-99e7-45ab-874d-3daa4ff79ffb}</Implicit_Jitter_Distribution>
+    <LibraryReferences>{d84b83dd-9a46-4466-bc68-2af23731dedc}</LibraryReferences>
+    <DefaultNamespace>StarterTests</DefaultNamespace>
+    <Company>fraktal-automation</Company>
+    <Title>StarterTests</Title>
+    <ProjectVersion>0.1.0.1</ProjectVersion>
+    <Released>false</Released>
+    <Author>fraktal-automation</Author>
+    <Description>Starter integration TcUnit gate - excluded from deployed runtime (Core 5.7).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="StarterTests\FB_CellRenditionProbe.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="StarterTests\FB_Starter_Tests.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="StarterTests\FB_StarterRendition_Tests.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="StarterTests\PlcTask.TcTTO">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="StarterTests\PRG_StarterTestRunner.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\FB_CellUnit.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Pusher\FB_PusherEM.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Sequences\Mode\FB_CellAuto.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Sequences\Mode\FB_CellHome.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Sequences\Mode\FB_LD_CellAuto.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Sequences\Mode\FB_SFC_CellAuto.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\E_PusherCommand.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\E_RenditionLanguage.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\ST_CellOutCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\ST_CellOutImm.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\ST_CellParCfg.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\ST_CellParCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\ST_PusherOutCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\ST_PusherOutImm.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\ST_PusherParCfg.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Fraktal_Starter\01_Cell\Types\ST_PusherParCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <PlaceholderReference Include="Tc2_Standard">
+      <DefaultResolution>Tc2_Standard, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_Standard</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc2_System">
+      <DefaultResolution>Tc2_System, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_System</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc2_Utilities">
+      <DefaultResolution>Tc2_Utilities, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_Utilities</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc3_Module">
+      <DefaultResolution>Tc3_Module, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc3_Module</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Fraktal_Core">
+      <DefaultResolution>Fraktal_Core, 0.28.0.0 (fraktal-automation)</DefaultResolution>
+      <Namespace>Fraktal_Core</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc2_MC2">
+      <DefaultResolution>Tc2_MC2, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_MC2</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Fraktal_Modules">
+      <DefaultResolution>Fraktal_Modules, 0.18.5.0 (fraktal-automation)</DefaultResolution>
+      <Namespace>Fraktal_Modules</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="TcUnit">
+      <DefaultResolution>TcUnit, * (www.tcunit.org)</DefaultResolution>
+      <Namespace>TcUnit</Namespace>
+    </PlaceholderReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Fraktal_Starter" />
+    <Folder Include="Fraktal_Starter\01_Cell" />
+    <Folder Include="Fraktal_Starter\01_Cell\Pusher" />
+    <Folder Include="Fraktal_Starter\01_Cell\Sequences" />
+    <Folder Include="Fraktal_Starter\01_Cell\Sequences\Mode" />
+    <Folder Include="Fraktal_Starter\01_Cell\Types" />
+    <Folder Include="StarterTests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="StarterTests.tmc">
+      <SubType>Content</SubType>
+    </None>
+  </ItemGroup>
+  <ProjectExtensions />
+</Project>

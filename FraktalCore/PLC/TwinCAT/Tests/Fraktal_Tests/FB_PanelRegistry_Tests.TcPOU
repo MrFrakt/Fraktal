@@ -1,0 +1,983 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_PanelRegistry_Tests" Id="{dbec9695-413c-496b-8b39-53001306a230}" SpecialFunc="None">
+    <Declaration><![CDATA[// HMI cluster SPEC §3 under test: the PLC panel registry (FB_PanelRegistry) on
+// its owning root's request mailbox - REGISTER_PANEL, REMOVE_PANEL and
+// PANEL_HEARTBEAT - and its retained table.
+//
+// The mailbox tests drive two probe roots through the surface a composition root
+// and a client use: SetPanelRegistry, HmiRequest and the published Panels. Their
+// table is volatile (M_UseKey('')), so no previous run's file is a precondition.
+// The retention tests use the default file medium under a per-run key and remove
+// their files when they finish. Every body is guarded: TcUnit calls finished
+// tests every scan, and the mailbox tests share one table.
+FUNCTION_BLOCK FB_PanelRegistry_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    _a     : FB_ProbeUnit;              // the owner
+    _b     : FB_ProbeUnit;              // a second root on the same table
+    _c     : FB_ProbeUnit;              // a root with no registry
+    _reg   : FB_PanelRegistry;
+    _users : FB_LocalAccessProvider;
+    _init  : BOOL;
+    _diag  : STRING(255);
+    _ring  : INT;
+    _i     : INT;
+    _w1, _w2, _w3, _w4, _w5, _w6, _w7, _w8, _w9 : BOOL;
+    // stale and static rows, on tables of their own
+    _r6 : FB_PanelRegistry;
+    _r7 : FB_PanelRegistry;
+    // owner conflict
+    _d : FB_ProbeUnit;
+    _e : FB_ProbeUnit;
+    _r8 : FB_PanelRegistry;
+    // session
+    _s9 : INT;
+    _t9 : TON;
+    _u9 : FB_ProbeUnit;
+    _r9 : FB_PanelRegistry;
+    _users9 : FB_LocalAccessProvider;
+    _since9 : TON;
+    // retention
+    _tag : STRING(24);
+    _garbage : ARRAY[0..15] OF BYTE := [16(16#5A)];
+    _s10 : INT;
+    _t10 : TON;
+    _p10a : FB_PanelRegistry;
+    _p10b : FB_PanelRegistry;
+    _f10 : FB_ProbeFileOps;
+    _s11 : INT;
+    _t11 : TON;
+    _p11 : FB_PanelRegistry;
+    _f11 : FB_ProbeFileOps;
+    // one root claiming twice (review of PR 37)
+    _w10 : BOOL;
+    _f : FB_ProbeUnit;
+    _g : FB_ProbeUnit;
+    _r12 : FB_PanelRegistry;
+    // a retained image whose row breaks a request rule
+    _s12 : INT;
+    _t12 : TON;
+    _m12 : FB_FilePersistMedium;
+    _k12 : UDINT;
+    _res12 : ST_PersistResult;
+    _img : ST_HmiPanelImageV1;
+    _p12a : FB_PanelRegistry;
+    _p12b : FB_PanelRegistry;
+    _p12c : FB_PanelRegistry;
+    _f12 : FB_ProbeFileOps;
+    // a table that cannot be read at boot
+    _s13 : INT;
+    _t13 : TON;
+    _u13 : FB_ProbeUnit;
+    _r13 : FB_PanelRegistry;
+    _m13 : FB_ProbeFailingMedium;
+END_VAR
+VAR CONSTANT
+    ID1  : STRING(36) := '11111111-1111-4111-8111-111111111111';
+    ID2  : STRING(36) := '22222222-2222-4222-8222-222222222222';
+    KEY1 : STRING(64) := 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    KEY2 : STRING(64) := 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    HASH : STRING(64) := '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    TEST_TIMEOUT : TIME := T#40S;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF _tag = '' THEN
+    _tag := ULINT_TO_STRING(Tc2_Utilities.F_GetSystemTime() MOD 1000000000000);
+END_IF
+Register_needs_the_policy_level_and_publishes_under_every_root();
+A_malformed_argument_is_refused_not_cut();
+A_heartbeat_changes_only_the_advisory_fields_and_is_not_audited();
+A_key_change_is_refused_without_the_level();
+A_full_table_refuses_another_panel();
+Remove_needs_the_level();
+A_stale_row_stays_until_someone_with_the_level_removes_it();
+A_static_row_is_untouched_by_a_heartbeat();
+A_request_to_another_root_is_refused();
+A_heartbeat_does_not_extend_the_session();
+The_table_survives_a_restart();
+A_corrupt_table_is_announced_once_and_replaced();
+The_same_root_claiming_twice_stays_the_owner();
+A_retained_row_with_a_bad_address_or_port_restores_nothing();
+An_unreadable_table_is_announced_as_unreadable();]]></ST>
+    </Implementation>
+    <Method Name="_M_Arm" Id="{c50b5b4f-652d-421e-8fd5-b0a828af6301}">
+      <Declaration><![CDATA[// One-time wiring through the surface a composition root uses.
+METHOD PRIVATE _M_Arm]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF _init THEN
+    RETURN;
+END_IF
+_init := TRUE;
+_a.Setup(Name := 'Panels.A');
+_b.Setup(Name := 'Panels.B');
+_c.Setup(Name := 'Panels.C');
+_users.M_UseKey(Key := '');
+_users.Register(User := 'op', Pin := '1111', Level := E_AccessLevel.OPERATOR);
+_users.Register(User := 'adm', Pin := '9999', Level := E_AccessLevel.ADMIN);
+_a.Access.Setup(Provider := _users, pAlarmLog := ADR(_a.AlarmLog));
+// Policy is PERSISTENT: state the level this suite relies on.
+_a.Access.ConfigureRequired(Gate := E_GatedAction.ACCESS_POLICY, Level := E_AccessLevel.ADMIN);
+_a.Access.ConfigureSessionTimeout(TimeoutMs := 0);
+_reg.M_UseKey(Key := '');
+_a.SetPanelRegistry(pRegistry := ADR(_reg), Owner := TRUE);
+_b.SetPanelRegistry(pRegistry := ADR(_reg), Owner := FALSE);
+_a();
+_b();
+_c();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Send" Id="{56eb1998-8146-4c89-a311-fe8b519da789}">
+      <Declaration><![CDATA[// One committed request to a root, then one scan of every root; the answer's
+// key is left in _diag.
+METHOD PRIVATE _M_Send : BOOL
+VAR_INPUT
+    Root      : INT;    // 1 = _a, 2 = _b, 3 = _c
+    Kind      : E_HmiRequestKind;
+    NameValue : STRING(160);
+    TextValue : STRING(255);
+    Port      : DINT;
+    Flags     : UDINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CASE Root OF
+    1:
+        _a.HmiRequest.Kind := Kind;
+        _a.HmiRequest.NameValue := NameValue;
+        _a.HmiRequest.TextValue := TextValue;
+        _a.HmiRequest.IntValue := Port;
+        _a.HmiRequest.DurationMs := Flags;
+        _a.HmiRequest.Sequence := _a.HmiRequest.Sequence + 1;
+    2:
+        _b.HmiRequest.Kind := Kind;
+        _b.HmiRequest.NameValue := NameValue;
+        _b.HmiRequest.TextValue := TextValue;
+        _b.HmiRequest.IntValue := Port;
+        _b.HmiRequest.DurationMs := Flags;
+        _b.HmiRequest.Sequence := _b.HmiRequest.Sequence + 1;
+    3:
+        _c.HmiRequest.Kind := Kind;
+        _c.HmiRequest.NameValue := NameValue;
+        _c.HmiRequest.TextValue := TextValue;
+        _c.HmiRequest.IntValue := Port;
+        _c.HmiRequest.DurationMs := Flags;
+        _c.HmiRequest.Sequence := _c.HmiRequest.Sequence + 1;
+ELSE
+    _M_Send := FALSE;
+    RETURN;
+END_CASE
+_a();
+_b();
+_c();
+CASE Root OF
+    1:
+        _M_Send := _a.HmiResponse.Accepted;
+        _diag := _a.HmiResponse.Diagnostic;
+    2:
+        _M_Send := _b.HmiResponse.Accepted;
+        _diag := _b.HmiResponse.Diagnostic;
+ELSE
+    _M_Send := _c.HmiResponse.Accepted;
+    _diag := _c.HmiResponse.Diagnostic;
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Login" Id="{c3ba5277-6897-424d-912c-4b56c8e8403c}">
+      <Declaration><![CDATA[// A login is a REQUEST that Access.Cyclic applies on the Unit's next call.
+METHOD PRIVATE _M_Login
+VAR_INPUT
+    User : STRING(32);
+    Pin  : STRING(32);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_a.Access.RequestLogin(User := User, Secret := Pin);
+_a();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Logout" Id="{cb8d954c-030f-4bb9-bf6f-b49f3fd080f0}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Logout]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_a.Access.RequestLogout();
+_a();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Ident" Id="{9adde097-e80c-42bd-ac58-77ce29ece1c8}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Ident : STRING(160)
+VAR_INPUT
+    Id   : STRING(36);
+    Name : STRING(40);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Ident := CONCAT(CONCAT(Id, '|'), Name);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Endpoint" Id="{f394ab59-2f8e-4ad6-a274-556df9d1c741}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Endpoint : STRING(255)
+VAR_INPUT
+    Address : STRING(64);
+    Key     : STRING(64);
+    Hash    : STRING(64);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Endpoint := CONCAT(CONCAT(CONCAT(Address, '|'), CONCAT(Key, '|')), Hash);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_FillId" Id="{cd3bd346-8dd3-4f32-8e3b-3d8a0dee3f4c}">
+      <Declaration><![CDATA[// A distinct valid panel id per index (01..99).
+METHOD PRIVATE _M_FillId : STRING(36)
+VAR_INPUT
+    Index : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF Index < 10 THEN
+    _M_FillId := CONCAT('00000000-0000-4000-8000-00000000000', INT_TO_STRING(Index));
+ELSE
+    _M_FillId := CONCAT('00000000-0000-4000-8000-0000000000', INT_TO_STRING(Index));
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Register_needs_the_policy_level_and_publishes_under_every_root" Id="{99352f94-a03b-4b55-869a-0aa36f12ffb3}">
+      <Declaration><![CDATA[// §3.2/§3.4: a new panel needs ACCESS_POLICY; the row is published, with the
+// owner's path, under the owner and under every other root on the table.
+METHOD Register_needs_the_policy_level_and_publishes_under_every_root]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Register_needs_the_policy_level_and_publishes_under_every_root');
+_M_Arm();
+IF NOT _w1 THEN
+    _w1 := TRUE;
+    AssertEquals_STRING(Expected := 'Panels.A', Actual := _b.Panels.OwnerPath,
+        Message := 'every root on the table names the owner');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID1, Name := 'Panel one'),
+        TextValue := _M_Endpoint(Address := '10.0.0.5', Key := KEY1, Hash := ''),
+        Port := 8443, Flags := 0), Message := 'nobody logged in cannot add a panel');
+    AssertEquals_STRING(Expected := 'std.error.panelLevelRequired', Actual := _diag,
+        Message := 'the refusal says the level is missing');
+    _M_Login(User := 'op', Pin := '1111');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID1, Name := 'Panel one'),
+        TextValue := _M_Endpoint(Address := '10.0.0.5', Key := KEY1, Hash := ''),
+        Port := 8443, Flags := 0), Message := 'an OPERATOR cannot either');
+    _M_Login(User := 'adm', Pin := '9999');
+    _ring := _a.AlarmLog.RingHead;
+    AssertTrue(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID1, Name := 'Panel one'),
+        TextValue := _M_Endpoint(Address := '10.0.0.5', Key := KEY1, Hash := ''),
+        Port := 8443, Flags := 0), Message := 'an ADMIN adds it');
+    AssertFalse(Condition := _a.AlarmLog.RingHead = _ring,
+        Message := 'an added panel is audited');
+    AssertEquals_INT(Expected := 1, Actual := _a.Panels.Count, Message := 'one row on the owner');
+    AssertEquals_INT(Expected := 1, Actual := _b.Panels.Count, Message := 'the same row on the other root');
+    AssertEquals_STRING(Expected := ID1, Actual := _b.Panels.Rows[1].PanelId,
+        Message := 'the published row is the registered panel');
+    AssertEquals_STRING(Expected := KEY1, Actual := _b.Panels.Rows[1].PeerKey,
+        Message := 'with its key');
+    AssertEquals_UINT(Expected := 8443, Actual := _a.Panels.Rows[1].Port, Message := 'and its port');
+    AssertEquals_STRING(Expected := '', Actual := _c.Panels.OwnerPath,
+        Message := 'a root with no registry publishes an empty table');
+    _M_Logout();
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_malformed_argument_is_refused_not_cut" Id="{0e5dc84e-80b4-45bd-acdc-30bd80de205b}">
+      <Declaration><![CDATA[// §3.2, review C3: a field too long, a wrong field count, an upper-case or
+// short key, a port outside 1-65535 or the reserved ClusterUpdate bit is refused
+// with one key, never truncated or guessed at.
+METHOD A_malformed_argument_is_refused_not_cut]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_malformed_argument_is_refused_not_cut');
+_M_Arm();
+IF NOT _w2 THEN
+    _w2 := TRUE;
+    _M_Login(User := 'adm', Pin := '9999');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID2, Name := 'A name of thirty-three characters'),
+        TextValue := _M_Endpoint(Address := '10.0.0.6', Key := KEY2, Hash := ''),
+        Port := 8443, Flags := 0), Message := 'a 33-character name');
+    AssertEquals_STRING(Expected := 'std.error.panelArgumentInvalid', Actual := _diag,
+        Message := 'is refused as malformed');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := '22222222-2222-4222-8222-22222222222A', Name := 'Two'),
+        TextValue := _M_Endpoint(Address := '10.0.0.6', Key := KEY2, Hash := ''),
+        Port := 8443, Flags := 0), Message := 'an upper-case id is refused');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID2, Name := 'Two'),
+        TextValue := _M_Endpoint(Address := '10.0.0.6', Key := 'abcd', Hash := ''),
+        Port := 8443, Flags := 0), Message := 'a short key is refused');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID2, Name := 'Two'),
+        TextValue := _M_Endpoint(Address := 'https://x', Key := KEY2, Hash := ''),
+        Port := 8443, Flags := 0), Message := 'an address with a scheme is refused');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID2, Name := 'Two'),
+        TextValue := _M_Endpoint(Address := '10.0.0.6', Key := KEY2, Hash := ''),
+        Port := 0, Flags := 0), Message := 'port 0 is refused');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID2, Name := 'Two'),
+        TextValue := _M_Endpoint(Address := '10.0.0.6', Key := KEY2, Hash := ''),
+        Port := 65536, Flags := 0), Message := 'port 65536 is refused');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID2, Name := 'Two'),
+        TextValue := _M_Endpoint(Address := '10.0.0.6', Key := KEY2, Hash := ''),
+        Port := 8443, Flags := 1), Message := 'the reserved ClusterUpdate bit is refused');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID2, Name := 'Two|Three'),
+        TextValue := _M_Endpoint(Address := '10.0.0.6', Key := KEY2, Hash := ''),
+        Port := 8443, Flags := 0), Message := 'a third identity field is refused');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID2, Name := 'Two'),
+        TextValue := '10.0.0.6', Port := 8443, Flags := 0),
+        Message := 'an endpoint without key and hash is refused');
+    AssertEquals_INT(Expected := 1, Actual := _a.Panels.Count,
+        Message := 'no malformed request added a row');
+    _M_Logout();
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_heartbeat_changes_only_the_advisory_fields_and_is_not_audited" Id="{3dbb25c9-e239-40c5-bc8b-8153c497445e}">
+      <Declaration><![CDATA[// §3.2: a heartbeat needs no level and moves Address, Port, ContentHash, the
+// advisory PeerServiceUp bit and LastSeen. The gated bits come from the row,
+// never the request; a heartbeat is not audited.
+METHOD A_heartbeat_changes_only_the_advisory_fields_and_is_not_audited]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_heartbeat_changes_only_the_advisory_fields_and_is_not_audited');
+_M_Arm();
+IF NOT _w3 THEN
+    _w3 := TRUE;
+    _ring := _a.AlarmLog.RingHead;
+    AssertTrue(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.PANEL_HEARTBEAT,
+        NameValue := ID1, TextValue := CONCAT('10.0.0.9|', HASH), Port := 9443, Flags := 14),
+        Message := 'a heartbeat needs no login');
+    AssertEquals_STRING(Expected := '10.0.0.9', Actual := _b.Panels.Rows[1].Address,
+        Message := 'the address moves');
+    AssertEquals_UINT(Expected := 9443, Actual := _b.Panels.Rows[1].Port, Message := 'the port moves');
+    AssertEquals_STRING(Expected := HASH, Actual := _b.Panels.Rows[1].ContentHash,
+        Message := 'the content hash moves');
+    AssertEquals_DWORD(Expected := 2, Actual := _b.Panels.Rows[1].Flags,
+        Message := 'PeerServiceUp is taken, ViaGateway and StaticEntry are not');
+    AssertEquals_STRING(Expected := KEY1, Actual := _b.Panels.Rows[1].PeerKey,
+        Message := 'the key is untouched');
+    AssertEquals_STRING(Expected := 'Panel one', Actual := _b.Panels.Rows[1].Name,
+        Message := 'the name is untouched');
+    AssertEquals_INT(Expected := _ring, Actual := _a.AlarmLog.RingHead,
+        Message := 'a heartbeat is not audited');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.PANEL_HEARTBEAT,
+        NameValue := ID2, TextValue := '10.0.0.9|', Port := 9443, Flags := 0),
+        Message := 'a heartbeat for an unknown panel');
+    AssertEquals_STRING(Expected := 'std.error.panelUnknown', Actual := _diag,
+        Message := 'does not register it');
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_key_change_is_refused_without_the_level" Id="{a1fba47a-aa89-4aba-9951-9fee99877646}">
+      <Declaration><![CDATA[// §3.2, §4.3: a forger may redirect a row but never make a peer trust it, so a
+// different key needs ACCESS_POLICY. An identical registration does not.
+METHOD A_key_change_is_refused_without_the_level]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_key_change_is_refused_without_the_level');
+_M_Arm();
+IF NOT _w4 THEN
+    _w4 := TRUE;
+    AssertTrue(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID1, Name := 'Panel one'),
+        TextValue := _M_Endpoint(Address := '10.0.0.9', Key := KEY1, Hash := HASH),
+        Port := 9443, Flags := 2), Message := 'an identical registration is a heartbeat');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID1, Name := 'Panel one'),
+        TextValue := _M_Endpoint(Address := '10.0.0.9', Key := KEY2, Hash := HASH),
+        Port := 9443, Flags := 2), Message := 'a new key without the level');
+    AssertEquals_STRING(Expected := 'std.error.panelKeyChangeRefused', Actual := _diag,
+        Message := 'is refused as a key change');
+    AssertEquals_STRING(Expected := KEY1, Actual := _a.Panels.Rows[1].PeerKey,
+        Message := 'and the old key stands');
+    _M_Login(User := 'adm', Pin := '9999');
+    AssertTrue(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := ID1, Name := 'Panel one'),
+        TextValue := _M_Endpoint(Address := '10.0.0.9', Key := KEY2, Hash := HASH),
+        Port := 9443, Flags := 2), Message := 'an ADMIN changes the key');
+    AssertEquals_STRING(Expected := KEY2, Actual := _a.Panels.Rows[1].PeerKey,
+        Message := 'the new key is published');
+    AssertEquals_INT(Expected := 1, Actual := _a.Panels.Count, Message := 'still one row');
+    _M_Logout();
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_full_table_refuses_another_panel" Id="{21d40bd9-9d70-4003-8443-96ee52f7b0c9}">
+      <Declaration><![CDATA[// §3.1: MAX_HMI_PANELS rows; the next registration is refused with a key.
+METHOD A_full_table_refuses_another_panel]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_full_table_refuses_another_panel');
+_M_Arm();
+IF NOT _w5 THEN
+    _w5 := TRUE;
+    _M_Login(User := 'adm', Pin := '9999');
+    FOR _i := 2 TO PL_Fraktal.MAX_HMI_PANELS DO
+        AssertTrue(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+            NameValue := _M_Ident(Id := _M_FillId(Index := _i), Name := 'Filler'),
+            TextValue := _M_Endpoint(Address := 'panel.local', Key := KEY1, Hash := ''),
+            Port := 8443, Flags := 0), Message := 'filling the table');
+    END_FOR
+    AssertEquals_INT(Expected := PL_Fraktal.MAX_HMI_PANELS, Actual := _a.Panels.Count,
+        Message := 'the table is full');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REGISTER_PANEL,
+        NameValue := _M_Ident(Id := _M_FillId(Index := 99), Name := 'One too many'),
+        TextValue := _M_Endpoint(Address := 'panel.local', Key := KEY1, Hash := ''),
+        Port := 8443, Flags := 0), Message := 'one more panel');
+    AssertEquals_STRING(Expected := 'std.error.panelRegistryFull', Actual := _diag,
+        Message := 'is refused as full');
+    FOR _i := 2 TO PL_Fraktal.MAX_HMI_PANELS DO
+        _M_Send(Root := 1, Kind := E_HmiRequestKind.REMOVE_PANEL,
+            NameValue := _M_FillId(Index := _i), TextValue := '', Port := 0, Flags := 0);
+    END_FOR
+    AssertEquals_INT(Expected := 1, Actual := _a.Panels.Count, Message := 'the fillers are gone');
+    AssertEquals_STRING(Expected := ID1, Actual := _a.Panels.Rows[1].PanelId,
+        Message := 'and the first row is still first');
+    _M_Logout();
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Remove_needs_the_level" Id="{274169be-e054-4172-871c-f18573492bd9}">
+      <Declaration><![CDATA[// §3.2: removing a panel always needs ACCESS_POLICY and is audited.
+METHOD Remove_needs_the_level]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Remove_needs_the_level');
+_M_Arm();
+IF NOT _w6 THEN
+    _w6 := TRUE;
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REMOVE_PANEL,
+        NameValue := ID1, TextValue := '', Port := 0, Flags := 0),
+        Message := 'nobody logged in cannot remove a panel');
+    AssertEquals_STRING(Expected := 'std.error.panelLevelRequired', Actual := _diag,
+        Message := 'the refusal says the level is missing');
+    AssertEquals_INT(Expected := 1, Actual := _a.Panels.Count, Message := 'the row stays');
+    _M_Login(User := 'adm', Pin := '9999');
+    _ring := _a.AlarmLog.RingHead;
+    AssertTrue(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REMOVE_PANEL,
+        NameValue := ID1, TextValue := '', Port := 0, Flags := 0),
+        Message := 'an ADMIN removes it');
+    AssertFalse(Condition := _a.AlarmLog.RingHead = _ring, Message := 'the removal is audited');
+    AssertEquals_INT(Expected := 0, Actual := _b.Panels.Count, Message := 'every root sees it gone');
+    AssertFalse(Condition := _M_Send(Root := 1, Kind := E_HmiRequestKind.REMOVE_PANEL,
+        NameValue := ID1, TextValue := '', Port := 0, Flags := 0),
+        Message := 'removing it twice');
+    AssertEquals_STRING(Expected := 'std.error.panelUnknown', Actual := _diag,
+        Message := 'names it unknown');
+    _M_Logout();
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_stale_row_stays_until_someone_with_the_level_removes_it" Id="{e074bef2-21c5-4111-9f48-2578fa9df90b}">
+      <Declaration><![CDATA[// §3.2: staleness is judged by the HMI from LastSeen. The PLC never ages a row
+// out by itself; a heartbeat refreshes it, and only the level removes it.
+METHOD A_stale_row_stays_until_someone_with_the_level_removes_it]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_stale_row_stays_until_someone_with_the_level_removes_it');
+IF NOT _w7 THEN
+    _w7 := TRUE;
+    _r6.M_UseKey(Key := '');
+    _r6.M_Service(OwnerPath := 'Stale');
+    AssertEquals_STRING(Expected := '', Actual := _r6.M_Register(
+        Ident := _M_Ident(Id := ID1, Name := 'Old'),
+        Endpoint := _M_Endpoint(Address := '10.0.0.5', Key := KEY1, Hash := ''),
+        Port := 8443, Flags := 0, LevelOk := TRUE, Now := DT#2020-01-01-00:00:00, Synced := TRUE),
+        Message := 'a row last seen in 2020');
+    FOR _i := 1 TO 10 DO
+        _r6.M_Service(OwnerPath := 'Stale');
+    END_FOR
+    AssertEquals_INT(Expected := 1, Actual := _r6.Table.Count, Message := 'is never aged out by the PLC');
+    AssertEquals_STRING(Expected := 'std.error.panelLevelRequired', Actual := _r6.M_Remove(
+        Ident := ID1, LevelOk := FALSE, Now := DT#2026-12-07-00:00:00),
+        Message := 'a stale row is removed only with the level');
+    AssertEquals_STRING(Expected := '', Actual := _r6.M_Heartbeat(Ident := ID1,
+        Endpoint := '10.0.0.5|', Port := 8443, Flags := 0, Now := DT#2026-12-07-00:00:00,
+        Synced := TRUE), Message := 'a heartbeat');
+    AssertTrue(Condition := _r6.Table.Rows[1].LastSeen = DT#2026-12-07-00:00:00,
+        Message := 'refreshes LastSeen');
+    AssertEquals_STRING(Expected := '', Actual := _r6.M_Remove(
+        Ident := ID1, LevelOk := TRUE, Now := DT#2026-12-07-00:00:00),
+        Message := 'and the level removes it');
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_static_row_is_untouched_by_a_heartbeat" Id="{52060f1a-bfe6-4000-84ca-95c14d777988}">
+      <Declaration><![CDATA[// §3.6: a static row (StaticEntry) answers no heartbeat and no register without
+// the level; it changes only by a gated register or remove.
+METHOD A_static_row_is_untouched_by_a_heartbeat]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_static_row_is_untouched_by_a_heartbeat');
+IF NOT _w8 THEN
+    _w8 := TRUE;
+    _r7.M_UseKey(Key := '');
+    _r7.M_Service(OwnerPath := 'Static');
+    AssertEquals_STRING(Expected := '', Actual := _r7.M_Register(
+        Ident := _M_Ident(Id := ID1, Name := 'Fixed'),
+        Endpoint := _M_Endpoint(Address := '10.0.0.5', Key := KEY1, Hash := ''),
+        Port := 8443, Flags := 8, LevelOk := TRUE, Now := DT#2026-12-07-00:00:00, Synced := TRUE),
+        Message := 'a static row is added with the level');
+    AssertEquals_STRING(Expected := 'std.error.panelStaticRow', Actual := _r7.M_Heartbeat(Ident := ID1,
+        Endpoint := '10.0.0.66|', Port := 9000, Flags := 2, Now := DT#2026-12-08-00:00:00,
+        Synced := TRUE), Message := 'a heartbeat for it is refused');
+    AssertEquals_STRING(Expected := 'std.error.panelStaticRow', Actual := _r7.M_Register(
+        Ident := _M_Ident(Id := ID1, Name := 'Fixed'),
+        Endpoint := _M_Endpoint(Address := '10.0.0.66', Key := KEY1, Hash := ''),
+        Port := 9000, Flags := 8, LevelOk := FALSE, Now := DT#2026-12-08-00:00:00, Synced := TRUE),
+        Message := 'so is a register without the level');
+    AssertEquals_STRING(Expected := '10.0.0.5', Actual := _r7.Table.Rows[1].Address,
+        Message := 'the address is untouched');
+    AssertEquals_UINT(Expected := 8443, Actual := _r7.Table.Rows[1].Port, Message := 'and the port');
+    AssertTrue(Condition := _r7.Table.Rows[1].LastSeen = DT#2026-12-07-00:00:00,
+        Message := 'and LastSeen');
+    AssertEquals_DWORD(Expected := 8, Actual := _r7.Table.Rows[1].Flags, Message := 'and the flags');
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_request_to_another_root_is_refused" Id="{25a132b7-192c-44df-9ee6-c35c179742d9}">
+      <Declaration><![CDATA[// §3.4: only the owner's mailbox writes the table; a root with no registry says
+// so. Two owners on one table stand as a configuration error.
+METHOD A_request_to_another_root_is_refused]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_request_to_another_root_is_refused');
+_M_Arm();
+IF NOT _w9 THEN
+    _w9 := TRUE;
+    AssertFalse(Condition := _M_Send(Root := 2, Kind := E_HmiRequestKind.PANEL_HEARTBEAT,
+        NameValue := ID1, TextValue := '10.0.0.9|', Port := 9443, Flags := 0),
+        Message := 'a request to a root that does not own the table');
+    AssertEquals_STRING(Expected := 'std.error.panelWrongRoot', Actual := _diag,
+        Message := 'is refused as the wrong root');
+    AssertEquals_STRING(Expected := 'Panels.A', Actual := _b.Panels.OwnerPath,
+        Message := 'which publishes the owner to resend to');
+    AssertFalse(Condition := _M_Send(Root := 3, Kind := E_HmiRequestKind.PANEL_HEARTBEAT,
+        NameValue := ID1, TextValue := '10.0.0.9|', Port := 9443, Flags := 0),
+        Message := 'a request to a root with no registry');
+    AssertEquals_STRING(Expected := 'std.error.panelRegistryAbsent', Actual := _diag,
+        Message := 'is refused as absent');
+    _d.Setup(Name := 'Panels.D');
+    _e.Setup(Name := 'Panels.E');
+    _r8.M_UseKey(Key := '');
+    AssertTrue(Condition := _d.SetPanelRegistry(pRegistry := ADR(_r8), Owner := TRUE),
+        Message := 'the first owner is accepted');
+    AssertFalse(Condition := _e.SetPanelRegistry(pRegistry := ADR(_r8), Owner := TRUE),
+        Message := 'a second owner is refused');
+    _d();
+    _e();
+    AssertTrue(Condition := _r8.M_OwnerConflict(), Message := 'and stands as a conflict');
+    AssertTrue(Condition := F_ProbeAlarmActive(pLog := ADR(_e.AlarmLog), Reason := E_Reason.NONE,
+        Source := 'Panels.E'), Message := 'annunciated on the refused root');
+    AssertEquals_STRING(Expected := 'Panels.D', Actual := _e.Panels.OwnerPath,
+        Message := 'the first owner keeps the table');
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_heartbeat_does_not_extend_the_session" Id="{10a6c2ca-bec4-46b3-9196-5eea625c93b0}">
+      <Declaration><![CDATA[// §3.2, review C4: none of the three kinds is operator activity. A panel that
+// heartbeats every scan does not keep an idle login alive.
+METHOD A_heartbeat_does_not_extend_the_session]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_heartbeat_does_not_extend_the_session');
+_t9(IN := _s9 < 99, PT := TEST_TIMEOUT);
+IF _t9.Q AND (_s9 < 99) THEN
+    AssertTrue(Condition := FALSE, Message := CONCAT('timed out in step ', INT_TO_STRING(_s9)));
+    _s9 := 99;
+    TEST_FINISHED();
+    RETURN;
+END_IF
+CASE _s9 OF
+    0:
+        _u9.Setup(Name := 'Panels.Session');
+        _users9.M_UseKey(Key := '');
+        _users9.Register(User := 'adm', Pin := '9999', Level := E_AccessLevel.ADMIN);
+        _u9.Access.Setup(Provider := _users9, pAlarmLog := ADR(_u9.AlarmLog));
+        _u9.Access.ConfigureRequired(Gate := E_GatedAction.ACCESS_POLICY, Level := E_AccessLevel.ADMIN);
+        _u9.Access.ConfigureSessionTimeout(TimeoutMs := 500);
+        _r9.M_UseKey(Key := '');
+        _u9.SetPanelRegistry(pRegistry := ADR(_r9), Owner := TRUE);
+        _u9();
+        _u9.Access.RequestLogin(User := 'adm', Secret := '9999');
+        _u9();
+        AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.ADMIN), Actual := TO_DINT(_u9.Access.CurrentLevel),
+            Message := 'logged in');
+        _u9.HmiRequest.Kind := E_HmiRequestKind.REGISTER_PANEL;
+        _u9.HmiRequest.NameValue := _M_Ident(Id := ID1, Name := 'Session');
+        _u9.HmiRequest.TextValue := _M_Endpoint(Address := '10.0.0.5', Key := KEY1, Hash := '');
+        _u9.HmiRequest.IntValue := 8443;
+        _u9.HmiRequest.DurationMs := 0;
+        _u9.HmiRequest.Sequence := _u9.HmiRequest.Sequence + 1;
+        _u9();
+        AssertTrue(Condition := _u9.HmiResponse.Accepted, Message := 'the panel is registered');
+        _s9 := 1;
+    1:
+        // A heartbeat every scan for three session timeouts.
+        _u9.HmiRequest.Kind := E_HmiRequestKind.PANEL_HEARTBEAT;
+        _u9.HmiRequest.NameValue := ID1;
+        _u9.HmiRequest.TextValue := '10.0.0.5|';
+        _u9.HmiRequest.Sequence := _u9.HmiRequest.Sequence + 1;
+        _u9();
+        _since9(IN := TRUE, PT := T#1500MS);
+        IF _since9.Q THEN
+            AssertTrue(Condition := _u9.HmiResponse.Accepted, Message := 'the heartbeats were accepted');
+            AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.NONE), Actual := TO_DINT(_u9.Access.CurrentLevel),
+                Message := 'and the idle session still ended');
+            _u9.Access.ConfigureSessionTimeout(TimeoutMs := 0);
+            _s9 := 99;
+            TEST_FINISHED();
+        END_IF
+    99:
+        ;
+ELSE
+    _s9 := 99;
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Stem" Id="{05e65f6d-4041-4e4d-9645-d42ddf41f90e}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Stem : STRING(80)
+VAR_INPUT
+    Name : STRING(40);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Stem := CONCAT(CONCAT('FrkTest_', Name), CONCAT('_', _tag));]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_File" Id="{ab79fef0-f651-42fe-8a0e-78fd09b51402}">
+      <Declaration><![CDATA[// The retained file of one slot, as the file medium names it ('<key>.a').
+METHOD PRIVATE _M_File : STRING(255)
+VAR_INPUT
+    Name : STRING(40);
+    SlotB : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF SlotB THEN
+    _M_File := CONCAT(_M_Stem(Name := Name), '.b');
+ELSE
+    _M_File := CONCAT(_M_Stem(Name := Name), '.a');
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="The_table_survives_a_restart" Id="{64f16b78-aa1e-4474-987f-1b1632a3e4ca}">
+      <Declaration><![CDATA[// §3.5: the table is retained on the persistence medium. A "restart" is a second
+// registry over the same retained files, which is what a cold start leaves.
+METHOD The_table_survives_a_restart]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('The_table_survives_a_restart');
+_t10(IN := _s10 < 99, PT := TEST_TIMEOUT);
+IF _t10.Q AND (_s10 < 99) THEN
+    AssertTrue(Condition := FALSE, Message := CONCAT('timed out in step ', INT_TO_STRING(_s10)));
+    _s10 := 99;
+    TEST_FINISHED();
+    RETURN;
+END_IF
+_f10.Cyclic();
+CASE _s10 OF
+    0:
+        AssertTrue(Condition := _p10a.M_UseKey(Key := _M_Stem(Name := 'Panels')),
+            Message := 'a valid key is accepted before the restore');
+        AssertEquals_STRING(Expected := 'std.error.panelRegistryRestoring', Actual := _p10a.M_Register(
+            Ident := _M_Ident(Id := ID1, Name := 'Early'),
+            Endpoint := _M_Endpoint(Address := '10.0.0.5', Key := KEY1, Hash := ''),
+            Port := 8443, Flags := 0, LevelOk := TRUE, Now := DT#2026-12-07-00:00:00, Synced := TRUE),
+            Message := 'nothing is registered before the retained table is read');
+        _s10 := 1;
+    1:
+        IF _p10a.M_Service(OwnerPath := 'Retain') THEN
+            _s10 := 2;
+        END_IF
+    2:
+        AssertEquals_STRING(Expected := '', Actual := _p10a.M_Register(
+            Ident := _M_Ident(Id := ID1, Name := 'Kept'),
+            Endpoint := _M_Endpoint(Address := '10.0.0.5', Key := KEY1, Hash := HASH),
+            Port := 8443, Flags := 4, LevelOk := TRUE, Now := DT#2026-12-07-00:00:00, Synced := TRUE),
+            Message := 'a panel is registered');
+        _s10 := 3;
+    3:
+        _p10a.M_Service(OwnerPath := 'Retain');
+        IF _p10a.Durable THEN
+            _p10b.M_UseKey(Key := _M_Stem(Name := 'Panels'));
+            _s10 := 4;
+        END_IF
+    4:
+        IF _p10b.M_Service(OwnerPath := 'Retain') THEN
+            AssertFalse(Condition := _p10b.M_TakeRestoreLoss(), Message := 'nothing was lost');
+            AssertEquals_INT(Expected := 1, Actual := _p10b.Table.Count, Message := 'the row came back');
+            AssertEquals_STRING(Expected := KEY1, Actual := _p10b.Table.Rows[1].PeerKey,
+                Message := 'with its key');
+            AssertEquals_STRING(Expected := HASH, Actual := _p10b.Table.Rows[1].ContentHash,
+                Message := 'its content hash');
+            AssertEquals_DWORD(Expected := 4, Actual := _p10b.Table.Rows[1].Flags,
+                Message := 'and its gated flags');
+            _f10.M_Delete(Path := _M_File(Name := 'Panels', SlotB := FALSE), Where := Tc2_System.PATH_BOOTPATH);
+            _s10 := 5;
+        END_IF
+    5:
+        IF NOT _f10.Busy THEN
+            _f10.M_Delete(Path := _M_File(Name := 'Panels', SlotB := TRUE), Where := Tc2_System.PATH_BOOTPATH);
+            _s10 := 6;
+        END_IF
+    6:
+        IF NOT _f10.Busy THEN
+            _s10 := 99;
+            TEST_FINISHED();
+        END_IF
+    99:
+        ;
+ELSE
+    _s10 := 99;
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_corrupt_table_is_announced_once_and_replaced" Id="{23929596-d30b-4f3c-9021-53ca55bf0eec}">
+      <Declaration><![CDATA[// §3.8b: both slots unreadable - the loss is reported once, nothing is half
+// restored, and the empty table is written back so the next start is silent.
+METHOD A_corrupt_table_is_announced_once_and_replaced]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_corrupt_table_is_announced_once_and_replaced');
+_t11(IN := _s11 < 99, PT := TEST_TIMEOUT);
+IF _t11.Q AND (_s11 < 99) THEN
+    AssertTrue(Condition := FALSE, Message := CONCAT('timed out in step ', INT_TO_STRING(_s11)));
+    _s11 := 99;
+    TEST_FINISHED();
+    RETURN;
+END_IF
+_f11.Cyclic();
+CASE _s11 OF
+    0:
+        IF _f11.M_Write(Path := _M_File(Name := 'PanelsBad', SlotB := FALSE),
+            Where := Tc2_System.PATH_BOOTPATH, pData := ADR(_garbage), Size := SIZEOF(_garbage)) THEN
+            _s11 := 1;
+        END_IF
+    1:
+        IF NOT _f11.Busy AND _f11.M_Write(Path := _M_File(Name := 'PanelsBad', SlotB := TRUE),
+            Where := Tc2_System.PATH_BOOTPATH, pData := ADR(_garbage), Size := SIZEOF(_garbage)) THEN
+            _s11 := 2;
+        END_IF
+    2:
+        IF NOT _f11.Busy THEN
+            _p11.M_UseKey(Key := _M_Stem(Name := 'PanelsBad'));
+            _s11 := 3;
+        END_IF
+    3:
+        IF _p11.M_Service(OwnerPath := 'Corrupt') THEN
+            AssertTrue(Condition := _p11.M_TakeRestoreLoss(), Message := 'the loss is reported');
+            AssertFalse(Condition := _p11.M_TakeRestoreLoss(), Message := 'exactly once');
+            AssertEquals_INT(Expected := 0, Actual := _p11.Table.Count, Message := 'nothing is half restored');
+            _s11 := 4;
+        END_IF
+    4:
+        _p11.M_Service(OwnerPath := 'Corrupt');
+        IF _p11.Durable THEN
+            AssertFalse(Condition := _p11.M_SaveFailed(), Message := 'the replacement was written');
+            _f11.M_Delete(Path := _M_File(Name := 'PanelsBad', SlotB := FALSE), Where := Tc2_System.PATH_BOOTPATH);
+            _s11 := 5;
+        END_IF
+    5:
+        IF NOT _f11.Busy THEN
+            _f11.M_Delete(Path := _M_File(Name := 'PanelsBad', SlotB := TRUE), Where := Tc2_System.PATH_BOOTPATH);
+            _s11 := 6;
+        END_IF
+    6:
+        IF NOT _f11.Busy THEN
+            _s11 := 99;
+            TEST_FINISHED();
+        END_IF
+    99:
+        ;
+ELSE
+    _s11 := 99;
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="The_same_root_claiming_twice_stays_the_owner" Id="{233f9d59-94d8-4fcd-b40d-07a9e3437e00}">
+      <Declaration><![CDATA[// §3.4: a composition root that calls SetPanelRegistry again (a re-run of its
+// setup) is the same owner, not a second one. Another root is still refused.
+METHOD The_same_root_claiming_twice_stays_the_owner]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('The_same_root_claiming_twice_stays_the_owner');
+IF NOT _w10 THEN
+    _w10 := TRUE;
+    _f.Setup(Name := 'Panels.F');
+    _g.Setup(Name := 'Panels.G');
+    _r12.M_UseKey(Key := '');
+    AssertTrue(Condition := _f.SetPanelRegistry(pRegistry := ADR(_r12), Owner := TRUE),
+        Message := 'the first claim is accepted');
+    AssertTrue(Condition := _f.SetPanelRegistry(pRegistry := ADR(_r12), Owner := TRUE),
+        Message := 'the same root claiming again is still the owner');
+    _f();
+    AssertFalse(Condition := _r12.M_OwnerConflict(), Message := 'and no conflict stands');
+    AssertEquals_STRING(Expected := 'Panels.F', Actual := _f.Panels.OwnerPath,
+        Message := 'the table names it');
+    AssertFalse(Condition := _g.SetPanelRegistry(pRegistry := ADR(_r12), Owner := TRUE),
+        Message := 'another root is still refused');
+    _f();
+    _g();
+    AssertTrue(Condition := _r12.M_OwnerConflict(), Message := 'and that stands as a conflict');
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Image" Id="{2335317b-e8ab-44f9-b221-3ad6fa7a3c9e}">
+      <Declaration><![CDATA[// A one-row retained image, whole and checksummed, with the address and port
+// given: everything else in it is valid.
+METHOD PRIVATE _M_Image
+VAR_INPUT
+    Address : STRING(64);
+    Port    : UINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[MEMSET(destAddr := ADR(_img), fillByte := 0, n := SIZEOF(_img));
+_img.SchemaVersion := 1;
+_img.ByteCount := TO_UINT(SIZEOF(_img));
+_img.Magic := DWORD#16#504B5246;       // 'FRKP'
+_img.Generation := 1;
+_img.Count := 1;
+_img.Rows[1].PanelId := ID1;
+_img.Rows[1].Name := 'Kept';
+_img.Rows[1].Address := Address;
+_img.Rows[1].Port := Port;
+_img.Rows[1].PeerKey := KEY1;
+_img.Rows[1].LastSeen := DT#2026-12-07-00:00:00;
+_img.Crc := F_Crc32(pData := ADR(_img), Size := SIZEOF(_img) - SIZEOF(_img.Crc));]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_retained_row_with_a_bad_address_or_port_restores_nothing" Id="{d20e6c11-73f2-4a1c-9d20-2d58a94a7fbb}">
+      <Declaration><![CDATA[// §3.5, review of PR 37: a retained row is held to the rules a request is. The
+// same image restores with a valid row, and with port 0 or a malformed address
+// restores nothing and reports the loss - the checksum alone is not enough.
+METHOD A_retained_row_with_a_bad_address_or_port_restores_nothing]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_retained_row_with_a_bad_address_or_port_restores_nothing');
+_t12(IN := _s12 < 99, PT := TEST_TIMEOUT);
+IF _t12.Q AND (_s12 < 99) THEN
+    AssertTrue(Condition := FALSE, Message := CONCAT('timed out in step ', INT_TO_STRING(_s12)));
+    _s12 := 99;
+    TEST_FINISHED();
+    RETURN;
+END_IF
+_f12.Cyclic();
+CASE _s12 OF
+    0:
+        _m12.Setup(Folder := '', Where := Tc2_System.PATH_BOOTPATH);
+        _M_Image(Address := '10.0.0.5', Port := 8443);
+        _k12 := _m12.M_StartWrite(Key := _M_Stem(Name := 'PanelsImg'), pData := ADR(_img),
+            Size := SIZEOF(_img));
+        AssertTrue(Condition := _k12 <> 0, Message := 'the control image is queued');
+        _s12 := 1;
+    1:
+        IF _m12.M_Poll(Ticket := _k12, Result := _res12) THEN
+            AssertTrue(Condition := _res12.Ok, Message := 'the control image is written');
+            _p12a.M_UseMedium(Medium := _m12);
+            _p12a.M_UseKey(Key := _M_Stem(Name := 'PanelsImg'));
+            _s12 := 2;
+        END_IF
+    2:
+        IF _p12a.M_Service(OwnerPath := 'Image') THEN
+            AssertFalse(Condition := _p12a.M_TakeRestoreLoss(), Message := 'the control image restores');
+            AssertEquals_INT(Expected := 1, Actual := _p12a.Table.Count,
+                Message := 'with its row, so the crafted image is otherwise valid');
+            _M_Image(Address := '10.0.0.5', Port := 0);
+            _k12 := _m12.M_StartWrite(Key := _M_Stem(Name := 'PanelsImg'), pData := ADR(_img),
+                Size := SIZEOF(_img));
+            _s12 := 3;
+        END_IF
+    3:
+        IF _m12.M_Poll(Ticket := _k12, Result := _res12) THEN
+            AssertTrue(Condition := _res12.Ok, Message := 'the port-0 image is written');
+            _p12b.M_UseMedium(Medium := _m12);
+            _p12b.M_UseKey(Key := _M_Stem(Name := 'PanelsImg'));
+            _s12 := 4;
+        END_IF
+    4:
+        IF _p12b.M_Service(OwnerPath := 'Image') THEN
+            AssertTrue(Condition := _p12b.M_TakeRestoreLoss(), Message := 'a row on port 0 is a loss');
+            AssertEquals_INT(Expected := 0, Actual := _p12b.Table.Count, Message := 'and restores nothing');
+            _M_Image(Address := 'https://x', Port := 8443);
+            _k12 := _m12.M_StartWrite(Key := _M_Stem(Name := 'PanelsImg'), pData := ADR(_img),
+                Size := SIZEOF(_img));
+            _s12 := 5;
+        END_IF
+    5:
+        IF _m12.M_Poll(Ticket := _k12, Result := _res12) THEN
+            AssertTrue(Condition := _res12.Ok, Message := 'the bad-address image is written');
+            _p12c.M_UseMedium(Medium := _m12);
+            _p12c.M_UseKey(Key := _M_Stem(Name := 'PanelsImg'));
+            _s12 := 6;
+        END_IF
+    6:
+        IF _p12c.M_Service(OwnerPath := 'Image') THEN
+            AssertTrue(Condition := _p12c.M_TakeRestoreLoss(), Message := 'a malformed address is a loss');
+            AssertEquals_INT(Expected := 0, Actual := _p12c.Table.Count, Message := 'and restores nothing');
+            _f12.M_Delete(Path := _M_File(Name := 'PanelsImg', SlotB := FALSE), Where := Tc2_System.PATH_BOOTPATH);
+            _s12 := 7;
+        END_IF
+    7:
+        IF NOT _f12.Busy THEN
+            _f12.M_Delete(Path := _M_File(Name := 'PanelsImg', SlotB := TRUE), Where := Tc2_System.PATH_BOOTPATH);
+            _s12 := 8;
+        END_IF
+    8:
+        IF NOT _f12.Busy THEN
+            _s12 := 99;
+            TEST_FINISHED();
+        END_IF
+    99:
+        ;
+ELSE
+    _s12 := 99;
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="An_unreadable_table_is_announced_as_unreadable" Id="{88d08263-a67f-4b1a-a8d7-ec606d3d079c}">
+      <Declaration><![CDATA[// §3.8b, review of PR 37: a medium that cannot answer the boot read is not a
+// failed save. The owner says the storage is unreadable, as FB_AccessManager
+// does for the user table, and the registry keeps asking.
+METHOD An_unreadable_table_is_announced_as_unreadable]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('An_unreadable_table_is_announced_as_unreadable');
+_t13(IN := _s13 < 99, PT := TEST_TIMEOUT);
+IF _t13.Q AND (_s13 < 99) THEN
+    AssertTrue(Condition := FALSE, Message := CONCAT('timed out in step ', INT_TO_STRING(_s13)));
+    _s13 := 99;
+    TEST_FINISHED();
+    RETURN;
+END_IF
+CASE _s13 OF
+    0:
+        _u13.Setup(Name := 'Panels.Unreadable');
+        AssertTrue(Condition := _r13.M_UseMedium(Medium := _m13), Message := 'the medium is taken');
+        AssertTrue(Condition := _r13.M_UseKey(Key := _M_Stem(Name := 'PanelsGone')),
+            Message := 'and the key');
+        _u13.SetPanelRegistry(pRegistry := ADR(_r13), Owner := TRUE);
+        _u13();
+        _s13 := 1;
+    1:
+        _u13();
+        IF F_ProbeAlarmActive(pLog := ADR(_u13.AlarmLog), Reason := E_Reason.CONFIG_PERSIST_FAILED,
+            Source := 'Panels.Unreadable.Panels') THEN
+            _diag := '';
+            FOR _i := 1 TO MIN(_u13.AlarmLog.NActive, PL_Fraktal.MAX_ALARM_ACTIVE) DO
+                IF _u13.AlarmLog.Active[_i].SourcePath = 'Panels.Unreadable.Panels' THEN
+                    _diag := _u13.AlarmLog.Active[_i].Description;
+                END_IF
+            END_FOR
+            AssertEquals_STRING(Expected := 'std.error.storageUnreadable', Actual := _diag,
+                Message := 'the event names the storage as unreadable');
+            AssertFalse(Condition := _r13.Restored, Message := 'nothing was restored');
+            AssertTrue(Condition := _m13.Reads > 0, Message := 'the table was asked for');
+            _s13 := 99;
+            TEST_FINISHED();
+        END_IF
+    99:
+        ;
+ELSE
+    _s13 := 99;
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>
