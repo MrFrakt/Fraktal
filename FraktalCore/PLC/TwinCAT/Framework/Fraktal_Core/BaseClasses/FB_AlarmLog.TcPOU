@@ -218,6 +218,11 @@ END_VAR]]></Declaration>
 RingHead := (RingHead MOD PL_Fraktal.MAX_ALARM_RING) + 1;
 Ring[RingHead] := Active[Slot];
 Ring[RingHead].State := E_AlarmState.CLOSED;
+// The closed record keeps its shelf state; the freed slot does not. Left set, the
+// §8.10 countdown kept running on a closed slot and audited a spurious unshelve.
+Active[Slot].Shelved := FALSE;
+Active[Slot].ShelvedUntil := DT#1970-01-01-00:00:00;
+_shelfMs[Slot] := 0;
 NActive := NActive - 1;
 _M_UpdateBlocking();
 IF _sink <> 0 THEN

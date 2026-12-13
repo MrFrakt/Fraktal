@@ -44,7 +44,7 @@ A_capability_that_no_longer_exists_is_reported_not_dropped();
 A_set_from_another_root_is_refused();
 A_record_round_trips_through_its_json_line();
 A_malformed_json_line_is_refused_whole();
-A_model_set_is_not_applied_as_per_field_writes();
+A_model_set_for_a_model_not_offered_is_refused();
 Set_operations_need_a_store_and_the_CONFIG_SET_gate();
 A_deleted_set_is_gone_and_frees_its_slot();
 A_line_longer_than_a_request_imports_in_pieces();]]></ST>
@@ -314,15 +314,14 @@ AssertFalse(Condition := _json.M_ParseHeader(
 TEST_FINISHED();]]></ST>
       </Implementation>
     </Method>
-    <Method Name="A_model_set_is_not_applied_as_per_field_writes" Id="{7d05c9e3-38a1-4f24-b8e6-0937142ade5c}">
-      <Declaration><![CDATA[// §3.8b: a MODEL set "shall be applied through the §3.8 changeover transaction
-// ... never as a sequence of per-field writes". Replaying it here would be
-// exactly that forbidden sequence, so it is refused. Saving one is supported;
-// loading one is a changeover this build does not implement, and refusing is
-// the honest half of that.
-METHOD A_model_set_is_not_applied_as_per_field_writes]]></Declaration>
+    <Method Name="A_model_set_for_a_model_not_offered_is_refused" Id="{7d05c9e3-38a1-4f24-b8e6-0937142ade5c}">
+      <Declaration><![CDATA[// §3.8b: a MODEL set is kept in its model's record, so it needs a model the
+// root offers and a record of its own. This probe has neither: the set is refused
+// and names the model. Loading a set for an offered model, and for the running
+// one through a changeover, is under test in FB_ModelData_Tests.
+METHOD A_model_set_for_a_model_not_offered_is_refused]]></Declaration>
       <Implementation>
-        <ST><![CDATA[TEST('A_model_set_is_not_applied_as_per_field_writes');
+        <ST><![CDATA[TEST('A_model_set_for_a_model_not_offered_is_refused');
 _M_Arm();
 _M_Import(Line :=
     '{"set":"imported","root":"Test.CfgSet","schema":1,"configRev":1,"kind":0,"model":"ALU","records":1,"created":0,"clock":0}',
@@ -331,7 +330,7 @@ _M_Import(Line :=
     '{"scope":"Test.CfgSet","key":"probe.cycleLimit","rev":1,"kind":0,"type":0,"value":"12"}',
     Commit := TRUE);
 AssertFalse(Condition := _u.LoadConfigSet(SetName := 'imported'),
-    Message := 'a model set is not replayed as per-field writes');
+    Message := 'a set for a model this root does not offer is refused');
 AssertEquals_STRING(Expected := 'ALU', Actual := _u.ConfigPersist.LastRejectScope,
     Message := 'and the refusal names the model it was for');
 TEST_FINISHED();]]></ST>
@@ -434,6 +433,13 @@ AssertTrue(Condition := _M_Import(Line := header, Commit := FALSE),
     Message := 'the header opens the import');
 AssertTrue(Condition := _u.ImportConfigSetPiece(Piece := first, More := TRUE,
     Commit := FALSE), Message := 'the first piece is held');
+// A heartbeat from another panel on the same mailbox is not a step of this
+// transfer (HMI cluster §3.2): the held piece survives it.
+_u.HmiRequest.Kind := E_HmiRequestKind.PANEL_HEARTBEAT;
+_u.HmiRequest.NameValue := '11111111-1111-4111-8111-111111111111';
+_u.HmiRequest.TextValue := '10.0.0.9|';
+_u.HmiRequest.Sequence := _u.HmiRequest.Sequence + 1;
+_u();
 AssertTrue(Condition := _u.ImportConfigSetPiece(Piece := rest, More := FALSE,
     Commit := TRUE), Message := 'the last piece completes the line, which imports and commits');
 AssertTrue(Condition := _store.M_ReadRecord(SetName := 'fill2', Index := 1,

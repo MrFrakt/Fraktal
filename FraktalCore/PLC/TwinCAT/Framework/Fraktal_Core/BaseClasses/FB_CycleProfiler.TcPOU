@@ -28,6 +28,7 @@ VAR_OUTPUT
 END_VAR
 VAR
     _running      : BOOL;
+    _stepSumMs    : ARRAY[1..PL_Fraktal.MAX_PROFILE_STEPS] OF ULINT;   // exact sums behind StepStats
     _openNo       : INT;
     _openName     : STRING(80);
     _openClass    : E_TimeClass;
@@ -53,7 +54,10 @@ VAR
     slot : INT;
 END_VAR]]></Declaration>
       <Implementation>
-        <ST><![CDATA[IF _openNo = 0 THEN
+        <ST><![CDATA[// "Is a step open" is _running, not a non-zero step number: N000 is a real
+// step, and testing _openNo dropped it from the waterfall, ByClass and StepStats
+// while Total still counted its time.
+IF NOT _running THEN
     RETURN;
 END_IF
 dur := NowMs - _openStartMs;                                // wrap-safe (TC3 §8.11)
@@ -91,7 +95,7 @@ ELSE
     StepStats[slot].Id        := _openNo;
     StepStats[slot].Label     := _openName;
     StepStats[slot].TimeClass := _openClass;
-    F_TimingUpdate(Row := StepStats[slot], DurMs := dur);
+    F_TimingUpdate(Row := StepStats[slot], SumMs := _stepSumMs[slot], DurMs := dur);
 END_IF]]></ST>
       </Implementation>
     </Method>
@@ -188,6 +192,7 @@ END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[FOR i := 1 TO PL_Fraktal.MAX_PROFILE_STEPS DO
     StepStats[i] := empty;
+    _stepSumMs[i] := 0;
 END_FOR
 FOR i := 1 TO PL_Fraktal.MAX_CYCLE_HISTORY DO
     History[i] := emptySummary;

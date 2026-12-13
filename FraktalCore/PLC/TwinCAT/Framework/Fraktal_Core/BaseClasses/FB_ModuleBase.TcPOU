@@ -7,7 +7,7 @@
 // Edge handling, ExecState mapping, Execute-drop reset, ErrorID publication, and
 // abort routing are inherited. Conformance rows T1/T4 (Core §5.7) are satisfied here
 // and proven once in FB_Base_Tests.
-FUNCTION_BLOCK ABSTRACT FB_ModuleBase IMPLEMENTS I_Module, I_ConfigSource, I_ManualTarget
+FUNCTION_BLOCK ABSTRACT FB_ModuleBase IMPLEMENTS I_Module, I_ConfigSource, I_ManualTarget, I_ManualActivity
 VAR_INPUT
     Execute : BOOL;    // rising edge starts the command (Core §6.1)
     Abort   : BOOL;    // requests a controlled abort
@@ -64,6 +64,7 @@ VAR
     _stateTouched : ARRAY[1..PL_Fraktal.MAX_STATE_FLAGS] OF BOOL;   // §3.12 published this scan
     _cmdId      : DINT;          // set by _M_TagCommand (one line per type, §8.11.4(a))
     _cmdLabel   : STRING(120);
+    _timingSumMs : ARRAY[1..PL_Fraktal.MAX_CMD_STATS] OF ULINT;   // exact sums behind Timing.Rows (F_TimingUpdate)
     _tCmdStart  : DWORD;         // monotonic ms at command start (TC3 §8.11)
     _holdReq    : BOOL;          // §6.1 HELD: re-asserted by dispatch every scan it holds
     _holdSince  : DATE_AND_TIME; // hold onset, preserved across scans (§8.8 Since)
@@ -193,6 +194,10 @@ _M_PublishStatus();              // tier-specific overlay after the common mirro
 IF _manualActive AND ((_exec = E_ExecState.DONE) OR (_exec = E_ExecState.ERROR) OR (_exec = E_ExecState.ABORTED)) THEN
     Execute := FALSE;
     _manualActive := FALSE;
+    // A manual command that ended before its dispatch consumed the request (refused,
+    // aborted or faulted on its first scan) must not hand it to the NEXT command:
+    // an automatic command would otherwise run the stale manual target.
+    _manualReq := FALSE;
 END_IF
 Cyclic := TRUE;]]></ST>
       </Implementation>
@@ -383,7 +388,7 @@ IF slot = 0 THEN
 ELSE
     Timing.Rows[slot].Id    := _cmdId;
     Timing.Rows[slot].Label := _cmdLabel;
-    F_TimingUpdate(Row := Timing.Rows[slot], DurMs := DurMs);
+    F_TimingUpdate(Row := Timing.Rows[slot], SumMs := _timingSumMs[slot], DurMs := DurMs);
 END_IF]]></ST>
       </Implementation>
     </Method>
@@ -1260,7 +1265,12 @@ FOR i := 1 TO _nConfigWrite DO
         IF _pConfigWrite[i - 1].Revision <> Revision THEN
             RETURN;              // stale capability — the client's metadata is old
         END_IF
-        IF _pConfigWrite[i - 1].RequiresReady AND NOT RootReady THEN
+        // A value redirected into ANOTHER model's record (the root's model view)
+        // touches nothing the machine is running on, so only that write is exempt
+        // from RequiresReady. Every other value - a child's, a station value, the
+        // root's own non-model data - is live memory and waits for READY.
+        IF _pConfigWrite[i - 1].RequiresReady AND NOT RootReady
+        AND (_M_Target(Idx := i) = _pConfigWrite[i - 1].pTarget) THEN
             RETURN;
         END_IF
         // The type-specific hook sees the candidate BEFORE anything is stored, so
@@ -1522,6 +1532,9 @@ CASE _pConfigWrite[Idx - 1].Storage OF
     E_ConfigStorage.AS_STRING:
         pS := _M_Target(Idx := Idx);
         _M_ConfigValueText := pS^;
+ELSE
+    // An unknown storage class has no text form: report it empty.
+    _M_ConfigValueText := '';
 END_CASE]]></ST></Implementation>
     </Method>
     <Method Name="_M_InEnumDomain" Id="{e2b6408c-9d15-473a-b0f8-5c9147ae0362}">
@@ -1585,7 +1598,12 @@ FOR i := 1 TO _nConfigWrite DO
         IF _pConfigWrite[i - 1].Revision <> Revision THEN
             RETURN;
         END_IF
-        IF _pConfigWrite[i - 1].RequiresReady AND NOT RootReady THEN
+        // A value redirected into ANOTHER model's record (the root's model view)
+        // touches nothing the machine is running on, so only that write is exempt
+        // from RequiresReady. Every other value - a child's, a station value, the
+        // root's own non-model data - is live memory and waits for READY.
+        IF _pConfigWrite[i - 1].RequiresReady AND NOT RootReady
+        AND (_M_Target(Idx := i) = _pConfigWrite[i - 1].pTarget) THEN
             RETURN;
         END_IF
         IF NOT _M_OnConfigWrite(WriteKey := WriteKey, TextValue := TextValue) THEN
@@ -1718,6 +1736,25 @@ OR (Capacity > PL_Fraktal.MAX_LINE_RECORDS) THEN RETURN; END_IF
 _pConfigWrite := pRecords;
 _configCapacity := Capacity;
 _M_UseConfigRegistry := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_ManualActivePath" Id="{1dbf664a-d112-4b01-9da1-850d6d943dde}">
+      <Declaration><![CDATA[METHOD M_ManualActivePath : STRING(80)]]></Declaration>
+      <Implementation><ST><![CDATA[M_ManualActivePath := '';
+// Execute also reserves the command before the next cyclic tick sets BUSY.
+IF (_exec = E_ExecState.BUSY) OR ((_exec = E_ExecState.READY) AND Execute) THEN
+    M_ManualActivePath := Status.Name;
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="M_ManualConflict" Id="{cc6b10b0-d3a3-44bc-bd2f-f95638dad629}">
+      <Declaration><![CDATA[METHOD M_ManualConflict : STRING(80)
+VAR_INPUT
+    Scope : STRING(255);
+END_VAR
+VAR_OUTPUT
+    Found : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[Found := (Scope = Status.Name);
+M_ManualConflict := '';]]></ST></Implementation>
     </Method>
   </POU>
 </TcPlcObject>

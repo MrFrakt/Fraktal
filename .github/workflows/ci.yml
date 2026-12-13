@@ -5,9 +5,9 @@
 # Gate order follows Annex H §CI wiring: lint -> test -> build.
 #
 # Scope note (O10 honest status): hosted jobs verify the HMI/gateway and PLC
-# source rules. Licensed PLC compilation and runtime execution are separate
-# self-hosted jobs at the end; they remain skipped until their explicit runner
-# variables are configured and never silently appear as a passing hosted gate.
+# source rules. Licensed PLC compilation and runtime execution run on the
+# maintainers' benches at release cadence; their results are published as
+# evidence, never as a passing hosted gate.
 name: CI
 
 on:
@@ -23,6 +23,8 @@ concurrency:
 env:
   # Pin the toolchain so a CI green is reproducible (§1.5 pinned verification).
   FLUTTER_VERSION: 3.47.5
+  # The free-edition export: gates skip private-home checks BY NAME and say so.
+  FRAKTAL_CHECK_PROFILE: public
 
 defaults:
   run:
@@ -71,34 +73,8 @@ jobs:
       - name: Check agreement between PLC, HMI and specification
         run: python tools/check_consistency.py --strict
       - name: Test the repository-level gates
-        run: python -m unittest tools.test_check_consistency tools.test_check_ab_spec tools.test_check_ab_contracts tools.test_check_tia_contracts
-      - name: Fraktal/AB specification gates
-        run: |
-          python tools/check_ab_spec.py
-          python tools/check_ab_contracts.py
-      - name: Fraktal/TIA candidate contract gate (partial R3)
-        run: python tools/check_tia_contracts.py
+        run: python -m unittest tools.test_check_consistency
 
-  tia-source:
-    name: TIA source and candidate contracts (no native runtime)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Lint Siemens sources
-        run: python FraktalCore/PLC/Siemens/tools/tia_lint.py
-      - name: Test Siemens engineering tools
-        run: python -m unittest discover -s FraktalCore/PLC/Siemens/tools -t FraktalCore/PLC/Siemens/tools
-      - name: Replay shipped declaration and press packages
-        run: |
-          python FraktalCore/PLC/Siemens/tools/fraktal_tia_generate.py --verify FraktalCore/PLC/Siemens/Tests/Generator/generated
-          python FraktalCore/PLC/Siemens/tools/fraktal_tia_examples.py --verify FraktalCore/PLC/Siemens/Examples/PressDemo/generated
-      - name: Check full-profile generated contract interfaces
-        run: python tools/check_tia_contracts.py --generated FraktalCore/PLC/Siemens/Examples/PressDemo/generated
-      - name: Replay physical press I/O companion
-        run: python FraktalCore/PLC/Siemens/tools/fraktal_tia_io_bridge.py --verify FraktalCore/PLC/Siemens/Examples/PressIoBridge/generated/Physical
 
   # ---- lint + test: HMI app (Flutter) -------------------------------------
   hmi:
@@ -116,6 +92,13 @@ jobs:
           cache: true
       - name: Resolve dependencies
         run: flutter pub get
+      # flutter analyze also walks the nested gateway package, which is not a
+      # dependency of this app. Resolve it too, as a local checkout has it, or
+      # its tests' imports (package:test) cannot resolve. Its own job below
+      # still analyzes and tests it.
+      - name: Resolve nested gateway dependencies
+        working-directory: FraktalCore/HMI/gateway
+        run: dart pub get
       - name: Analyze
         run: flutter analyze
       - name: Verify generated reason catalog
@@ -179,74 +162,3 @@ jobs:
       - name: Build web
         run: flutter build web --release
 
-  # ---- check: PLC object check (requires licensed TwinCAT XAE) ------------
-  # Each solution gets a fresh hidden XAE process so installed-library/source
-  # GUIDs never coexist. This gate never activates a configuration or touches a
-  # runtime. Enable it by registering a licensed self-hosted Windows runner with
-  # the `twincat` label and setting vars.HAS_TWINCAT_RUNNER=true.
-  plc-object-check:
-    name: PLC object check (self-hosted TwinCAT)
-    if: vars.HAS_TWINCAT_RUNNER == 'true'
-    runs-on: [self-hosted, windows, twincat]
-    defaults:
-      run:
-        shell: powershell
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check all PLC objects in both isolated test solutions
-        run: .\FraktalCore\PLC\TwinCAT\tools\Invoke-TwinCatBuild.ps1
-      - name: Archive XAE build logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: twincat-build-logs
-          path: artifacts/twincat-build
-
-  # Runtime activation is deliberately a separate gate. The runner-owned hook
-  # selects an isolated target/ADS port, keeps Autostart Boot Project disabled,
-  # activates/downloads, waits for TcUnit completion, and writes the raw XAE
-  # event-log text requested by -OutputLog. It must never target a machine
-  # runtime. Repository code validates the summary and emits JUnit.
-  plc-tcunit:
-    name: PLC TcUnit (isolated runtime)
-    needs: plc-object-check
-    if: ${{ always() && needs.plc-object-check.result == 'success' && vars.HAS_TWINCAT_TEST_RUNTIME == 'true' }}
-    runs-on: [self-hosted, windows, twincat, twincat-test]
-    defaults:
-      run:
-        shell: powershell
-    env:
-      TCUNIT_RUNNER_SCRIPT: ${{ vars.TCUNIT_RUNNER_SCRIPT }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Run both TcUnit gates on the isolated target
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:TCUNIT_RUNNER_SCRIPT)) {
-            throw 'Set repository variable TCUNIT_RUNNER_SCRIPT to the absolute runner-local PowerShell hook.'
-          }
-          $runner = (Resolve-Path -LiteralPath $env:TCUNIT_RUNNER_SCRIPT).Path
-          if ([System.IO.Path]::GetExtension($runner) -ne '.ps1') {
-            throw "TCUNIT_RUNNER_SCRIPT must resolve to a .ps1 file: $runner"
-          }
-          New-Item -ItemType Directory -Path artifacts\tcunit -Force | Out-Null
-          & $runner -Gate CoreModules `
-            -Solution (Resolve-Path FraktalCore\PLC\TwinCAT\Tests\FraktalTests.slnx).Path `
-            -OutputLog (Join-Path $PWD artifacts\tcunit\core-modules.log)
-          if ($LASTEXITCODE -ne 0) { throw "CoreModules runner hook failed: $LASTEXITCODE" }
-          & $runner -Gate Press `
-            -Solution (Resolve-Path FraktalCore\PLC\TwinCAT\Examples\PressDemo\PressTests.slnx).Path `
-            -OutputLog (Join-Path $PWD artifacts\tcunit\press.log)
-          if ($LASTEXITCODE -ne 0) { throw "Press runner hook failed: $LASTEXITCODE" }
-      - name: Validate summaries and emit JUnit
-        run: |
-          python FraktalCore\PLC\TwinCAT\tools\tcunit_to_junit.py artifacts\tcunit\core-modules.log artifacts\tcunit\core-modules.xml --gate-name CoreModules --expected-tests 355 --expected-suites 54 --expected-runner PRG_TcUnitRunner
-          python FraktalCore\PLC\TwinCAT\tools\tcunit_to_junit.py artifacts\tcunit\press.log artifacts\tcunit\press.xml --gate-name Press --expected-tests 9 --expected-suites 2 --expected-runner PRG_PressTestRunner
-      - name: Archive TcUnit logs and JUnit
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: twincat-tcunit-results
-          path: artifacts/tcunit

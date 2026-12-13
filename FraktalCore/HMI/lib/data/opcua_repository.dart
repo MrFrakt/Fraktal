@@ -62,6 +62,14 @@ enum _HmiRequestKind {
   setClassLevel,
   createModel,
   exportCurrentConfig,
+  // HMI cluster SPEC §3.2: the panel registry. Sent by the cluster service
+  // (P6), not by this repository yet.
+  // ignore: unused_field
+  registerPanel,
+  // ignore: unused_field
+  removePanel,
+  // ignore: unused_field
+  panelHeartbeat,
 }
 
 /// Direct native OPC UA repository for Dart-native Flutter platforms. The
@@ -88,6 +96,10 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   Duration _sampleTick = Duration.zero, _receivedAge = Duration.zero;
   Duration get _sampleAge => _receivedAge + _clock.elapsed - _sampleTick;
   Future<void>? _refreshInFlight;
+  // Counts refreshes as they start, so an acknowledgement can tell whether
+  // the refresh in flight sampled the station before or after it.
+  var _refreshSerial = 0;
+  var _refreshInFlightSerial = 0;
   bool _disposed = false;
   final Map<String, int> _requestSequenceByMailbox = {};
   DateTime _lastGood = DateTime.now();
@@ -275,6 +287,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     }
     final refresh = _performRefresh(propagateFailure: propagateFailure);
     _refreshInFlight = refresh;
+    _refreshInFlightSerial = ++_refreshSerial;
     return refresh.whenComplete(() {
       if (identical(_refreshInFlight, refresh)) _refreshInFlight = null;
     });
@@ -582,6 +595,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     }).catchError((Object error) {
       // A refused update cannot satisfy a later identical publication.
       _sentSlowPaths = _sentExcludedPaths = null;
+      _lastTierPaths = const [];
       debugPrint(
           '[Fraktal/Connection] stage=opcua-read-tiers-failed error=$error');
     });
@@ -1283,6 +1297,8 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   }
 
   Future<bool> _writeBatch(List<OpcUaWrite> writes) async {
+    // A refusal explains only the request that drew it.
+    _lastRefusal = '';
     if (readOnly) return false;
     _checkFreshness();
     if (_link != LinkState.live) return false;
@@ -1293,6 +1309,16 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
             'commit=${writes.last.path}');
       }
       return written;
+    } on OpcUaRemoteException catch (error) {
+      // The gateway's write-root scope refused the request before the PLC saw
+      // it: a configuration answer, not a transport fault (OPCUA_TRANSPORT,
+      // "WebSocket gateway protocol").
+      if (error.code == 'writeScope') {
+        _lastRefusal = 'std.release.gatewayReadOnly';
+      }
+      debugPrint('[Fraktal/Connection] stage=opcua-write-batch-failed '
+          'commit=${writes.last.path} error=$error');
+      return false;
     } on Object catch (error) {
       debugPrint('[Fraktal/Connection] stage=opcua-write-batch-failed '
           'commit=${writes.last.path} error=$error');
@@ -1615,8 +1641,26 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       _request(unitPath, _HmiRequestKind.controlOff);
 
   @override
-  Future<bool> operatorReset(String unitPath) =>
-      _request(unitPath, _HmiRequestKind.operatorReset);
+  Future<bool> operatorReset(String unitPath) async {
+    var ackedDuringRefresh = 0;
+    final accepted = await _request(unitPath, _HmiRequestKind.operatorReset,
+        onResponseValues: (_) => ackedDuringRefresh = _refreshSerial);
+    // The PLC acknowledged the reset before any snapshot shows the closed
+    // alarm. The refresh that follows every interactive request coalesces
+    // into one already in flight, and a refresh that started before the
+    // acknowledgement may have sampled the station before the reset: the Run
+    // button would stay amber on it for a whole poll period. Take one more
+    // complete sample after it.
+    final active = _refreshInFlight;
+    if (accepted &&
+        active != null &&
+        _refreshInFlightSerial <= ackedDuringRefresh &&
+        !_disposed) {
+      unawaited(active.then((_) => null, onError: (Object _) => null).then(
+          (_) => _disposed || _link != LinkState.live ? null : _refresh()));
+    }
+    return accepted;
+  }
 
   @override
   Future<bool> lampTest(String unitPath) =>
@@ -1702,6 +1746,17 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
         subtree = '$base/HmiResponse/Report/';
       case _HmiRequestKind.queryConfig:
         subtree = '$base/HmiResponse/ConfigPage/';
+      case _HmiRequestKind.operatorReset:
+        // The block the reset closed, and the Unit status it releases, so
+        // anything reading _values before the next snapshot sees them.
+        final published =
+            _discoveredPaths.isEmpty ? _values.keys : _discoveredPaths;
+        return [
+          for (final path in published)
+            if (path == '$base/AlarmLog/Blocking' ||
+                path.startsWith('$base/Status/'))
+              path
+        ];
       default:
         return const [];
     }

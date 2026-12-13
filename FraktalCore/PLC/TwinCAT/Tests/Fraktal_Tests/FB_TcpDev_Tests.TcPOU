@@ -17,6 +17,10 @@ VAR
     _iv3 : FB_Iv3VisionCM;
     _chanMatrix : FB_SimByteChannel;
     _matrix : FB_Matrix220CM;
+    _chanRT : FB_SimByteChannel;
+    _rdrT : FB_TcpCodeReaderCM;
+    _rtPhase : INT;
+    _rtScans : INT;
     _i    : INT;
     _w    : BOOL;
 END_VAR]]></Declaration>
@@ -32,12 +36,16 @@ END_VAR]]></Declaration>
     _visT.ParCfg.RespTimeout := T#40MS;
     _iv3.Setup(Name := 'Test.IV3', Chan := _chanIv3, DevHost := '10.0.0.8', DevPort := 9004);
     _matrix.Setup(Name := 'Test.Matrix220', Chan := _chanMatrix, DevHost := '10.0.0.9', DevPort := 51236);
+    _chanRT.Script(Expect := 'T$R', Reply := 'XYZ-9$R');
+    _rdrT.Setup(Name := 'Test.ReaderT', Chan := _chanRT, DevHost := '10.0.0.10', DevPort := 51236);
+    _rdrT.ParCfg.RespTimeout := T#40MS;
     _w := TRUE;
 END_IF
 Vision_configured_parses();
 Reader_code_and_match();
 Timeout_faults_10402();
-Model_presets_apply_configuration();]]></ST>
+Model_presets_apply_configuration();
+A_command_after_a_timed_out_one_completes();]]></ST>
     </Implementation>
     <Method Name="Vision_configured_parses" Id="{54b312cf-0314-436e-8895-cc2abcddd750}">
       <Declaration><![CDATA[METHOD Vision_configured_parses]]></Declaration>
@@ -102,6 +110,48 @@ AssertEquals_STRING(Expected := 'NOREAD', Actual := _matrix.ParCfg.NoReadText,
 AssertEquals_STRING(Expected := '10.0.0.9', Actual := _matrix.ParCfg.Host,
     Message := 'Matrix 220 preset still calls the category Setup');
 TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_command_after_a_timed_out_one_completes" Id="{18257ab8-02f0-4347-9cb5-e4c7696034c8}">
+      <Declaration><![CDATA[// §6.1 every command starts with no trigger sent. The 'sent' latch used to survive
+// a timed-out command, so the next one waited for a reply to a request it never
+// made and stayed BUSY for good.
+METHOD A_command_after_a_timed_out_one_completes]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_command_after_a_timed_out_one_completes');
+_rdrT();
+CASE _rtPhase OF
+    0:
+        _chanRT.SwallowNext := TRUE;       // the first trigger gets no answer
+        _rdrT.Execute := TRUE;
+        _rtPhase := 1;
+    1:
+        IF _rdrT.Error THEN
+            _rdrT.Execute := FALSE;        // §6.1 Execute-drop reset
+            _rtPhase := 2;
+        END_IF
+    2:
+        IF NOT _rdrT.Error THEN
+            _rdrT.Execute := TRUE;         // the next command
+            _rtPhase := 3;
+        END_IF
+    3:
+        _rtScans := _rtScans + 1;
+        IF _rdrT.Done THEN
+            AssertEquals_STRING(Expected := 'XYZ-9', Actual := _rdrT.OutCmd.Code,
+                Message := 'the next command sent its own trigger and took its reply');
+            _rdrT.Execute := FALSE;
+            _rtPhase := 99;
+            TEST_FINISHED();
+        ELSIF _rdrT.Error OR (_rtScans > 500) THEN
+            AssertTrue(Condition := FALSE,
+                Message := 'the command after a timed-out one never completed');
+            _rtPhase := 99;
+            TEST_FINISHED();
+        END_IF
+ELSE
+    TEST_FINISHED();
+END_CASE]]></ST>
       </Implementation>
     </Method>
   </POU>

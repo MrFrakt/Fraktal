@@ -49,7 +49,7 @@ const demoPins = {
 };
 
 /// The [kThemes] index of a theme by the last segment of its name key
-/// (`processGrey`, `likeABosch`, ...).
+/// (`processGrey`, `industrialStrip`, ...).
 int themeIndexOf(String name) {
   final index =
       kThemes.indexWhere((theme) => theme.nameKey == 'std.theme.$name');

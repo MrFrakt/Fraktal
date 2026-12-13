@@ -34,12 +34,19 @@ VAR
     _truncated : BOOL;                                   // a sample arrived after the buffer filled
     _samples : ARRAY[1..PL_Curve.MAX_SAMPLES] OF ST_CurvePoint;
     _finished : BOOL;                                    // a curve has finished since the last M_Begin
+    _badSample : BOOL;                                   // a sample was not a finite number
+END_VAR
+VAR CONSTANT
+    // Any real measurement is far inside; NaN and infinity are not. ABS(NaN) <= x
+    // is FALSE, and a NaN compares FALSE against every window and envelope, so
+    // unchecked it would pass every rule and finish OK.
+    CURVE_FINITE : LREAL := 1.0E300;
 END_VAR]]></Declaration>
     <Implementation><ST><![CDATA[]]></ST></Implementation>
     <Method Name="M_Validate" Id="{350801d9-1875-4239-aecf-795ce6145b1f}">
       <Declaration><![CDATA[// Core §5.6 - a spec this helper can judge: counts in range, at least one rule,
 // every window a real rectangle with known edges, every envelope at least two
-// points with X strictly increasing. The owner refuses anything else at
+// finite points with X strictly increasing. The owner refuses anything else at
 // PrepareRecipe, so it never reaches a curve as behaviour.
 METHOD M_Validate : BOOL
 VAR_INPUT
@@ -60,6 +67,12 @@ IF (Spec.SchemaVersion <> PL_Curve.SPEC_SCHEMA)
     RETURN;
 END_IF
 FOR i := 1 TO Spec.WindowCount DO
+    // Review M3: every edge a finite number too. An infinite edge passes the
+    // ordering test (-Inf < X) and turns the window into a half-plane nobody wrote.
+    IF NOT ((ABS(Spec.Windows[i].XMin) <= CURVE_FINITE) AND (ABS(Spec.Windows[i].XMax) <= CURVE_FINITE)
+        AND (ABS(Spec.Windows[i].YMin) <= CURVE_FINITE) AND (ABS(Spec.Windows[i].YMax) <= CURVE_FINITE)) THEN
+        RETURN;
+    END_IF
     IF NOT ((Spec.Windows[i].XMin < Spec.Windows[i].XMax) AND (Spec.Windows[i].YMin < Spec.Windows[i].YMax)
         AND _M_EdgeKnown(Edge := Spec.Windows[i].EntryEdge) AND _M_EdgeKnown(Edge := Spec.Windows[i].ExitEdge)) THEN
         RETURN;
@@ -69,9 +82,17 @@ FOR i := 1 TO Spec.EnvelopeCount DO
     IF (Spec.Envelopes[i].Count < 2) OR (Spec.Envelopes[i].Count > PL_Curve.MAX_POINTS) THEN
         RETURN;
     END_IF
-    FOR k := 2 TO Spec.Envelopes[i].Count DO
-        IF NOT (Spec.Envelopes[i].Points[k].X > Spec.Envelopes[i].Points[k - 1].X) THEN
+    FOR k := 1 TO Spec.Envelopes[i].Count DO
+        // Every point a finite number: a NaN or infinite bound interpolates to
+        // NaN, and NaN cuts nothing.
+        IF NOT ((ABS(Spec.Envelopes[i].Points[k].X) <= CURVE_FINITE)
+            AND (ABS(Spec.Envelopes[i].Points[k].Y) <= CURVE_FINITE)) THEN
             RETURN;
+        END_IF
+        IF k > 1 THEN
+            IF NOT (Spec.Envelopes[i].Points[k].X > Spec.Envelopes[i].Points[k - 1].X) THEN
+                RETURN;
+            END_IF
         END_IF
     END_FOR
 END_FOR
@@ -97,6 +118,7 @@ IF _specOk THEN
 END_IF
 _active := TRUE;
 _finished := FALSE;
+_badSample := FALSE;
 _kept := 0;
 _truncated := FALSE;
 _hasLast := FALSE;
@@ -139,6 +161,12 @@ VAR
     inNow : BOOL;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[IF NOT (_active AND _specOk) THEN
+    RETURN;
+END_IF
+// A point that is not a finite number is not a measurement: it is judged by no
+// rule, and the curve it belongs to can no longer finish OK (M_Finish).
+IF NOT ((ABS(X) <= CURVE_FINITE) AND (ABS(Y) <= CURVE_FINITE)) THEN
+    _badSample := TRUE;
     RETURN;
 END_IF
 IF _result.Samples < 32767 THEN
@@ -188,8 +216,9 @@ _lastY := Y;
 _hasLast := TRUE;]]></ST></Implementation>
     </Method>
     <Method Name="M_Finish" Id="{e362388f-0472-49c6-98cd-032fd81b7bd5}">
-      <Declaration><![CDATA[// End the curve and return its verdict. OK only when complete, every window
-// passed and no envelope cut; otherwise NOK with the first failing rule.
+      <Declaration><![CDATA[// End the curve and return its verdict. OK only when complete (which a sample
+// that was not a finite number prevents), every window passed and no envelope
+// cut; otherwise NOK with the first failing rule.
 // Calling it again returns the same result; samples after it are ignored.
 METHOD M_Finish : ST_CurveResult
 VAR
@@ -206,7 +235,8 @@ END_VAR]]></Declaration>
     M_Finish := _result;
     RETURN;
 END_IF
-_result.Complete := (_result.Samples > 0) AND (_maxX >= _reach);
+// A curve with a sample that was not a number is not a complete measurement.
+_result.Complete := (_result.Samples > 0) AND (_maxX >= _reach) AND NOT _badSample;
 FOR i := 1 TO _spec.WindowCount DO
     // A declared exit must actually be taken: ending inside is not leaving.
     _result.WindowPassed[i] := _seen[i] AND NOT _broken[i]

@@ -30,6 +30,18 @@ void main() {
     expect(resize.allowUpscaling, isFalse);
   });
 
+  test('a wider request decodes again; a narrower one reuses the decode', () {
+    final image = String.fromCharCodes(_png.codeUnits);
+    final preview = embeddedImage(image, maxWidth: 336)! as ResizeImage;
+    final bar = embeddedImage(image, maxWidth: 676)! as ResizeImage;
+    expect(preview.width, 336);
+    expect(bar.width, 676,
+        reason: 'the first, narrower decode must not pin a larger view');
+    expect(identical(embeddedImage(image, maxWidth: 336), bar), isTrue,
+        reason: 'the wider decode serves the preview too');
+    expect(identical(embeddedImage(image, maxWidth: 676), bar), isTrue);
+  });
+
   test('undecodable or empty data yields no image instead of throwing', () {
     expect(embeddedImage('', maxWidth: 1600), isNull);
     expect(embeddedImage('not base64 at all!', maxWidth: 1600), isNull);

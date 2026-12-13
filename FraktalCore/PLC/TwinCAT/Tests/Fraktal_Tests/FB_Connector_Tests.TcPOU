@@ -5,13 +5,20 @@
 FUNCTION_BLOCK FB_Connector_Tests EXTENDS TcUnit.FB_TestSuite
 VAR
     _c1, _c2 : FB_ProbeConnector;
+    _c3 : FB_ProbeConnector;
+    _c3Phase : INT;
+    _c4 : FB_ProbeConnector;
+    _c4Phase : INT;
+    _c4Wait : TON;
     _w : BOOL;
     _d : ST_Diagnostic;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Heartbeat_links_and_protocol_fail_drops();
 Silent_link_confirms_LINK_TIMEOUT();
-Module_contract_is_neutral();]]></ST>
+Module_contract_is_neutral();
+A_reconnect_after_a_link_timeout_holds();
+Connect_called_every_scan_still_links();]]></ST>
     </Implementation>
     <Method Name="Heartbeat_links_and_protocol_fail_drops" Id="{9189601e-2f60-4a00-9b04-4d2ff696cb78}">
       <Declaration><![CDATA[METHOD Heartbeat_links_and_protocol_fail_drops]]></Declaration>
@@ -67,6 +74,71 @@ AssertTrue(Condition := _c1.M_ReleaseCommand(),
 AssertFalse(Condition := _c1.HoldActive,
             Message := 'fronting Control Module, not connector, owns HELD state');
 TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_reconnect_after_a_link_timeout_holds" Id="{f50056e5-c218-4812-a602-a02b74d00e62}">
+      <Declaration><![CDATA[// §3.15.2 the loss timer belongs to one session. It used to stay elapsed after a
+// LINK_TIMEOUT, so the next session was dropped on its first scan and no
+// reconnect could ever hold.
+METHOD A_reconnect_after_a_link_timeout_holds]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_reconnect_after_a_link_timeout_holds');
+CASE _c3Phase OF
+    0:
+        _c3.Setup('Test.Link3');
+        _c3.HbPeriod := T#1H;              // no beat: the link times out
+        _c3.LinkTimeout := T#30MS;
+        AssertTrue(Condition := _c3.Connect(), Message := 'session opens');
+        _c3Phase := 1;
+    1:
+        _c3();
+        _d := _c3.LinkReason;
+        IF _d.ReasonCode = E_Reason.LINK_TIMEOUT THEN
+            _c3.HbPeriod := T#0S;          // the device answers from now on
+            AssertTrue(Condition := _c3.Connect(), Message := 'session reopens');
+            _c3Phase := 2;
+        END_IF
+    2:
+        _c3();                             // beat due -> start (and the loss check)
+        _c3();                             // poll OK -> linked
+        AssertTrue(Condition := _c3.Linked,
+            Message := 'the new session keeps its own LinkTimeout instead of the elapsed one');
+        _c3Phase := 99;
+        TEST_FINISHED();
+ELSE
+    TEST_FINISHED();
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Connect_called_every_scan_still_links" Id="{0dd9036f-cd01-442f-9903-de682fbfc5e5}">
+      <Declaration><![CDATA[// Review C1 (2026-12-09): owners call Connect() every scan until Linked
+// (FB_RobotCM RECONNECT). Re-opening an open session reset the heartbeat timer
+// each scan, so a beat never fell due and the link never came up.
+METHOD Connect_called_every_scan_still_links]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Connect_called_every_scan_still_links');
+CASE _c4Phase OF
+    0:
+        _c4.Setup('Test.Link4');
+        _c4.HbPeriod := T#50MS;
+        _c4.LinkTimeout := T#1H;
+        _c4Phase := 1;
+    1:
+        _c4.Connect();
+        _c4();
+        _c4Wait(IN := TRUE, PT := T#2S);
+        IF _c4.Linked THEN
+            AssertTrue(Condition := TRUE, Message := 'linked while Connect() is called every scan');
+            _c4Phase := 99;
+            TEST_FINISHED();
+        ELSIF _c4Wait.Q THEN
+            AssertTrue(Condition := FALSE, Message := 'Connect() every scan kept the heartbeat from ever falling due');
+            _c4Phase := 99;
+            TEST_FINISHED();
+        END_IF
+ELSE
+    ;
+END_CASE]]></ST>
       </Implementation>
     </Method>
   </POU>

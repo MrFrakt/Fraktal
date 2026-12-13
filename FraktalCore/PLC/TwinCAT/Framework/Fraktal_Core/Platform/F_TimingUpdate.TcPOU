@@ -1,20 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
   <POU Name="F_TimingUpdate" Id="{a575afa5-869d-45b5-b6c3-a4770ab29cc9}" SpecialFunc="None">
-    <Declaration><![CDATA[// Core §8.11.4 — fold one duration into a timing row: Count/Last/Min/Max and a
-// running mean (avg += (x - avg)/n). Pure function so the math is testable exactly.
+    <Declaration><![CDATA[// Core §8.11.4 — fold one duration into a timing row: Count/Last/Min/Max and the
+// mean SumMs / Count. Pure function so the math is testable exactly.
+// Core 0.28.0.0: the caller keeps the exact sum beside the row. The earlier DINT
+// running mean (avg += (x - avg)/n) truncated its step to zero once n exceeded the
+// spread, so a long-running row froze at an early value. The sum stays out of
+// ST_TimingRow, so the published row layout (and the frozen TIA ABI) is unchanged.
 FUNCTION F_TimingUpdate : BOOL
 VAR_IN_OUT
     Row : ST_TimingRow;
+    SumMs : ULINT;    // the row's exact total in ms, owned by the caller
 END_VAR
 VAR_INPUT
     DurMs : DWORD;    // wrap-safe monotonic difference (TC3 §8.11)
 END_VAR
 VAR
-    d, avg : DINT;
+    mean : ULINT;
 END_VAR]]></Declaration>
     <Implementation>
-      <ST><![CDATA[Row.Count := Row.Count + 1;
+      <ST><![CDATA[IF Row.Count = 0 THEN
+    SumMs := 0;       // a new or cleared row starts its own sum
+END_IF
+Row.Count := Row.Count + 1;
 Row.Last  := DWORD_TO_TIME(DurMs);
 IF (Row.Count = 1) OR (Row.Last < Row.Minimum) THEN
     Row.Minimum := Row.Last;
@@ -22,10 +30,9 @@ END_IF
 IF Row.Last > Row.Maximum THEN
     Row.Maximum := Row.Last;
 END_IF
-d   := DWORD_TO_DINT(DurMs);
-avg := TIME_TO_DINT(Row.Avg);
-avg := avg + ((d - avg) / UDINT_TO_DINT(Row.Count));
-Row.Avg := DINT_TO_TIME(avg);
+SumMs := SumMs + DWORD_TO_ULINT(DurMs);
+mean := SumMs / UDINT_TO_ULINT(Row.Count);   // each term fits a DWORD, so the mean does
+Row.Avg := DWORD_TO_TIME(ULINT_TO_DWORD(mean));
 F_TimingUpdate := TRUE;]]></ST>
     </Implementation>
   </POU>

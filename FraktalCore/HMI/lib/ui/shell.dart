@@ -18,6 +18,7 @@ import 'release_panel.dart';
 import 'global_reset_button.dart';
 import 'settings_dialog.dart';
 import 'app_theme.dart';
+import 'top_bar_brand.dart';
 import '../localization/localized_text.dart';
 
 class Shell extends StatelessWidget {
@@ -69,16 +70,13 @@ class Shell extends StatelessWidget {
                           style: TextStyle(
                               color: Theme.of(context).colorScheme.onSurface)),
                     ]))),
-          // §7.5.2 above §8.3: the gate banner is the LOWEST priority message
-          // the station raises, so it must not compete with the alarm banner for
-          // the same strip - it would always lose, on exactly the builds where
-          // it matters most.
-          EngineeringModeBanner(app: app),
           // §3.8b above §8.3 for the opposite reason to the gate banner: a
           // configuration that will not survive the next restart is not an
           // active process alarm and will never appear in that list, so the
           // alarm strip cannot carry it at all.
           ConfigDurabilityBanner(app: app),
+          // §8.3 and §7.5.2 in one bar: the gate keeps its own permanent
+          // segment there rather than competing for the lead.
           GlobalAlarmBanner(app: app),
           if (!app.showFieldbus && !app.showOverview) ReleasePanel(app: app),
           Expanded(
@@ -119,9 +117,9 @@ class Shell extends StatelessWidget {
       title: Row(children: [
         Flexible(
           child: InkWell(
+            key: const Key('shell-title'),
             onTap: app.openOverview,
-            child: const LText('Fraktal HMI',
-                maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: TopBarBrand(content: app.content),
           ),
         ),
       ]),

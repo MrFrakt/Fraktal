@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ProbeRecipeCM" Id="{02c45347-19eb-4ec3-ae12-e7ae18b1ab80}" SpecialFunc="None">
+    <Declaration><![CDATA[// §3.8b probe: a leaf with a recipe value of its own. A changeover resolves it
+// through the leaf, so its root never keeps it per model, and a model set that
+// carries it is refused by name (the press: each cylinder owns MoveTimeout).
+FUNCTION_BLOCK FB_ProbeRecipeCM EXTENDS FB_ControlModuleBase
+VAR_INPUT
+    HoldTime : DINT := 100;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Cyclic();]]></ST>
+    </Implementation>
+    <Method Name="Setup" Id="{9b9f8e2e-7955-424d-aa67-cebb1ca21738}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name : STRING(80);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_SetName(Name);
+Setup := M_RegisterConfigNumber(Key := 'probe.childHoldTime',
+    Item := 'ParCfg/HoldTime', LabelKey := 'project.test.childHoldTime',
+    Unit := E_EngUnit.NONE, Kind := E_ConfigKind.PAR_CFG,
+    Storage := E_ConfigStorage.AS_DINT, pTarget := ADR(HoldTime),
+    Minimum := 0.0, Maximum := 10000.0, RequiresReady := FALSE);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{4077d4bf-ad8c-4a3f-8a55-c82e3a358751}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Complete();]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

@@ -52,9 +52,9 @@ List<BusNode> _tree({required bool inputOn}) => [
             linkOk: true,
             channels: [
               IoChannel(
-                name: '_101B301A',
+                name: '_TestInput01',
                 address: '=000+S-K010B1 Ch1',
-                path: 'PneumaticPress.IO._101B301A',
+                path: 'PneumaticPress.IO._TestInput01',
                 dir: ChannelDir.input,
                 kind: ChannelKind.digital,
                 boolValue: inputOn,

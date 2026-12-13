@@ -27,7 +27,12 @@ END_VAR]]></Declaration>
       <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT]]></Declaration>
       <Implementation>
         <ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
-_M_TickChildren();                       // children stay live (Annex B §B.3)]]></ST>
+_M_TickChildren();                       // children stay live (Annex B §B.3)
+// §3.12 - derived, every scan, from the cylinders themselves. Latched at the
+// end of a command, "clamped" survived an operator moving a cylinder in MANUAL,
+// an abort and a fault - a claim nobody was still making.
+OutImm.Clamped   := CylA.OutImm.Extended AND CylB.OutImm.Extended;
+OutImm.Unclamped := CylA.OutImm.Retracted AND CylB.OutImm.Retracted;]]></ST>
       </Implementation>
     </Method>
     <Method Name="PrepareRecipe" Id="{b4844a4b-c4f2-4b09-b72d-51418c93c60a}">
@@ -87,6 +92,17 @@ Setup := PrepareRecipe(Model := InitialModel);
 IF Setup THEN CommitRecipe(); END_IF]]></ST>
       </Implementation>
     </Method>
+    <Method Name="_M_StopChildren" Id="{2d4e88a4-5f06-42ac-85f0-44940d7e93e4}">
+      <Declaration><![CDATA[// Stop both cylinders: a running one is cancelled through its own abort path
+// (M_ReleaseCommand -> OnAbort), and both have their outputs withdrawn.
+METHOD PRIVATE _M_StopChildren]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CylA.M_ReleaseCommand();
+CylB.M_ReleaseCommand();
+CylA.WithdrawOutputs();
+CylB.WithdrawOutputs();]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="_M_Dispatch" Id="{c47dc574-5d61-434d-855d-f311dd843764}">
       <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch
 VAR
@@ -127,11 +143,18 @@ CASE _step OF
         _step := 20;
     20:  // join on both Done — roll up the first child Error, or its HELD reason (§8.2)
         IF CylA.Error OR CylB.Error THEN
+            // Stop BOTH, now: a partner still moving is aborted through its own
+            // OnAbort, and one that had already finished is withdrawn too, so a
+            // half-closed clamp is not left with one side energized. Releasing
+            // (not a latched Abort input) leaves both children ready for the next
+            // command.
             _M_RollupFault();
-            CylA.Abort := TRUE;                    // stop the partner safely
-            CylB.Abort := TRUE;
-            CylA.Execute := FALSE;
-            CylB.Execute := FALSE;
+            _M_StopChildren();
+        ELSIF CylA.Aborted OR CylB.Aborted THEN
+            // A child aborted by someone else can never finish this join: the
+            // clamp aborts with it instead of waiting BUSY for ever.
+            _M_StopChildren();
+            AbortCommand();
         ELSIF CylA.Held OR CylB.Held THEN
             // §6.1 HELD — a child is waiting on a named condition, not broken. Keep
             // the join open and adopt its reason so the EM is held-and-explained
@@ -150,8 +173,6 @@ CASE _step OF
             _tSettle(IN := FALSE);
             IF (ext AND CylA.OutImm.Extended AND CylB.OutImm.Extended)
             OR ((NOT ext) AND CylA.OutImm.Retracted AND CylB.OutImm.Retracted) THEN
-                OutImm.Clamped   := ext;
-                OutImm.Unclamped := NOT ext;
                 OutCmd.Confirmed := TRUE;
                 _M_Complete();
             ELSE

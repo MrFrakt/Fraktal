@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ProbeRecipeUnit" Id="{0d1599b4-f245-4762-b5a0-e56f293e73a1}" SpecialFunc="None">
+    <Declaration><![CDATA[// §3.8b probe root: FB_ProbeModelUnit whose changeover loads its registered
+// recipe record, as a station's does (the press: PrepareRecipe stages it,
+// CommitRecipe publishes it). FB_ProbeModelUnit itself keeps ParCfg at a
+// changeover, which is what a model set's activation check must catch.
+FUNCTION_BLOCK FB_ProbeRecipeUnit EXTENDS FB_ProbeModelUnit
+VAR
+    _recipe   : I_RecipeProvider;
+    _staged   : ST_ProbeModelParCfg;
+    _prepared : BOOL;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Cyclic();]]></ST>
+    </Implementation>
+    <Method Name="Setup" Id="{c1b8e332-89e3-49c1-8713-c857104d9a12}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name     : STRING(80);
+    Provider : I_RecipeProvider;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_recipe := Provider;
+Setup := SUPER^.Setup(Name := Name, Provider := Provider);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="PrepareRecipe" Id="{0e321281-e048-42ce-a7a6-cf9d4c6af9ab}">
+      <Declaration><![CDATA[METHOD PrepareRecipe : BOOL
+VAR_INPUT
+    Model : ST_ModelId;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_prepared := FALSE;
+IF (_recipe = 0) OR NOT _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'ProbeModel',
+        pParCfg := ADR(_staged), Size := SIZEOF(_staged)) THEN
+    PrepareRecipe := FALSE;
+    RETURN;
+END_IF
+_prepared := TRUE;
+PrepareRecipe := SUPER^.PrepareRecipe(Model := Model);
+IF NOT PrepareRecipe THEN
+    _prepared := FALSE;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="CommitRecipe" Id="{18943b55-31b8-41a9-aa82-6ec499b85487}">
+      <Declaration><![CDATA[METHOD CommitRecipe]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[SUPER^.CommitRecipe();
+IF _prepared THEN
+    ParCfg := _staged;
+END_IF
+_prepared := FALSE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="AbortRecipe" Id="{02d83d72-3bd9-4c59-9f17-9b6656cfc697}">
+      <Declaration><![CDATA[METHOD AbortRecipe]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[SUPER^.AbortRecipe();
+_prepared := FALSE;]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

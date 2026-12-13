@@ -443,7 +443,7 @@ class SimRepository implements PlcRepository {
               step.nominal.inMilliseconds + _jitter(cycle, step.stepNo, 90)),
       onComplete: (step, took, _) {
         if (step.stepNo == 10) {
-          _timing('PackerC.Erector', 1, 'project.command.erect', took);
+          _timing('PackerC.CaseFormer', 1, 'project.command.formCarton', took);
         }
       },
       onCycle: (cycle) => cycle % 31 == 7 ? c.nok++ : c.good++,
@@ -607,7 +607,7 @@ class SimRepository implements PlcRepository {
       closed(
           Severity.medium,
           'project.reason.cartonJam',
-          'PackerC.Erector',
+          'PackerC.CaseFormer',
           ResetClass.manualReset,
           const Duration(hours: 1, minutes: 10),
           const Duration(minutes: 3),
@@ -729,9 +729,9 @@ class SimRepository implements PlcRepository {
   ];
 
   static const _autoC = [
-    SimStepDef(10, 'project.step.erectCarton',
-        awaitingLabel: 'Erector.ERECT',
-        awaitsPath: 'PackerC.Erector',
+    SimStepDef(10, 'project.step.formCarton',
+        awaitingLabel: 'CaseFormer.FORM',
+        awaitsPath: 'PackerC.CaseFormer',
         expected: Duration(seconds: 3),
         nominal: Duration(milliseconds: 2200)),
     SimStepDef(20, 'project.step.fillCarton',
@@ -1714,6 +1714,8 @@ class SimRepository implements PlcRepository {
     final chain = unit.chain!;
     final auto = unit.chains[UnitMode.auto]!;
     final session = _access['StationA']!;
+    final configuration = _configFor('StationA');
+    final access = _accessFor('StationA');
     final step = chain.currentStep?.stepNo;
     final blocking = _blocking('StationA');
     final faulted = _jamFault || blocking;
@@ -1904,7 +1906,7 @@ class SimRepository implements PlcRepository {
         horn: testing || towerHorn,
         testActive: testing,
       ),
-      config: _configFor('StationA'),
+      config: configuration,
       stateFlags: [
         _flag('project.state.homed', true),
         _flag('project.state.guardClosed', !_doorOpen),
@@ -1918,6 +1920,14 @@ class SimRepository implements PlcRepository {
       currentStepElapsed: chain.currentElapsed,
       currentStepTimedOut: chain.currentTimedOut,
       publishedValues: {
+        // The simulator serves the same live scalar as its configuration Item.
+        for (final field in configuration)
+          if (field.canReadIn(access))
+            field.name: switch (field.type) {
+              CfgType.boolean => field.value.toUpperCase() == 'TRUE',
+              CfgType.number || CfgType.time => num.tryParse(field.value),
+              CfgType.text => field.value,
+            },
         'OutImm/PartsPerHour': auto.lastCycleTime == Duration.zero
             ? 0
             : (3600000 / auto.lastCycleTime.inMilliseconds).round(),
@@ -2345,20 +2355,20 @@ class SimRepository implements PlcRepository {
       },
       children: [
         ModuleNode(
-          path: 'PackerC.Erector',
-          name: 'Erector',
+          path: 'PackerC.CaseFormer',
+          name: 'CaseFormer',
           type: ModuleType.equipmentModule,
           state: chain.currentStep?.stepNo == 10 && unit.running
               ? ExecState.busy
               : ExecState.done,
-          commandTimings: _timingsOf('PackerC.Erector'),
-          commands: const [CommandInfo(1, 'project.command.erect')],
+          commandTimings: _timingsOf('PackerC.CaseFormer'),
+          commands: const [CommandInfo(1, 'project.command.formCarton')],
           children: [
             ModuleNode(
-                path: 'PackerC.Erector.Vacuum',
+                path: 'PackerC.CaseFormer.Vacuum',
                 name: 'Vacuum',
                 type: ModuleType.controlModule,
-                state: _cmdState('PackerC.Erector.Vacuum', ExecState.done),
+                state: _cmdState('PackerC.CaseFormer.Vacuum', ExecState.done),
                 commands: const [
                   CommandInfo(1, 'project.command.vacuumOn'),
                   CommandInfo(2, 'project.command.vacuumOff'),
@@ -2777,16 +2787,16 @@ class SimRepository implements PlcRepository {
               _io(
                   '=A3+S1-B11',
                   'project.io.cartonPresent',
-                  'PackerC.Erector.CartonFb',
-                  'PackerC.Erector',
+                  'PackerC.CaseFormer.CartonFb',
+                  'PackerC.CaseFormer',
                   ChannelDir.input,
                   'EP2338 Ch1',
                   value: _units['PackerC']!.chain?.currentStep?.stepNo != 10),
               _io(
                   '=A3+S1-Y11',
                   'project.io.vacuumOn',
-                  'PackerC.Erector.Vacuum.On',
-                  'PackerC.Erector.Vacuum',
+                  'PackerC.CaseFormer.Vacuum.On',
+                  'PackerC.CaseFormer.Vacuum',
                   ChannelDir.output,
                   'EP2338 Ch5',
                   value: _units['PackerC']!.chain?.currentStep?.stepNo == 10,

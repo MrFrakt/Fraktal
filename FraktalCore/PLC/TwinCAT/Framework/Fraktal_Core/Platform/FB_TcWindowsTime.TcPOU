@@ -12,6 +12,8 @@ VAR
     _read : Tc2_System.FB_FileRead;
     _close : Tc2_System.FB_FileClose;
     _sample : ST_TcWindowsClockSampleV1;
+    _readBuf : ST_TcWindowsClockSampleV1;  // the async read lands here, never in _sample
+    _closeTries : INT;
     _phase : INT;
     _handle : UINT;
     _lastRead : TIME;
@@ -156,17 +158,21 @@ CASE _phase OF
             END_IF
         END_IF
     2:
-        _read(sNetId := '', hFile := _handle, pReadBuff := ADR(_sample),
-            cbReadLen := SIZEOF(_sample), bExecute := TRUE, tTimeout := T#2S);
+        // The read is asynchronous and fills its buffer over several scans while
+        // M_ApplySample validates _sample EVERY scan, so it reads into a staging
+        // record and only a complete one is taken.
+        _read(sNetId := '', hFile := _handle, pReadBuff := ADR(_readBuf),
+            cbReadLen := SIZEOF(_readBuf), bExecute := TRUE, tTimeout := T#2S);
         _phase := 3;
     3:
         _read(bExecute := FALSE);
         IF NOT _read.bBusy THEN
-            IF _read.bError OR (_read.cbRead <> SIZEOF(_sample)) THEN
+            IF _read.bError OR (_read.cbRead <> SIZEOF(_readBuf)) THEN
                 _sample.Magic := DWORD#0;
                 ErrorID := _read.nErrId;
                 _ioError := SEL(_read.bError, 38, _read.nErrId); // 38: short record (EOF)
             ELSE
+                _sample := _readBuf;
                 _ioError := 0;
             END_IF
             _phase := 4;
@@ -182,11 +188,16 @@ CASE _phase OF
                 ErrorID := _close.nErrId;
                 _ioError := _close.nErrId;
             END_IF
-            IF NOT _close.bError OR (_close.nErrId = 16#703) THEN
+            IF _close.bError AND (_close.nErrId <> 16#703) THEN
+                _closeTries := _closeTries + 1;
+            END_IF
+            // A bounded retry: closing forever every scan stopped every later read.
+            IF (NOT _close.bError) OR (_close.nErrId = 16#703) OR (_closeTries >= 3) THEN
+                _closeTries := 0;
                 _handle := 0;
                 _phase := 0;
             ELSE
-                _phase := 4; // retry; never leak a possibly still-open handle
+                _phase := 4; // retry; never leak a possibly still-open handle lightly
             END_IF
         END_IF
 ELSE

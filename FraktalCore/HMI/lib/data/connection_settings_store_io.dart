@@ -2,6 +2,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import '../content/hmi_data_dir_io.dart';
 import '../domain/connection_settings.dart';
 import 'connection_settings_store_base.dart';
 
@@ -9,21 +10,7 @@ ConnectionSettingsStore createConnectionSettingsStore() =>
     _FileConnectionSettingsStore();
 
 class _FileConnectionSettingsStore implements ConnectionSettingsStore {
-  File get _file {
-    final env = Platform.environment;
-    final String base;
-    if (Platform.isWindows) {
-      base = env['APPDATA'] ?? env['LOCALAPPDATA'] ?? Directory.current.path;
-    } else if (Platform.isMacOS) {
-      base =
-          '${env['HOME'] ?? Directory.current.path}/Library/Application Support';
-    } else {
-      base = env['XDG_CONFIG_HOME'] ??
-          '${env['HOME'] ?? Directory.current.path}/.config';
-    }
-    return File(
-        '$base${Platform.pathSeparator}Fraktal${Platform.pathSeparator}HMI${Platform.pathSeparator}connection.json');
-  }
+  File get _file => hmiDataFile('connection.json');
 
   @override
   Future<ConnectionSettings?> load() async {

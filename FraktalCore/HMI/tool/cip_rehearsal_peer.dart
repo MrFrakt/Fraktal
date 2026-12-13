@@ -359,6 +359,16 @@ class RehearsalPeer {
   final List<StreamSubscription> _subscriptions = [];
   final Set<Socket> _sockets = {};
   int readRequests = 0, refusedServices = 0;
+
+  /// Test hook: a connected request this answers true for is answered with
+  /// the wrong sequence number, a framing failure the client must treat as
+  /// transport loss.
+  bool Function(int service, Uint8List path)? replyOutOfSequence;
+
+  /// Test hook: a connected request this names a status for is answered with
+  /// that CIP general status and no data, as a controller refuses a service
+  /// or an attribute it does not support.
+  int? Function(int service, Uint8List path)? replyStatus;
   final List<List<int>> delayTimingsUs = [];
   int delayedRequests = 0;
 
@@ -659,8 +669,16 @@ class RehearsalPeer {
         status = 8;
         replyData = Uint8List(0);
     }
+    final refusal = replyStatus?.call(service, path);
+    if (refusal != null) {
+      status = refusal;
+      replyData = Uint8List(0);
+    }
+    final answered = replyOutOfSequence?.call(service, path) == true
+        ? (sequence + 1) & 0xffff
+        : sequence;
     final cip = Uint8List.fromList([
-      ...cipWords([sequence]),
+      ...cipWords([answered]),
       service | 0x80,
       0,
       status,

@@ -37,6 +37,7 @@ const List<ModuleControlKind> kOverlayPaletteKinds = [
   ModuleControlKind.value,
   ModuleControlKind.text,
   ModuleControlKind.button,
+  ModuleControlKind.image,
 ];
 
 /// What a drag onto the picture carries: a new control of a kind, or an

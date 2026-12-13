@@ -11,6 +11,35 @@ import 'cip_read_pool.dart';
 import 'cip_template.dart';
 import 'cip_transport.dart';
 
+/// The controller's publication is not one the plan can read: a counter out
+/// of range, a live count beyond its declared extent, two rows that publish
+/// one leaf, or a publication that changed under a read
+/// ([_PublicationChanged]). No connection count explains it, so a concurrency
+/// trial does not swallow it (review Wave 6 follow-up; review 2026-12-04
+/// T2.3). A row that only failed (Logix Echo times out parallel rows) is a
+/// plain FormatException.
+class _PublicationFault extends FormatException {
+  const _PublicationFault(String message) : super(message);
+}
+
+/// The controller's publication changed under a read: a counter restarted, a
+/// count changed within one revision, or a module's identity or tier differs.
+final class _PublicationChanged extends _PublicationFault {
+  const _PublicationChanged(String message) : super(message);
+}
+
+/// What a bad coherent sample throws. A counter the guard read out of range
+/// (coherence-revision-invalid) is the publication's fault, as the plan's own
+/// counter check finds it ('Invalid publisher counter.'), not a row that
+/// failed: the concurrency trial must not fall back on it (review M-1).
+FormatException _badSample(CipCoherentSample sample,
+        [_PublicationFault? fault]) =>
+    fault ??
+    (sample.reason == 'coherence-revision-invalid'
+        ? const _PublicationFault('Invalid publisher counter.')
+        : const FormatException(
+            'CIP row acquisition failed; rediscovery required.'));
+
 final class _CountDependency {
   final String path;
   final int extent;
@@ -197,29 +226,70 @@ final class CipReadPlan {
   /// controllers serialize all sockets; independent transports benefit from
   /// parallel guards. Choose observed coherent-value throughput, without
   /// changing each row's proof, attempts, age or deadline.
+  ///
+  /// Review Wave 6: once one connection has proved the schedule, a parallel
+  /// trial over a pool runs on a view of it whose abort ends only the trial.
+  /// A trial that fails - a controller that serializes its connections times
+  /// its parallel rows out (Logix Echo) - is recorded, and the session reads
+  /// on one connection. The pool then keeps one and closes the others, so
+  /// they no longer contend with the session's own requests.
+  ///
+  /// Follow-up: a publication that changes under the parallel trial (a
+  /// counter restart, a count or identity that differs), or that the plan
+  /// cannot read (a counter out of range, a count beyond its extent), fails
+  /// discovery, as on one connection, and aborts every connection of the pool;
+  /// only a row that failed falls back. The pool keeps the
+  /// connections the chosen schedule reads on, also when an explicit limit
+  /// (one, two or three) is below its size.
   Future<List<Map<String, Object?>>> qualifyConcurrency() async {
     final maximum = groupConcurrency;
     if (maximum < 1 || maximum > 4)
       throw const FormatException('Invalid CIP group concurrency.');
+    final pool = wire is CipReadPool ? wire as CipReadPool : null;
     if (maximum == 1) {
       _groupConcurrencyLimit = 1;
+      await _retainFor(pool, 1, null);
       return [];
     }
     final rows = <Map<String, Object?>>[];
     var winner = 1, best = -1.0;
+    CipReadPoolTrial? failed;
     for (final limit in [1, maximum]) {
-      final trial = CipReadPlan(publication, wire,
+      final view = limit > 1 ? pool?.trial() : null;
+      final trial = CipReadPlan(publication, view ?? wire,
           clockUs: _clockUs, guard: guard, groupConcurrencyLimit: limit)
         ..slowPaths = Set.of(slowPaths)
         ..excludedPaths = Set.of(excludedPaths);
-      if (!await trial.proveProgress()) {
-        throw const FormatException('CIP publisher is not progressing.');
+      final int elapsed, values;
+      try {
+        if (!await trial.proveProgress()) {
+          throw const FormatException('CIP publisher is not progressing.');
+        }
+        await trial.acquire(fastOnly: true); // warm the same plan before timing
+        final started = _clockUs();
+        await trial.acquire(fastOnly: true);
+        elapsed = _clockUs() - started;
+        values = (trial.snapshot()['values'] as Map).length;
+      } on Object catch (error) {
+        if (view == null) rethrow;
+        view.abort();
+        await view.settle();
+        // The controller's publication, not the connections': no count
+        // explains it. Rediscovery opens the session again, so no connection
+        // of the pool reads on, not only the trial's (review 2026-12-04 T2.3).
+        if (error is _PublicationFault) {
+          wire.abort();
+          rethrow;
+        }
+        failed = view;
+        rows.add({
+          'concurrentGroups': limit,
+          'failed': error is FormatException
+              ? error.message
+              : error.runtimeType.toString()
+        });
+        continue;
       }
-      await trial.acquire(fastOnly: true); // warm the same plan before timing
-      final started = _clockUs();
-      await trial.acquire(fastOnly: true);
-      final elapsed = _clockUs() - started;
-      final values = (trial.snapshot()['values'] as Map).length;
       final rate = values / (elapsed > 0 ? elapsed : 1);
       rows.add({
         'concurrentGroups': limit,
@@ -234,8 +304,23 @@ final class CipReadPlan {
       }
     }
     _groupConcurrencyLimit = winner;
+    await _retainFor(pool, winner, failed);
     // Trial caches never become production samples with renewed timestamps.
     return rows;
+  }
+
+  /// Keeps [count] of [pool]'s connections, never one [failed] aborted.
+  Future<void> _retainFor(
+      CipReadPool? pool, int count, CipReadPoolTrial? failed) async {
+    if (pool == null || pool.groupConcurrency <= count) return;
+    final retained = await pool.retainConnections(count,
+        failed: failed?.aborted ?? const <CipReadTransport>{});
+    if (!retained && failed != null) {
+      // A connection the trial aborted is still in the pool, in use.
+      wire.abort();
+      throw const FormatException(
+          'CIP row acquisition failed; rediscovery required.');
+    }
   }
 
   Future<bool> proveProgress() async {
@@ -249,7 +334,7 @@ final class CipReadPlan {
         final started = _clockUs();
         final token = await CipNamespace.readDint(wire, b.revisionSymbol);
         if (token < 0 || token > 2147483646)
-          throw const FormatException('Invalid publisher counter.');
+          throw const _PublicationFault('Invalid publisher counter.');
         if (token.isEven) {
           if (before != null && before != token) {
             _tokens[b.revisionSymbol] = token;
@@ -305,6 +390,21 @@ final class CipReadPlan {
     return {for (final f in leaves) concrete + f.path.substring(prefix.length)};
   }
 
+  /// The selections one native group is read in: the group's own when its
+  /// wanted leaves have one publication owner, else one per owner. A module
+  /// without arrays is read whole, so a nested module's owned Status header
+  /// shares its group with the parent's leaves (M-25).
+  List<Set<String>?> _ownedSelections(CipPublishedField field,
+      String concrete, bool element, Set<String>? selection) {
+    if (publication.manifest.ownerCoherence.isEmpty) return [selection];
+    final groups = <CipReadCoherenceBinding, Set<String>>{};
+    for (final p in _leafPaths(field, concrete, element)) {
+      if (_wanted(p, selection))
+        groups.putIfAbsent(publication.manifest.bindingFor(p), () => {}).add(p);
+    }
+    return groups.length == 1 ? [selection] : [...groups.values];
+  }
+
   CipReadCoherenceBinding _binding(CipPublishedField field, String concrete,
       bool element, Set<String>? selection) {
     if (publication.manifest.ownerCoherence.isEmpty)
@@ -339,13 +439,13 @@ final class CipReadPlan {
           final token = await CipNamespace.readDint(wire, symbol)
               .timeout(Duration(microseconds: remaining));
           if (token < 0 || token > 2147483646)
-            throw const FormatException('Invalid publisher progress counter.');
+            throw const _PublicationFault('Invalid publisher progress counter.');
           if (token.isEven) {
             final previous = _tokens[symbol];
             if (previous != null &&
                 token != previous &&
                 !cipRevisionIsLater(token, previous))
-              throw const FormatException(
+              throw const _PublicationChanged(
                   'Publisher progress restarted; rediscovery required.');
             if (previous != null && token != previous)
               _progress[symbol] = started;
@@ -568,7 +668,7 @@ final class CipReadPlan {
     final previous = _countTokens[path];
     if (previous != null && previous == revision && _counts[path] != count) {
       wire.abort();
-      throw const FormatException(
+      throw const _PublicationChanged(
           'Count changed within one publication revision.');
     }
     if (previous == null ||
@@ -667,8 +767,7 @@ final class CipReadPlan {
           return;
         }
         if (sample.quality == CipSampleQuality.bad) {
-          throw const FormatException(
-              'CIP row acquisition failed; rediscovery required.');
+          throw _badSample(sample);
         }
         Future<void> decode() async {
           try {
@@ -748,8 +847,12 @@ final class CipReadPlan {
     if (parts.isEmpty) return;
     final dependencies = _dependencies(field, path),
         binding = _binding(field, path, element, selection);
+    // Once the controller has refused the service it never serves it (M-29):
+    // no row plans a batch again, and each saves the round trip of the refusal.
     var batch = _batchPlan(
-        transport is CipBatchReadTransport ? transport.readBatchBytes : null,
+        !_coalescingUnavailable && transport is CipBatchReadTransport
+            ? transport.readBatchBytes
+            : null,
         dependencies,
         parts);
     var groupTransport = shared?.replies ?? transport;
@@ -758,7 +861,12 @@ final class CipReadPlan {
     Map<String, int> counts = {};
     var candidateStartedAtUs = shared?.startedAtUs ?? _clockUs(),
         revisionStartedAtUs = _clockUs();
-    Future<Uint8List> readBody() async {
+    // The coherence guard reports any error of a body as a bad read. A fault
+    // of the publication itself (a count beyond its extent, colliding leaves)
+    // is kept, so a bad sample throws it as what it is, not as a row that
+    // failed (review 2026-12-04 T2.3).
+    _PublicationFault? fault;
+    Future<Uint8List> readRow() async {
       candidateStartedAtUs = shared?.startedAtUs ?? revisionStartedAtUs;
       // Counter requests complete outside this body packet. No MSP
       // execution-order or whole-packet atomicity assumption is needed.
@@ -770,7 +878,9 @@ final class CipReadPlan {
           replies =
               await (transport as CipBatchReadTransport).readBatch(requests);
         } on CipBatchUnavailable {
+          // Status 8: the service itself is unsupported, not this request.
           batch = null;
+          _coalescingUnavailable = true;
         }
         if (replies != null) {
           if (replies.length != requests.length)
@@ -790,7 +900,7 @@ final class CipReadPlan {
       for (final d in dependencies) {
         final n = await _count(d.path, transport: groupTransport);
         if (n < 0 || n > d.extent)
-          throw const FormatException('Live count exceeds declared extent.');
+          throw const _PublicationFault('Live count exceeds declared extent.');
         counts[d.path] = n;
       }
       if (dependencies
@@ -810,11 +920,20 @@ final class CipReadPlan {
               element: requested.$3);
           final next = Map<String, Object?>.from(part['values'] as Map);
           if (next.keys.any(candidate.containsKey))
-            throw const FormatException('Colliding row leaves.');
+            throw const _PublicationFault('Colliding row leaves.');
           candidate.addAll(next);
           types.addAll(Map<String, String>.from(part['types'] as Map));
         }
       return Uint8List(0);
+    }
+
+    Future<Uint8List> readBody() async {
+      try {
+        return await readRow();
+      } on _PublicationFault catch (error) {
+        fault = error;
+        rethrow;
+      }
     }
 
     final CipCoherentSample sample;
@@ -848,8 +967,7 @@ final class CipReadPlan {
       // A timed-out read may still be in flight. It cannot share a socket with
       // the next row or consume a reply after this proof has ended.
       wire.abort();
-      throw const FormatException(
-          'CIP row acquisition failed; rediscovery required.');
+      throw _badSample(sample, fault);
     }
     final previous = _samples.keys
         .where((p) => parts.any((part) =>
@@ -882,7 +1000,7 @@ final class CipReadPlan {
         !cipRevisionIsLater(token, previousToken) &&
         candidateStartedAtUs > (_revisionFinishedAt[symbol] ?? now)) {
       wire.abort();
-      throw const FormatException(
+      throw const _PublicationChanged(
           'Publication counter restarted; rediscovery required.');
     }
     if (previousToken == null || cipRevisionIsLater(token, previousToken)) {
@@ -902,13 +1020,13 @@ final class CipReadPlan {
         in candidate.entries.where((e) => e.key.endsWith('/Status/Name'))) {
       final module = e.key.substring(0, e.key.length - '/Status/Name'.length);
       if (e.value != module.replaceAll('/', '.'))
-        throw const FormatException(
+        throw const _PublicationChanged(
             'Module identity differs from browse path.');
       final kind = candidate['$module/Status/ModuleType'];
       if (kind != null &&
           !(publication.roots.contains(module) ? const {1} : const {2, 3})
               .contains(kind))
-        throw const FormatException('Invalid module tier.');
+        throw const _PublicationChanged('Invalid module tier.');
     }
     for (final p in previous.difference(candidate.keys.toSet())) {
       _values.remove(p);
@@ -1089,22 +1207,10 @@ final class CipReadPlan {
 
     Future<void> acquireOwnedGroup(CipPublishedField field, String concrete,
         {bool element = false, Set<String>? selection}) async {
-      if (publication.manifest.ownerCoherence.isEmpty)
-        return acquireGroup(field, concrete,
-            element: element, selection: selection);
-      final groups = <CipReadCoherenceBinding, Set<String>>{};
-      for (final p in _leafPaths(field, concrete, element)) {
-        if (_wanted(p, selection))
-          groups
-              .putIfAbsent(publication.manifest.bindingFor(p), () => {})
-              .add(p);
-      }
-      if (groups.length == 1)
-        return acquireGroup(field, concrete,
-            element: element, selection: selection);
-      for (final selected in groups.values)
+      for (final owned
+          in _ownedSelections(field, concrete, element, selection))
         await acquireGroup(field, concrete,
-            element: element, selection: selected);
+            element: element, selection: owned);
     }
 
     Future<void> visit(CipPublishedField field, String concrete,
@@ -1140,7 +1246,7 @@ final class CipReadPlan {
           final n = _counts[cp];
           if (n == null) return;
           if (n < 0 || n > extent)
-            throw const FormatException('Live logical count exceeds extent.');
+            throw const _PublicationFault('Live logical count exceeds extent.');
           count = n;
         }
         final indices = a['indices'] == null
@@ -1205,26 +1311,30 @@ final class CipReadPlan {
             paths ?? (consumed.length != leaves.length ? consumed : null);
         if (selection?.isEmpty == true) return;
         if (fastOnly && allSlow) {
-          final binding = _binding(field, concrete, element, selection);
-          final row = _PlannedRow(
-              field,
-              concrete,
-              element,
-              selection,
-              binding,
-              _batchPlan(capacity, _dependencies(field, concrete),
-                      _parts(field, concrete, element, selection),
-                      minimumReads: 1) ??
-                  []);
-          if (slowPending.isNotEmpty &&
-              !_fitsBatch(slowPending, row, capacity)) {
-            slowGroups.add(List.of(slowPending));
-            slowPending.clear();
-          }
-          if (row.requests.isEmpty) {
-            slowGroups.add([row]);
-          } else {
-            slowPending.add(row);
+          // Deferred as the full walk reads it: one row per owner (M-25).
+          for (final owned
+              in _ownedSelections(field, concrete, element, selection)) {
+            final binding = _binding(field, concrete, element, owned);
+            final row = _PlannedRow(
+                field,
+                concrete,
+                element,
+                owned,
+                binding,
+                _batchPlan(capacity, _dependencies(field, concrete),
+                        _parts(field, concrete, element, owned),
+                        minimumReads: 1) ??
+                    []);
+            if (slowPending.isNotEmpty &&
+                !_fitsBatch(slowPending, row, capacity)) {
+              slowGroups.add(List.of(slowPending));
+              slowPending.clear();
+            }
+            if (row.requests.isEmpty) {
+              slowGroups.add([row]);
+            } else {
+              slowPending.add(row);
+            }
           }
           return;
         }

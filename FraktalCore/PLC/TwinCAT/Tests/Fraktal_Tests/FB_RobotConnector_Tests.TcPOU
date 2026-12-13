@@ -35,6 +35,7 @@ VAR
     _chanG : FB_SimByteChannel;  _connG : FB_StaubliVal3Connector;  _iG : INT;  _wG, _sentG : BOOL;
     _chanH : FB_SimByteChannel;  _connH : FB_StaubliVal3Connector;  _iH : INT;  _wH : BOOL;  _capsH : ST_RobotCapabilities;
     _chanI : FB_SimByteChannel;  _connI : FB_StaubliVal3Connector;  _iI : INT;  _wI, _sentI : BOOL;  _capsI : ST_RobotCapabilities;
+    _chanJ : FB_SimByteChannel;  _connJ : FB_StaubliVal3Connector;  _iJ : INT;  _wJ, _swallowedJ, _droppedJ : BOOL;  _tJ : TON;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Link_down_refuses_every_command_rather_than_dropping_it();
@@ -47,7 +48,8 @@ Status_reply_reports_arm_power_and_user_inputs();
 User_outputs_ride_the_status_poll();
 Speed_then_move_in_one_scan_both_reach_the_wire();
 The_controllers_offer_is_asked_once_and_its_demands_decoded();
-An_untaught_point_is_refused_with_its_own_reason_and_an_unanswered_offer_filters_nothing();]]></ST>
+An_untaught_point_is_refused_with_its_own_reason_and_an_unanswered_offer_filters_nothing();
+One_unanswered_status_poll_does_not_drop_a_live_link();]]></ST>
     </Implementation>
       <Method Name="Link_down_refuses_every_command_rather_than_dropping_it" Id="{ce24fe50-b1bd-4599-ac24-7c1223c8a3f1}">
         <Declaration><![CDATA[METHOD PRIVATE Link_down_refuses_every_command_rather_than_dropping_it]]></Declaration>
@@ -413,6 +415,50 @@ ELSIF _sentI AND (_diag.ReasonCode <> E_Reason.NONE) THEN
 ELSIF _iI > 3000 THEN
     AssertTrue(Condition := FALSE, Message := 'the controller$'s refusal never arrived');
     _wI := TRUE;
+    TEST_FINISHED();
+END_IF]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="One_unanswered_status_poll_does_not_drop_a_live_link" Id="{9a3778ae-bee0-48e4-b1bb-c278648b3b31}">
+        <Declaration><![CDATA[METHOD PRIVATE One_unanswered_status_poll_does_not_drop_a_live_link]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[TEST('One_unanswered_status_poll_does_not_drop_a_live_link');
+IF _wJ THEN
+    RETURN;
+END_IF
+// Bug hunt 2026-12-09: after one STA timed out the heartbeat stayed PENDING with
+// nothing on the wire, so a controller that would have answered the next poll
+// was declared lost after LinkTimeout. The poll is asked again instead.
+IF _iJ = 0 THEN
+    _chanJ.Script(Expect := 'STA$R', Reply := 'STA,OK,0,1,AUTO,4,0,1,0,0,0,0,0,0,1$R');
+    _chanJ.Script(Expect := 'CAP$R', Reply := 'CAP,OK,262142,7,8$R');
+    _connJ.ParCfg.RespTimeout := T#200MS;
+    _connJ.LinkTimeout := T#1S;
+    _connJ.SetupLink(Name := 'Test.RobotJ', Chan := _chanJ, DevHost := '10.0.0.26', DevPort := 11000);
+    _connJ.Connect();
+END_IF
+_connJ.Cyclic();
+_iJ := _iJ + 1;
+IF NOT _swallowedJ THEN
+    // Once linked and asked for its offer, eat the next status poll.
+    IF _connJ.Linked AND (_connJ.LastResponse = 'CAP,OK,262142,7,8') THEN
+        _chanJ.SwallowNext := TRUE;
+        _swallowedJ := TRUE;
+    ELSIF _iJ > 3000 THEN
+        AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
+        _wJ := TRUE;
+        TEST_FINISHED();
+    END_IF
+    RETURN;
+END_IF
+_droppedJ := _droppedJ OR NOT _connJ.Linked;
+// Long enough for the swallowed poll to time out AND for LinkTimeout to lapse
+// after it, had nothing been asked again.
+_tJ(IN := TRUE, PT := T#2S);
+IF _tJ.Q THEN
+    AssertFalse(Condition := _droppedJ, Message := 'the link stayed up through one unanswered poll');
+    AssertTrue(Condition := _connJ.Linked, Message := 'and is still linked');
+    _wJ := TRUE;
     TEST_FINISHED();
 END_IF]]></ST>
         </Implementation>

@@ -111,6 +111,110 @@ Future<void> _teardown(WidgetTester tester, _ScriptedRepository r) async {
 }
 
 void main() {
+  AlarmEvent fault(String path, Severity severity, String text) => AlarmEvent(
+        severity: severity,
+        description: text,
+        sourcePath: path,
+        resetClass: ResetClass.manualReset,
+        state: AlarmState.active,
+        comeAt: DateTime(2026, 12, 8),
+        reasonCode: 2001,
+      );
+
+  ModuleNode station(List<AlarmEvent> own, List<AlarmEvent> clamp) => ModuleNode(
+        path: 'StationA',
+        name: 'StationA',
+        type: ModuleType.unit,
+        modeActive: UnitMode.manual,
+        activeEvents: own,
+        access: const AccessSession(level: AccessLevel.admin),
+        children: [
+          ModuleNode(
+              path: 'StationA.Clamp',
+              name: 'Clamp',
+              type: ModuleType.equipmentModule,
+              activeEvents: clamp),
+        ],
+      );
+
+  testWidgets('the message bar carries the gate beside a worse fault',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repository = _ScriptedRepository();
+    await _pump(tester, repository, (app) => GlobalAlarmBanner(app: app));
+    repository.emitForest([
+      station([_gate('std.engineering.simulation')],
+          [fault('StationA.Clamp', Severity.high, 'Clamp did not close')]),
+    ]);
+    await tester.pumpAndSettle();
+
+    // One bar: the fault leads, the gate keeps its own segment in it.
+    expect(find.text('Clamp did not close  ·  StationA.Clamp'), findsOneWidget);
+    final gate = find.byKey(const Key('alarmBar.gate'));
+    expect(gate, findsOneWidget);
+    expect(find.descendant(of: gate, matching: find.textContaining('Commissioning build')),
+        findsOneWidget);
+    // Not a control: no operator action closes a gate (§7.5.2).
+    expect(find.descendant(of: gate, matching: find.byType(InkWell)), findsNothing);
+    expect(find.descendant(of: gate, matching: find.byType(IconButton)), findsNothing);
+    await _teardown(tester, repository);
+  });
+
+  testWidgets('+N lists every active message and opens the Events tab',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repository = _ScriptedRepository();
+    final app = await _pump(
+        tester, repository, (app) => GlobalAlarmBanner(app: app));
+    repository.emitForest([
+      station([
+        _gate('std.engineering.simulation'),
+        fault('StationA', Severity.low, 'Door open'),
+      ], [
+        fault('StationA.Clamp', Severity.high, 'Clamp did not close'),
+      ]),
+    ]);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('alarmBar.more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('alarmBar.item.StationA.Clamp.2001')),
+        findsOneWidget);
+    expect(find.byKey(const Key('alarmBar.item.StationA.2001')), findsOneWidget);
+    expect(find.byKey(const Key('alarmBar.item.StationA.$_commissioningGate')),
+        findsOneWidget,
+        reason: 'the gate is an active message too');
+    // An admin may add a field note straight from the list.
+    expect(find.byKey(const Key('alarmBar.addNote')), findsNWidgets(2));
+
+    await tester.tap(find.byKey(const Key('alarmBar.item.StationA.2001')));
+    await tester.pumpAndSettle();
+    expect(app.selectedPath, 'StationA');
+    expect(app.moduleView('StationA').selectedTabId, 'events');
+    await _teardown(tester, repository);
+  });
+
+  testWidgets('a root Unit folds in the tree like any other module',
+      (tester) async {
+    final repository = _ScriptedRepository();
+    final app = await _pump(tester, repository, (app) => const SizedBox());
+    repository.emitForest([station(const [], const [])]);
+    await tester.pumpAndSettle();
+    expect(app.isExpanded('StationA'), isTrue, reason: 'a root starts open');
+    expect(app.isExpanded('StationA.Clamp'), isFalse);
+    app.toggleExpand('StationA');
+    expect(app.isExpanded('StationA'), isFalse);
+    app.toggleExpand('StationA.Clamp');
+    expect(app.isExpanded('StationA.Clamp'), isTrue);
+    app.toggleExpand('StationA');
+    expect(app.isExpanded('StationA'), isTrue);
+    await _teardown(tester, repository);
+  });
+
   testWidgets('a production build shows no gate banner at all', (tester) async {
     final repository = _ScriptedRepository();
     await _pump(tester, repository, (app) => EngineeringModeBanner(app: app));

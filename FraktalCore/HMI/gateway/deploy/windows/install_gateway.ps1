@@ -107,9 +107,10 @@ if ($InstancesFile) {
 } else {
   $instances = @(Get-FraktalInstances)
   if ($instances.Count -eq 0) {
-    # A first install with no instance file: one instance carrying the
-    # self-documenting example endpoint, which the operator then edits.
-    $instances = @(New-FraktalInstance 'default' 'opc.tcp://127.0.0.1:4840' 8080 '')
+    # A first install with no instance file: one instance on licence-free ADS
+    # to this host's TwinCAT runtime (the AMS Net ID its router reports, the
+    # loopback when discovery is unavailable), which the operator confirms.
+    $instances = @(New-FraktalInstance 'default' (Get-LocalAdsEndpoint).Endpoint 8080 '')
   }
   if ($Endpoint) { $instances[0].Endpoint = $Endpoint }
   if ($EnableRemoteAccess -and $PublicOrigin) {

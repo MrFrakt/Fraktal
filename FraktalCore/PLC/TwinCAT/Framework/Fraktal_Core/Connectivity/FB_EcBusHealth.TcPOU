@@ -67,6 +67,9 @@ VAR
     // feeds control logic, not a view — is never based on unread hardware.
     _scanRequested : BOOL;
     _firstScanDone : BOOL;
+    // The last COMPLETED read found every slave the master reported OPERATIONAL.
+    // M_BusOk reads this, never the buffer the next read is filling.
+    _slavesOp : BOOL;
 
     // §8.12/§10.5 master health. Unlike the per-slave picture it is NOT
     // demand-gated: alarms and M_BusOk consume it every scan, so it is sampled
@@ -296,8 +299,10 @@ _M_SampleMaster();
 // consumer is active the state machine idles and the last published states are
 // held — they are not falsified, just not refreshed.
 // Exception: the FIRST scan after Setup always runs, so M_BusOk() (a control
-// input, not a view) has real data without anyone opening the HMI.
-IF NOT _scanRequested AND _firstScanDone THEN
+// input, not a view) has real data without anyone opening the HMI, and reading
+// continues until it has found every slave OPERATIONAL: a bus still starting at
+// boot stopped being read after one scan and held M_BusOk FALSE for good.
+IF NOT _scanRequested AND _firstScanDone AND _slavesOp THEN
     _tPoll(IN := FALSE);
     RETURN;
 END_IF
@@ -422,6 +427,20 @@ CASE _step OF
                 // Master unreachable: mark the whole segment (and master) offline.
                 _M_PublishAllOffline();
             END_IF
+            _slavesOp := FALSE;
+            IF ReadOk THEN
+                reported := TO_INT(_fbStates.nSlaves);
+                IF reported > _slaveCount THEN
+                    reported := _slaveCount;   // never read past the mapped buffer
+                END_IF
+                _slavesOp := (reported >= 1);
+                FOR i := 1 TO reported DO
+                    // Zero-based buffer: slave i is at i-1. Exactly OP, no AL flags.
+                    IF _stateBuf[i - 1].deviceState <> Tc2_EtherCAT.EC_DEVICE_STATE_OP THEN
+                        _slavesOp := FALSE;
+                    END_IF
+                END_FOR
+            END_IF
             _firstScanDone := TRUE;
             _step := 20;
         END_IF
@@ -431,6 +450,15 @@ CASE _step OF
             _tPoll(IN := FALSE);
             _step := 0;
         END_IF
+ELSE
+    // An unknown step restarts from the read that owns the NetId choice:
+    // auto-detection resolves it first, a configured NetId polls at once.
+    _tPoll(IN := FALSE);
+    IF _autoDetect THEN
+        _step := -10;
+    ELSE
+        _step := 0;
+    END_IF
 END_CASE]]></ST></Implementation>
     </Method>
     <Method Name="M_BusOk" Id="{b7e14a02-9c3d-4f18-8a26-2d5f6c810a04}">
@@ -444,11 +472,7 @@ END_CASE]]></ST></Implementation>
 // per N54 D2 the criterion is that the running bus is functioning properly, and
 // a stale catalog is a commissioning issue reported through CountMismatch /
 // MappingValid (§10.5.1). Conflating the two silently blocks Control On.
-METHOD M_BusOk : BOOL
-VAR
-    i : INT;
-    reported : INT;   // slaves the master actually returned
-END_VAR]]></Declaration>
+METHOD M_BusOk : BOOL]]></Declaration>
       <Implementation><ST><![CDATA[// N54 D2 (Control On add-on): EnableControlOn is set when the fieldbus masters
 // are "functioning properly" — i.e. the bus that is RUNNING is healthy. That is
 // deliberately NOT the same question as "does the project catalog list exactly
@@ -456,25 +480,16 @@ END_VAR]]></Declaration>
 // commissioning/mapping issue (surfaced as CountMismatch and MappingValid,
 // §10.5.1), not a running-bus fault, and must not hold off Control On.
 M_BusOk := FALSE;
-IF NOT _attached OR _fbStates.bError OR NOT ReadOk THEN
+IF NOT _attached OR NOT ReadOk THEN
     RETURN;  // master unreachable / read failed -> not "functioning properly"
 END_IF
-// Judge only what the master actually reports. reported = 0 means no slaves on
-// the bus at all, which is not a healthy running fieldbus.
-reported := TO_INT(_fbStates.nSlaves);
-IF reported < 1 THEN
+// Judged by the last COMPLETED read (M_Refresh): at least one slave reported, and
+// every reported slave exactly OP. Reading the live function block here saw a read
+// in flight - its count and buffer half-written - and glitched FALSE every 250 ms
+// while the fieldbus view was open.
+IF NOT _slavesOp THEN
     RETURN;
 END_IF
-IF reported > _slaveCount THEN
-    reported := _slaveCount;   // never read past the mapped buffer
-END_IF
-FOR i := 1 TO reported DO
-    // Zero-based buffer (see _stateBuf): slave i is at i-1. Fully operational iff
-    // deviceState is exactly OP (no AL flag bits set).
-    IF _stateBuf[i - 1].deviceState <> Tc2_EtherCAT.EC_DEVICE_STATE_OP THEN
-        RETURN;  // a slave that IS on the bus is not OP -> bus not valid
-    END_IF
-END_FOR
 // The per-slave read above is refreshed only on demand; the master's own summary
 // is sampled every second, so a slave that drops out later is seen here.
 IF NOT MasterHealthy THEN

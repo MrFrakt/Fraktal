@@ -39,6 +39,14 @@ VAR
     busMustDrop : BOOL;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+IF NOT __ISVALIDREF(_hal) THEN
+    // Not bound (Setup not called, or a null reference): nothing to drive and
+    // nothing to read. Dereferencing it is a page fault that stops the task.
+    OutCmd.PowerOn := FALSE;
+    OutImm.Status.Present := FALSE;
+    ControlPower.Present := FALSE;
+    RETURN;
+END_IF
 CASE ParCfg.FieldbusLossReaction OF
     E_FieldbusLossReaction.ALARM_ONLY, E_FieldbusLossReaction.STOP_UNIT:
         busMustDrop := FALSE;
@@ -83,8 +91,15 @@ ControlPower.RearmRequired := _rearmRequired;]]></ST></Implementation>
     Command := _manualCmd;
     _manualReq := FALSE;
 END_IF
+IF NOT __ISVALIDREF(_hal) THEN
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.deviceConnectionNotConfigured');
+    RETURN;
+END_IF
 CASE _step OF
     10:
+        // Every command starts its feedback window afresh: a timer left at Q by a
+        // timeout or an abort faulted the next attempt on its first scan.
+        _tFeedback(IN := FALSE);
         CASE Command OF
             E_PowerGroupCommand.POWER_ON:
                 IF (NOT _hal.SafetyPermit) OR (NOT _hal.FieldbusHealthy) THEN
@@ -103,11 +118,22 @@ CASE _step OF
     20:
         _tFeedback(IN := NOT _hal.PowerFeedback, PT := ParCfg.FeedbackTimeout);
         IF _hal.PowerFeedback THEN _tFeedback(IN := FALSE); _M_Complete();
-        ELSIF _tFeedback.Q THEN _M_FaultN(Code := PL_ModuleReasons.POWER_FEEDBACK_TIMEOUT, Text := 'std.error.powerOnFeedbackTimeout'); END_IF
+        ELSIF _tFeedback.Q THEN
+            // The group never confirmed: the request is withdrawn before faulting,
+            // so an ERROR never leaves the enable coil energized, and it is not
+            // re-asserted by itself (no self-resume, §9.8).
+            _tFeedback(IN := FALSE);
+            _hal.EnableRequestOut := FALSE;
+            _rearmRequired := TRUE;
+            _M_FaultN(Code := PL_ModuleReasons.POWER_FEEDBACK_TIMEOUT, Text := 'std.error.powerOnFeedbackTimeout');
+        END_IF
     30:
         _tFeedback(IN := _hal.PowerFeedback, PT := ParCfg.FeedbackTimeout);
         IF NOT _hal.PowerFeedback THEN _tFeedback(IN := FALSE); _M_Complete();
-        ELSIF _tFeedback.Q THEN _M_FaultN(Code := PL_ModuleReasons.POWER_FEEDBACK_TIMEOUT, Text := 'std.error.powerOffFeedbackTimeout'); END_IF
+        ELSIF _tFeedback.Q THEN
+            _tFeedback(IN := FALSE);
+            _M_FaultN(Code := PL_ModuleReasons.POWER_FEEDBACK_TIMEOUT, Text := 'std.error.powerOffFeedbackTimeout');
+        END_IF
 ELSE
     _hal.EnableRequestOut := FALSE;
     _M_Fault(E_Reason.STEP_STALLED, 'std.error.undefinedPowerStep');
@@ -116,7 +142,10 @@ END_CASE]]></ST></Implementation>
     <Method Name="OnAbort" Id="{08129f50-1fbb-4ec1-8de9-39f960d1a157}">
       <Declaration><![CDATA[METHOD PROTECTED OnAbort : DINT]]></Declaration>
       <Implementation><ST><![CDATA[OnAbort := SUPER^.OnAbort();
-_hal.EnableRequestOut := FALSE;
+_tFeedback(IN := FALSE);
+IF __ISVALIDREF(_hal) THEN
+    _hal.EnableRequestOut := FALSE;
+END_IF
 _rearmRequired := TRUE;]]></ST></Implementation>
     </Method>
   </POU>

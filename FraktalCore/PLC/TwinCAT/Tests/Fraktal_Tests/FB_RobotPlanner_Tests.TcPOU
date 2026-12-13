@@ -47,6 +47,8 @@ VAR
     _help  : INT;
     _built : BOOL;
     _w1, _w2, _w3, _w4, _w5, _w6, _w7, _w8, _w9, _w10 : BOOL;
+    _w11 : BOOL;
+    _savedCount, _savedSteps : INT;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[IF NOT _built THEN
@@ -63,7 +65,8 @@ Taught_corridor_emits_a_list_reference_instead_of_offsets();
 Disconnected_graph_yields_ROBOT_NO_ROUTE();
 One_way_nest_refuses_the_reversal_loudly();
 Malformed_endpoints_are_rejected_before_planning();
-Direct_nest_list_bypasses_help_routing();]]></ST>
+Direct_nest_list_bypasses_help_routing();
+A_refused_route_leaves_nothing_and_counts_past_their_arrays_are_refused();]]></ST>
     </Implementation>
       <Method Name="_M_BuildFixture" Id="{1968e069-84e6-48de-9cdb-60459a0af6ac}">
         <Declaration><![CDATA[// The reviewed cell as configuration - which is the whole point: a station
@@ -445,6 +448,43 @@ IF NOT _w10 THEN
         Message := 'and names that list');
     _graph.DirectNest[DRAWER_LEFT, PROCESS_START] := 0;
     _w10 := TRUE;
+END_IF
+TEST_FINISHED();]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="A_refused_route_leaves_nothing_and_counts_past_their_arrays_are_refused" Id="{c04baa02-220b-4472-b792-5159bb1cab0e}">
+        <Declaration><![CDATA[METHOD PRIVATE A_refused_route_leaves_nothing_and_counts_past_their_arrays_are_refused]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[TEST('A_refused_route_leaves_nothing_and_counts_past_their_arrays_are_refused');
+IF NOT _w11 THEN
+    _p.rGraph REF= _graph;
+    _p.rGeom  REF= _geom;
+    // Bug hunt 2026-12-09: leaving a nest emits its departure corridor before the
+    // transit is searched, and a refused transit left those points in Route.
+    _ret := _p.BuildRoute(Gripper := G_WITH, FromNest := DRAWER_LEFT, FromHelp := 0,
+        ToNest := ISLAND_NEST, ToHelp := 0, Route := _route);
+    AssertEquals_DINT(Expected := PL_ModuleReasons.ROBOT_NO_ROUTE, Actual := _ret,
+        Message := 'a departure into an unreachable nest is refused');
+    AssertEquals_INT(Expected := 0, Actual := _route.Count,
+        Message := 'and the departure already planned is not left behind');
+    // A help count past the Helps array reads as no help, never past it.
+    _savedCount := _graph.NestHelp[G_WITH, DRAWER_NIO].Count;
+    _graph.NestHelp[G_WITH, DRAWER_NIO].Count := PL_RobotPlanner.MAX_HELPS_PER_NEST + 1;
+    _help := _p.ResolveHelp(Gripper := G_WITH, Nest := DRAWER_NIO, OtherRegion := 0,
+        Dir := E_HelpRole.APPROACH);
+    AssertEquals_INT(Expected := 0, Actual := _help,
+        Message := 'a help count past its array serves nothing');
+    _graph.NestHelp[G_WITH, DRAWER_NIO].Count := _savedCount;
+    // A corridor step count past the Steps array refuses the route.
+    _savedSteps := _graph.NestHelp[G_WITH, DRAWER_LEFT].Helps[1].Depart.StepCount;
+    _graph.NestHelp[G_WITH, DRAWER_LEFT].Helps[1].Depart.StepCount := PL_RobotPlanner.MAX_APPROACH_STEPS + 1;
+    _ret := _p.BuildRoute(Gripper := G_WITH, FromNest := DRAWER_LEFT, FromHelp := 0,
+        ToNest := 0, ToHelp := HELP3, Route := _route);
+    AssertEquals_DINT(Expected := PL_ModuleReasons.ROBOT_NO_ROUTE, Actual := _ret,
+        Message := 'a corridor step count past its array refuses the route');
+    AssertEquals_INT(Expected := 0, Actual := _route.Count, Message := 'with nothing emitted');
+    _graph.NestHelp[G_WITH, DRAWER_LEFT].Helps[1].Depart.StepCount := _savedSteps;
+    _w11 := TRUE;
 END_IF
 TEST_FINISHED();]]></ST>
         </Implementation>

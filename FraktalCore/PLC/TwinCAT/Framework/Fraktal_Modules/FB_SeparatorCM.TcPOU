@@ -153,7 +153,20 @@ END_IF]]></ST>
         <ST><![CDATA[OnAbort := SUPER^.OnAbort();            // base first (S3.14.2)
 IF __ISVALIDREF(_hal) THEN
     _hal.ValveOpen := FALSE;
-END_IF]]></ST>
+END_IF
+_tPhase(IN := FALSE);
+_tClose(IN := FALSE);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{c47e84cd-a7c9-42b4-9726-d8f5c715edd3}">
+      <Declaration><![CDATA[// S3.14 - one-shot on the accepted Execute edge: every command starts with
+// fresh phase and close timers. A timer left at Q by an abort or a fault timed
+// the next command out on its first scan.
+METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+_tPhase(IN := FALSE);
+_tClose(IN := FALSE);]]></ST>
       </Implementation>
     </Method>
     <Method Name="PrepareRecipe" Id="{d51cba81-43bb-44ab-b8bf-e5b189f4222a}">
@@ -219,17 +232,26 @@ IF NOT Intlk.AllOk THEN
     // HELD, not a fault (S6.1): an interlock is a condition that must hold DURING
     // the action, and losing one is often expected - the same reasoning as
     // FB_CylinderCM. Outputs are withdrawn here by the same permit that gates
-    // them; only the classification and the way out differ. Rewinding to step 10
-    // re-arms the phase timer with a full window, so a hold cannot silently
-    // consume travel time the carrier was not moving for.
+    // them; only the classification and the way out differ. The phase timers
+    // restart with a full window, so a hold cannot silently consume travel time
+    // the carrier was not moving for.
+    //
+    // Only a hold BEFORE the carrier has left CarrierAt (steps 10/20) rewinds to
+    // step 10. From step 30 on the released carrier is already past the stopper:
+    // rewinding re-opened it on resume and released the NEXT carrier as well. The
+    // remaining steps resume where they were, with the stopper closed - they only
+    // watch the released carrier arrive and clear.
     IF __ISVALIDREF(_hal) THEN
         _hal.ValveOpen := FALSE;
     END_IF
     _tPhase(IN := FALSE);
+    _tClose(IN := FALSE);
     dg := Intlk.Diagnostic;
     dg.SourcePath := _name;                          // owner sets the path (S7.2)
     _M_HoldDiag(Diag := dg);
-    _step := 10;
+    IF (Command <> E_SeparatorCommand.SEPARATE) OR (_step <= 20) THEN
+        _step := 10;
+    END_IF
     RETURN;
 END_IF
 IF Command = E_SeparatorCommand.OPEN_CLOSE THEN

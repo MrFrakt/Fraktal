@@ -11,7 +11,7 @@ import 'cip_template.dart';
 import 'cip_transport.dart';
 
 /// The V6.11 host-service vocabulary, as the controller publishes it
-/// (Fraktal/AB `fraktal_ab_host_service_binding.py` is the engineering twin).
+/// (the transport contract defines the published host-service fields).
 abstract final class CipHost {
   static const version = 1, minor = 11;
   static const configSets = 1, configProvider = 2, liveDocuments = 3, hostEvents = 4;
@@ -59,6 +59,36 @@ abstract final class CipHost {
   static const texts = {'Scope': 80, 'Name': 80, 'Model': 64, 'Line': 480};
   static const columns = ['Revisions', 'RecordKinds', 'ValueTypes', 'Values'];
   static const keyWidth = 160;
+  // The reply members the client reads, as fraktal_ab_host_service_binding's
+  // REPLY and REPLY_TEXTS declare them; negotiate refuses any other shape.
+  static const replyScalars = [
+    'SchemaVersion',
+    'Serial',
+    'AckSequence',
+    'Accepted',
+    'ErrorCode',
+    'JobSequence',
+    'JobService',
+    'JobOperation',
+    'JobPhase',
+    'NextChunk',
+    'JobInt',
+    'JobBool',
+    'Restoring',
+    'SessionPermits'
+  ];
+  static const replyTexts = {'JobName': 80, 'JobText': 255};
+  // The reply's Snapshot structure, as the binding's SNAPSHOT declares it,
+  // beside its Values array of 1..100000 DINTs.
+  static const replySnapshot = [
+    'Kind',
+    'Count',
+    'ModelOrdinal',
+    'Date',
+    'Clock',
+    'Synchronized',
+    'Revision'
+  ];
 }
 
 /// A request the controller did not acknowledge: it concluded nothing, and it
@@ -171,6 +201,39 @@ final class CipHostLayout {
         !string(keys, CipHost.keyWidth, extent) ||
         CipHost.columns.any((n) => !dint(fields[n], extent)))
       throw const FormatException('Host chunk layout differs from V6.11.');
+    // The reply is decoded and read by name on every poll, so its Template is
+    // checked here as the request's is (M-27), never discovered mid-job.
+    final answer = {
+      for (final m in decoder.templates[reply.handle]!.members) m.name: m
+    };
+    // Exactly the binding's members, its Snapshot structure included, as
+    // fraktal_ab_host_service_binding.negotiate checks them (M-27).
+    final snapshot = answer['Snapshot'];
+    final held = snapshot != null && snapshot.isStructure && !snapshot.isArray
+        ? decoder.templates[snapshot.handle]
+        : null;
+    if (answer.keys.toSet().difference({
+          ...CipHost.replyScalars,
+          ...CipHost.replyTexts.keys,
+          'Snapshot'
+        }).isNotEmpty ||
+        answer.length !=
+            CipHost.replyScalars.length + CipHost.replyTexts.length + 1 ||
+        CipHost.replyScalars.any((n) => !dint(answer[n])) ||
+        CipHost.replyTexts.entries.any((e) => !string(answer[e.key], e.value)) ||
+        held == null)
+      throw const FormatException('Host reply layout differs from V6.11.');
+    final kept = {for (final m in held.members) m.name: m};
+    final values = kept['Values'];
+    final count = values != null && values.isArray ? values.info : 0;
+    if (kept.keys.toSet().difference({...CipHost.replySnapshot, 'Values'}).isNotEmpty ||
+        kept.length != CipHost.replySnapshot.length + 1 ||
+        count < 1 ||
+        count > 100000 ||
+        CipHost.replySnapshot.any((n) => !dint(kept[n])) ||
+        !dint(values, count))
+      throw const FormatException(
+          'Host reply snapshot layout differs from V6.11.');
     final handle = namespace.templates[request.handle]!.structureHandle;
     if (handle < 0 || handle > 0xffff)
       throw const FormatException(
@@ -427,7 +490,12 @@ final class CipHostIngress implements CipHostPort {
   @override
   Future<CipHostFacts> facts() async {
     _capabilities ??= await () async {
-      final symbol = namespace.symbols[command['CapabilitiesSymbol']]!;
+      // A root with no capabilities publishes no Symbol for them (the manifest
+      // requires ''), so there is nothing to resolve (M-27).
+      if (command['CapabilitiesCount'] == 0) return <CipHostCapability>[];
+      final symbol = namespace.symbols[command['CapabilitiesSymbol']];
+      if (symbol == null)
+        throw const FormatException('Host capability Symbol unavailable.');
       return [
         for (var i = 0; i < (command['CapabilitiesCount'] as int); i++)
           await () async {
@@ -448,10 +516,16 @@ final class CipHostIngress implements CipHostPort {
     final count = members.containsKey('AvailableModelCount')
         ? await CipNamespace.readDint(wire, '$root.AvailableModelCount')
         : 0;
+    // The controller's count indexes only the array it publishes (M-27).
+    final models = members['AvailableModels'];
+    if (count < 0 ||
+        count > 0 && (models == null || !models.isArray || count > models.info))
+      throw const FormatException(
+          'Available model count exceeds its published array.');
     final codes = <String>[
       for (var i = 0; i < count; i++)
         (await _record('$root.AvailableModels[$i]',
-            members['AvailableModels']!.handle))['ModelCode'] as String
+            models!.handle))['ModelCode'] as String
     ];
     final capacity = members.containsKey('ModelCapacity')
         ? await CipNamespace.readDint(wire, '$root.ModelCapacity')
@@ -605,8 +679,8 @@ Future<CipHostDiscovery> cipHostDiscover(
     if (first.length != second.length ||
         [for (var i = 0; i < first.length; i++) first[i] != second[i]].any((v) => v))
       throw const FormatException('Manifest changed during discovery.');
-    final manifest = CipManifest.fromPhysical(Map<String, Object?>.from(
-        namespace.decoderFor([symbol.handle]).decode(symbol.handle, first) as Map));
+    final decoder = namespace.decoderFor([symbol.handle]);
+    final manifest = CipManifest.fromImage(first, symbol.handle, decoder);
     final ports = cipHostIngresses(
         wire,
         namespace,

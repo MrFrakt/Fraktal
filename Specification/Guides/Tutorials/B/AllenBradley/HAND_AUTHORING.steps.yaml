@@ -1,0 +1,1582 @@
+{
+  "schema_version": 1,
+  "tutorial_id": "ab-hand-authoring",
+  "title": "Add a module to the Allen-Bradley starter by hand",
+  "track": "B",
+  "brand": "ab",
+  "profile": "ab-studio-v38-logix-echo",
+  "guide": "Specification/Guides/Tutorials/B/AllenBradley/HAND_AUTHORING.md",
+  "slug": "tutorials/ab-hand-authoring",
+  "status": "draft",
+  "fraktal_revision": "5d2f8125fa2847c4776d85f1beaa03f6a195c8e2",
+  "versions": {
+    "starter": "starter-ab-v0.2.10",
+    "ide": "Studio 5000 Logix Designer v38",
+    "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
+    "hmi": "not used in this chapter",
+    "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
+    "libraries": {
+      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.6 (inside Starter.L5X)"
+    }
+  },
+  "environment": {
+    "profile_id": "ab-capture-clean-v1",
+    "capture_language": "en-US",
+    "window_pixels": [
+      1600,
+      900
+    ],
+    "scale_factor": 1,
+    "theme": "vendor-default",
+    "synthetic_values": [
+      "SN-0001",
+      "127.0.0.1",
+      "SN-DDOI",
+      "SN-OOOI"
+    ],
+    "forbidden_text": [
+      "Fraktal-I5.0",
+      "SoftIndVM",
+      "MrFrakt",
+      "fraktal-ab-finish",
+      "Users\\SoftIndVM"
+    ]
+  },
+  "introduction": "This chapter adds a module to your Studio 5000 project by hand: a passive part-present sensor beneath the Pusher, published as `Cell.Pusher.PartPresent`. It is passive on purpose: HOME and AUTO gain no new condition, so the station runs as before. You declare its type member and identity, create its tags, call the released digital-input instruction, register it in the manifest, verify, export, download to Echo and watch it follow a simulated input.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so `Starter.ACD` exists and your Echo controller is the download target. Keep the runtime library revision the starter pinned.\n\nAfter the export, run the L5X lint from the repository root on your file; it must exit 0 and list four modules, `Cell.Pusher.PartPresent` among them:\n\n```powershell\npython FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\\Fraktal\\Projects\\StarterSensor.L5X FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.6.L5X\n```\n\nRenaming the root from `Cell` to `Line` is not a Studio procedure: it touches about 127 names and the root's text pool, so it is an edit of the exported L5X. It is written out, without screenshots, in [the starter's hand-authoring notes](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md#rename-the-root-instance).\n\nEvery action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "troubleshooting": {
+    "label": "AB starter troubleshooting",
+    "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
+  },
+  "source_inputs": {
+    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "bfa17b639276acbac1417c2b30b9d72a8ad51864ca0fece5acc8183e9347b607",
+    "FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md": "8f2883cce977ed3b9b9dabf9b485f0ab8646bd963008771709e919c1c1f0e87f"
+  },
+  "steps": [
+    {
+      "step_id": "ab-hand-authoring-001",
+      "page_anchor": "ab-hand-authoring-001",
+      "section": "Add a type member for the sensor",
+      "action": "Open the Starter.ACD you built in the starter chapter, offline.",
+      "starting_state": "Your Starter project open in Studio, offline",
+      "input_values": {},
+      "expected_result": "The Controller Organizer shows the four programs of MainTask and the released FRK_ Add-On Instructions.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the Starter.ACD you built in the starter chapter, offline."
+      },
+      "expect_text": [
+        "Controller Organizer",
+        "MainTask"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open your Starter project",
+      "alt_text": "Open your Starter project: The Controller Organizer shows the four programs of MainTask and the released FRK_ Add-On Instructions.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            64,
+            238,
+            150,
+            72
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-002",
+      "page_anchor": "ab-hand-authoring-002",
+      "action": "Expand Assets, Data Types and User-Defined, and select FRK_T_PusherEm.",
+      "starting_state": "Expected result of ab-hand-authoring-001",
+      "input_values": {},
+      "expected_result": "FRK_T_PusherEm is selected in the User-Defined list. It is the type of the Pusher module, so a member added here appears in Cell.Pusher.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Expand Assets, Data Types and User-Defined, and select FRK_T_PusherEm."
+      },
+      "expect_text": [
+        "PusherEm"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Select the Pusher type",
+      "alt_text": "Select the Pusher type: FRK_T_PusherEm is selected in the User-Defined list. It is the type of the Pusher module, so a member added here appears in Cell.Pusher.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            84,
+            508,
+            208,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-003",
+      "page_anchor": "ab-hand-authoring-003",
+      "action": "Double-click FRK_T_PusherEm.",
+      "starting_state": "Expected result of ab-hand-authoring-002",
+      "input_values": {},
+      "expected_result": "The data type editor lists the Pusher's members: Status, OutImm, CatalogCount, Catalog, Timing and Cylinder, then an empty Add Member row.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Double-click FRK_T_PusherEm."
+      },
+      "expect_text": [
+        "FRK_T_PusherEm",
+        "Add Member"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the type",
+      "alt_text": "Open the type: The data type editor lists the Pusher's members: Status, OutImm, CatalogCount, Catalog, Timing and Cylinder, then an empty Add Member row.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            355,
+            296,
+            400,
+            150
+          ]
+        },
+        {
+          "box": [
+            378,
+            446,
+            100,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-004",
+      "page_anchor": "ab-hand-authoring-004",
+      "action": "Click Add Member, type the name, press Tab and type the data type.",
+      "starting_state": "Expected result of ab-hand-authoring-003",
+      "input_values": {
+        "Name": "PartPresent",
+        "Data Type": "FRK_T_CanonicalLeafTypedCommands0V61S3b"
+      },
+      "expected_result": "The new row holds PartPresent and FRK_T_CanonicalLeafTypedCommands0V61S3b, the released leaf type for a module with no commands.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Add Member, type the name, press Tab and type the data type."
+      },
+      "expect_text": [
+        "PartPresent"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Name the member and its type",
+      "alt_text": "Name the member and its type: The new row holds PartPresent and FRK_T_CanonicalLeafTypedCommands0V61S3b, the released leaf type for a module with no commands.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            355,
+            446,
+            470,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-005",
+      "page_anchor": "ab-hand-authoring-005",
+      "action": "Press Enter.",
+      "starting_state": "Expected result of ab-hand-authoring-004",
+      "input_values": {},
+      "expected_result": "PartPresent is a member. The Properties pane shows its External Access, Read/Write by default.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Enter."
+      },
+      "expect_text": [
+        "PartPresent",
+        "External Acce"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Confirm the row",
+      "alt_text": "Confirm the row: PartPresent is a member. The Properties pane shows its External Access, Read/Write by default.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            355,
+            446,
+            470,
+            22
+          ]
+        },
+        {
+          "box": [
+            1404,
+            276,
+            184,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-006",
+      "page_anchor": "ab-hand-authoring-006",
+      "action": "In the Properties pane, open the External Access list.",
+      "starting_state": "Expected result of ab-hand-authoring-005",
+      "input_values": {},
+      "expected_result": "The list offers Read/Write, Read Only and None.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In the Properties pane, open the External Access list."
+      },
+      "expect_text": [
+        "Read Only"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open External Access",
+      "alt_text": "Open External Access: The list offers Read/Write, Read Only and None.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1487,
+            295,
+            100,
+            58
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-007",
+      "page_anchor": "ab-hand-authoring-007",
+      "action": "Choose Read Only.",
+      "starting_state": "Expected result of ab-hand-authoring-006",
+      "input_values": {
+        "External Access": "Read Only"
+      },
+      "expected_result": "External Access reads Read Only: a client may read the sensor's published record but never write it.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose Read Only."
+      },
+      "expect_text": [
+        "Read Only"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Make it Read Only",
+      "alt_text": "Make it Read Only: External Access reads Read Only: a client may read the sensor's published record but never write it.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1404,
+            276,
+            184,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-008",
+      "page_anchor": "ab-hand-authoring-008",
+      "action": "Click OK.",
+      "starting_state": "Expected result of ab-hand-authoring-007",
+      "input_values": {},
+      "expected_result": "Studio warns that tags use this type and asks Change data type?. Adding a member keeps the existing values.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click OK."
+      },
+      "expect_text": [
+        "Change data type"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Apply the change",
+      "alt_text": "Apply the change: Studio warns that tags use this type and asks Change data type?. Adding a member keeps the existing values.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            749,
+            506,
+            73,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-009",
+      "page_anchor": "ab-hand-authoring-009",
+      "action": "Click Yes.",
+      "starting_state": "Expected result of ab-hand-authoring-008",
+      "input_values": {},
+      "expected_result": "The editor closes; FRK_T_PusherEm now carries PartPresent.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Yes."
+      },
+      "expect_text": [
+        "PusherEm"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Accept",
+      "alt_text": "Accept: The editor closes; FRK_T_PusherEm now carries PartPresent.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            84,
+            508,
+            208,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-010",
+      "page_anchor": "ab-hand-authoring-010",
+      "section": "Give the sensor its identity",
+      "action": "Scroll the organizer to the top and double-click Controller Tags.",
+      "starting_state": "Expected result of ab-hand-authoring-009",
+      "input_values": {},
+      "expected_result": "The tag editor opens on Edit Tags, with Cell, the root Unit, first.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Scroll the organizer to the top and double-click Controller Tags."
+      },
+      "expect_text": [
+        "Controller Tags",
+        "Edit Tags"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the controller tags",
+      "alt_text": "Open the controller tags: The tag editor opens on Edit Tags, with Cell, the root Unit, first.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            343,
+            217,
+            255,
+            20
+          ]
+        },
+        {
+          "box": [
+            442,
+            859,
+            66,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-011",
+      "page_anchor": "ab-hand-authoring-011",
+      "action": "Click Monitor Tags, expand Cell, scroll to the end of its members and expand Cell.Pusher.",
+      "starting_state": "Expected result of ab-hand-authoring-010",
+      "input_values": {},
+      "expected_result": "Cell.Pusher lists its members; PartPresent is the last one.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Monitor Tags, expand Cell, scroll to the end of its members and expand Cell.Pusher."
+      },
+      "expect_text": [
+        "Cell.Pusher.PartPresent"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find Cell.Pusher",
+      "alt_text": "Find Cell.Pusher: Cell.Pusher lists its members; PartPresent is the last one.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            343,
+            378,
+            295,
+            20
+          ]
+        },
+        {
+          "box": [
+            343,
+            539,
+            295,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-012",
+      "page_anchor": "ab-hand-authoring-012",
+      "action": "Expand Cell.Pusher.PartPresent and its Status.",
+      "starting_state": "Expected result of ab-hand-authoring-011",
+      "input_values": {},
+      "expected_result": "Status holds Name, DisplayNameKey, TypeKey, ModuleType, State, FaultActive and Diagnostic. The three strings are empty and ModuleType is 0.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Expand Cell.Pusher.PartPresent and its Status."
+      },
+      "expect_text": [
+        "Status.Name",
+        "Status.TypeKey"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open its Status",
+      "alt_text": "Open its Status: Status holds Name, DisplayNameKey, TypeKey, ModuleType, State, FaultActive and Diagnostic. The three strings are empty and ModuleType is 0.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            343,
+            423,
+            422,
+            94
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-013",
+      "page_anchor": "ab-hand-authoring-013",
+      "action": "Click the Value of Status.Name, click its ... button, type the name and click OK.",
+      "starting_state": "Expected result of ab-hand-authoring-012",
+      "input_values": {
+        "Status.Name": "Cell.Pusher.PartPresent"
+      },
+      "expected_result": "The String Browser holds Cell.Pusher.PartPresent: the qualified path the module is published under.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the Value of Status.Name, click its ... button, type the name and click OK."
+      },
+      "expect_text": [
+        "String Browser",
+        "Cell.Pusher.PartPresent"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Enter the name",
+      "alt_text": "Enter the name: The String Browser holds Cell.Pusher.PartPresent: the qualified path the module is published under.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            618,
+            368,
+            328,
+            142
+          ]
+        },
+        {
+          "box": [
+            619,
+            520,
+            72,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-014",
+      "page_anchor": "ab-hand-authoring-014",
+      "action": "Set DisplayNameKey and TypeKey the same way, then click the ModuleType value, type 3 and press Enter.",
+      "starting_state": "Expected result of ab-hand-authoring-013",
+      "input_values": {
+        "Status.DisplayNameKey": "project.module.partPresent",
+        "Status.TypeKey": "std.moduleType.digitalInput",
+        "Status.ModuleType": 3
+      },
+      "expected_result": "Name, DisplayNameKey and TypeKey hold their strings and ModuleType is 3, a control module. These are initial values: the download takes them to the controller.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Set DisplayNameKey and TypeKey the same way, then click the ModuleType value, type 3 and press Enter."
+      },
+      "expect_text": [
+        "project.module.part",
+        "std.moduleType.digi"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Enter the other values",
+      "alt_text": "Enter the other values: Name, DisplayNameKey and TypeKey hold their strings and ModuleType is 3, a control module. These are initial values: the download takes them to the controller.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            638,
+            421,
+            131,
+            96
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-015",
+      "page_anchor": "ab-hand-authoring-015",
+      "section": "Add the controller tags",
+      "action": "Press Ctrl+W. Type the name, set Data Type and set External Access to None.",
+      "starting_state": "Expected result of ab-hand-authoring-014",
+      "input_values": {
+        "Name": "NativeR1PartPresent",
+        "Data Type": "FRK_M_DigitalInputR8RevL1",
+        "External Access": "None"
+      },
+      "expected_result": "New Tag holds NativeR1PartPresent, a FRK_M_DigitalInputR8RevL1 instance: the released digital-input Add-On Instruction.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Ctrl+W. Type the name, set Data Type and set External Access to None."
+      },
+      "expect_text": [
+        "New Tag"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Create the sensor instance",
+      "alt_text": "Create the sensor instance: New Tag holds NativeR1PartPresent, a FRK_M_DigitalInputR8RevL1 instance: the released digital-input Add-On Instruction.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            690,
+            201,
+            190,
+            22
+          ]
+        },
+        {
+          "box": [
+            690,
+            426,
+            166,
+            22
+          ]
+        },
+        {
+          "box": [
+            690,
+            526,
+            190,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-016",
+      "page_anchor": "ab-hand-authoring-016",
+      "action": "Click Create. Press Ctrl+W again and enter the registrar.",
+      "starting_state": "Expected result of ab-hand-authoring-015",
+      "input_values": {
+        "Name": "NativeModule4",
+        "Data Type": "FRK_NativeRegisterModuleV1",
+        "External Access": "None"
+      },
+      "expected_result": "NativeModule4 of type FRK_NativeRegisterModuleV1, External Access None: the instance that adds the sensor to the manifest.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Create. Press Ctrl+W again and enter the registrar."
+      },
+      "expect_text": [
+        "Module4"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Create its registrar",
+      "alt_text": "Create its registrar: NativeModule4 of type FRK_NativeRegisterModuleV1, External Access None: the instance that adds the sensor to the manifest.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            690,
+            201,
+            190,
+            22
+          ]
+        },
+        {
+          "box": [
+            690,
+            426,
+            166,
+            22
+          ]
+        },
+        {
+          "box": [
+            690,
+            526,
+            190,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-017",
+      "page_anchor": "ab-hand-authoring-017",
+      "action": "Click Create, press Ctrl+W and enter the revision counter.",
+      "starting_state": "Expected result of ab-hand-authoring-016",
+      "input_values": {
+        "Name": "FRK_Cell_HeaderRevision3",
+        "Data Type": "DINT",
+        "External Access": "Read Only"
+      },
+      "expected_result": "FRK_Cell_HeaderRevision3, a DINT, External Access Read Only: the revision the sensor's published header carries.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Create, press Ctrl+W and enter the revision counter."
+      },
+      "expect_text": [
+        "Revision3"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Create its header revision",
+      "alt_text": "Create its header revision: FRK_Cell_HeaderRevision3, a DINT, External Access Read Only: the revision the sensor's published header carries.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            690,
+            201,
+            190,
+            22
+          ]
+        },
+        {
+          "box": [
+            690,
+            426,
+            166,
+            22
+          ]
+        },
+        {
+          "box": [
+            690,
+            526,
+            190,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-018",
+      "page_anchor": "ab-hand-authoring-018",
+      "action": "Click Create, press Ctrl+W and enter the simulation input.",
+      "starting_state": "Expected result of ab-hand-authoring-017",
+      "input_values": {
+        "Name": "FRK_Cell_PartPresentInput",
+        "Data Type": "DINT",
+        "External Access": "Read/Write"
+      },
+      "expected_result": "FRK_Cell_PartPresentInput, a DINT, External Access Read/Write: the value the simulated sensor reads while USE_SIMULATION is set.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Create, press Ctrl+W and enter the simulation input."
+      },
+      "expect_text": [
+        "New Tag"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Create the simulated input",
+      "alt_text": "Create the simulated input: FRK_Cell_PartPresentInput, a DINT, External Access Read/Write: the value the simulated sensor reads while USE_SIMULATION is set.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            690,
+            201,
+            190,
+            22
+          ]
+        },
+        {
+          "box": [
+            690,
+            426,
+            166,
+            22
+          ]
+        },
+        {
+          "box": [
+            690,
+            526,
+            190,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-019",
+      "page_anchor": "ab-hand-authoring-019",
+      "action": "Click Create.",
+      "starting_state": "Expected result of ab-hand-authoring-018",
+      "input_values": {},
+      "expected_result": "Edit Tags lists NativeR1PartPresent, NativeModule4, FRK_Cell_HeaderRevision3 and FRK_Cell_PartPresentInput at its end.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Create."
+      },
+      "expect_text": [
+        "PartPresentInput",
+        "NativeModule4"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the four tags",
+      "alt_text": "Check the four tags: Edit Tags lists NativeR1PartPresent, NativeModule4, FRK_Cell_HeaderRevision3 and FRK_Cell_PartPresentInput at its end.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            341,
+            720,
+            926,
+            94
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-020",
+      "page_anchor": "ab-hand-authoring-020",
+      "section": "Call the sensor",
+      "action": "In FRK_CellOwner, double-click the Pusher routine and press Ctrl+End.",
+      "starting_state": "Expected result of ab-hand-authoring-019",
+      "input_values": {},
+      "expected_result": "The cursor is at the end of the routine, after the Pusher's Retracted assignment (line 153).",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In FRK_CellOwner, double-click the Pusher routine and press Ctrl+End."
+      },
+      "expect_text": [
+        "CellOwner",
+        "Pusher"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the Pusher routine",
+      "alt_text": "Open the Pusher routine: The cursor is at the end of the routine, after the Pusher's Retracted assignment (line 153).",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            380,
+            822,
+            590,
+            36
+          ]
+        },
+        {
+          "box": [
+            1352,
+            881,
+            80,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-021",
+      "page_anchor": "ab-hand-authoring-021",
+      "action": "Press Enter and type the lines below.",
+      "starting_state": "Expected result of ab-hand-authoring-020",
+      "input_values": {
+        "Lines": "NativeR1PartPresent.RawValue := 0;\nNativeR1PartPresent.RawQuality := 0;\nIF USE_SIMULATION THEN\n    NativeR1PartPresent.RawValue := FRK_Cell_PartPresentInput;\n    NativeR1PartPresent.RawQuality := 1;\nEND_IF;\nFRK_M_DigitalInputR8RevL1(NativeR1PartPresent, Cell.Pusher.PartPresent,\n    FRK_Cell_HeaderRevision3, FRK_Cell_CanonicalGeneration);"
+      },
+      "expected_result": "Lines 154 to 161 feed the sensor its raw value and quality - the simulation input while USE_SIMULATION is set, and 0 and bad quality otherwise - and call FRK_M_DigitalInputR8RevL1 on Cell.Pusher.PartPresent. The root's scan revision covers the call.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Enter and type the lines below."
+      },
+      "expect_text": [
+        "PartPresentInput"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add the sensor call",
+      "alt_text": "Add the sensor call: Lines 154 to 161 feed the sensor its raw value and quality - the simulation input while USE_SIMULATION is set, and 0 and bad quality otherwise - and call FRK_M_DigitalInputR8RevL1 on Cell.Pusher.PartPresent. The root's scan revision covers the call.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            376,
+            719,
+            520,
+            140
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-022",
+      "page_anchor": "ab-hand-authoring-022",
+      "section": "Register the sensor",
+      "action": "Expand FRK_NativeRegistration, double-click Main and press Ctrl+End.",
+      "starting_state": "Expected result of ab-hand-authoring-021",
+      "input_values": {},
+      "expected_result": "Stage 6 registers the read view and moves to stage 7; ELSE starts the seal.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Expand FRK_NativeRegistration, double-click Main and press Ctrl+End."
+      },
+      "expect_text": [
+        "FRK_NativeRegisterViewV1"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the registration",
+      "alt_text": "Open the registration: Stage 6 registers the read view and moves to stage 7; ELSE starts the seal.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            376,
+            717,
+            762,
+            93
+          ]
+        },
+        {
+          "box": [
+            376,
+            805,
+            220,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-023",
+      "page_anchor": "ab-hand-authoring-023",
+      "action": "Renumber the view registrar from 6 to 7 and its successor from 7 to 8, then insert the new stage 6 above it.",
+      "starting_state": "Expected result of ab-hand-authoring-022",
+      "input_values": {},
+      "expected_result": "Stage 6 registers Cell.Pusher.PartPresent with the empty catalogue and moves to 7 on Done or Error; stage 7 registers the view and moves to 8. An Error leaves the manifest truncated and the seal refuses it.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Renumber the view registrar from 6 to 7 and its successor from 7 to 8, then insert the new stage 6 above it."
+      },
+      "expect_text": [
+        "PartPresent"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Insert stage 6",
+      "alt_text": "Insert stage 6: Stage 6 registers Cell.Pusher.PartPresent with the empty catalogue and moves to 7 on Done or Error; stage 7 registers the view and moves to 8. An Error leaves the manifest truncated and the seal refuses it.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            376,
+            600,
+            880,
+            105
+          ]
+        },
+        {
+          "box": [
+            376,
+            719,
+            745,
+            90
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-037",
+      "page_anchor": "ab-hand-authoring-037",
+      "action": "Press Ctrl+Home and, in stage 0, add the line below after NativeView1.Restart := 1;.",
+      "starting_state": "Expected result of ab-hand-authoring-023",
+      "input_values": {
+        "Line": "NativeModule4.Restart := 1;"
+      },
+      "expected_result": "Stage 0 sets the Restart of every registrar, NativeModule4 among them, so a return from Program to Run registers the sensor again from its first phase.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Ctrl+Home and, in stage 0, add the line below after NativeView1.Restart := 1;."
+      },
+      "expect_text": [
+        "Restart"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Restart the sensor's registrar",
+      "alt_text": "Restart the sensor's registrar: Stage 0 sets the Restart of every registrar, NativeModule4 among them, so a return from Program to Run registers the sensor again from its first phase.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            428,
+            364,
+            206,
+            20
+          ]
+        },
+        {
+          "box": [
+            404,
+            281,
+            22,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-024",
+      "page_anchor": "ab-hand-authoring-024",
+      "section": "Verify and export",
+      "action": "Click Logic.",
+      "starting_state": "Expected result of ab-hand-authoring-037",
+      "input_values": {},
+      "expected_result": "The Logic menu lists Verify.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Logic."
+      },
+      "expect_text": [
+        "Verify"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open Logic",
+      "alt_text": "Open Logic: The Logic menu lists Verify.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            196,
+            170,
+            162,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-025",
+      "page_anchor": "ab-hand-authoring-025",
+      "action": "Point to Verify and click Controller.",
+      "starting_state": "Expected result of ab-hand-authoring-024",
+      "input_values": {},
+      "expected_result": "The submenu offers Routine and Controller.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Point to Verify and click Controller."
+      },
+      "expect_text": [
+        "Controller"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Verify the controller",
+      "alt_text": "Verify the controller: The submenu offers Routine and Controller.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            366,
+            191,
+            126,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-026",
+      "page_anchor": "ab-hand-authoring-026",
+      "action": "Wait for the Errors pane.",
+      "starting_state": "Expected result of ab-hand-authoring-025",
+      "input_values": {},
+      "expected_result": "Verifying Controller ... Complete - 0 error(s), 0 warning(s).",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Wait for the Errors pane."
+      },
+      "expect_text": [
+        "0 error"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the result",
+      "alt_text": "Read the result: Verifying Controller ... Complete - 0 error(s), 0 warning(s).",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            312,
+            731,
+            266,
+            48
+          ]
+        },
+        {
+          "box": [
+            320,
+            703,
+            430,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-027",
+      "page_anchor": "ab-hand-authoring-027",
+      "action": "Press Ctrl+S, then click File.",
+      "starting_state": "Expected result of ab-hand-authoring-026",
+      "input_values": {},
+      "expected_result": "The File menu lists Save As.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Ctrl+S, then click File."
+      },
+      "expect_text": [
+        "Save As"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Save, then export",
+      "alt_text": "Save, then export: The File menu lists Save As.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            40,
+            141,
+            132,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-028",
+      "page_anchor": "ab-hand-authoring-028",
+      "action": "Click Save As, choose Logix Designer XML File (*.L5X) and name the file.",
+      "starting_state": "Expected result of ab-hand-authoring-027",
+      "input_values": {
+        "File name": "StarterSensor",
+        "Save as type": "Logix Designer XML File (*.L5X)"
+      },
+      "expected_result": "Save As will write StarterSensor.L5X beside your project. The open project stays Starter.ACD.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Save As, choose Logix Designer XML File (*.L5X) and name the file."
+      },
+      "expect_text": [
+        "L5X"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Export an L5X",
+      "alt_text": "Export an L5X: Save As will write StarterSensor.L5X beside your project. The open project stays Starter.ACD.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            1095,
+            792,
+            248,
+            22
+          ]
+        },
+        {
+          "box": [
+            1095,
+            819,
+            248,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-029",
+      "page_anchor": "ab-hand-authoring-029",
+      "action": "Click Save.",
+      "starting_state": "Expected result of ab-hand-authoring-028",
+      "input_values": {},
+      "expected_result": "Exporting ... Complete - 0 error(s), 0 warning(s). Run the native lint on StarterSensor.L5X now (see below): it lists four modules.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Save."
+      },
+      "expect_text": [
+        "Complete"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the export",
+      "alt_text": "Check the export: Exporting ... Complete - 0 error(s), 0 warning(s). Run the native lint on StarterSensor.L5X now (see below): it lists four modules.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            312,
+            731,
+            466,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-030",
+      "page_anchor": "ab-hand-authoring-030",
+      "section": "Download and check on Echo",
+      "action": "Click Communications.",
+      "starting_state": "Expected result of ab-hand-authoring-029",
+      "input_values": {},
+      "expected_result": "The menu lists Download; the path is your Echo controller from the starter chapter.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Communications."
+      },
+      "expect_text": [
+        "Download"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Download",
+      "alt_text": "Download: The menu lists Download; the path is your Echo controller from the starter chapter.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            240,
+            141,
+            152,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-031",
+      "page_anchor": "ab-hand-authoring-031",
+      "action": "Click Download.",
+      "starting_state": "Expected result of ab-hand-authoring-030",
+      "input_values": {},
+      "expected_result": "The Download dialog names the connected controller, its path and serial number. Continue only if they are your Echo controller's.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Download."
+      },
+      "expect_text": [
+        "Serial Number",
+        "Download"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the target",
+      "alt_text": "Check the target: The Download dialog names the connected controller, its path and serial number. Continue only if they are your Echo controller's.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            647,
+            343,
+            320,
+            98
+          ]
+        },
+        {
+          "box": [
+            786,
+            745,
+            74,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-032",
+      "page_anchor": "ab-hand-authoring-032",
+      "action": "Click Download.",
+      "starting_state": "Expected result of ab-hand-authoring-031",
+      "input_values": {},
+      "expected_result": "Download elapsed time ... Complete - 0 error(s), 0 warning(s). Studio asks to change the mode back to Remote Run.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Download."
+      },
+      "expect_text": [
+        "Done downloading"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Return to Remote Run",
+      "alt_text": "Return to Remote Run: Download elapsed time ... Complete - 0 error(s), 0 warning(s). Studio asks to change the mode back to Remote Run.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            312,
+            808,
+            400,
+            32
+          ]
+        },
+        {
+          "box": [
+            833,
+            491,
+            73,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-033",
+      "page_anchor": "ab-hand-authoring-033",
+      "action": "Click Yes.",
+      "starting_state": "Expected result of ab-hand-authoring-032",
+      "input_values": {},
+      "expected_result": "Studio is online with the controller in Rem Run.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Yes."
+      },
+      "expect_text": [
+        "Rem Run"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Online",
+      "alt_text": "Online: Studio is online with the controller in Rem Run.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            128,
+            116,
+            72,
+            18
+          ]
+        },
+        {
+          "box": [
+            16,
+            81,
+            62,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-034",
+      "page_anchor": "ab-hand-authoring-034",
+      "action": "Open View, Watch, and add the tags below to the Quick Watch.",
+      "starting_state": "Expected result of ab-hand-authoring-033",
+      "input_values": {
+        "Tags": "NativeRegistrationStage, NativeModule4.Error, FRK_Cell_PartPresentInput, NativeR1PartPresent.OutImm_Value, NativeR1PartPresent.OutImm_Quality"
+      },
+      "expected_result": "NativeRegistrationStage is 8 and NativeModule4.Error is 0: registration ran through the sensor's stage 6 without an error and went on to the seal. The sensor reads 0 with quality 1.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open View, Watch, and add the tags below to the Quick Watch."
+      },
+      "expect_text": [
+        "NativeRegistrationStage",
+        "Quality"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Watch the registration",
+      "alt_text": "Watch the registration: NativeRegistrationStage is 8 and NativeModule4.Error is 0: registration ran through the sensor's stage 6 without an error and went on to the seal. The sensor reads 0 with quality 1.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            348,
+            282,
+            641,
+            22
+          ]
+        },
+        {
+          "box": [
+            348,
+            305,
+            641,
+            22
+          ]
+        },
+        {
+          "box": [
+            348,
+            351,
+            641,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-035",
+      "page_anchor": "ab-hand-authoring-035",
+      "action": "Click the Value of FRK_Cell_PartPresentInput, type 1 and press Enter.",
+      "starting_state": "Expected result of ab-hand-authoring-034",
+      "input_values": {
+        "FRK_Cell_PartPresentInput": 1
+      },
+      "expected_result": "OutImm_Value follows to 1, with quality 1.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the Value of FRK_Cell_PartPresentInput, type 1 and press Enter."
+      },
+      "expect_text": [
+        "OutImm",
+        "Value"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Set the simulated input",
+      "alt_text": "Set the simulated input: OutImm_Value follows to 1, with quality 1.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            348,
+            328,
+            641,
+            22
+          ]
+        },
+        {
+          "box": [
+            348,
+            351,
+            641,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "ab-hand-authoring-036",
+      "page_anchor": "ab-hand-authoring-036",
+      "action": "Type 0 in the same Value and press Enter.",
+      "starting_state": "Expected result of ab-hand-authoring-035",
+      "input_values": {
+        "FRK_Cell_PartPresentInput": 0
+      },
+      "expected_result": "OutImm_Value returns to 0. Go offline (Communications, Go Offline) when you are done.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-ab-v0.2.10",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Type 0 in the same Value and press Enter."
+      },
+      "expect_text": [
+        "OutImm",
+        "Value"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Set it back",
+      "alt_text": "Set it back: OutImm_Value returns to 0. Go offline (Communications, Go Offline) when you are done.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "annotations": [
+        {
+          "box": [
+            348,
+            328,
+            641,
+            22
+          ]
+        },
+        {
+          "box": [
+            348,
+            351,
+            641,
+            46
+          ]
+        }
+      ]
+    }
+  ]
+}

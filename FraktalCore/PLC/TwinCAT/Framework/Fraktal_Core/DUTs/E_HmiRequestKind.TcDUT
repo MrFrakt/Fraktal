@@ -75,7 +75,19 @@ TYPE E_HmiRequestKind :
     // Read-only snapshot export, TextValue = export name, IntValue = CfgKind,
     // DurationMs = model index (0 running). Header returned as line zero;
     // EXPORT_CONFIG_SET continues the immutable connection-local document.
-    EXPORT_CURRENT_CONFIG := 38
+    EXPORT_CURRENT_CONFIG := 38,
+    // HMI cluster SPEC §3.2 - the panel registry (FB_PanelRegistry), on the
+    // owning root only. Arguments are fixed-order and '|'-separated, parsed by a
+    // byte loop: NameValue = 'PanelId|Name', TextValue = 'Address|PeerKey|
+    // ContentHash', IntValue = Port, DurationMs = Flags. A new panel, a key, name
+    // or gated-flag change needs ACCESS_POLICY. None of the three is operator
+    // activity, so none extends a session; a heartbeat is never audited.
+    REGISTER_PANEL := 39,
+    // NameValue = PanelId. Needs ACCESS_POLICY, a static row included.
+    REMOVE_PANEL := 40,
+    // No level: NameValue = PanelId, TextValue = 'Address|ContentHash',
+    // IntValue = Port, DurationMs = Flags. Changes the advisory fields only.
+    PANEL_HEARTBEAT := 41
 ) DINT;
 END_TYPE]]></Declaration>
   </DUT>

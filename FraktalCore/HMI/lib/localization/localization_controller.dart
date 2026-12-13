@@ -74,6 +74,20 @@ class LocalizationController extends ChangeNotifier {
     return _interpolate(value, args);
   }
 
+  /// TRUE when the site's catalog gives [key] a text other than the shipped
+  /// one for the active language. A catalog import stores every row it
+  /// carries, so an override that repeats the shipped text is not a change.
+  bool isCustomized(String key) {
+    final project = key.startsWith('project.');
+    final override = (project ? _projectOverrides : _standardOverrides)[
+        activeLanguage]?[key];
+    if (override == null) return false;
+    final shipped = project
+        ? _projectDefault(activeLanguage, key)
+        : _standardDefault(activeLanguage, key);
+    return override != (shipped ?? _englishValue(key));
+  }
+
   void registerProjectDefault(String key, String english) {
     if (!key.startsWith('project.')) {
       throw ArgumentError.value(key, 'key', 'Project keys start with project.');

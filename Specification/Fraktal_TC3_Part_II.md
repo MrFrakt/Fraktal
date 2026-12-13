@@ -137,6 +137,10 @@ permitted alternative under Core §6.8, but only when authored in the XAE SFC ed
 chart `XmlArchive` is not reliably machine-generatable — a hand-emitted chart missing the connection
 graph fails with an `Unknown type: 'SFCStepType'` cascade and shall not be committed). The ST skeleton
 is preferred here precisely because it is plain reviewable text with no editor-generated blob.
+A project containing an SFC chart shall reference `Tc2_System`, which supplies the chart runtime
+types; without it a correct chart fails with the same cascade. The chart's SFC flags (`Reset`: use the
+inherited `SFCReset`, do not declare it) are set in XAE and saved with the chart. The starter carries
+its AUTO chain in all three languages (`FB_CellAuto`, `FB_SFC_CellAuto`, `FB_LD_CellAuto`).
 
 `FB_SequenceBase` owns the framework bridge and shared flow mechanics once: the `_step` token, `M_Step`,
 `M_Await`, `M_Gate`, one-shot `M_TryIssue`, `M_Delay`, the part/decision/completion forwards, the shared
@@ -694,7 +698,7 @@ the built-in Users group with `SecurityPolicy=None` is permitted only for a
 controlled commissioning activity; the production requirement remains Core
 §11.2/§14 authenticated sign-and-encrypt with least privilege. The complete
 first-deployment and fault-isolation procedure is
-`FIRST_PROJECT_AGENT_GUIDE.md`.
+`FIRST_PROJECT_GUIDE.md`.
 
 ### TC3 §11.6 Host-event binding
 *Binds Core §11.6.* Each published root inherits

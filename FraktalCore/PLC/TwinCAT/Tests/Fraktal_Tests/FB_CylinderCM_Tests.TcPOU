@@ -32,6 +32,10 @@ VAR
     _settleT0, _bounceT0, _minT0, _pulseT0, _endT0, _wdT0 : TIME;
     _was, _sawOff, _coilOffBeforeDone, _endSawOff, _wdSawOn, _wdSawOff : BOOL;
     _resetDone, _timeoutDone, _intlkDone, _abortDone, _v1Done, _storedDone, _badDone : BOOL;
+    // Review 3B output-retention rows.
+    _cmBoth, _cmIdle, _cmRestore : FB_CylinderCM;
+    _hBoth, _hIdle, _hRestore : ST_CylinderHal;
+    _bothDone, _idleDone, _restoreDone : BOOL;
 END_VAR
 VAR CONSTANT
     TEST_TIMEOUT : TIME := T#5S;
@@ -109,6 +113,9 @@ END_VAR]]></Declaration>
     _prRecords.Register(ModelCode := 'V1', RecipeKey := 'CylinderCM', pData := ADR(_v1), Size := SIZEOF(_v1));
     _cmStored.Setup(Name := 'Test.StoredV1', HalRef := _hStored, Recipe := _prRecords);
     _cmBad.Setup(Name := 'Test.BadTiming', HalRef := _hBad, Recipe := _prRecords);
+    _cmBoth.Setup(Name := 'Test.BothSensors', HalRef := _hBoth, Recipe := 0);
+    _cmIdle.Setup(Name := 'Test.IdleIntlk', HalRef := _hIdle, Recipe := 0);
+    _cmRestore.Setup(Name := 'Test.RestoreAfterAbort', HalRef := _hRestore, Recipe := 0);
     _w := TRUE;
 END_IF
 Extend_completes_against_sim();
@@ -130,7 +137,10 @@ Interlock_loss_holds_with_coils_off_under_every_setting();
 Abort_de_energizes_under_every_setting();
 Declared_defaults_reproduce_v1_behaviour();
 Stored_v1_record_refused_RECIPE_INVALID();
-Invalid_combinations_refused_CYL_CFG_INVALID();]]></ST>
+Invalid_combinations_refused_CYL_CFG_INVALID();
+Both_sensors_fault_withdraws_the_coil();
+Interlock_lost_after_done_withdraws_the_held_coil();
+Restore_after_an_abort_keeps_the_coils_off();]]></ST>
     </Implementation>
     <Method Name="Extend_completes_against_sim" Id="{3ef42ed9-e916-4872-9b7b-3c0317591c20}">
       <Declaration><![CDATA[METHOD Extend_completes_against_sim]]></Declaration>
@@ -658,6 +668,83 @@ AssertTrue(Condition := (_cmBad.ParCfg.SettleTime = T#0MS) AND (_cmBad.ParCfg.Mi
     AND (_cmBad.ParCfg.PulsingWidth = T#0MS),
     Message := 'no refused record is applied, even in part');
 _badDone := TRUE;
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Both_sensors_fault_withdraws_the_coil" Id="{cef0d834-7993-4aa0-859c-557d2fefa662}">
+      <Declaration><![CDATA[// Review 3B: both end sensors made is a fault, and it leaves no coil energized.
+METHOD Both_sensors_fault_withdraws_the_coil]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Both_sensors_fault_withdraws_the_coil');
+IF _bothDone THEN
+    RETURN;
+END_IF
+_cmBoth.Command := E_CylinderCommand.EXTEND;
+_cmBoth.Execute := TRUE;
+_cmBoth();
+AssertTrue(Condition := _hBoth.ExtendOut, Message := 'the move drives the extend coil');
+_hBoth.ExtendedFb := TRUE;
+_hBoth.RetractedFb := TRUE;
+_cmBoth();
+AssertEquals_DWORD(Expected := TO_DWORD(PL_ModuleReasons.CYL_BOTH_SENSORS), Actual := _cmBoth.ErrorID,
+    Message := 'both sensors made faults');
+AssertFalse(Condition := _hBoth.ExtendOut OR _hBoth.RetractOut, Message := 'with both coils off');
+_cmBoth.RestoreOutputs();
+AssertFalse(Condition := _hBoth.ExtendOut OR _hBoth.RetractOut, Message := 'and RestoreOutputs does not undo the fault');
+_cmBoth.Execute := FALSE;
+_cmBoth();
+_bothDone := TRUE;
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Interlock_lost_after_done_withdraws_the_held_coil" Id="{4292e95d-d635-4b4e-82e0-7593db8be0ff}">
+      <Declaration><![CDATA[// Review 3B: a coil held after DONE drops with its interlock and stays off until
+// RestoreOutputs asks for it again with the interlock back.
+METHOD Interlock_lost_after_done_withdraws_the_held_coil]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Interlock_lost_after_done_withdraws_the_held_coil');
+IF _idleDone THEN
+    RETURN;
+END_IF
+_cmIdle.Command := E_CylinderCommand.EXTEND;
+_cmIdle.Execute := TRUE;
+_cmIdle();
+_hIdle.ExtendedFb := TRUE;
+_cmIdle();
+AssertTrue(Condition := _cmIdle.Done, Message := 'the extend completes');
+_cmIdle.Execute := FALSE;
+_cmIdle();
+AssertTrue(Condition := _hIdle.ExtendOut, Message := 'the coil is held after DONE');
+_cmIdle.SetAreaSafe(Ok := FALSE, DescriptionKey := '');
+_cmIdle();
+AssertFalse(Condition := _hIdle.ExtendOut OR _hIdle.RetractOut, Message := 'a lost interlock withdraws the held coil');
+_cmIdle.RestoreOutputs();
+AssertFalse(Condition := _hIdle.ExtendOut, Message := 'RestoreOutputs cannot override the interlock');
+_cmIdle.SetAreaSafe(Ok := TRUE, DescriptionKey := '');
+_cmIdle();
+AssertFalse(Condition := _hIdle.ExtendOut, Message := 'the coil stays off when the interlock returns');
+_cmIdle.RestoreOutputs();
+AssertTrue(Condition := _hIdle.ExtendOut, Message := 'until the owner restores it');
+_idleDone := TRUE;
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Restore_after_an_abort_keeps_the_coils_off" Id="{529a5c81-e9da-4b14-8f4e-65c678f9fc84}">
+      <Declaration><![CDATA[// Review 3B: RestoreOutputs re-drove the last direction even after an abort.
+METHOD Restore_after_an_abort_keeps_the_coils_off]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Restore_after_an_abort_keeps_the_coils_off');
+IF _restoreDone THEN
+    RETURN;
+END_IF
+_cmRestore.Command := E_CylinderCommand.EXTEND;
+_cmRestore.Execute := TRUE;
+_cmRestore();
+_cmRestore();
+_cmRestore.Abort := TRUE;
+_cmRestore();
+AssertTrue(Condition := _cmRestore.Aborted, Message := 'the move is aborted');
+_cmRestore.RestoreOutputs();
+AssertFalse(Condition := _hRestore.ExtendOut OR _hRestore.RetractOut, Message := 'RestoreOutputs does not undo an abort');
+_cmRestore.Abort := FALSE;
+_cmRestore.Execute := FALSE;
+_cmRestore();
+AssertFalse(Condition := _hRestore.ExtendOut OR _hRestore.RetractOut, Message := 'and the coils stay off afterwards');
+_restoreDone := TRUE;
 TEST_FINISHED();]]></ST></Implementation>
     </Method>
   </POU>

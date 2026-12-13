@@ -4,51 +4,61 @@ import 'dart:convert';
 import 'dart:io';
 import '../diagnostics/hmi_log.dart';
 import 'content_store_base.dart';
+import 'hmi_data_dir_io.dart';
 
-ContentStore createContentStore() => _FileContentStore();
+ContentStore createContentStore() => _FileContentStore(
+    primary: hmiDataFile('module_content.v5.json'),
+    legacy: hmiDataFile('module_content.json'));
+
+/// Field notes keep their own file (HMI cluster spec §6.7): saving a note is
+/// not a layout publish and never rewrites the customization file.
+ContentStore createFieldNotesStore() =>
+    _FileContentStore(primary: hmiDataFile('field_notes.v1.json'));
 
 class _FileContentStore implements ContentStore {
-  File get _file {
-    final env = Platform.environment;
-    final String base;
-    if (Platform.isWindows) {
-      base = env['APPDATA'] ?? env['LOCALAPPDATA'] ?? Directory.current.path;
-    } else if (Platform.isMacOS) {
-      base =
-          '${env['HOME'] ?? Directory.current.path}/Library/Application Support';
-    } else {
-      base = env['XDG_CONFIG_HOME'] ??
-          '${env['HOME'] ?? Directory.current.path}/.config';
-    }
-    return File('$base${Platform.pathSeparator}Fraktal${Platform.pathSeparator}'
-        'HMI${Platform.pathSeparator}module_content.json');
-  }
+  _FileContentStore({required File primary, File? legacy})
+      : _file = primary,
+        _legacyFile = legacy;
+
+  final File _file;
+  final File? _legacyFile;
 
   File get _backup => File('${_file.path}.bak');
 
   Future<Map<String, Object?>> _read(File file) async {
     if (!await file.exists()) return {};
     final value = jsonDecode(await file.readAsString());
-    return value is Map ? Map<String, Object?>.from(value) : {};
+    if (value is! Map) throw const FormatException('Invalid content store');
+    return Map<String, Object?>.from(value);
   }
 
   @override
   Future<Map<String, Object?>> load() async {
-    try {
-      final primary = await _read(_file);
-      if (primary.isNotEmpty || await _file.exists()) return primary;
-    } on Object {
-      // Fall through to the last known-good generation.
+    final legacy = _legacyFile;
+    for (final file in [
+      _file,
+      _backup,
+      if (legacy != null) ...[legacy, File('${legacy.path}.bak')],
+    ]) {
+      try {
+        if (await file.exists()) return await _read(file);
+      } on Object {
+        // Try the previous valid generation.
+      }
     }
-    try {
-      return await _read(_backup);
-    } on Object {
-      return {};
-    }
+    return {};
   }
 
+  Future<void> _saving = Future<void>.value();
+
   @override
-  Future<void> save(Map<String, Object?> value) async {
+  Future<void> save(Map<String, Object?> value) {
+    final next = _saving.then((_) => _save(value));
+    _saving = next.then((_) {}, onError: (Object _, StackTrace __) {});
+    return next;
+  }
+
+  Future<void> _save(Map<String, Object?> value) async {
     await _file.parent.create(recursive: true);
     final temp = File(
         '${_file.path}.${pid}.${DateTime.now().microsecondsSinceEpoch}.tmp');

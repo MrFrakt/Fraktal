@@ -264,12 +264,12 @@ class _FieldbusTreeState extends State<FieldbusTree> {
   }
 
   Widget _channelTile(BuildContext context, IoChannel c) {
-    final bosch = FraktalChromeTheme.of(context) != null;
+    final hasChrome = FraktalChromeTheme.of(context) != null;
     Widget value;
     if (!c.quality || (c.kind == ChannelKind.analog && !c.analogValue.isFinite)) {
       value = Tooltip(message: context.tr('std.io.unavailable'),
           child: const Text('—'));
-    } else if (c.kind == ChannelKind.digital && bosch) {
+    } else if (c.kind == ChannelKind.digital && hasChrome) {
       value = LText(c.boolValue ? 'std.io.on' : 'std.io.off');
     } else if (c.kind == ChannelKind.digital) {
       value = Container(
@@ -300,7 +300,7 @@ class _FieldbusTreeState extends State<FieldbusTree> {
             forSession: ownerRoot.access ?? const AccessSession());
     return ListTile(
       dense: true,
-      leading: bosch && c.kind == ChannelKind.digital
+      leading: hasChrome && c.kind == ChannelKind.digital
           ? IoSignalLed(direction: c.dir, value: c.quality ? c.boolValue : null, size: 20)
           : Icon(
         channelIcon(c.kind, c.dir),

@@ -28,6 +28,11 @@ VAR
     _filtSince, _stabSince, _mtoSince : TIME;
     _tMeas, _tMeasBad, _tMeasOor : TON;
     _tFilt, _tStab, _tMto : TON;
+    _mm, _dz : FB_AnalogInputCM;
+    _mmHal, _dzHal : ST_AnalogInputHal;
+    _mmStep : INT;
+    _tMm : TON;
+    _dzDone : BOOL;
 END_VAR
 VAR CONSTANT
     TEST_TIMEOUT : TIME := T#5S;
@@ -72,6 +77,14 @@ END_VAR]]></Declaration>
     _measOor.ParCfg.UnderRange := 10.0;
     _measOor.ParCfg.OverRange := 90.0;
     _measOor.Setup(Name := 'Test.AIOor', HalRef := _measOorHal,
+        DisplayNameKey := 'std.moduleType.analogInput.name',
+        DescriptionKey := 'std.moduleType.analogInput.description');
+    _mm.ParCfg.RawMax := 200.0;
+    _mm.Setup(Name := 'Test.AIManual', HalRef := _mmHal,
+        DisplayNameKey := 'std.moduleType.analogInput.name',
+        DescriptionKey := 'std.moduleType.analogInput.description');
+    _dz.ParCfg.RawMax := 200.0;  // valid at Setup; made invalid by the row
+    _dz.Setup(Name := 'Test.AIDivZero', HalRef := _dzHal,
         DisplayNameKey := 'std.moduleType.analogInput.name',
         DescriptionKey := 'std.moduleType.analogInput.description');
     _adj.ParCfg.RawMax := 400.0;
@@ -148,7 +161,9 @@ Filter_settles_over_FilterTime();
 Stable_needs_the_band_for_StableTime();
 Measure_waits_for_stable_then_times_out();
 A_first_boot_initializes_station_data_without_a_loss();
-Unsupported_command_is_refused();]]></ST></Implementation>
+Unsupported_command_is_refused();
+A_manual_measure_runs();
+An_active_adjustment_on_an_invalid_scaling_publishes_invalid();]]></ST></Implementation>
     <Method Name="Linear_scaling_and_inverted_ranges" Id="{ba2e05a8-4c33-49c2-89a8-cda7ccd5c30a}">
       <Declaration><![CDATA[METHOD Linear_scaling_and_inverted_ranges]]></Declaration>
       <Implementation><ST><![CDATA[TEST('Linear_scaling_and_inverted_ranges');
@@ -564,6 +579,68 @@ AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.UNSUPPORTED_COMMAND),
     Actual := _uns.ErrorID, Message := 'with the framework reason, not a type one');
 _uns.Execute := FALSE;
 _uns();
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_manual_measure_runs" Id="{8dfe1fed-184d-41ea-aff1-13caa57f1fb2}">
+      <Declaration><![CDATA[METHOD A_manual_measure_runs]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_manual_measure_runs');
+// Bug hunt 2026-12-08: dispatch never consumed the manual request, so the
+// published MEASURE always faulted UNSUPPORTED_COMMAND.
+IF _mmStep = 99 THEN
+    RETURN;
+END_IF
+_tMm(IN := TRUE, PT := TEST_TIMEOUT);
+CASE _mmStep OF
+    0:
+        _mmHal.Raw := 100.0;
+        _ok := _mm.ManualCommand(Value := TO_DINT(E_AnalogInputCommand.MEASURE));
+        AssertTrue(Condition := _ok, Message := 'the published MEASURE is accepted');
+        _mm();
+        _mmStep := 1;
+    1:
+        _mm();
+        IF _mm.Done THEN
+            AssertEquals_LREAL(Expected := 50.0, Actual := _mm.OutCmd.Value, Delta := 0.0001,
+                Message := 'and measures');
+            _mmStep := 99;
+            TEST_FINISHED();
+        ELSIF _mm.Error OR _tMm.Q THEN
+            AssertTrue(Condition := FALSE, Message := 'a manual MEASURE faulted or never completed');
+            _mmStep := 99;
+            TEST_FINISHED();
+        END_IF
+ELSE
+    _mmStep := 99;
+    TEST_FINISHED();
+END_CASE]]></ST></Implementation>
+    </Method>
+    <Method Name="An_active_adjustment_on_an_invalid_scaling_publishes_invalid" Id="{64c91a67-7cc1-446f-837e-da1e957efb16}">
+      <Declaration><![CDATA[METHOD An_active_adjustment_on_an_invalid_scaling_publishes_invalid]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('An_active_adjustment_on_an_invalid_scaling_publishes_invalid');
+// Bug hunt 2026-12-08: the plausibility check divided by RawMax - RawMin
+// whatever the configuration - an FPU exception that halts the task. This row
+// is only reachable at all because it no longer does.
+IF _dzDone THEN
+    RETURN;
+END_IF
+// A plausible pair is retained under a valid scaling...
+_ok := _dz.M_ApplyConfigWrite(Scope := 'Test.AIDivZero', WriteKey := 'analogInput.ref1',
+    Revision := 1, TextValue := '0', RootReady := TRUE);
+_ok := _dz.M_ApplyConfigWrite(Scope := 'Test.AIDivZero', WriteKey := 'analogInput.ref2',
+    Revision := 1, TextValue := '100', RootReady := TRUE) AND _ok;
+_ok := _dz.M_ApplyConfigWrite(Scope := 'Test.AIDivZero', WriteKey := 'analogInput.meas1',
+    Revision := 1, TextValue := '0', RootReady := TRUE) AND _ok;
+_ok := _dz.M_ApplyConfigWrite(Scope := 'Test.AIDivZero', WriteKey := 'analogInput.meas2',
+    Revision := 1, TextValue := '200', RootReady := TRUE) AND _ok;
+AssertTrue(Condition := _ok, Message := 'precondition: an active, plausible pair is retained');
+// ...then the scaling it was judged against stops being one (RawMin = RawMax).
+_dz.ParCfg.RawMax := 0.0;
+_dzHal.Raw := 100.0;
+_dz();
+AssertFalse(Condition := _dz.OutImm.Valid, Message := 'an invalid scaling publishes invalid');
+AssertEquals_LREAL(Expected := 0.0, Actual := _dz.OutImm.Value, Delta := 0.0001,
+    Message := 'and zero, never a value');
+_dzDone := TRUE;
 TEST_FINISHED();]]></ST></Implementation>
     </Method>
   </POU>

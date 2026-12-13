@@ -13,8 +13,13 @@ VAR
     _s12, _s13 : ST_CurveSpec;
     _r12, _r13 : ST_CurveResult;
     _rec12, _rec13 : ST_CurveRecord;
+    _m14 : FB_CurveMonitor;
+    _s14 : ST_CurveSpec;
+    _r14 : ST_CurveResult;
+    _inf : LREAL;
+    _infBits : ULINT := 16#7FF0000000000000;   // +infinity; no FPU operation makes it
     _i : INT;
-    _done : ARRAY[1..13] OF BOOL;
+    _done : ARRAY[1..14] OF BOOL;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Spec_validation_refuses_what_cannot_be_judged();
@@ -29,7 +34,8 @@ Incomplete_curve_is_NOK();
 Verdict_precedence_incomplete_window_envelope();
 Begin_resets_the_previous_curve();
 Record_copies_the_finished_curve();
-Truncated_record_keeps_the_whole_verdict();]]></ST>
+Truncated_record_keeps_the_whole_verdict();
+A_sample_that_is_not_a_number_never_finishes_OK();]]></ST>
     </Implementation>
     <Method Name="Spec_validation_refuses_what_cannot_be_judged" Id="{082622ab-014f-4b8c-ab09-4a536d967b0d}">
       <Declaration><![CDATA[METHOD Spec_validation_refuses_what_cannot_be_judged]]></Declaration>
@@ -46,6 +52,11 @@ AssertFalse(Condition := _m1.M_Validate(Spec := _s1), Message := 'a window witho
 _s1.Windows[1].XMax := 4.0;
 _s1.WindowCount := PL_Curve.MAX_WINDOWS + 1;
 AssertFalse(Condition := _m1.M_Validate(Spec := _s1), Message := 'more windows than the type holds are refused');
+_s1.WindowCount := 1;
+MEMCPY(destAddr := ADR(_inf), srcAddr := ADR(_infBits), n := SIZEOF(_inf));
+_s1.Windows[1].XMax := _inf;
+AssertFalse(Condition := _m1.M_Validate(Spec := _s1), Message := 'a window with an infinite edge is refused');
+_s1.Windows[1].XMax := 4.0;
 _s1.WindowCount := 0;
 _s1.EnvelopeCount := 1;
 _s1.Envelopes[1].Count := 3;
@@ -437,6 +448,34 @@ END_VAR]]></Declaration>
     Mon.M_Sample(X := X0 + (X1 - X0) * INT_TO_LREAL(i) / INT_TO_LREAL(Steps),
                  Y := Y0 + (Y1 - Y0) * INT_TO_LREAL(i) / INT_TO_LREAL(Steps));
 END_FOR]]></ST></Implementation>
+    </Method>
+    <Method Name="A_sample_that_is_not_a_number_never_finishes_OK" Id="{c7e8e76f-f209-42e2-b79a-ef5730aa345f}">
+      <Declaration><![CDATA[METHOD A_sample_that_is_not_a_number_never_finishes_OK]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_sample_that_is_not_a_number_never_finishes_OK');
+IF _done[14] THEN
+    RETURN;
+END_IF
+// Bug hunt 2026-12-09: a non-finite sample compared FALSE against every window
+// and envelope, so a curve full of them cut nothing and finished OK.
+MEMCPY(destAddr := ADR(_inf), srcAddr := ADR(_infBits), n := SIZEOF(_inf));
+_s14.EnvelopeCount := 1;
+_s14.Envelopes[1].Upper := TRUE;
+_s14.Envelopes[1].Count := 2;
+_s14.Envelopes[1].Points[1].X := 0.0;   _s14.Envelopes[1].Points[1].Y := 5.0;
+_s14.Envelopes[1].Points[2].X := 10.0;  _s14.Envelopes[1].Points[2].Y := 5.0;
+AssertTrue(Condition := _m14.M_Validate(Spec := _s14), Message := 'precondition: a valid envelope');
+_m14.M_Begin(Spec := _s14);
+_M_Line(Mon := _m14, X0 := 0.0, Y0 := 1.0, X1 := 10.0, Y1 := 1.0, Steps := 20);
+_m14.M_Sample(X := 5.0, Y := _inf);
+_r14 := _m14.M_Finish();
+AssertTrue(Condition := _r14.Verdict = E_Verdict.NOK, Message := 'a curve with an infinite sample is NOK');
+AssertEquals_DINT(Expected := PL_ModuleReasons.CURVE_INCOMPLETE, Actual := _r14.Reason,
+    Message := 'as an incomplete measurement');
+AssertEquals_INT(Expected := 21, Actual := _r14.Samples, Message := 'and the bad sample was judged by no rule');
+_s14.Envelopes[1].Points[2].Y := _inf;
+AssertFalse(Condition := _m14.M_Validate(Spec := _s14), Message := 'an envelope with an infinite point is refused');
+_done[14] := TRUE;
+TEST_FINISHED();]]></ST></Implementation>
     </Method>
   </POU>
 </TcPlcObject>

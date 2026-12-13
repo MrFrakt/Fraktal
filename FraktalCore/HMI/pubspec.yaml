@@ -16,6 +16,29 @@ dependencies:
   file_picker: ^11.0.2
   pdfrx: ^2.4.7
   cupertino_icons: ^1.0.9
+  intl: ^0.20.3
+  # Pure-Dart JPEG path for field-note photos: orientation, scaling and
+  # EXIF/GPS stripping (HMI cluster spec §6.4; reviewed in
+  # planning/2026-12-07-hmi-cluster/P0A_DEPENDENCY_REVIEW.md).
+  image: ^4.9.1
+  # Browser media store over IndexedDB (HMI cluster spec §6.4, review M5);
+  # dart.dev, already locked transitively at 1.1.1.
+  web: ^1.1.1
+  # The Android/iOS app data folder (HMI cluster plan P3; owner approval
+  # 2026-12-08). flutter.dev, already locked transitively at 2.1.6; desktop
+  # folders still come from the environment and do not move.
+  path_provider: ^2.1.6
+  # Field-note photo and video capture and playback (HMI cluster spec §6.2-§6.4;
+  # reviewed and spiked in planning/2026-12-07-hmi-cluster/P0A_DEPENDENCY_REVIEW.md
+  # §4, §5, §7a; owner approval 2026-12-08). flutter.dev publishes camera,
+  # camera_windows and video_player. video_player_win (Windows playback through
+  # Media Foundation) has an unverified uploader, so it is pinned to the exact
+  # reviewed version; review every update. No Linux capture or playback package
+  # in Release 1 (no GStreamer/libmpv): Linux panels pick photo files instead.
+  camera: ^0.12.2
+  camera_windows: ^0.3.1
+  video_player: ^2.14.1
+  video_player_win: 3.3.2
   # Headless transport package shared with the standalone Web gateway.
   fraktal_opcua_client:
     path: packages/fraktal_opcua_client

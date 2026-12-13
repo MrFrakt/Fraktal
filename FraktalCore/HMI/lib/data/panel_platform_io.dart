@@ -1,7 +1,7 @@
 /// Native panel host (Windows/Linux desktop panels).
 ///
 /// Fullscreen and the wake lock are driven through a [MethodChannel] into the
-/// platform runner, so no extra package is pulled in (AGENTS.md §4 keeps the
+/// platform runner, so no extra package is pulled in (ENGINEERING_RULES.md §4 keeps the
 /// dependency set deliberately narrow). A host that has not implemented the
 /// channel simply reports failure and the HMI carries on windowed.
 library;

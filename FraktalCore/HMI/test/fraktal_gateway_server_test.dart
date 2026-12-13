@@ -298,6 +298,43 @@ void main() {
     });
   }
 
+  test('a controller wall clock is observed on /healthz and logged once',
+      () async {
+    final log = <String>[];
+    final clocked = _ClockedOpcUaClient()
+      ..sample = const ControllerClockSample(
+          1000000 + 2500000, 1000000, 1000000 + 4000); // 2.498 s ahead
+    server = FraktalGatewayServer(
+      clocked,
+      config: FraktalGatewayConfig(
+          port: 0, controllerClockInterval: const Duration(milliseconds: 20)),
+      log: log.add,
+    );
+    await server!.start();
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    final request = await http
+        .getUrl(Uri.parse('http://127.0.0.1:${server!.port}/healthz'));
+    final body = jsonDecode(
+        await (await request.close()).transform(utf8.decoder).join()) as Map;
+    expect(body['controllerClock'], containsPair('offsetMs', 2498));
+    expect(body['controllerClock'], containsPair('roundTripMs', 4));
+    // Sampled repeatedly, logged once: the offset did not move by a second.
+    expect(clocked.reads, greaterThan(1));
+    expect(log.where((l) => l.contains('stage=controller-clock ')).toList(),
+        ['[Fraktal/Gateway] stage=controller-clock offsetMs=2498 roundTripMs=4']);
+    // A client that cannot read a clock leaves the field out.
+    await server!.close();
+    server = FraktalGatewayServer(client, config: FraktalGatewayConfig(port: 0));
+    await server!.start();
+    final plain = await http
+        .getUrl(Uri.parse('http://127.0.0.1:${server!.port}/healthz'));
+    final plainBody = jsonDecode(
+        await (await plain.close()).transform(utf8.decoder).join()) as Map;
+    expect(plainBody.containsKey('controllerClock'), isFalse);
+  });
+
   test('one host runs an instance per PLC, each naming itself on /healthz',
       () async {
     // A multi-PLC host is several of these processes, one per controller. The
@@ -533,6 +570,67 @@ void main() {
     await gatewayClient.close();
   });
 
+  group('targeted reads keep what the session knows (H-30)', () {
+    const root = 'PLC1/MAIN/Unit';
+    const state = '$root/Status/State';
+    Future<IoGatewayOpcUaClient> open(_FakeOpcUaClient fake) async {
+      fake.document = {
+        'protocol': 'fraktal.opcua.snapshot.v1',
+        'nodeCount': 1,
+        'truncated': false,
+        'paths': [state],
+        'values': {state: 4},
+      };
+      client = fake;
+      server = FraktalGatewayServer(fake,
+          config: FraktalGatewayConfig(port: 0, readRoots: {root}));
+      await server!.start();
+      final gateway = await IoGatewayOpcUaClient.connect(
+          Uri.parse('ws://127.0.0.1:${server!.port}/fraktal'),
+          headers: {'origin': 'http://localhost:7357'});
+      addTearDown(gateway.close);
+      await gateway.snapshot();
+      return gateway;
+    }
+
+    test('a DataValue read returns the session quality and age', () async {
+      final gateway = await open(_DataValueOpcUaClient());
+      final envelope = await gateway.readDataValues([state]);
+      expect(envelope['values'], {state: 4});
+      expect(envelope['dataValues'], {
+        state: {'status': 0x80000000, 'ageMs': 1234}
+      });
+    });
+
+    test('a plain read returns values even from an envelope session',
+        () async {
+      final gateway = await open(_EnvelopeOpcUaClient());
+      expect(await gateway.readValues([state]), {state: 4});
+    });
+
+    test('a path asked for twice is read once (L-14)', () async {
+      // The gateway refuses a repeated index, so two controls bound to one
+      // tag used to fail the whole read.
+      final gateway = await open(_FakeOpcUaClient());
+      expect(await gateway.readValues([state, state]), {state: 4});
+      expect((await gateway.readDataValues([state, state]))['values'],
+          {state: 4});
+    });
+  });
+
+  test('discovery refuses paths that are not distinct strings (L-14)', () {
+    expect(decodeGatewayDiscoveryPaths(['A/B', 'A/C']), ['A/B', 'A/C']);
+    for (final bad in [
+      ['A/B', null],
+      ['A/B', 7],
+      ['A/B', ''],
+      ['A/B', 'A/B'],
+    ]) {
+      expect(() => decodeGatewayDiscoveryPaths(bad), throwsFormatException,
+          reason: '$bad');
+    }
+  });
+
   test('gateway client discovers paths, installs tiers, and bulk reads',
       () async {
     const root = 'PLC1/MAIN/Unit';
@@ -719,6 +817,137 @@ void main() {
         batch.setReadTiers([slow], [slow]), throwsA(isA<FormatException>()));
     expect(atomic.profileCalls, 1);
     expect(atomic.excludedPaths, {excluded});
+  });
+
+  // Review Wave 6, after T2.0: a CIP session qualifies its read schedule in
+  // its first tier update, and runs one operation at a time. When the first
+  // client's upgrade made that update, the client's first command waited for
+  // the whole qualification (about 6 s on Echo) and the harness timed out.
+  test('the first read tiers are installed before the gateway listens',
+      () async {
+    final log = <String>[];
+    final gated = _GatedTierClient();
+    server = FraktalGatewayServer(gated,
+        config: FraktalGatewayConfig(port: 0), log: log.add);
+    var listening = false;
+    final started = server!.start().then((_) => listening = true);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(gated.profileCalls, 1,
+        reason: 'the session gets its read tiers when the gateway starts');
+    expect(listening, isFalse,
+        reason: 'no client is served before the read schedule is set');
+    gated.release.complete();
+    await started;
+    expect(gated.slowPaths, isEmpty);
+    expect(gated.excludedPaths, isEmpty);
+    expect(log, contains('[Fraktal/Gateway] stage=read-tiers '
+        'clients=0 slow=0 onDemand=0 refreshSlow=false'));
+    // A client's upgrade installs the same empty tiers again: no new work.
+    final socket = await connect();
+    addTearDown(socket.close);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(gated.profileCalls, 2);
+  });
+
+  test('a gateway whose first read tiers fail still starts and says so',
+      () async {
+    final log = <String>[];
+    server = FraktalGatewayServer(_FailingTierClient(),
+        config: FraktalGatewayConfig(port: 0), log: log.add);
+    await server!.start();
+    expect(
+        log.where((l) => l.contains('stage=read-tier-reset-failed')).toList(),
+        hasLength(1));
+    final socket = await connect();
+    addTearDown(socket.close);
+  });
+
+  // Review 2026-12-04 T2.2: an initialPlcReady gateway answered /readyz 200
+  // although its session had just failed to take its first read tiers.
+  test('a gateway whose first read tiers fail is not ready, even configured so',
+      () async {
+    server = FraktalGatewayServer(_FailingTierClient(),
+        config: FraktalGatewayConfig(port: 0, initialPlcReady: true));
+    await server!.start();
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    final response = await (await http
+            .getUrl(Uri.parse('http://127.0.0.1:${server!.port}/readyz')))
+        .close();
+    final body =
+        jsonDecode(await response.transform(utf8.decoder).join()) as Map;
+    expect(response.statusCode, HttpStatus.serviceUnavailable);
+    expect(body['status'], 'degraded');
+    expect(body['plcReady'], isFalse);
+    expect(body['lastOpcUaFailure'], contains('CIP read pool closed.'));
+  });
+
+  // Review 2026-12-04 T2.1: close() during the first tier qualification found
+  // no server to close; start() then bound one and sampled a closed client.
+  test('a gateway closed while its first read tiers qualify never listens',
+      () async {
+    final log = <String>[];
+    final gated = _GatedClockedTierClient();
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = probe.port;
+    await probe.close();
+    server = FraktalGatewayServer(gated,
+        config: FraktalGatewayConfig(
+            port: port,
+            controllerClockInterval: const Duration(milliseconds: 10)),
+        log: log.add);
+    final started = server!.start();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(gated.profileCalls, 1, reason: 'the first tiers are qualifying');
+    final closed = server!.close();
+    gated.release.complete();
+    await started;
+    await closed;
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(log.where((l) => l.contains('stage=listen')), isEmpty);
+    expect(gated.clockReads, 0, reason: 'no clock timer on a closed client');
+    // Nothing holds the port: a leaked server would refuse this bind.
+    final again = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+    await again.close();
+  });
+
+  test('a start that fails to bind can be tried again', () async {
+    final blocker = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = blocker.port;
+    server = FraktalGatewayServer(client,
+        config: FraktalGatewayConfig(port: port));
+    await expectLater(server!.start(), throwsA(isA<SocketException>()));
+    await blocker.close();
+    // It used to stay "starting": "Gateway is already running." forever.
+    await server!.start();
+    expect(server!.port, port);
+  });
+
+  // Review 2026-12-04 T2.4: a snapshot without paths stamped a success on
+  // /healthz just before discovery failed on it.
+  test('a discovery that finds no paths stamps no success', () async {
+    server = FraktalGatewayServer(client, config: FraktalGatewayConfig(port: 0));
+    await server!.start();
+    final socket = await connect();
+    addTearDown(socket.close);
+    socket.add(jsonEncode({
+      'protocol': kFraktalGatewayProtocol,
+      'id': 1,
+      'method': 'setReadTiers',
+      'params': {'revision': 0, 'slow': <int>[], 'excluded': <int>[]},
+    }));
+    final reply = jsonDecode(await socket.first as String) as Map;
+    expect(reply['ok'], isFalse);
+    expect(reply['error'], contains('did not expose any discoverable'));
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    final health = jsonDecode(await (await (await http.getUrl(
+                Uri.parse('http://127.0.0.1:${server!.port}/healthz')))
+            .close())
+        .transform(utf8.decoder)
+        .join()) as Map;
+    expect(health.containsKey('lastOpcUaSuccess'), isFalse);
+    expect(health['lastOpcUaFailure'], contains('did not expose any'));
   });
 
   test('gateway timing includes queued work before native acquisition',
@@ -1144,6 +1373,213 @@ void main() {
     await socket.close();
   });
 
+  group('origins and connection lifetime (M-31)', () {
+    test('an Origin carrying credentials is refused even on loopback', () {
+      final config = FraktalGatewayConfig(port: 0);
+      expect(config.acceptsOrigin('http://localhost:7357'), isTrue);
+      expect(config.acceptsOrigin('http://user@localhost:7357'), isFalse);
+      expect(config.acceptsOrigin('http://user:secret@127.0.0.1:7357'), isFalse);
+    });
+
+    test('a native client on an IPv6 endpoint sends a valid origin', () async {
+      try {
+        server = FraktalGatewayServer(client,
+            config: FraktalGatewayConfig(
+                port: 0, address: InternetAddress.loopbackIPv6));
+        await server!.start();
+      } on SocketException {
+        markTestSkipped('IPv6 loopback is unavailable on this host');
+        return;
+      }
+      final gateway = await IoGatewayOpcUaClient.connect(
+          Uri.parse('ws://[::1]:${server!.port}/fraktal'));
+      addTearDown(gateway.close);
+      expect(await gateway.snapshot(), isA<Map>());
+    });
+
+    test('a socket that arrives after the deadline is closed', () async {
+      final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => http.close(force: true));
+      final late = Completer<WebSocket>();
+      http.listen((request) async {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        late.complete(await WebSocketTransformer.upgrade(request));
+      });
+      await expectLater(
+          IoGatewayOpcUaClient.connect(
+              Uri.parse('ws://127.0.0.1:${http.port}/fraktal'),
+              timeout: const Duration(milliseconds: 100)),
+          throwsA(isA<TimeoutException>()));
+      final socket = await late.future;
+      await socket.drain<void>().timeout(const Duration(seconds: 5));
+      expect(socket.closeCode, isNotNull,
+          reason: 'the client closed the socket it gave up on');
+    });
+  });
+
+  test('a write refused for its own input leaves the PLC ready (H-28)',
+      () async {
+    server = FraktalGatewayServer(client,
+        config: FraktalGatewayConfig(port: 0, allowAllRootMailboxes: true));
+    await server!.start();
+    final socket = await connect();
+    socket.add(jsonEncode({
+      'protocol': kFraktalGatewayProtocol,
+      'id': 1,
+      'method': 'snapshot',
+      'params': <String, Object?>{},
+    }));
+    client.batchError =
+        const FormatException('Unknown, duplicate or mixed command field.');
+    socket.add(_batchRequest(2, 7, 4));
+    final replies = (await socket.take(2).toList())
+        .map((value) => jsonDecode(value as String) as Map)
+        .toList();
+    expect(replies[0]['ok'], isTrue);
+    expect(replies[1]['ok'], isFalse);
+    expect(replies[1]['error'], 'Unknown, duplicate or mixed command field.');
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    final response = await (await http.getUrl(
+            Uri.parse('http://127.0.0.1:${server!.port}/readyz')))
+        .close();
+    expect(response.statusCode, HttpStatus.ok);
+    await response.drain<void>();
+    await socket.close();
+  });
+
+  test('a configuration page refused for its own data leaves the PLC ready',
+      () async {
+    // Review Wave 5 (H-28/M-30): the refusal fell into the transport branch,
+    // and /readyz went 503 for every client of the gateway.
+    final refusing = _RefusedConfigurationClient();
+    client = refusing;
+    server = FraktalGatewayServer(client,
+        config: FraktalGatewayConfig(port: 0, readRoots: {'Press'}));
+    await server!.start();
+    final socket = await connect();
+    socket.add(jsonEncode({
+      'protocol': kFraktalGatewayProtocol,
+      'id': 1,
+      'method': 'snapshot',
+      'params': <String, Object?>{},
+    }));
+    socket.add(jsonEncode({
+      'protocol': kFraktalGatewayProtocol,
+      'id': 2,
+      'method': 'readConfigurationPage',
+      'params': <String, Object?>{'root': 'Press', 'model': 2},
+    }));
+    final replies = (await socket.take(2).toList())
+        .map((value) => jsonDecode(value as String) as Map)
+        .toList();
+    expect(replies[0]['ok'], isTrue);
+    expect(replies[1]['ok'], isFalse);
+    expect(replies[1]['error'], contains('Read service changed'));
+    expect(refusing.pageCalls, 1);
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    final response = await (await http.getUrl(
+            Uri.parse('http://127.0.0.1:${server!.port}/readyz')))
+        .close();
+    expect(response.statusCode, HttpStatus.ok);
+    await response.drain<void>();
+    await socket.close();
+  });
+
+  test('a discovery that fails before a configuration page degrades readiness',
+      () async {
+    // Review Wave 6: the FormatException branch kept for the page's own
+    // refusal also caught discovery's, so /readyz stayed 200 though the PLC
+    // had exposed nothing to read.
+    final failing = _UndiscoverableConfigurationClient();
+    client = failing;
+    server = FraktalGatewayServer(client,
+        config: FraktalGatewayConfig(port: 0, readRoots: {'Press'}));
+    await server!.start();
+    final socket = await connect();
+    socket.add(jsonEncode({
+      'protocol': kFraktalGatewayProtocol,
+      'id': 1,
+      'method': 'snapshot',
+      'params': <String, Object?>{},
+    }));
+    socket.add(jsonEncode({
+      'protocol': kFraktalGatewayProtocol,
+      'id': 2,
+      'method': 'readConfigurationPage',
+      'params': <String, Object?>{'root': 'Press', 'model': 2},
+    }));
+    final replies = (await socket.take(2).toList())
+        .map((value) => jsonDecode(value as String) as Map)
+        .toList();
+    expect(replies[0]['ok'], isTrue);
+    expect(replies[1]['ok'], isFalse);
+    expect(replies[1]['error'], contains('Configuration page read failed'));
+    expect(failing.pageCalls, 0);
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    final response = await (await http.getUrl(
+            Uri.parse('http://127.0.0.1:${server!.port}/readyz')))
+        .close();
+    expect(response.statusCode, HttpStatus.serviceUnavailable);
+    await response.drain<void>();
+    await socket.close();
+  });
+
+  test(
+      'a discovery that fails before tiers, a targeted read or a page query '
+      'degrades readiness', () async {
+    // Review Wave 6 follow-up: tiers and targeted reads caught discovery's
+    // FormatException as the request's own refusal, and a page query answered
+    // any discovery failure without marking it, so /readyz stayed 200.
+    String request(String method, Map<String, Object?> params) => jsonEncode({
+          'protocol': kFraktalGatewayProtocol,
+          'id': 1,
+          'method': method,
+          'params': params,
+        });
+    final requests = {
+      'setReadTiers': request('setReadTiers',
+          {'revision': 0, 'slow': <int>[], 'excluded': <int>[]}),
+      'readValues': request('readValues', {
+        'revision': 0,
+        'indices': [0]
+      }),
+      'page query': _queryRequest(1, 1, root: 'Press'),
+    };
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    Future<int> readiness(FraktalGatewayServer gateway) async {
+      final response = await (await http
+              .getUrl(Uri.parse('http://127.0.0.1:${gateway.port}/readyz')))
+          .close();
+      await response.drain<void>();
+      return response.statusCode;
+    }
+
+    for (final MapEntry(key: name, value: message) in requests.entries) {
+      final failing = _UndiscoverableConfigurationClient();
+      final gateway = FraktalGatewayServer(failing,
+          config: FraktalGatewayConfig(
+              port: 0, readRoots: {'Press'}, initialPlcReady: true));
+      server = gateway;
+      await gateway.start();
+      expect(await readiness(gateway), HttpStatus.ok, reason: name);
+      final socket = await connect();
+      socket.add(message);
+      final reply = jsonDecode(await socket.first as String) as Map;
+      expect(reply['ok'], isFalse, reason: name);
+      expect(reply['error'], contains('exposed no discoverable paths'),
+          reason: name);
+      expect(failing.writes, isEmpty, reason: name);
+      expect(await readiness(gateway), HttpStatus.serviceUnavailable,
+          reason: name);
+      await socket.close();
+      await gateway.close();
+    }
+  });
+
   test('ambiguous native attempts are burned and a fresh gap can recover',
       () async {
     client.batchError = StateError('fixture interrupted after commit');
@@ -1218,9 +1654,11 @@ void main() {
   });
 
   test('writes default to read-only until a root is configured', () async {
+    final log = <String>[];
     server = FraktalGatewayServer(
       client,
       config: FraktalGatewayConfig(port: 0),
+      log: log.add,
     );
     await server!.start();
     final socket = await connect();
@@ -1230,9 +1668,17 @@ void main() {
       'int32',
       4,
     ));
+    socket.add(_batchRequest(2, 1, 4));
 
-    final reply = jsonDecode(await socket.first as String) as Map;
-    expect(reply['ok'], isFalse);
+    final replies = (await socket.take(2).toList())
+        .map((reply) => jsonDecode(reply as String) as Map)
+        .toList();
+    // The refusal is named, so a client can tell a read-only viewer from a
+    // transport fault, and the gateway logs each one.
+    expect(replies.map((r) => (r['ok'], r['code'])),
+        [(false, 'writeScope'), (false, 'writeScope')]);
+    expect(log.where((l) => l.contains('stage=write-refused reason=scope root=PLC1/MAIN/Unit')),
+        hasLength(2));
     expect(client.writes, isEmpty);
     await socket.close();
   });
@@ -1480,6 +1926,34 @@ class _BlockedConfigurationClient extends _ConfigurationOpcUaClient {
   }
 }
 
+/// A session that knows each value's quality and age, as OPC UA and ADS do.
+class _DataValueOpcUaClient extends _FakeOpcUaClient
+    implements OpcUaDataValueReadClient {
+  @override
+  Future<Map<String, Object?>> readDataValues(List<String> paths) async => {
+        'values': await readValues(paths),
+        'dataValues': {
+          for (final path in paths) path: {'status': 0x80000000, 'ageMs': 1234}
+        },
+      };
+}
+
+/// A session whose plain read is already the envelope, as CIP's is.
+class _EnvelopeOpcUaClient extends _FakeOpcUaClient {
+  @override
+  Future<Map<String, Object?>> readValues(List<String> paths) async {
+    final values = await super.readValues(paths);
+    return {
+      'protocol': 'fraktal.opcua.read-values.v1',
+      'values': values,
+      'types': {for (final path in paths) path: 'Int32'},
+      'dataValues': {
+        for (final path in paths) path: {'status': 0, 'ageMs': 7}
+      },
+    };
+  }
+}
+
 class _ConfigurationOpcUaClient extends _FakeOpcUaClient
     implements
         OpcUaReadOnlyConfigurationClient,
@@ -1504,6 +1978,25 @@ class _ConfigurationOpcUaClient extends _FakeOpcUaClient
   }
 }
 
+/// A configuration service whose published data assembles no page: the
+/// request's own refusal, as the CIP worker reports it.
+class _RefusedConfigurationClient extends _ConfigurationOpcUaClient {
+  @override
+  Future<Map<String, Object?>?> readConfigurationPage(
+      String root, int modelOrdinal) async {
+    pageCalls++;
+    throw const FormatException('Read service changed during acquisition.');
+  }
+}
+
+/// Discovery that fails with a FormatException: a PLC that exposes no paths
+/// is the connection's failure, not the page request's (review Wave 6).
+class _UndiscoverableConfigurationClient extends _ConfigurationOpcUaClient {
+  @override
+  Future<List<String>> discoverPaths() async =>
+      throw const FormatException('The PLC exposed no discoverable paths.');
+}
+
 class _DiscoveryOpcUaClient extends _FakeOpcUaClient
     implements OpcUaPathDiscoveryClient {
   @override
@@ -1521,6 +2014,39 @@ class _AtomicTierClient extends _FakeOpcUaClient
     profileCalls++;
     slowPaths = Set.unmodifiable(slow);
     excludedPaths = Set.unmodifiable(excluded);
+  }
+}
+
+/// Its first tier update waits for [release], as a CIP session's qualifying
+/// update waits for its trial reads.
+class _GatedTierClient extends _AtomicTierClient {
+  final release = Completer<void>();
+  @override
+  Future<void> setReadTiers(
+      Iterable<String> slow, Iterable<String> excluded) async {
+    final first = profileCalls == 0;
+    await super.setReadTiers(slow, excluded);
+    if (first) await release.future;
+  }
+}
+
+/// A gated tier client that can also read the controller's clock.
+class _GatedClockedTierClient extends _GatedTierClient
+    implements OpcUaControllerClockClient {
+  int clockReads = 0;
+  @override
+  Future<ControllerClockSample?> readControllerClock() async {
+    clockReads++;
+    return null;
+  }
+}
+
+class _FailingTierClient extends _AtomicTierClient {
+  @override
+  Future<void> setReadTiers(
+      Iterable<String> slow, Iterable<String> excluded) async {
+    profileCalls++;
+    throw const OpcUaTransportException('CIP read pool closed.');
   }
 }
 
@@ -1549,6 +2075,17 @@ class _DelayedSnapshotClient extends _FakeOpcUaClient {
     }
     final error = deliveryError;
     if (error != null) throw error;
+    return sample;
+  }
+}
+
+class _ClockedOpcUaClient extends _FakeOpcUaClient
+    implements OpcUaControllerClockClient {
+  ControllerClockSample? sample;
+  int reads = 0;
+  @override
+  Future<ControllerClockSample?> readControllerClock() async {
+    reads++;
     return sample;
   }
 }

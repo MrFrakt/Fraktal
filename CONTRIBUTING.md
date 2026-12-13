@@ -1,6 +1,6 @@
 # Contributing to Fraktal
 
-Read [AGENTS.md](AGENTS.md) for the architecture, source ownership and required
+Read [the engineering rules](ENGINEERING_RULES.md) for the architecture, source ownership and required
 engineering gates, and read the relevant specification before changing behavior.
 
 Unless a separately identified component's existing license applies, contributions
@@ -18,5 +18,5 @@ copyright or grant a separate proprietary relicensing right.
 
 Commits should state the change, its purpose and the applicable validation.
 Controller-changing actions still require current authorization and exact target
-checks. Evidence remains append-only. See [LICENSING.md](LICENSING.md) for
+checks. Evidence remains append-only. See [the licensing notes](LICENSING.md) for
 distribution obligations.

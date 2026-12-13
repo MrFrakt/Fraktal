@@ -10,10 +10,13 @@ import '../domain/types.dart';
 import '../state/app_state.dart';
 import 'app_theme.dart';
 import 'timing_chart_filters.dart';
-import 'custom_module_tabs.dart' show formatControlValue;
+import 'control_readout.dart';
 import '../content/module_layout.dart';
 import 'theme_chrome.dart';
 import 'hmi_icons.dart';
+import 'field_notes/fault_notes.dart';
+import 'field_notes/note_sheets.dart' show NoteBadge;
+import '../localization/reason_catalog.g.dart' show isCommissioningGateReason;
 
 /// §6.5/§6.9 — what the Unit is doing right now, and what it waits for.
 class CurrentStepCard extends StatelessWidget {
@@ -60,7 +63,7 @@ class CurrentStepCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: LText('std.step.awaitingModule',
-                  args: {'module': step.awaitingLabel}),
+                  args: {'module': context.trLabel(step.awaitingLabel)}),
             ),
           for (final c in failing)
             Padding(
@@ -328,39 +331,59 @@ class _DurabilityLine extends StatelessWidget {
   }
 }
 
-/// Global alarm banner: the single worst active event across the whole forest,
-/// visible from any screen (standard HMI safety pattern). Tapping selects it.
+/// The station message bar (§8.3, §7.5.2): one strip, visible from any screen,
+/// for every active message — faults, warnings, information and the
+/// commissioning-gate annunciation.
+///
+/// It leads with the single worst active process event (standard HMI safety
+/// pattern); tapping it opens that module's Events tab. The `+N` chip opens the
+/// whole list of active messages, worst first; picking one does the same.
+///
+/// The §7.5.2 gate keeps its own segment in the bar instead of competing for
+/// the lead: it is the lowest-priority event the framework raises, so a
+/// severity-ordered lead would bury it on exactly the builds where it matters.
+/// The segment is permanent, has no dismiss control, ignores shelving and
+/// names every active gate. With no process event active the bar is the gate
+/// annunciation alone ([EngineeringModeBanner]).
 class GlobalAlarmBanner extends StatelessWidget {
   final AppState app;
   const GlobalAlarmBanner({super.key, required this.app});
+
+  /// Every message the bar can list, worst first: §8.10 shelved process events
+  /// are left out (shelved = no annunciation); a gate never is.
+  static List<AlarmEvent> listed(AppState app) => app.allActiveEvents
+      .where((e) => !e.shelved || isCommissioningGateReason(e.reasonCode))
+      .toList();
+
   @override
   Widget build(BuildContext context) {
-    final events = app.allActiveEvents
-        .where((e) => !e.shelved)
-        .toList(); // §8.10: shelved = no annunciation
-    if (events.isEmpty) return const SizedBox.shrink();
-    final worst = events.first;
+    final all = listed(app);
+    final gates = app.activeEngineeringGates;
+    final process =
+        all.where((e) => !isCommissioningGateReason(e.reasonCode)).toList();
+    if (process.isEmpty) {
+      if (gates.isEmpty) return const SizedBox.shrink();
+      return Row(children: [
+        Expanded(child: EngineeringModeBanner(app: app)),
+        if (all.length > 1) _MessageListButton(app: app, count: all.length),
+      ]);
+    }
+    final worst = process.first;
     final c = severityColor(context, worst.severity);
-    final more = events.length - 1;
+    final more = all.length - 1;
     final fill = FraktalChromeTheme.of(context)?.eventFill(worst.severity);
     final foreground = fill == null
         ? severityTextColor(context, worst.severity) : Colors.white;
     return Material(
       color: fill ?? c.withValues(alpha: 0.14),
       child: InkWell(
-        onTap: () => app.select(worst.sourcePath),
+        onTap: () => openEventsOf(app, worst.sourcePath),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(children: [
-            Icon(
-              switch (worst.severity) {
-                Severity.high => Icons.error,
-                Severity.medium => Icons.warning_amber,
-                Severity.low => Icons.info_outline
-              },
-              // Same ink as the sentence: the icon lands on the same tint.
-              color: foreground,
-            ),
+            Icon(severityIcon(worst.severity),
+                // Same ink as the sentence: the icon lands on the same tint.
+                color: foreground),
             const SizedBox(width: 10),
             Expanded(
                 child: LText(
@@ -371,23 +394,189 @@ class GlobalAlarmBanner extends StatelessWidget {
                     style: TextStyle(
                         color: foreground,
                         fontWeight: FontWeight.w600))),
+            // Cluster spec §6.6: the worst fault's field notes, one tap away.
+            ListenableBuilder(
+              listenable: app.notes,
+              builder: (context, _) {
+                final count = notesForEvent(app, worst).length;
+                return count == 0
+                    ? const SizedBox.shrink()
+                    : NoteBadge(
+                        count: count,
+                        color: foreground,
+                        onTap: () => openFaultNotes(context, app, worst));
+              },
+            ),
+            if (gates.isNotEmpty) _GateSegment(gates: gates),
             if (more > 0)
-              // The banner paints a severity tint over the surface, so a default
-              // Chip lands fill-on-fill: its own surfaceContainerLow sits on an
-              // already-tinted background and the label keeps the ambient
-              // onSurface. On high-contrast dark that measured ~1.9:1 and the
-              // count vanished. Fill it with the severity colour and pair the
-              // label with foregroundOn, like every other fixed-colour fill.
-              Chip(
-                  label: LText('+$more',
-                      style: TextStyle(
-                          color: fill ?? foregroundOn(context, c),
-                          fontWeight: FontWeight.w600)),
-                  backgroundColor: fill == null ? c : Colors.white,
-                  side: BorderSide.none,
-                  visualDensity: VisualDensity.compact),
+              _MessageListButton(
+                app: app,
+                count: all.length,
+                // The bar paints a severity tint over the surface, so a default
+                // Chip lands fill-on-fill: its own surfaceContainerLow sits on
+                // an already-tinted background and the label keeps the ambient
+                // onSurface. On high-contrast dark that measured ~1.9:1 and the
+                // count vanished. Fill it with the severity colour and pair the
+                // label with foregroundOn, like every other fixed-colour fill.
+                labelColor: fill ?? foregroundOn(context, c),
+                background: fill == null ? c : Colors.white,
+              ),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+IconData severityIcon(Severity severity) => switch (severity) {
+      Severity.high => Icons.error,
+      Severity.medium => Icons.warning_amber,
+      Severity.low => Icons.info_outline,
+    };
+
+/// Shows [path]'s module on its Events tab, from wherever the operator is.
+void openEventsOf(AppState app, String path) {
+  if (app.showFieldbus) app.setFieldbusView(false);
+  app.select(path, tabId: 'events');
+}
+
+/// §7.5.2 inside the message bar: the gate annunciation beside a worse process
+/// event. Not a button — no operator action closes a gate — and warning-tinted
+/// like the standalone strip. It names every gate (in its tooltip, and in the
+/// message list one tap away); on a narrow panel only the icon stays.
+class _GateSegment extends StatelessWidget {
+  final List<AlarmEvent> gates;
+  const _GateSegment({required this.gates});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = warningColor(context);
+    final ink = severityTextColor(context, Severity.medium);
+    final wide = MediaQuery.sizeOf(context).width >= 720;
+    return Tooltip(
+      key: const Key('alarmBar.gate'),
+      message: [
+        context.tr('std.engineering.banner'),
+        for (final g in gates) '• ${context.tr(g.description)}',
+      ].join('\n'),
+      child: Container(
+        margin: const EdgeInsets.only(left: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(c.withValues(alpha: 0.18),
+              Theme.of(context).colorScheme.surface),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: c),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.construction, size: 18, color: ink),
+          if (wide) ...[
+            const SizedBox(width: 6),
+            LText('std.engineering.short',
+                style: TextStyle(color: ink, fontWeight: FontWeight.w600)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// The `+N` chip: opens every active message as a list, worst first. Picking
+/// one opens its module on the Events tab; the note button adds a field note
+/// (cluster spec §6.2) without leaving the screen.
+class _MessageListButton extends StatefulWidget {
+  final AppState app;
+  final int count;
+  final Color? labelColor;
+  final Color? background;
+  const _MessageListButton(
+      {required this.app,
+      required this.count,
+      this.labelColor,
+      this.background});
+
+  @override
+  State<_MessageListButton> createState() => _MessageListButtonState();
+}
+
+class _MessageListButtonState extends State<_MessageListButton> {
+  final _menu = MenuController();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    final width = MediaQuery.sizeOf(context).width;
+    return MenuAnchor(
+      controller: _menu,
+      alignmentOffset: const Offset(0, 4),
+      style: MenuStyle(
+          maximumSize: WidgetStatePropertyAll(
+              Size(width - 16, MediaQuery.sizeOf(context).height * 0.6))),
+      menuChildren: [
+        for (final e in GlobalAlarmBanner.listed(app)) _row(context, e, width),
+      ],
+      builder: (context, menu, _) => Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: ActionChip(
+          key: const Key('alarmBar.more'),
+          tooltip: context.tr('Show all active messages'),
+          label: LText('+${widget.count - 1}',
+              style: TextStyle(
+                  color: widget.labelColor, fontWeight: FontWeight.w600)),
+          backgroundColor: widget.background,
+          side: BorderSide.none,
+          visualDensity: VisualDensity.compact,
+          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, AlarmEvent e, double width) {
+    final app = widget.app;
+    final gate = isCommissioningGateReason(e.reasonCode);
+    final canAdd = !gate && mayAddFaultNote(app, e.sourcePath);
+    final notes = gate ? 0 : notesForEvent(app, e).length;
+    return MenuItemButton(
+      key: Key('alarmBar.item.${e.sourcePath}.${e.reasonCode}'),
+      leadingIcon: Icon(gate ? Icons.construction : severityIcon(e.severity),
+          color: gate
+              ? severityTextColor(context, Severity.medium)
+              : severityColor(context, e.severity)),
+      trailingIcon: (!canAdd && notes == 0)
+          ? null
+          : Row(mainAxisSize: MainAxisSize.min, children: [
+              if (notes > 0)
+                NoteBadge(
+                    count: notes,
+                    onTap: () {
+                      _menu.close();
+                      openFaultNotes(this.context, app, e);
+                    }),
+              if (canAdd)
+                IconButton(
+                  key: const Key('alarmBar.addNote'),
+                  tooltip: context.tr('Add note'),
+                  icon: const Icon(Icons.add_comment_outlined),
+                  onPressed: () {
+                    _menu.close();
+                    addFaultNote(this.context, app, e);
+                  },
+                ),
+            ]),
+      onPressed: () => openEventsOf(app, e.sourcePath),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: (width - 200).clamp(160, 560)),
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LText(context.tr(e.description),
+                  maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(e.sourcePath,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall),
+            ]),
       ),
     );
   }
@@ -520,13 +709,16 @@ class _TileSlots extends StatelessWidget {
   Widget _metric(BuildContext context, ModuleControlDefinition slot,
       TextTheme text, ColorScheme colors) {
     final tag = node.tagAt(slot.primaryBinding);
-    final usable = tag?.usable == true;
-    final unit = slot.unit.isEmpty ? '' : ' ${slot.unit}';
+    final field = node.configAt(slot.primaryBinding);
+    final usable = controlValueUsable(tag) &&
+        field?.canReadIn(node.access ?? const AccessSession()) != false;
+    final label = controlUnit(context, slot, field, tag);
+    final unit = label.isEmpty ? '' : ' $label';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       LText(slot.label.isEmpty ? slot.primaryBinding : slot.label,
           maxLines: 1, overflow: TextOverflow.ellipsis, style: text.labelSmall),
       Text(
-        usable ? '${formatControlValue(tag!.value)}$unit' : '—',
+        usable ? '${formatBoundControlValue(context, slot, tag, field)}$unit' : '—',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: text.titleMedium?.copyWith(

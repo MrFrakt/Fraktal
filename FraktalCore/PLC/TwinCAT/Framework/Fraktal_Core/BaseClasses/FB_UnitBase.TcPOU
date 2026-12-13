@@ -93,6 +93,10 @@ VAR_OUTPUT
     // anybody asking, and because it has to be visible BEFORE the restart that
     // would otherwise reveal it.
     ConfigPersist : ST_ConfigPersistStatus;
+    // HMI cluster SPEC §3.4 - the PLC's panel registry, read-only, the same table
+    // under every root that references it (SetPanelRegistry). OwnerPath names the
+    // root whose mailbox writes it; '' = no registry attached to this root.
+    Panels : ST_HmiPanels;
     // §3.8b — the store's set listing, refreshed on a LIST_CONFIG_SETS request.
     // Published, and read ON DEMAND: a client target-reads it when a set dialog
     // opens, never in its cyclic snapshot (§1.1 O4). It was marked DA := '0' until
@@ -131,6 +135,14 @@ VAR
     {attribute 'OPC.UA.DA' := '0'}
     _awaits   : I_Module;              // module the current step awaits (0 = none)
     _faultEvt : INT;                   // open ERROR event slot in AlarmLog (0 = none)
+    // Set by _M_RecoverState for the rest of the scan of an operator reset: the
+    // capture below must not re-raise the fault the reset just closed (see there).
+    {attribute 'OPC.UA.DA' := '0'}
+    _faultAnswered : BOOL;
+    // Which fault that reset answered (review H3): a DIFFERENT non-command fault
+    // that replaces it while the Unit is still in ERROR must raise its own event.
+    {attribute 'OPC.UA.DA' := '0'}
+    _faultAnsweredReason : E_Reason;
     // §3.16.5 - the NOK-part limit (SetNokPolicy). Counted on the one verdict path
     // (CountGood/CountNok), so a Unit with or without a part carrier gets it alike.
     {attribute 'OPC.UA.DA' := '0'}
@@ -163,6 +175,14 @@ VAR
     // §8.5.2 shift accounting
     {attribute 'OPC.UA.DA' := '0'}
     _pLine : POINTER TO FB_LineData;
+    // HMI cluster SPEC §3.4 - the panel registry this root references, and whether
+    // this root is its one write owner.
+    {attribute 'OPC.UA.DA' := '0'}
+    _pPanels : POINTER TO FB_PanelRegistry;
+    _panelOwner : BOOL;
+    _panelSeen : UDINT;                // table generation last copied into Panels
+    _panelPersistEvt : INT;            // open persist-failed event (0 = none)
+    _panelOwnerEvt : INT;              // open owner-conflict event (0 = none)
     // §3.8a - model data: the provider and key of this root's own recipe record,
     // and the buffer a model-scoped request loads another model's record into.
     {attribute 'OPC.UA.DA' := '0'}
@@ -182,6 +202,10 @@ VAR
     _viewModelCode : STRING(64);
     {attribute 'OPC.UA.DA' := '0'}
     _modelBuf : ARRAY[1..PL_Fraktal.MAX_MODEL_DATA_BYTES] OF BYTE;
+    // §3.8b: the running model's stored record, put back if a model set's
+    // changeover does not take the new one.
+    {attribute 'OPC.UA.DA' := '0'}
+    _modelUndo : ARRAY[1..PL_Fraktal.MAX_MODEL_DATA_BYTES] OF BYTE;
     _lineHost : BOOL;                  // §3.8e this root ticks the line it references
     _lineRevSeen : UDINT;              // §3.8e line revision last reflected in ConfigRev
     _shiftEnd : DT;
@@ -725,12 +749,16 @@ HmiResponse.Report.Released := FALSE;
 // A held line piece belongs to the very next import request. Anything else in
 // between means the line was abandoned, so it is dropped rather than glued to
 // whatever arrives later.
-IF HmiRequest.Kind <> E_HmiRequestKind.IMPORT_CONFIG_SET THEN
+// A panel heartbeat is background traffic from another panel, not a step of
+// this client's transfer, so it neither drops a held piece nor a cursor.
+IF (HmiRequest.Kind <> E_HmiRequestKind.IMPORT_CONFIG_SET)
+AND (HmiRequest.Kind <> E_HmiRequestKind.PANEL_HEARTBEAT) THEN
     _importPart := '';
 END_IF
 
 IF (HmiRequest.Kind <> E_HmiRequestKind.EXPORT_CONFIG_SET)
-AND (HmiRequest.Kind <> E_HmiRequestKind.EXPORT_CURRENT_CONFIG) THEN
+AND (HmiRequest.Kind <> E_HmiRequestKind.EXPORT_CURRENT_CONFIG)
+AND (HmiRequest.Kind <> E_HmiRequestKind.PANEL_HEARTBEAT) THEN
     _exportNext := 0;
 END_IF
 CASE HmiRequest.Kind OF
@@ -763,9 +791,15 @@ CASE HmiRequest.Kind OF
             Report := HmiResponse.Report);
     E_HmiRequestKind.MANUAL_COMMAND:
         HmiResponse.Accepted := ManualCommandTo(TargetPath := HmiRequest.TargetPath, Value := HmiRequest.IntValue);
+        IF NOT HmiResponse.Accepted THEN
+            _M_AppendManualConflict(TargetPath := HmiRequest.TargetPath, Report := HmiResponse.Report);
+        END_IF
     E_HmiRequestKind.MANUAL_HELD:
         HmiResponse.Accepted := ManualHeldTo(TargetPath := HmiRequest.TargetPath,
             Value := HmiRequest.IntValue, Held := HmiRequest.BoolValue);
+        IF NOT HmiResponse.Accepted THEN
+            _M_AppendManualConflict(TargetPath := HmiRequest.TargetPath, Report := HmiResponse.Report);
+        END_IF
     E_HmiRequestKind.SET_RUN_STYLE:
         IF (HmiRequest.IntValue >= 0) AND (HmiRequest.IntValue <= 2) THEN
             styleReq := HmiRequest.IntValue;
@@ -932,6 +966,9 @@ CASE HmiRequest.Kind OF
                 Kind := configKindReq, ModelIndex := HmiRequest.DurationMs,
                 Token := HmiRequest.NameValue);
         END_IF
+    E_HmiRequestKind.REGISTER_PANEL, E_HmiRequestKind.REMOVE_PANEL,
+    E_HmiRequestKind.PANEL_HEARTBEAT:
+        _M_PanelRequest();
     E_HmiRequestKind.NONE:
         HmiResponse.Diagnostic := 'std.error.emptyHmiRequest';
 ELSE
@@ -1334,8 +1371,9 @@ END_VAR]]></Declaration>
 // cannot see from where it sits, so the root answers it on the way down.
 _M_RouteConfigWrite := M_ApplyConfigWrite(Scope := TargetPath,
     WriteKey := WriteKey, Revision := Revision, TextValue := TextValue,
-    // Another model's record is not what the machine is running on.
-    RootReady := (_exec = E_ExecState.READY) OR (_pModelView <> 0));]]></ST>
+    // Another model's record is not what the machine is running on: the owning
+    // module exempts exactly the values it redirects there (M_ApplyConfigWrite).
+    RootReady := (_exec = E_ExecState.READY));]]></ST>
       </Implementation>
     </Method>
     <Method Name="_M_WriteBaseConfig" Id="{c30f39b4-eae4-421d-a415-c6dc3b402679}">
@@ -1462,7 +1500,10 @@ VAR
     path : STRING(255);
 END_VAR]]></Declaration>
       <Implementation>
-        <ST><![CDATA[hit := 0;
+        <ST><![CDATA[IF (Branch < 0) OR (Branch > PL_Fraktal.MAX_PARALLEL_BRANCHES) THEN
+    RETURN;                            // §5.6 never index a leg array out of range
+END_IF
+hit := 0;
 FOR i := 1 TO SequenceStepCount DO
     IF SequenceStepDef[i].StepNo = StepNo THEN
         hit := i;
@@ -1505,6 +1546,10 @@ SequenceSteps[hit].Visited := TRUE;
 // §6.12 — the LEG owns the clock, because a leg runs exactly one step at a time.
 // A different row on this leg means the step just changed.
 IF ActiveSteps[Branch].RowIdx <> hit THEN
+    // Preserve a completed row even when the next step follows without an idle scan.
+    IF ActiveSteps[Branch].RowIdx > 0 THEN
+        SequenceSteps[ActiveSteps[Branch].RowIdx].LastDuration := ActiveSteps[Branch].Elapsed;
+    END_IF
     SequenceSteps[hit].WarningActive := FALSE;   // §6.9(e) this visit starts clean
     _M_SequenceAnnotationClear(RowIdx := hit, IsError := FALSE);
     _branchSinceMs[Branch] := TIME_TO_DWORD(TIME());
@@ -2291,7 +2336,7 @@ CASE _livePhase OF
                     modelIndex := INT_TO_UDINT(n);
                 END_IF
                 IF _M_CaptureInto(Store := _loadSnapshot, SetName := '_live', Kind := kind,
-                        ModelIndex := modelIndex) THEN
+                        ModelIndex := modelIndex, ModelOnly := FALSE) THEN
                     started := _liveDoc.M_Write(Medium := _medium,
                         Key := _M_LiveKey(Item := _liveItem), Store := _loadSnapshot,
                         SetName := '_live');
@@ -2402,7 +2447,7 @@ IF NOT __QUERYINTERFACE(_modelProvider, store) THEN
     RETURN;
 END_IF
 IF NOT _M_CaptureInto(Store := _loadSnapshot, SetName := '_live',
-        Kind := E_ConfigKind.PAR_CFG, ModelIndex := 0) THEN
+        Kind := E_ConfigKind.PAR_CFG, ModelIndex := 0, ModelOnly := FALSE) THEN
     RETURN;
 END_IF
 IF NOT _loadSnapshot.M_ReadInfo(SetName := '_live', Info := info) THEN
@@ -2491,7 +2536,8 @@ IF Info.Kind = E_ConfigKind.PAR_CFG THEN
         RETURN;
     END_IF
 END_IF
-IF NOT _M_CaptureConfig(SetName := '_validation', Kind := Info.Kind, ModelIndex := index) THEN
+IF NOT _M_CaptureConfig(SetName := '_validation', Kind := Info.Kind, ModelIndex := index,
+        ModelOnly := FALSE) THEN
     RETURN;
 END_IF
 IF NOT _M_ValidateSetShape(Store := _loadSnapshot, Info := Info, AnyRevision := TRUE) THEN
@@ -2750,6 +2796,7 @@ SetDataClassLevel := Access.M_SetClassLevel(ClassId := ClassId,
     Level := levelReq, ForWrite := ForWrite);
 IF SetDataClassLevel THEN
     ConfigRev := ConfigRev + 1;             // every manifest level may have moved
+    _M_MarkPersistPending();                // retained policy: not durable until written
 END_IF]]></ST></Implementation>
     </Method>
     <Method Name="_M_IsLineKey" Id="{59358b2d-9028-416d-b8b1-1699a6cd425f}">
@@ -2888,12 +2935,16 @@ IF Index = 0 THEN
     _M_OpenModelView := TRUE;
     RETURN;
 END_IF
-IF (_modelProvider = 0) OR (_pModelRegion = 0)
-OR (Index > TO_UDINT(AvailableModelCount)) THEN
+IF Index > TO_UDINT(AvailableModelCount) THEN
     RETURN;
 END_IF
 IF AvailableModels[Index].ModelCode = Model.ModelCode THEN
-    _M_OpenModelView := TRUE;              // the active model: its record is live
+    // The active record may live on a child. Only an alternate model needs
+    // the root's separate model-view storage.
+    _M_OpenModelView := TRUE;
+    RETURN;
+END_IF
+IF (_modelProvider = 0) OR (_pModelRegion = 0) THEN
     RETURN;
 END_IF
 MEMCPY(destAddr := ADR(_modelBuf), srcAddr := _pModelRegion, n := _modelRegionSize);
@@ -2992,6 +3043,146 @@ END_IF
 _shiftInit := FALSE;
 CurrentShift := 0;
 SetLine := (pLine <> 0);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="SetPanelRegistry" Id="{f0bca33b-a1b8-4d83-bf21-2cbb893c289b}">
+      <Declaration><![CDATA[// HMI cluster SPEC §3.4 - reference the PLC's one panel registry. It is
+// declared in the composition root beside the roots, never as a child. Exactly
+// one root passes Owner := TRUE: only its mailbox takes REGISTER_PANEL,
+// REMOVE_PANEL and PANEL_HEARTBEAT, under its ACCESS_POLICY, and it services the
+// table's storage. Every attached root publishes the table as Panels. Two
+// owners, or none, stand as a configuration error from the first scan.
+METHOD SetPanelRegistry : BOOL
+VAR_INPUT
+    pRegistry : POINTER TO FB_PanelRegistry;
+    Owner     : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_pPanels := pRegistry;
+_panelOwner := FALSE;
+_panelSeen := 16#FFFFFFFF;
+IF (pRegistry <> 0) AND Owner THEN
+    _panelOwner := pRegistry^.M_ClaimOwner(pOwner := THIS);
+END_IF
+SetPanelRegistry := (pRegistry <> 0) AND (_panelOwner = Owner);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_PanelCyclic" Id="{323434df-1e15-40b6-8e60-13c5a6c048dd}">
+      <Declaration><![CDATA[// HMI cluster SPEC §3.4/§3.6 - the owner keeps the table's storage; every
+// attached root publishes the table when it changed and annunciates an owner
+// conflict. A root with no registry publishes an empty table (OwnerPath '').
+METHOD PRIVATE _M_PanelCyclic
+VAR
+    path : STRING(80);
+    text : STRING(80);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF _pPanels = 0 THEN
+    RETURN;
+END_IF
+IF _panelOwner THEN
+    _pPanels^.M_Service(OwnerPath := _name);
+    IF _pPanels^.M_TakeRestoreLoss() THEN
+        path := CONCAT(_name, '.Panels');
+        _M_AnnounceRestoreLoss(Path := path, Text := 'std.error.panelRegistryRestoreLost');
+    END_IF
+    // §3.8b - a table that will not persist is said before the restart that
+    // would otherwise reveal it; the event goes when a write succeeds again.
+    IF _pPanels^.M_SaveFailed() THEN
+        IF _panelPersistEvt = 0 THEN
+            path := CONCAT(_name, '.Panels');
+            // A table that could not be read at boot is named as such, as
+            // FB_AccessManager does for the user table.
+            text := 'std.error.panelRegistryPersistFailed';
+            IF NOT _pPanels^.Restored THEN
+                text := 'std.error.storageUnreadable';
+            END_IF
+            _panelPersistEvt := AlarmLog.Raise(Reason := E_Reason.CONFIG_PERSIST_FAILED,
+                Text := text, Source := path,
+                Severity := E_Severity.MED, Category := E_Category.SYSTEM,
+                ResetClass := E_ResetClass.AUTO_RESET);
+        END_IF
+    ELSIF _panelPersistEvt > 0 THEN
+        AlarmLog.Gone(Slot := _panelPersistEvt);
+        _panelPersistEvt := 0;
+    END_IF
+END_IF
+IF _pPanels^.M_OwnerConflict() THEN
+    IF _panelOwnerEvt = 0 THEN
+        _panelOwnerEvt := AlarmLog.Raise(Reason := E_Reason.NONE,
+            Text := 'std.error.panelRegistryOwner', Source := _name,
+            Severity := E_Severity.MED, Category := E_Category.SYSTEM,
+            ResetClass := E_ResetClass.AUTO_RESET);
+    END_IF
+ELSIF _panelOwnerEvt > 0 THEN
+    AlarmLog.Gone(Slot := _panelOwnerEvt);
+    _panelOwnerEvt := 0;
+END_IF
+IF _pPanels^.Table.Generation <> _panelSeen THEN
+    _panelSeen := _pPanels^.Table.Generation;
+    Panels := _pPanels^.Table;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_PanelRequest" Id="{ee69d27b-b904-4519-950e-6ef1aeacf353}">
+      <Declaration><![CDATA[// HMI cluster SPEC §3.2 - REGISTER_PANEL, REMOVE_PANEL and PANEL_HEARTBEAT. The
+// owner's ACCESS_POLICY gates what changes trust (review C4: no gated action is
+// added); a denial is audited. None of the three is operator activity, so none
+// extends a session; a row a register or remove changed is audited, a heartbeat
+// never is (60 s per panel would flood the ring).
+METHOD PRIVATE _M_PanelRequest
+VAR
+    levelOk    : BOOL;
+    changed    : BOOL;
+    needsLevel : BOOL;
+    diagnostic : STRING(80);
+    auditSlot  : INT;
+    textValue  : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF _pPanels = 0 THEN
+    HmiResponse.Diagnostic := 'std.error.panelRegistryAbsent';
+    RETURN;
+END_IF
+IF NOT _panelOwner THEN
+    // The owner is named in this root's own Panels.OwnerPath; the HMI resends there.
+    HmiResponse.Diagnostic := 'std.error.panelWrongRoot';
+    RETURN;
+END_IF
+levelOk := Access.Permits(Gate := E_GatedAction.ACCESS_POLICY);
+CASE HmiRequest.Kind OF
+    E_HmiRequestKind.REGISTER_PANEL:
+        diagnostic := _pPanels^.M_Register(Ident := HmiRequest.NameValue,
+            Endpoint := HmiRequest.TextValue, Port := HmiRequest.IntValue,
+            Flags := HmiRequest.DurationMs, LevelOk := levelOk, Now := F_Now(),
+            Synced := F_TimeSynchronized(), Changed => changed, NeedsLevel => needsLevel);
+    E_HmiRequestKind.REMOVE_PANEL:
+        diagnostic := _pPanels^.M_Remove(Ident := HmiRequest.NameValue,
+            LevelOk := levelOk, Now := F_Now(), Changed => changed, NeedsLevel => needsLevel);
+    E_HmiRequestKind.PANEL_HEARTBEAT:
+        diagnostic := _pPanels^.M_Heartbeat(Ident := HmiRequest.NameValue,
+            Endpoint := HmiRequest.TextValue, Port := HmiRequest.IntValue,
+            Flags := HmiRequest.DurationMs, Now := F_Now(), Synced := F_TimeSynchronized());
+ELSE
+    diagnostic := 'std.error.unsupportedHmiRequest';
+END_CASE
+IF needsLevel AND NOT levelOk THEN
+    Access.PermitsLogged(Gate := E_GatedAction.ACCESS_POLICY);   // audits the denial
+END_IF
+HmiResponse.Accepted := diagnostic = '';
+HmiResponse.Diagnostic := diagnostic;
+IF NOT changed THEN
+    RETURN;
+END_IF
+textValue := CONCAT('std.audit.hmiAccepted kind=', TO_STRING(TO_DINT(HmiRequest.Kind)));
+textValue := CONCAT(textValue, ' user=');
+textValue := CONCAT(textValue, Access.CurrentUser);
+textValue := CONCAT(textValue, ' panel=');
+textValue := CONCAT(textValue, LEFT(STR := HmiRequest.NameValue, SIZE := 36));
+auditSlot := AlarmLog.Raise(Reason := E_Reason.NONE, Text := textValue,
+    Source := CONCAT(_name, '.Panels'), Severity := E_Severity.LOW,
+    Category := E_Category.SYSTEM, ResetClass := E_ResetClass.AUTO_RESET);
+IF auditSlot > 0 THEN AlarmLog.Gone(Slot := auditSlot); END_IF]]></ST>
       </Implementation>
     </Method>
     <Method Name="M_ShiftTick" Id="{4606cb81-948b-4fb3-a998-828e0341cdfd}">
@@ -3157,7 +3348,11 @@ info.TimeSynchronized := F_TimeSynchronized();
 IF NOT _configPager.M_SetupSetSave(Store := _configStore, Info := info) THEN
     RETURN;
 END_IF
+// A model set is the root's model record alone (§3.8b), the records its load
+// takes; a child's recipe value follows the child's own changeover.
+_configPager.M_SetModelOnly(Enabled := Kind = E_ConfigKind.PAR_CFG);
 M_AppendConfig(Pager := _configPager);     // the SAME walk as the manifest
+_configPager.M_SetModelOnly(Enabled := FALSE);
 SaveConfigSet := _configPager.M_FinishSetSave(Records => records);
 ConfigPersist.LastSetRecords := records;
 IF SaveConfigSet THEN
@@ -3185,7 +3380,8 @@ VAR_INPUT
     SetName : STRING(80);
 END_VAR
 VAR
-    info    : ST_ConfigSetInfo;
+    info      : ST_ConfigSetInfo;
+    activated : BOOL;          // a model set's changeover advanced ConfigRev itself
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[LoadConfigSet := FALSE;
@@ -3212,29 +3408,177 @@ IF info.RootIdentity <> Status.Name THEN
     RETURN;
 END_IF
 IF info.Kind = E_ConfigKind.PAR_CFG THEN
-    // §3.8b: a MODEL set "shall be applied through the §3.8 changeover
-    // transaction (PrepareRecipe -> recursive readiness -> infallible
-    // CommitRecipe), never as a sequence of per-field writes". Applying it here
-    // would be exactly that forbidden sequence, so it is refused. Saving a
-    // model set is supported; loading one is a changeover this build does not
-    // implement, and refusing is the honest half of that.
-    _M_RejectConfigSet(Scope := info.ModelCode, Key := '');
+    // §3.8b: a MODEL set never becomes per-field writes to the running record.
+    // It is staged into a model's record and saved; the running model's set is
+    // then activated through the §3.8 changeover transaction.
+    IF NOT _M_LoadModelSet(SetName := SetName, Info := info, Activated => activated) THEN
+        RETURN;
+    END_IF
+ELSIF NOT _M_CaptureConfig(SetName := '_validation', Kind := info.Kind, ModelIndex := 0,
+        ModelOnly := FALSE) THEN
     RETURN;
-END_IF
-IF NOT _M_CaptureConfig(SetName := '_validation', Kind := info.Kind, ModelIndex := 0) THEN RETURN; END_IF
-IF NOT _M_ValidateSetShape(Store := _loadSnapshot, Info := info, AnyRevision := FALSE) THEN
+ELSIF NOT _M_ValidateSetShape(Store := _loadSnapshot, Info := info, AnyRevision := FALSE) THEN
     RETURN;
-END_IF
-IF NOT _M_ApplySet(SetName := SetName, RecordCount := info.RecordCount, Kind := info.Kind,
+ELSIF NOT _M_ApplySet(SetName := SetName, RecordCount := info.RecordCount, Kind := info.Kind,
         Restoring := FALSE) THEN
     RETURN;
 END_IF
-ConfigRev := ConfigRev + 1;
+// One step per load: a model set activated by a changeover took it there.
+IF NOT activated THEN
+    ConfigRev := ConfigRev + 1;
+END_IF
 ConfigPersist.LastSetRecords := info.RecordCount;
 _M_MarkPersistPending();
 _M_RaiseMaintenance(Reason := E_Reason.EVENT_CONFIG_SET_APPLIED,
     Text := 'std.audit.configSetApplied');
 LoadConfigSet := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_LoadModelSet" Id="{b971b28e-47e3-4622-9982-023174a44127}">
+      <Declaration><![CDATA[// §3.8b - apply a MODEL set frozen in _loadSnapshot without ever writing the
+// running record field by field. Another model's set goes into that model's
+// record and is saved, exactly as an edit of that model (§3.8a). The running
+// model's set is staged into a copy of its record, saved, and activated by a
+// changeover to the same model; if that changeover is refused, or does not take
+// the saved values, the previous record is saved back and the load is refused.
+// Activated: the changeover ran, so it has already advanced ConfigRev.
+METHOD PRIVATE _M_LoadModelSet : BOOL
+VAR_INPUT
+    SetName : STRING(80);
+    Info    : ST_ConfigSetInfo;
+END_VAR
+VAR_OUTPUT
+    Activated : BOOL;
+END_VAR
+VAR
+    index  : UDINT;
+    store  : I_RecipeStore;
+    active : BOOL;
+    record : ST_ConfigRecord;
+    i      : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_LoadModelSet := FALSE;
+Activated := FALSE;
+index := _M_ModelIndexOf(ModelCode := Info.ModelCode);
+// A model the root does not offer, or no record of its own kept by a store that
+// can save it: the set has nowhere to go, so it is refused naming the model.
+IF (index = 0) OR (_pModelRegion = 0) OR (_modelProvider = 0) THEN
+    _M_RejectConfigSet(Scope := Info.ModelCode, Key := '');
+    RETURN;
+END_IF
+IF NOT __QUERYINTERFACE(_modelProvider, store) THEN
+    _M_RejectConfigSet(Scope := Info.ModelCode, Key := '');
+    RETURN;
+END_IF
+active := Info.ModelCode = Model.ModelCode;
+// The running model changes only through a changeover, so it needs CHANGEOVER
+// too, checked before anything moves. READY is already a set-operation gate.
+IF active THEN
+    IF NOT Access.PermitsLogged(Gate := E_GatedAction.CHANGEOVER) THEN
+        _M_RejectConfigSet(Scope := Info.ModelCode, Key := '');
+        RETURN;
+    END_IF
+END_IF
+// The model's own values only, and all of them. The capture is the root's model
+// record alone, so a child's recipe value or a station value matches nothing and
+// is refused by name: the root cannot keep it per model, and no view is open on a
+// child, so applying it would write the running child.
+IF NOT _M_CaptureConfig(SetName := '_validation', Kind := E_ConfigKind.PAR_CFG,
+        ModelIndex := index, ModelOnly := TRUE) THEN
+    RETURN;
+END_IF
+IF NOT _M_ValidateSetShape(Store := _loadSnapshot, Info := Info, AnyRevision := FALSE) THEN
+    RETURN;
+END_IF
+// And every record lands in the root's own model region, whatever else in the
+// tree declares model data of its own.
+FOR i := 1 TO Info.RecordCount DO
+    IF NOT _loadSnapshot.M_ReadRecord(SetName := SetName, Index := i, Record := record) THEN
+        _M_RejectConfigSet(Scope := Info.ModelCode, Key := '');
+        RETURN;
+    END_IF
+    IF NOT _M_OwnsModelRecord(Record := record) THEN
+        _M_RejectConfigSet(Scope := record.Scope, Key := record.WriteKey);
+        RETURN;
+    END_IF
+END_FOR
+IF active THEN
+    // Stage into a COPY of the running model's stored record, and keep that
+    // record to put back if the changeover does not take the new one. The live
+    // record is not touched here.
+    MEMCPY(destAddr := ADR(_modelUndo), srcAddr := _pModelRegion, n := _modelRegionSize);
+    IF NOT _modelProvider.Load(ModelCode := Model.ModelCode, RecipeKey := _modelKey,
+            pParCfg := ADR(_modelUndo), Size := _modelRegionSize) THEN
+        _M_RejectConfigSet(Scope := Info.ModelCode, Key := '');
+        RETURN;
+    END_IF
+    MEMCPY(destAddr := ADR(_modelBuf), srcAddr := ADR(_modelUndo), n := _modelRegionSize);
+    _viewModelCode := Model.ModelCode;
+    _pModelView := ADR(_modelBuf);
+ELSIF NOT _M_OpenModelView(Index := index) THEN
+    _M_RejectConfigSet(Scope := Info.ModelCode, Key := '');
+    RETURN;
+END_IF
+IF NOT _M_ApplySet(SetName := SetName, RecordCount := Info.RecordCount,
+        Kind := E_ConfigKind.PAR_CFG, Restoring := FALSE) THEN
+    _pModelView := 0;
+    RETURN;
+END_IF
+IF NOT _M_SaveModelData() THEN
+    _pModelView := 0;
+    _M_RejectConfigSet(Scope := Info.ModelCode, Key := '');
+    RETURN;
+END_IF
+_pModelView := 0;
+IF active THEN
+    // Activate through the §3.8 transaction, then check that the running record
+    // holds every staged value: a Unit whose PrepareRecipe does not load its
+    // registered record would commit other values, and success would be a claim.
+    // A refused changeover leaves ConfigRev as it was; one that ran advanced it,
+    // because the running record may have changed either way.
+    Activated := SetModel(Id := Model);
+    IF (NOT Activated) OR_ELSE (NOT _M_ModelValuesTaken()) THEN
+        // Put the previous record back. It was just saved under the same model,
+        // key and size, so this fails only if the provider changed meanwhile;
+        // then the record keeps the set, and that is reported, never silent.
+        IF NOT store.Save(ModelCode := Model.ModelCode, RecipeKey := _modelKey,
+                pData := ADR(_modelUndo), Size := _modelRegionSize) THEN
+            _M_RaiseMaintenance(Reason := E_Reason.CONFIG_PERSIST_FAILED,
+                Text := 'std.error.configPersistFailed');
+        END_IF
+        _M_RejectConfigSet(Scope := Info.ModelCode, Key := '');
+        RETURN;
+    END_IF
+END_IF
+_M_LoadModelSet := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_ModelValuesTaken" Id="{95267da0-4cf1-4f92-a225-50e7d3f75ae8}">
+      <Declaration><![CDATA[// §3.8b - TRUE when the running model record holds every value staged in
+// _modelBuf. Compared value by value as the configuration layer reads them, not
+// byte by byte: padding and a STRING's bytes after its terminator carry no value,
+// and a CommitRecipe that copies field by field need not reproduce them.
+METHOD PRIVATE _M_ModelValuesTaken : BOOL
+VAR
+    i      : INT;
+    staged : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_ModelValuesTaken := FALSE;
+FOR i := 1 TO _nConfigWrite DO
+    IF (_pConfigWrite[i - 1].Kind = E_ConfigKind.PAR_CFG)
+    AND (_pConfigWrite[i - 1].pTarget >= _pModelRegion)
+    AND (_pConfigWrite[i - 1].pTarget < _pModelRegion + _modelRegionSize) THEN
+        _pModelView := ADR(_modelBuf);
+        staged := _M_ConfigValueText(Idx := i);
+        _pModelView := 0;
+        IF _M_ConfigValueText(Idx := i) <> staged THEN
+            RETURN;
+        END_IF
+    END_IF
+END_FOR
+_M_ModelValuesTaken := TRUE;]]></ST>
       </Implementation>
     </Method>
     <Method Name="_M_ApplySet" Id="{f003cd3e-e4eb-4ec5-b15b-c46e595f4b79}">
@@ -3311,7 +3655,7 @@ FOR i := 1 TO RecordCount DO
         applied := M_ApplyConfigWrite(Scope := record.Scope,
             WriteKey := record.WriteKey, Revision := record.Revision,
             TextValue := record.ValueText,
-            RootReady := (_exec = E_ExecState.READY) OR (_pModelView <> 0));
+            RootReady := (_exec = E_ExecState.READY));
     END_IF
     IF NOT applied THEN
         IF lineBatch THEN _pLine^.M_EndConfigBatch(); END_IF
@@ -3345,8 +3689,9 @@ END_IF
 _M_StageOneRecord := M_StageConfigWrite(Scope := Record.Scope,
     WriteKey := Record.WriteKey, Revision := Record.Revision,
     TextValue := Record.ValueText,
-    // Another model's record is not what the machine is running on.
-    RootReady := (_exec = E_ExecState.READY) OR (_pModelView <> 0));]]></ST>
+    // Another model's record is not what the machine is running on: the owning
+    // module exempts exactly the values it redirects there (M_ApplyConfigWrite).
+    RootReady := (_exec = E_ExecState.READY));]]></ST>
       </Implementation>
     </Method>
     <Method Name="_M_ConfigSetHalfApplied" Id="{47db6015-9a2e-4c38-b7f0-d5216e409a83}">
@@ -3863,6 +4208,12 @@ END_VAR]]></Declaration>
 // definition; letting a leg write them would make the walk report whichever leg
 // happened to run last. A leg is timed and guarded on its own row instead, so
 // _M_SetStep keeps the signature every inline chain already calls (§1.1 O1).
+// §5.6 Branch indexes ActiveSteps and the per-leg timers: a caller outside
+// FB_SequenceBase (which refuses it itself) gets nothing recorded, never an
+// out-of-bounds write.
+IF (Branch < 0) OR (Branch > PL_Fraktal.MAX_PARALLEL_BRANCHES) THEN
+    RETURN;
+END_IF
 IF Branch > 0 THEN
     _M_RecordSequenceStep(StepNo := StepNo, StepName := StepName, Awaits := Awaits,
         AwaitingLabel := AwaitingLabel, TimeClass := TimeClass, ExpectedTime := ExpectedTime,
@@ -4131,6 +4482,14 @@ VAR
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+// §3.4.2 — a hold is only a hold while the run it holds is active, under
+// HOLD_TO_RUN, by a login still permitted to START_STOP: the conditions SetHoldRun
+// accepts it under. An HMI that dropped off while held never sent FALSE, and the
+// stale hold kept stepping the next run (NON-SAFETY either way, §9).
+IF _holdRun AND ((_exec <> E_ExecState.BUSY) OR (RunStyle <> E_RunStyle.HOLD_TO_RUN)
+    OR NOT Access.Permits(Gate := E_GatedAction.START_STOP)) THEN   // silent: no audit per scan
+    _holdRun := FALSE;
+END_IF
 _M_SyncModelCatalog();
 _M_BeginSequenceScan();                               // §6.10 one-scan result reset for every attached chain
 _M_TickChildren();
@@ -4158,6 +4517,7 @@ _M_HeldCyclic();                                      // §7.6.1a hold-to-run re
 _M_ConfigPersistCyclic();                             // §3.8b durability window
 _M_DrainRestoreLoss();                                // §3.8b restore annunciation
 _M_HandleHmiRequest();                                // §3.10 request mailbox
+_M_PanelCyclic();                                     // HMI cluster §3.4 panel registry, after the mailbox so an answer and its row arrive together
 _M_DecisionCyclic();                                  // §6.11 timeout/default/overlap resolver
 _M_NokCyclic();                                       // §3.16.5 NOK-limit alarm upkeep
 Access.Cyclic();
@@ -4198,7 +4558,9 @@ IF _modePend THEN
             END_IF
         END_IF
     ELSE
-        IF _exec <> E_ExecState.READY THEN
+        // A non-command fault is no run to finish: no Execute drop ever ends it, so
+        // waiting for READY there held the mode change pending until a restart.
+        IF (_exec <> E_ExecState.READY) AND NOT _M_NonCommandFault() THEN
             Execute := FALSE;                             // release the run command (§6.1 reset)
         ELSE
             previousMode := _mode;
@@ -4206,22 +4568,45 @@ IF _modePend THEN
             _modePend := FALSE;
             _modeExitFirst := FALSE;
             _M_CascadeMode(_mode);                        // §3.7 cascade [TC3]
+            // Review H3: in MANUAL no Start retries a non-command fault, so one the
+            // operator already answered ends here instead of blocking every
+            // RequiresReady action (config writes, forces) until a restart.
+            IF (_mode = E_Mode.MANUAL) AND _faultAnswered AND _M_NonCommandFault()
+                AND (_diag.ReasonCode = _faultAnsweredReason) THEN
+                _exec := E_ExecState.READY;
+                _M_ClearDiag();
+            END_IF
             OnModeChanged(NewMode := _mode, OldMode := previousMode);
         END_IF
     END_IF
 END_IF
 // §8.3(c) — automatic fault capture: ERROR entry raises, ERROR exit marks gone
-IF (_exec = E_ExecState.ERROR) AND (_faultEvt = 0) THEN
+// An operator reset that arrived THIS scan (the HMI mailbox runs above, after
+// Cyclic's Execute-drop reset) has closed the event and released Execute; the
+// ERROR it answered ends at the top of the next scan. Re-raising it here left a
+// fresh MANUAL_RESET event in WAIT_RESET, so one reset never recovered (§8.3(b)).
+// The flag lives for this scan only: a cause still live next scan re-raises.
+// The flag answers ONE fault: a different reason latched since is a new event.
+IF _faultAnswered AND (_diag.ReasonCode <> _faultAnsweredReason) THEN
+    _faultAnswered := FALSE;
+END_IF
+IF (_exec = E_ExecState.ERROR) AND (_faultEvt = 0) AND NOT _faultAnswered THEN
     _faultEvt := AlarmLog.RaiseDiag(D := _diag, ResetClass := E_ResetClass.MANUAL_RESET);
     _M_PartAborted();                  // §3.16.3: a faulted part leaves without a valid result
 ELSIF (_exec <> E_ExecState.ERROR) AND (_faultEvt > 0) THEN
     AlarmLog.Gone(Slot := _faultEvt);                            // -> WAIT_RESET (blocking)
     _faultEvt := 0;
 END_IF
+// An answered non-command fault stays answered while it lasts: Cyclic has no
+// Execute-drop reset for it, so clearing the flag here re-raised a fresh
+// MANUAL_RESET event next scan and that event refused the Start that would clear it.
+_faultAnswered := _faultAnswered AND _M_NonCommandFault();
 // §6.9 — instant rollup on awaited Error; adopt a HELD child; stall as PENDING otherwise
 IF _exec = E_ExecState.BUSY THEN
     IF (_awaits <> 0) AND_THEN _awaits.FaultActive THEN
-        _M_FaultDiag(_awaits.GetFaultSummary());
+        // The awaited main-line row owns the fault, even when a leg was recorded last.
+        _seqIndex := ActiveSteps[0].RowIdx;
+        M_SequenceRaise(Diag := _awaits.GetFaultSummary(), LinkPath := _awaits.Name);
     ELSE
         // §6.1 HELD — the held module is waiting on a condition it can name, so
         // report THAT instead of letting StallTime expire into a generic stall. A
@@ -4416,6 +4801,7 @@ END_VAR]]></Declaration>
 _M_ResetSequenceRows();
 // §6.8 — and so do the chains: a new mode starts every chain at N000.
 _M_RestartSequences();
+_holdRun := FALSE;                    // a hold belongs to the mode it was given in
 OnModeChanged := 0;]]></ST>
       </Implementation>
     </Method>
@@ -4440,6 +4826,14 @@ VAR_INPUT
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[OnModeExit := 0;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_NonCommandFault" Id="{ed3a19d3-5c58-47a6-8010-0c118094030b}">
+      <Declaration><![CDATA[// ERROR that no command produced (§6.1): latched by a Setup or cyclic monitor while
+// READY, so only a new command edge leaves it.
+METHOD PRIVATE _M_NonCommandFault : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_NonCommandFault := (_exec = E_ExecState.ERROR) AND NOT _cmdArmed;]]></ST>
       </Implementation>
     </Method>
     <Method Name="OperatorReset" Id="{86e0365e-0665-41e9-b6f4-1156fe1cf971}">
@@ -4467,8 +4861,9 @@ _M_NokCyclic();                        // §3.16.5 re-arm the limit this reset c
 // next Start re-issues the same already-TRUE input: no rising edge, the child stays
 // in ERROR, and the Unit re-adopts the fault through the §8.2 rollup. That is the
 // press hard-lock. Returns TRUE when there was something to recover.
-// Deliberately does NOT clear ERROR here: Cyclic keeps that ownership (§6.1), so a
-// cause that is still live re-faults on the next command edge instead of vanishing.
+// Deliberately does NOT clear a command's ERROR here: Cyclic keeps that ownership
+// (§6.1), so a cause that is still live re-faults on the next command edge instead
+// of vanishing. The one exception is a non-command fault in MANUAL (review H3).
 METHOD PROTECTED _M_RecoverState : BOOL]]></Declaration>
       <Implementation>
         <ST><![CDATA[_M_RecoverState := FALSE;
@@ -4485,8 +4880,19 @@ IF _exec = E_ExecState.BUSY THEN
     // rather than leaving a chain we just reset still driving the machine.
     AbortCommand();
 END_IF
+// Review H3: a non-command fault (Setup validation, a cyclic monitor) has no
+// Execute-drop exit, and in MANUAL no Start retries it, so the Unit stayed in
+// ERROR and refused forces (M_ForcePermitted) after the operator had answered
+// it. In MANUAL the reset returns it to READY; a cause that is still live
+// faults again from its monitor, and a Start edge re-validates as before.
+_faultAnsweredReason := _diag.ReasonCode;
+IF _M_NonCommandFault() AND (_mode = E_Mode.MANUAL) THEN
+    _exec := E_ExecState.READY;
+    _M_ClearDiag();
+END_IF
 Execute  := FALSE;                     // stale run command -> Unit READY next scan
 _faultEvt := 0;                        // the event is closed here, not by a later Gone()
+_faultAnswered := TRUE;                // ...and not re-raised later in this scan (OnCyclic)
 _M_RecoverState := TRUE;]]></ST>
       </Implementation>
     </Method>
@@ -4626,6 +5032,7 @@ END_IF
 SetAccessLevel := Access.ConfigureRequired(Gate := Gate, Level := Level);
 IF SetAccessLevel THEN
     ConfigRev := ConfigRev + 1;
+    _M_MarkPersistPending();           // retained policy: LIVE now, DURABLE once written (§3.8b)
 END_IF]]></ST></Implementation>
     </Method>
     <Method Name="SetSessionTimeout" Id="{e8244b36-18c3-4b2a-8ef7-db39a1dfa257}">
@@ -4641,6 +5048,7 @@ END_IF
 SetSessionTimeout := Access.ConfigureSessionTimeout(TimeoutMs := TimeoutMs);
 IF SetSessionTimeout THEN
     ConfigRev := ConfigRev + 1;
+    _M_MarkPersistPending();           // retained policy: LIVE now, DURABLE once written (§3.8b)
 END_IF]]></ST></Implementation>
     </Method>
     <Method Name="WriteConfig" Id="{3e40e571-e45f-4204-a5d3-c9907077e8b2}">
@@ -4713,8 +5121,15 @@ END_IF
 // Framework-owned keys offer no capture: they are policy, not measurements.
 CaptureConfig := M_ApplyCapture(Scope := TargetPath, WriteKey := WriteKey,
     Revision := TO_UDINT(Revision), RootReady := (_exec = E_ExecState.READY));
+// The same tail as WriteConfig: a captured model value is saved into its recipe
+// record, and an accepted capture is LIVE, not yet DURABLE (§3.8b). Without it a
+// taught position reverted at the next restart or changeover.
+IF CaptureConfig AND (TargetPath = Status.Name) AND _M_ModelScopedKey(WriteKey := WriteKey) THEN
+    _M_SaveModelData();
+END_IF
 IF CaptureConfig THEN
     ConfigRev := ConfigRev + 1;
+    _M_MarkPersistPending();
 END_IF]]></ST>
         </Implementation>
       </Method>
@@ -4896,6 +5311,7 @@ END_IF
 IF NOT Access.Permits(Gate := E_GatedAction.MANUAL) THEN
     _M_AddReason(Report := Report, Text := 'std.release.insufficientManual', Reason := E_Reason.NONE, Kind := E_ReleaseKind.ACCESS);
 END_IF
+_M_AppendManualConflict(TargetPath := TargetPath, Report := Report);
 _M_AppendManualInterlocks(TargetPath := TargetPath, Value := Value, Report := Report);  // §7.6, target+command-aware
 Report.Released := (Report.Count = 0);
 ReleaseReportManual := Report.Released;]]></ST>
@@ -4926,7 +5342,10 @@ END_IF
 IF _mode = E_Mode.MANUAL THEN
     _M_AddReason(Report := Report, Text := 'std.release.manualHasNoAutoSequence', Reason := E_Reason.NONE, Kind := E_ReleaseKind.MODE);
 END_IF
-IF _exec <> E_ExecState.READY THEN
+// A fault no command raised (_cmdArmed FALSE) has no Execute-drop exit: §6.1's
+// answer is a fresh command edge, which clears it and re-runs validation. Refusing
+// Start there left the Unit in ERROR until a restart.
+IF (_exec <> E_ExecState.READY) AND NOT _M_NonCommandFault() THEN
     _M_AddReason(Report := Report, Text := 'std.release.unitNotReady', Reason := E_Reason.NONE, Kind := E_ReleaseKind.MODE);
 END_IF
 // blocking alarm (§8.3)
@@ -5369,7 +5788,8 @@ IF _modelCatalog.M_TakeCatalogRestoreLoss(Found => found) THEN
     _restoreFound := found;
     _restoreExpected := 1;
 END_IF
-IF NOT _M_CaptureConfig(SetName := '_validation', Kind := E_ConfigKind.PAR_CFG, ModelIndex := 0) THEN
+IF NOT _M_CaptureConfig(SetName := '_validation', Kind := E_ConfigKind.PAR_CFG, ModelIndex := 0,
+        ModelOnly := FALSE) THEN
     ModelCapacity := 0; RETURN;
 END_IF
 _snapshot.M_ReadInfo(SetName := '_validation', Info := info);
@@ -5427,25 +5847,31 @@ _M_CopySet := _loadSnapshot.M_SaveCommit();]]></ST></Implementation>
     </Method>
     <Method Name="_M_CaptureConfig" Id="{3631f460-c887-48c6-a7aa-a345c944f785}">
       <Declaration><![CDATA[// Reuse the capability walk for immutable export and complete-set validation.
+// ModelOnly: the root's model record alone, which is what a model set is (§3.8b).
 METHOD PRIVATE _M_CaptureConfig : BOOL
 VAR_INPUT
     SetName : STRING(80);
     Kind : E_ConfigKind;
     ModelIndex : UDINT;
+    ModelOnly : BOOL;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[_exportNext := 0; // every replacement invalidates the old immutable cursor
 _M_CaptureConfig := _M_CaptureInto(Store := _snapshot, SetName := SetName, Kind := Kind,
-    ModelIndex := ModelIndex);]]></ST></Implementation>
+    ModelIndex := ModelIndex, ModelOnly := ModelOnly);]]></ST></Implementation>
     </Method>
     <Method Name="_M_CaptureInto" Id="{29414adf-e5e0-41d7-bc26-9a37ff215723}">
       <Declaration><![CDATA[// The capability walk as one set in Store. The live documents capture into
 // _loadSnapshot, so writing them never invalidates an export of _snapshot.
+// ModelOnly keeps the root's model record alone: a model set (§3.8b). The live
+// documents keep the whole walk, which is how a child's recipe value survives a
+// restart, so they pass FALSE.
 METHOD PRIVATE _M_CaptureInto : BOOL
 VAR_INPUT
     Store : I_ConfigStore;
     SetName : STRING(80);
     Kind : E_ConfigKind;
     ModelIndex : UDINT;
+    ModelOnly : BOOL;
 END_VAR
 VAR
     info : ST_ConfigSetInfo;
@@ -5465,7 +5891,9 @@ IF Kind <> E_ConfigKind.PAR_CFG THEN info.ModelCode := ''; END_IF
 info.CreatedAt := F_Now();
 info.TimeSynchronized := F_TimeSynchronized();
 IF _configPager.M_SetupSetSave(Store := Store, Info := info) THEN
+    _configPager.M_SetModelOnly(Enabled := ModelOnly);
     M_AppendConfig(Pager := _configPager);
+    _configPager.M_SetModelOnly(Enabled := FALSE);
     _M_CaptureInto := _configPager.M_FinishSetSave(Records => records);
 END_IF
 _pModelView := 0;]]></ST></Implementation>
@@ -5552,7 +5980,7 @@ FOR i := 1 TO AvailableModelCount DO
 END_FOR
 // The exact bytes being validated are copied into the existing view buffer.
 IF NOT _M_CaptureConfig(SetName := '_validation', Kind := E_ConfigKind.PAR_CFG,
-        ModelIndex := SourceIndex) THEN RETURN; END_IF
+        ModelIndex := SourceIndex, ModelOnly := FALSE) THEN RETURN; END_IF
 source := _snapshot;
 sourceName := '_validation';
 IF FromSet THEN
@@ -5613,7 +6041,9 @@ ConfigSetDocument := '';
 ConfigSetDocumentLines := 0;
 IF (Token = '') OR Access.ReqLogout
 OR NOT Access.Permits(Gate := E_GatedAction.CONFIG_SET) THEN RETURN; END_IF
-IF NOT _M_CaptureConfig(SetName := SetName, Kind := Kind, ModelIndex := ModelIndex) THEN RETURN; END_IF
+// A model set is the root's model record alone (§3.8b), the records its load takes.
+IF NOT _M_CaptureConfig(SetName := SetName, Kind := Kind, ModelIndex := ModelIndex,
+        ModelOnly := Kind = E_ConfigKind.PAR_CFG) THEN RETURN; END_IF
 _snapshot.M_ReadInfo(SetName := SetName, Info := info);
 FOR i := 1 TO info.RecordCount DO
     _snapshot.M_ReadRecord(SetName := SetName, Index := i, Record := record);
@@ -5663,6 +6093,25 @@ ConfigSetDocumentLines := info.RecordCount;
 _exportNext := _exportNext + 1;
 IF Line = info.RecordCount THEN _exportNext := 0; END_IF
 _M_ExportSnapshotLine := ConfigSetDocument <> '';]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_AppendManualConflict" Id="{ec065e12-d19d-48b0-a6a6-c86506c23c2e}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_AppendManualConflict
+VAR_INPUT
+    TargetPath : STRING(255);
+END_VAR
+VAR_IN_OUT
+    Report : ST_ReleaseReport;
+END_VAR
+VAR
+    blocker : STRING(80);
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF Report.Count >= PL_Fraktal.MAX_RELEASE_REASONS THEN RETURN; END_IF
+blocker := M_ManualConflict(Scope := TargetPath);
+IF blocker = '' THEN RETURN; END_IF
+_M_AddReason(Report := Report, Text := 'std.release.manualHierarchyBusy',
+    Reason := E_Reason.NONE, Kind := E_ReleaseKind.OTHER);
+Report.Reasons[Report.Count].SourcePath := blocker;
+Report.Released := FALSE;]]></ST></Implementation>
     </Method>
     <LineIds Name="FB_UnitBase">
       <LineId Id="2" Count="0" />

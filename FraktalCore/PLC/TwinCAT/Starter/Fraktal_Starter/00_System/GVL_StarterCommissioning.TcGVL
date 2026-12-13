@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <GVL Name="GVL_StarterCommissioning" Id="{3a81d703-8e97-4066-835a-a7ec679e6303}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+// Deployment-owned user bootstrap. Secrets deliberately have no source default
+// and are excluded from OPC UA. Write a PIN here in XAE's online view: MAIN
+// registers it as a salted hash in the same scan and clears it, so no PIN is
+// retained as text (Core §7.7, §14). The retained user table keeps the user.
+VAR_GLOBAL PERSISTENT
+    {attribute 'OPC.UA.DA' := '0'}
+    OperatorPin   : STRING(32);
+    {attribute 'OPC.UA.DA' := '0'}
+    TechnicianPin : STRING(32);
+    {attribute 'OPC.UA.DA' := '0'}
+    AdminPin      : STRING(32);
+END_VAR]]></Declaration>
+  </GVL>
+</TcPlcObject>

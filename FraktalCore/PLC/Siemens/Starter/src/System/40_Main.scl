@@ -1,0 +1,40 @@
+// Composition root of the starter: boot services, the simulation build constant,
+// simulation or real I/O, and the scan order. No application logic lives here.
+ORGANIZATION_BLOCK "Main"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Initial_Call : Bool;
+    Remanence : Bool;
+END_VAR
+VAR CONSTANT
+    // A build constant: switching to real I/O is a source edit and a download, never an online write.
+    USE_SIMULATION : Bool := TRUE;
+END_VAR
+BEGIN
+    IF #Initial_Call THEN
+        "FRK_Registry".Count := 0;
+        "FRK_Registry".Fault := FALSE;
+    END_IF;
+    "FRK_ClockTick"();
+    "FRK_AccessStoreBoot"(Startup := #Initial_Call);
+    "FRK_ConfigModelRegister"(Startup := #Initial_Call, RootIndex := 1, ModelIndex := 1,
+        Code := 'DEFAULT', Initial := TRUE);
+    "FRK_ConfigBoot"(Startup := #Initial_Call);
+    // Every Unit announces an active gate as a LOW event; the HMI shows the simulation strip.
+    "FRK_EngineeringGate"(Gate := 'USE_SIMULATION', DescriptionKey := 'std.engineering.simulation', Active := #USE_SIMULATION);
+    // A simulation-only condition withdraws the very permit that gates the coil.
+    "Station".CylinderHal.ExtendPermit := NOT (#USE_SIMULATION AND "Station".SimHoldCylinder);
+    IF #Initial_Call THEN
+        "Station".CylinderHal.PermitDiagnostic.ReasonCode := 2003;
+        "Station".CylinderHal.PermitDiagnostic.Description := WSTRING#'std.interlock.directionPermitted';
+    END_IF;
+    "Station".CylinderHal.RetractPermit := TRUE;
+    IF #USE_SIMULATION THEN
+        "Sim"(TravelTime := T#500ms, Blocked := "Station".SimFeedbackBlocked, Hal := "Station".CylinderHal);
+    END_IF;
+    "F_StarterIo"(WriteOutputs := FALSE, RealIo := NOT #USE_SIMULATION, Hal := "Station".CylinderHal);
+    "Cell"(ParentIndex := 0, Startup := #Initial_Call, Abort := "Station".Abort, CylinderHal := "Station".CylinderHal,
+        AutoChart := "CellAutoChart");
+    "F_StarterIo"(WriteOutputs := TRUE, RealIo := NOT #USE_SIMULATION, Hal := "Station".CylinderHal);
+END_ORGANIZATION_BLOCK

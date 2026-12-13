@@ -1,0 +1,342 @@
+// Module rows (NA-TIA). Each module publishes its path and command catalog into
+// its own row once and takes manual requests from that row in its own call; the
+// owning Unit walks the rows for routing, the configuration manifest and alarm
+// capture, and flags them for release. TIA V20 refuses persistent references in a
+// DB or UDT, so the rows carry data, not endpoints, and every hand-off completes
+// inside one Unit scan. The one exception is a release: it must lower the child's
+// Execute, which only its caller can write, so a parent calls FRK_ChildRelease
+// once per child, just before calling it.
+
+// TRUE when Index is a module below Owner that Owner itself serves: every link
+// up to Owner is a non-Unit module. A nested Unit and its subtree serve themselves.
+FUNCTION "FRK_ModuleServed" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Owner : DInt;
+    Index : DInt;
+END_VAR
+VAR_TEMP
+    Parent : DInt;
+    Depth : Int;
+END_VAR
+BEGIN
+    #FRK_ModuleServed := FALSE;
+    IF "FRK_Registry".Fault OR #Owner < 1 OR #Index < 1 OR #Index > "FRK_Registry".Count
+        OR "FRK_Registry".Count > 16 THEN RETURN; END_IF;
+    IF NOT "FRK_Registry".Rows[#Index].Valid OR "FRK_Registry".Rows[#Index].ModuleType = 1 THEN RETURN; END_IF;
+    #Parent := "FRK_Registry".Rows[#Index].Parent;
+    FOR #Depth := 1 TO 16 DO
+        IF #Parent = #Owner THEN
+            #FRK_ModuleServed := TRUE;
+            RETURN;
+        END_IF;
+        IF #Parent < 1 OR #Parent > "FRK_Registry".Count THEN RETURN; END_IF;
+        IF "FRK_Registry".Rows[#Parent].ModuleType = 1 THEN RETURN; END_IF;
+        #Parent := "FRK_Registry".Rows[#Parent].Parent;
+    END_FOR;
+END_FUNCTION
+
+// Module side, once at registration: publish the command catalog.
+FUNCTION "FRK_ModulePublish" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Catalog : Array[1..12] of "ST_CommandInfo";
+    Count : Int;
+END_VAR
+BEGIN
+    // FRK_SetIdentity already cleared the row and recorded the path.
+    IF #Core.RegIndex < 1 OR #Core.RegIndex > 16 THEN RETURN; END_IF;
+    "FRK_Modules".Rows[#Core.RegIndex].Catalog := #Catalog;
+    "FRK_Modules".Rows[#Core.RegIndex].CatalogCount := #Count;
+END_FUNCTION
+
+// Module side, before its manual conditions: TRUE when a manual request waits for
+// this module. The conditions are cleared so the module can state them afresh.
+FUNCTION "FRK_ManualFor" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Conditions : Array[1..16] of "FRK_ManualConditionRow";
+END_VAR
+VAR_TEMP
+    Index : Int;
+END_VAR
+BEGIN
+    #FRK_ManualFor := "FRK_ManualRoute".Owner > 0 AND "FRK_ManualRoute".Target > 0
+        AND "FRK_ManualRoute".Target = #Core.RegIndex AND NOT "FRK_ManualRoute".Handled;
+    IF #FRK_ManualFor THEN
+        FOR #Index := 1 TO 16 DO #Conditions[#Index].Used := FALSE; END_FOR;
+    END_IF;
+END_FUNCTION
+
+// Parent side, before calling a child: apply a release the owning Unit left in the
+// child's row. Only the block that calls a child can write the child's Execute,
+// and a release must lower it: a held Execute would otherwise hide the owner's
+// next command, which carries no new edge.
+FUNCTION "FRK_ChildRelease" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Execute : Bool;
+END_VAR
+BEGIN
+    IF #Core.RegIndex < 1 OR #Core.RegIndex > 16 THEN RETURN; END_IF;
+    IF "FRK_Modules".Rows[#Core.RegIndex].Release THEN
+        "FRK_Modules".Rows[#Core.RegIndex].Release := FALSE;
+        "FRK_Modules".Rows[#Core.RegIndex].ManualActive := FALSE;
+        "FRK_ReleaseCommand"(Core := #Core, Execute := #Execute);
+    END_IF;
+END_FUNCTION
+
+// Module side, before FRK_Begin: take a manual command the owning Unit left in
+// this module's row, and return the Execute the lifecycle sees. The module's own
+// Execute and Command inputs are only read: a manual command lives in the row
+// until it ends.
+FUNCTION "FRK_ModuleTake" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Execute : Bool;
+    Command : DInt;
+END_VAR
+VAR_OUTPUT
+    ActiveCommand : DInt;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Catalog : Array[1..12] of "ST_CommandInfo";
+    Count : Int;
+    Conditions : Array[1..16] of "FRK_ManualConditionRow";
+END_VAR
+VAR_TEMP
+    Index : DInt;
+    Running : Bool;
+    Requested : DInt;
+    Owned : Bool;
+END_VAR
+BEGIN
+    #FRK_ModuleTake := #Execute;
+    #ActiveCommand := #Command;
+    #Index := #Core.RegIndex;
+    IF #Index < 1 OR #Index > 16 THEN RETURN; END_IF;
+    #Running := #Execute OR "FRK_Modules".Rows[#Index].ManualActive;
+    IF "FRK_ManualRoute".Owner > 0 AND "FRK_ManualRoute".Target = #Index
+        AND NOT "FRK_ManualRoute".Handled THEN
+        #Requested := 0;
+        #Owned := FALSE;
+        "FRK_ManualApply"(Core := #Core, Status := #Status, Request := "FRK_ManualRoute".Request,
+            Commands := #Catalog, Count := INT_TO_DINT(#Count), Conditions := #Conditions,
+            Report := "FRK_ManualRoute".Report, Execute := #Running, Command := #Requested,
+            ManualOwned := #Owned);
+        "FRK_ManualRoute".Handled := TRUE;
+        IF #Owned THEN
+            "FRK_Modules".Rows[#Index].ManualActive := TRUE;
+            "FRK_Modules".Rows[#Index].ManualCommand := #Requested;
+        END_IF;
+    END_IF;
+    IF "FRK_Modules".Rows[#Index].ManualActive THEN
+        #Running := TRUE;
+        #ActiveCommand := "FRK_Modules".Rows[#Index].ManualCommand;
+    END_IF;
+    #FRK_ModuleTake := #Running;
+END_FUNCTION
+
+// Module side, after FRK_End: end a finished manual command and leave the facts
+// alarm capture needs in the row.
+FUNCTION "FRK_ModuleEnd" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+END_VAR
+BEGIN
+    IF #Core.RegIndex < 1 OR #Core.RegIndex > 16 THEN RETURN; END_IF;
+    IF "FRK_Modules".Rows[#Core.RegIndex].ManualActive AND #Core.Exec <> 1 THEN
+        "FRK_Modules".Rows[#Core.RegIndex].ManualActive := FALSE;
+    END_IF;
+    "FRK_Modules".Rows[#Core.RegIndex].FaultHandled := #Core.FaultHandled;
+END_FUNCTION
+
+// Unit side: release every command in the modules this Unit serves.
+FUNCTION "FRK_ReleaseServed" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Owner : DInt;
+END_VAR
+VAR_TEMP
+    Index : DInt;
+END_VAR
+BEGIN
+    IF "FRK_Registry".Count > 16 THEN RETURN; END_IF;
+    FOR #Index := 1 TO "FRK_Registry".Count DO
+        IF "FRK_ModuleServed"(Owner := #Owner, Index := #Index) THEN
+            "FRK_Modules".Rows[#Index].Release := TRUE;
+        END_IF;
+    END_FOR;
+END_FUNCTION
+
+// Unit side, after its common manual conditions: hand the request to the module
+// it names. The module answers in its own call; FRK_RouteCollect reads the answer.
+FUNCTION "FRK_ManualBusyRelative" : DInt
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Target : DInt;
+END_VAR
+VAR_TEMP
+    Index : DInt;
+END_VAR
+BEGIN
+    #FRK_ManualBusyRelative := 0;
+    FOR #Index := 1 TO "FRK_Registry".Count DO
+        IF #Index <> #Target AND "FRK_Registry".Rows[#Index].Valid
+            AND "FRK_Registry".Rows[#Index].Exec = 1 THEN
+            IF "FRK_ModuleServed"(Owner := #Target, Index := #Index)
+                OR "FRK_ModuleServed"(Owner := #Index, Index := #Target) THEN
+                #FRK_ManualBusyRelative := #Index;
+                RETURN;
+            END_IF;
+        END_IF;
+    END_FOR;
+END_FUNCTION
+
+FUNCTION "FRK_RouteClaim" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Owner : DInt;
+END_VAR
+VAR_IN_OUT
+    Status : "ST_ModuleStatus";
+    Request : "ST_HmiRequest";
+    Report : "ST_ReleaseReport";
+END_VAR
+VAR_TEMP
+    Index : DInt;
+    BusyRelative : DInt;
+END_VAR
+BEGIN
+    // A claim never outlives the Unit scan that made it.
+    "FRK_ManualRoute".Owner := 0;
+    "FRK_ManualRoute".Target := 0;
+    "FRK_ManualRoute".Handled := FALSE;
+    IF #Owner < 1 OR "FRK_Registry".Count > 16 THEN RETURN; END_IF;
+    IF #Request.TargetPath = STRING_TO_WSTRING(#Status.Name) THEN
+        // A Unit takes no manual command of its own.
+        "FRK_ReleaseReason"(Report := #Report, Description := WSTRING#'std.error.unsupportedHmiRequest', Reason := 2008, Path := STRING_TO_WSTRING(#Status.Name), Kind := 4);
+        "FRK_ManualRoute".Owner := #Owner;
+        "FRK_ManualRoute".Handled := TRUE;
+        "FRK_ManualRoute".Report := #Report;
+        RETURN;
+    END_IF;
+    FOR #Index := 1 TO "FRK_Registry".Count DO
+        IF "FRK_ModuleServed"(Owner := #Owner, Index := #Index) THEN
+            IF #Request.TargetPath = STRING_TO_WSTRING("FRK_Modules".Rows[#Index].Name) THEN
+                "FRK_ManualRoute".Owner := #Owner;
+                #BusyRelative := "FRK_ManualBusyRelative"(Target := #Index);
+                IF #BusyRelative > 0 THEN
+                    "FRK_ReleaseReason"(Report := #Report, Description := WSTRING#'std.release.commandOwned',
+                        Reason := 2011, Path := STRING_TO_WSTRING("FRK_Modules".Rows[#BusyRelative].Name), Kind := 4);
+                    "FRK_ManualRoute".Handled := TRUE;
+                ELSE
+                    "FRK_ManualRoute".Target := #Index;
+                    "FRK_ManualRoute".Request := #Request;
+                END_IF;
+                "FRK_ManualRoute".Report := #Report;
+                RETURN;
+            END_IF;
+        END_IF;
+    END_FOR;
+END_FUNCTION
+
+// Unit side, after its children ran: TRUE when a module took the request; the
+// report then carries that module's conditions after the Unit's own.
+FUNCTION "FRK_RouteCollect" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Owner : DInt;
+END_VAR
+VAR_IN_OUT
+    Report : "ST_ReleaseReport";
+END_VAR
+BEGIN
+    #FRK_RouteCollect := FALSE;
+    IF #Owner < 1 OR "FRK_ManualRoute".Owner <> #Owner THEN RETURN; END_IF;
+    IF "FRK_ManualRoute".Handled THEN
+        #Report := "FRK_ManualRoute".Report;
+        #FRK_RouteCollect := TRUE;
+    END_IF;
+    "FRK_ManualRoute".Owner := 0;
+    "FRK_ManualRoute".Target := 0;
+    "FRK_ManualRoute".Handled := FALSE;
+END_FUNCTION
+
+// Unit side: the command catalog of every module this Unit serves, in tree order.
+FUNCTION "FRK_ConfigServed" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Owner : DInt;
+    ReadLevel : DInt;
+    Readable : Bool;
+END_VAR
+VAR_IN_OUT
+    Cursor : "FRK_ConfigCursor";
+    Page : "ST_ConfigPage";
+END_VAR
+VAR_TEMP
+    Index : DInt;
+END_VAR
+BEGIN
+    IF "FRK_Registry".Count > 16 THEN RETURN; END_IF;
+    FOR #Index := 1 TO "FRK_Registry".Count DO
+        IF "FRK_ModuleServed"(Owner := #Owner, Index := #Index) THEN
+            "FRK_ConfigCatalog"(Scope := "FRK_Modules".Rows[#Index].Name, Catalog := "FRK_Modules".Rows[#Index].Catalog,
+                Count := "FRK_Modules".Rows[#Index].CatalogCount, ReadLevel := #ReadLevel, Readable := #Readable,
+                Cursor := #Cursor, Page := #Page);
+        END_IF;
+    END_FOR;
+END_FUNCTION
+
+// Unit side: raise or keep one alarm occurrence per faulted module this Unit
+// serves, with the same rule FRK_AlarmCapture applies to the Unit itself.
+FUNCTION "FRK_CaptureServed" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Owner : DInt;
+END_VAR
+VAR_IN_OUT
+    AlarmLog : "FRK_AlarmLog";
+END_VAR
+VAR_TEMP
+    Index : DInt;
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+BEGIN
+    IF "FRK_Registry".Count > 16 THEN RETURN; END_IF;
+    FOR #Index := 1 TO "FRK_Registry".Count DO
+        IF "FRK_ModuleServed"(Owner := #Owner, Index := #Index) THEN
+            IF "FRK_Registry".Rows[#Index].Exec = 3 THEN
+                #Core.Exec := 3;
+                #Core.FaultHandled := "FRK_Modules".Rows[#Index].FaultHandled;
+                #Core.FaultSlot := "FRK_Modules".Rows[#Index].FaultSlot;
+                #Status.Diagnostic := "FRK_Registry".Rows[#Index].Diagnostic;
+                "FRK_AlarmCapture"(AlarmLog := #AlarmLog, Core := #Core, Status := #Status);
+                "FRK_Modules".Rows[#Index].FaultSlot := #Core.FaultSlot;
+            ELSE
+                "FRK_Modules".Rows[#Index].FaultSlot := 0;
+            END_IF;
+        END_IF;
+    END_FOR;
+END_FUNCTION

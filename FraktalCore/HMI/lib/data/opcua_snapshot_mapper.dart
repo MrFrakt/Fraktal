@@ -1135,10 +1135,12 @@ AlarmEvent? _alarmEvent(Map<String, Object?> values, String prefix,
       AlarmState.values, _integer(values['$prefix/State']), AlarmState.closed);
   if (active && state == AlarmState.closed) return null;
   final reasonCode = _integer(values['$prefix/ReasonCode']);
-  final description = reasonDescriptionKey(
-    reasonCode,
-    _string(values['$prefix/Description']),
-  );
+  final publishedDescription = _string(values['$prefix/Description']);
+  final isEngineeringGate =
+      generatedReasonSymbolByCode[reasonCode] == 'COMMISSIONING_GATE_ACTIVE';
+  final description = isEngineeringGate && publishedDescription.isNotEmpty
+      ? publishedDescription
+      : reasonDescriptionKey(reasonCode, publishedDescription);
   final sourcePath = _string(values['$prefix/SourcePath']);
   if (!active && description.isEmpty && sourcePath.isEmpty) return null;
   final comeAt = _dateTime(values['$prefix/ComeAt']);

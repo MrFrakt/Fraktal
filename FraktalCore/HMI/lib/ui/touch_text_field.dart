@@ -2,9 +2,11 @@
 /// on-screen keyboard when it is enabled (touch panels). When disabled they are
 /// ordinary editable fields, so a desktop with a physical keyboard is unaffected.
 ///
-/// A wrapper is `readOnly` + `showCursor` while the keyboard is enabled, which
-/// keeps the OS soft keyboard from appearing and lets the operator tap to place
-/// the cursor; key presses from the keyboard mutate the controller at the cursor.
+/// While the keyboard is enabled a wrapper asks the platform for no soft
+/// keyboard ([TextInputType.none]), so Android does not raise its own keyboard
+/// over the in-app one; the field stays editable from a physical keyboard and
+/// shows its cursor, and key presses from the in-app keyboard mutate the
+/// controller at the cursor.
 library;
 
 import 'package:flutter/material.dart';
@@ -18,6 +20,20 @@ OnScreenKeyboardController? _keyboardOf(BuildContext context) {
       .dependOnInheritedWidgetOfExactType<KeyboardScope>()
       ?.controller;
 }
+
+/// The keyboard type to request from the platform. While the in-app keyboard
+/// serves the field the platform's own soft keyboard is suppressed: on Android
+/// it otherwise opened a second keyboard a moment later and pushed dialogs up.
+TextInputType? _platformKeyboardType(
+        OnScreenKeyboardController? keyboard, TextInputType? requested) =>
+    keyboard != null && keyboard.enabled ? TextInputType.none : requested;
+
+/// Rebuilds [build] when the keyboard is switched on or off in settings.
+Widget _withKeyboard(OnScreenKeyboardController? keyboard, WidgetBuilder build) =>
+    keyboard == null
+        ? Builder(builder: build)
+        : ListenableBuilder(
+            listenable: keyboard, builder: (context, _) => build(context));
 
 /// A drop-in [TextField] that drives the on-screen keyboard.
 class TouchTextField extends StatefulWidget {
@@ -106,12 +122,14 @@ class _TouchTextFieldState extends State<TouchTextField> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _withKeyboard(_keyboard, _field);
+
+  Widget _field(BuildContext context) {
     return TextField(
       controller: _effective,
       focusNode: _focus,
       decoration: widget.decoration,
-      keyboardType: widget.keyboardType,
+      keyboardType: _platformKeyboardType(_keyboard, widget.keyboardType),
       textInputAction: widget.textInputAction,
       obscureText: widget.obscureText,
       autofocus: widget.autofocus,
@@ -126,8 +144,8 @@ class _TouchTextFieldState extends State<TouchTextField> {
       autofillHints: widget.autofillHints,
       // Deliberately NOT readOnly. The in-app keyboard writes through the shared
       // controller, so the field stays normally editable and a physical keyboard
-      // (or an engineer's USB keyboard on the panel) still works. Desktop Flutter
-      // never raises an OS soft keyboard, so there is nothing to suppress here.
+      // (or an engineer's USB keyboard on the panel) still works. The platform
+      // soft keyboard is suppressed by the keyboard type above instead.
       showCursor: true,
     );
   }
@@ -226,13 +244,15 @@ class _TouchTextFormFieldState extends State<TouchTextFormField> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _withKeyboard(_keyboard, _field);
+
+  Widget _field(BuildContext context) {
     return TextFormField(
       key: widget.key,
       controller: _effective,
       focusNode: _focus,
       decoration: widget.decoration,
-      keyboardType: widget.keyboardType,
+      keyboardType: _platformKeyboardType(_keyboard, widget.keyboardType),
       textInputAction: widget.textInputAction,
       obscureText: widget.obscureText,
       autofocus: widget.autofocus,

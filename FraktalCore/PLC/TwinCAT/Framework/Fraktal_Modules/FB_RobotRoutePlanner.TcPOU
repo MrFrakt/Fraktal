@@ -30,7 +30,7 @@ VAR
     _queue : ARRAY[1..PL_RobotPlanner.MAX_HELPS] OF INT;
     _chain : ARRAY[1..PL_RobotPlanner.MAX_HELPS] OF INT;
     _chainCount : INT;
-    _overflow   : BOOL;   // a route longer than MAX_ROUTE_POINTS was attempted
+    _overflow   : BOOL;   // a route longer than MAX_ROUTE_POINTS, or a corridor past its bound, was attempted
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[// Nothing cyclic: the planner is called on demand.
@@ -76,7 +76,10 @@ IF (FromNest <> 0) AND (ToNest <> 0) THEN
     _direct := rGraph.DirectNest[FromNest, ToNest];
     IF _direct <> 0 THEN
         _M_AddList(_direct, Route);
-        IF _overflow THEN BuildRoute := PL_ModuleReasons.ROBOT_NO_ROUTE; END_IF
+        IF _overflow THEN
+            Route.Count := 0;
+            BuildRoute := PL_ModuleReasons.ROBOT_NO_ROUTE;
+        END_IF
         RETURN;
     END_IF
 END_IF
@@ -100,6 +103,7 @@ IF ToNest <> 0 THEN
     _approachHelp := ResolveHelp(Gripper := Gripper, Nest := ToNest,
         OtherRegion := _M_RegionOf(Gripper, FromNest, FromHelp), Dir := E_HelpRole.APPROACH);
     IF _approachHelp = 0 THEN
+        Route.Count := 0;   // a refused route carries no half-planned departure
         BuildRoute := PL_ModuleReasons.ROBOT_NO_HELP_FOR_NEST;
         RETURN;
     END_IF
@@ -107,6 +111,7 @@ END_IF
 
 // The transit itself.
 IF NOT _M_FindHelpChain(_departHelp, _approachHelp) THEN
+    Route.Count := 0;
     BuildRoute := PL_ModuleReasons.ROBOT_NO_ROUTE;
     RETURN;
 END_IF
@@ -154,7 +159,7 @@ IF (Nest < 1) OR (Nest > PL_RobotPlanner.MAX_NESTS) THEN RETURN; END_IF
 //    EITHER is always legal, so a nest is exit-able the way it was entered
 //    unless its geometry is declared physically one-way.
 _n := 0;
-FOR _i := 1 TO rGraph.NestHelp[Gripper, Nest].Count DO
+FOR _i := 1 TO _M_HelpCount(Gripper, Nest) DO
     IF rGraph.NestHelp[Gripper, Nest].Helps[_i].HelpId <> 0 THEN
         IF (rGraph.NestHelp[Gripper, Nest].Helps[_i].Role = Dir)
         OR (rGraph.NestHelp[Gripper, Nest].Helps[_i].Role = E_HelpRole.EITHER) THEN
@@ -284,6 +289,12 @@ ELSE
 END_IF
 
 // A taught corridor: one point naming the list, for the executor to run here.
+// A step count past the array is configuration that cannot be emitted: refuse the
+// route rather than index past Steps.
+IF (_c.StepCount < 0) OR (_c.StepCount > PL_RobotPlanner.MAX_APPROACH_STEPS) THEN
+    _overflow := TRUE;
+    RETURN;
+END_IF
 IF (_c.StepCount = 0) AND (_c.ListId <> 0) THEN
     _M_AddList(_c.ListId, Route);
     RETURN;
@@ -317,12 +328,33 @@ VAR
 END_VAR]]></Declaration>
         <Implementation>
           <ST><![CDATA[_M_AffinityIndex := 0;
-FOR _i := 1 TO rGraph.NestHelp[Gripper, Nest].Count DO
+FOR _i := 1 TO _M_HelpCount(Gripper, Nest) DO
     IF rGraph.NestHelp[Gripper, Nest].Helps[_i].HelpId = HelpId THEN
         _M_AffinityIndex := _i;
         RETURN;
     END_IF
 END_FOR]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_HelpCount" Id="{dc4bc772-a2e0-4cfe-8c6b-d19a884bf1dc}">
+        <Declaration><![CDATA[// How many affinity entries of this nest can be read. A Count outside the array
+// is configuration nobody can trust, so it reads as no help at all (the route is
+// refused with ROBOT_NO_HELP_FOR_NEST) instead of indexing past Helps.
+METHOD PRIVATE _M_HelpCount : INT
+VAR_INPUT
+    Gripper : INT;
+    Nest    : INT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_M_HelpCount := 0;
+IF (Gripper < 1) OR (Gripper > PL_RobotPlanner.MAX_GRIPPERS)
+    OR (Nest < 1) OR (Nest > PL_RobotPlanner.MAX_NESTS) THEN
+    RETURN;
+END_IF
+IF (rGraph.NestHelp[Gripper, Nest].Count >= 0)
+    AND (rGraph.NestHelp[Gripper, Nest].Count <= PL_RobotPlanner.MAX_HELPS_PER_NEST) THEN
+    _M_HelpCount := rGraph.NestHelp[Gripper, Nest].Count;
+END_IF]]></ST>
         </Implementation>
       </Method>
       <Method Name="_M_RegionOf" Id="{77bc73a7-1e9b-48d3-88cf-dccae190529f}">
@@ -346,7 +378,7 @@ IF (Help >= 1) AND (Help <= PL_RobotPlanner.MAX_HELPS) THEN
 END_IF
 IF (Nest >= 1) AND (Nest <= PL_RobotPlanner.MAX_NESTS)
 AND (Gripper >= 1) AND (Gripper <= PL_RobotPlanner.MAX_GRIPPERS) THEN
-    IF rGraph.NestHelp[Gripper, Nest].Count >= 1 THEN
+    IF _M_HelpCount(Gripper, Nest) >= 1 THEN
         _h := rGraph.NestHelp[Gripper, Nest].Helps[1].HelpId;
         IF (_h >= 1) AND (_h <= PL_RobotPlanner.MAX_HELPS) THEN
             _M_RegionOf := rGraph.HelpRegion[_h];

@@ -13,6 +13,8 @@ import '../domain/connection_settings.dart' show kDefaultThemeIndex;
 import '../domain/types.dart';
 import '../localization/reason_catalog.g.dart';
 import '../content/module_content_controller.dart';
+import '../diagnostics/hmi_log.dart';
+import 'field_notes_controller.dart';
 import '../localization/localization_controller.dart';
 import '../ui/on_screen_keyboard.dart';
 import '../ui/app_theme.dart' show ControlScale, UiMetrics;
@@ -57,6 +59,7 @@ class HmiConfig {
 
 class AppState extends ChangeNotifier {
   final _moduleViews = <String, ModuleViewState>{};
+  final trends = ModuleTrendCache();
 
   ModuleViewState moduleView(String path) =>
       _moduleViews.putIfAbsent(path, ModuleViewState.new);
@@ -65,6 +68,10 @@ class AppState extends ChangeNotifier {
   final HmiConfig config;
   final LocalizationController localization;
   final ModuleContentController content;
+
+  /// Field notes and their media (cluster spec §6, §7). Kept apart from
+  /// [content]: saving a note is not a layout publish.
+  final FieldNotesController notes;
 
   /// Display target captured from the settings that created this repository.
   /// It changes only with a new connection, never with edits in the wizard.
@@ -122,6 +129,7 @@ class AppState extends ChangeNotifier {
     HmiConfig config = const HmiConfig(),
     LocalizationController? localization,
     ModuleContentController? content,
+    FieldNotesController? notes,
     int initialThemeIndex = kDefaultThemeIndex,
     bool initialFloatingKeyboard = true,
     ControlScale initialControlScale = ControlScale.compact,
@@ -135,6 +143,7 @@ class AppState extends ChangeNotifier {
       config,
       resolvedLocalization,
       content ?? ModuleContentController(localization: resolvedLocalization),
+      notes ?? FieldNotesController(),
       initialThemeIndex,
       initialFloatingKeyboard,
       initialControlScale,
@@ -149,6 +158,7 @@ class AppState extends ChangeNotifier {
       this.config,
       this.localization,
       this.content,
+      this.notes,
       int initialThemeIndex,
       bool initialFloatingKeyboard,
       ControlScale initialControlScale,
@@ -175,9 +185,14 @@ class AppState extends ChangeNotifier {
             '${duplicatePaths.join(', ')}');
       }
       forest = byPath.values.toList(growable: false);
-      if (forest.isNotEmpty) {
-        _moduleViews.removeWhere(
-            (path, _) => !forest.any((root) => root.find(path) != null));
+      if (forest.isEmpty) {
+        trends.pauseAll();
+      } else {
+        final present = <String, bool>{};
+        bool exists(String path) => present.putIfAbsent(
+            path, () => forest.any((root) => root.find(path) != null));
+        trends.removeWhere((path, tab, buffer) => !exists(path));
+        _moduleViews.removeWhere((path, _) => !exists(path));
       }
       final selectionVisible = forest.any(
           (root) => selectedPath != null && root.find(selectedPath!) != null);
@@ -193,8 +208,10 @@ class AppState extends ChangeNotifier {
       _syncOnDemandScopes();
       notifyListeners();
     });
+    content.addListener(_pruneTrends);
     _linkSub = repo.linkState().listen((s) {
       link = s;
+      if (s != LinkState.live) trends.pauseAll();
       notifyListeners();
     });
     _busSub = repo.fieldbus().listen((b) {
@@ -221,8 +238,23 @@ class AppState extends ChangeNotifier {
       true; // land on the plant overview (dashboard-first pattern)
   List<ModuleNode> forest = const [];
   String? selectedPath;
-  String? scopedRoot; // null = show whole forest; else single-root scope (3.1a)
+  String? _scopedRoot;
+  // Null shows the entire forest. A scope change retires local chart data.
+  String? get scopedRoot => _scopedRoot;
+  set scopedRoot(String? path) {
+    if (path != _scopedRoot) trends.clear();
+    _scopedRoot = path;
+  }
   final Set<String> expanded = {};
+
+  /// Roots the operator folded. A root starts open, so it is tracked by the
+  /// opposite set from [expanded].
+  final Set<String> collapsedRoots = {};
+
+  /// Whether the tree shows [path]'s children. A root is open until folded.
+  bool isExpanded(String path) => rootOf(path)?.path == path
+      ? !collapsedRoots.contains(path)
+      : expanded.contains(path);
   bool railCollapsed = false;
   int themeIndex; // index into kThemes (app_theme.dart); see kDefaultThemeIndex
 
@@ -248,7 +280,12 @@ class AppState extends ChangeNotifier {
   AccessSession get session =>
       rootOf(selectedPath ?? '')?.access ?? const AccessSession();
 
-  void select(String path) {
+  void select(String path, {String? tabId}) {
+    if (tabId != null) {
+      final view = moduleView(path);
+      view.selectedTabId = tabId;
+      view.navigationRevision++;
+    }
     selectedPath = path;
     showOverview = false;
     _syncOnDemandScopes();
@@ -328,6 +365,18 @@ class AppState extends ChangeNotifier {
       title: title,
       query: () => repo.releaseReportAction(unitPath, action),
     );
+  }
+
+  /// Explain an unavailable authored action without querying a missing target.
+  void showLocalReleaseReason(String title, String reason) {
+    _releaseTimer?.cancel();
+    _releaseTimer = null;
+    final report = ReleaseReport(false, [ReleaseReason(reason, ReleaseKind.other)]);
+    _releaseQuery = () async => report;
+    releaseTitle = title;
+    releaseReport = report;
+    releaseLoading = false;
+    notifyListeners();
   }
 
   bool get releasePanelVisible => _releaseQuery != null;
@@ -416,8 +465,7 @@ class AppState extends ChangeNotifier {
     final seen = <String>{};
     final out = <AlarmEvent>[];
     for (final event in allActiveEvents) {
-      if (generatedReasonSymbolByCode[event.reasonCode] !=
-          'COMMISSIONING_GATE_ACTIVE') continue;
+      if (!isCommissioningGateReason(event.reasonCode)) continue;
       if (seen.add(event.description)) out.add(event);
     }
     return out;
@@ -443,13 +491,24 @@ class AppState extends ChangeNotifier {
       repo.acknowledgeConfigRestore(rootPath);
 
   void toggleExpand(String path) {
-    expanded.contains(path) ? expanded.remove(path) : expanded.add(path);
+    final set = rootOf(path)?.path == path ? collapsedRoots : expanded;
+    set.contains(path) ? set.remove(path) : set.add(path);
     notifyListeners();
   }
 
   void toggleRail() {
     railCollapsed = !railCollapsed;
     notifyListeners();
+  }
+
+  void _pruneTrends() {
+    trends.removeWhere((path, tabId, buffer) {
+      final node = rootOf(path)?.find(path);
+      if (node == null) return forest.isNotEmpty;
+      final tab = content.tabsFor(path, const ModuleTabCapabilities(),
+          typeKey: node.typeKey).where((item) => item.id == tabId).firstOrNull;
+      return tab?.controls.any(buffer.matches) != true;
+    });
   }
 
   void scopeTo(String? rootPath) {
@@ -480,6 +539,37 @@ class AppState extends ChangeNotifier {
   }
 
   /// Toggle the floating on-screen keyboard. Persisted alongside the theme.
+  /// Cluster spec §2: an ADMIN on this panel switches camera capture; the
+  /// change is logged with user and time and saved with the panel settings,
+  /// never with the customization bundle.
+  bool setMediaCaptureEnabled(bool enabled) {
+    if (session.level != AccessLevel.admin) return false;
+    if (notes.captureEnabled == enabled) return true;
+    notes.captureEnabled = enabled;
+    hmiLog('settings: media capture ${enabled ? 'enabled' : 'disabled'} by '
+        '${session.user.isEmpty ? 'admin' : session.user} at '
+        '${DateTime.now().toUtc().toIso8601String()}');
+    notifyListeners();
+    _onUiPrefsChanged?.call();
+    return true;
+  }
+
+  /// The panel's media quota (cluster spec §6.4), ADMIN only, logged.
+  bool setMediaQuotaMiB(int mib) {
+    if (session.level != AccessLevel.admin) return false;
+    final bytes = mib * 1024 * 1024;
+    if (bytes == notes.quotaBytes) return true;
+    notes.configure(
+        panelId: notes.panelId,
+        quotaBytes: bytes,
+        captureEnabled: notes.captureEnabled);
+    hmiLog('settings: media quota set to $mib MiB by '
+        '${session.user.isEmpty ? 'admin' : session.user}');
+    notifyListeners();
+    _onUiPrefsChanged?.call();
+    return true;
+  }
+
   void setFloatingKeyboard(bool enabled) {
     if (floatingKeyboard == enabled) return;
     floatingKeyboard = enabled;
@@ -490,6 +580,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    content.removeListener(_pruneTrends);
     _releaseTimer?.cancel();
     _sub.cancel();
     _linkSub.cancel();

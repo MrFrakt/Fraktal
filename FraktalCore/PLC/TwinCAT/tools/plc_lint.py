@@ -130,13 +130,24 @@ METHOD_IMPL = re.compile(r"<Implementation>.*?<!\[CDATA\[(.*?)\]\]>.*?</Implemen
                          re.S | re.I)
 CASE_BLOCK = re.compile(r"\bCASE\b.*?\bEND_CASE\b", re.S | re.I)
 WIDE_STRING_DECL = re.compile(
-    r"\b([A-Za-z_]\w*)\s*:\s*STRING\s*\(\s*(\d+)\s*\)", re.I)
+    r"\b((?:[A-Za-z_]\w*\s*,\s*)*[A-Za-z_]\w*)\s*:\s*"
+    r"(?:ARRAY\s*\[[^\]]*\]\s*OF\s*)?W?STRING\s*[(\[]\s*(\d+)\s*[)\]]", re.I)
 WIDE_RETURN = re.compile(
     r"\bMETHOD\s+(?:(?:" + FB_QUALIFIER + r")\s+)*([A-Za-z_]\w*)\s*:\s*"
-    r"STRING\s*\(\s*(\d+)\s*\)", re.I)
+    r"W?STRING\s*[(\[]\s*(\d+)\s*[)\]]", re.I)
 STRING_FUNCTION_CALL = re.compile(
-    r"\b(CONCAT|LEN|FIND|MID|LEFT|RIGHT|INSERT|DELETE|REPLACE)\s*\(", re.I)
-ST_STRING_LITERAL = re.compile(r"'(?:\$.|[^'$])*'")
+    r"\b(W?(?:CONCAT|LEN|FIND|MID|LEFT|RIGHT|INSERT|DELETE|REPLACE))\s*\(", re.I)
+ST_STRING_LITERAL = re.compile(r"'(?:\$.|[^'$])*'|\"(?:\$.|[^\"$])*\"")
+# A comment, or a string literal that must survive comment stripping: `'http://x'`
+# is a literal, not a `//` comment.
+ST_COMMENT_OR_LITERAL = re.compile(
+    r"'(?:\$.|[^'$\n])*'|\"(?:\$.|[^\"$\n])*\"|\(\*.*?\*\)|//[^\n]*", re.S)
+ACTION_BLOCK = re.compile(r"<Action\s+Name=\"([^\"]+)\"[^>]*>(.*?)</Action>", re.S | re.I)
+PROPERTY_BLOCK = re.compile(r"<Property\s+Name=\"([^\"]+)\"[^>]*>(.*?)</Property>",
+                            re.S | re.I)
+ACCESSOR_BLOCK = re.compile(r"<(Get|Set)\b[^>]*>(.*?)</\1>", re.S | re.I)
+CASE_KEYWORD = re.compile(r"\b(CASE|END_CASE)\b", re.I)
+NESTING_KEYWORD = re.compile(r"\b(IF|END_IF|CASE|END_CASE|ELSE)\b", re.I)
 STANDARD_STRING_MAX = 255
 ENUM_BLOCK = re.compile(
     r"\bTYPE\s+[A-Za-z_]\w*\s*:\s*\((.*?)\)\s*[A-Za-z_]\w*\s*;",
@@ -426,8 +437,9 @@ def _outimm_diagnostic(path: Path, text: str) -> list[Finding]:
 
 def _wide_names(declaration: str) -> set[str]:
     code = _without_comments(declaration)
-    names = {m.group(1).lower() for m in WIDE_STRING_DECL.finditer(code)
-             if int(m.group(2)) > STANDARD_STRING_MAX}
+    names = {name.strip().lower() for m in WIDE_STRING_DECL.finditer(code)
+             if int(m.group(2)) > STANDARD_STRING_MAX
+             for name in m.group(1).split(",")}
     names |= {m.group(1).lower() for m in WIDE_RETURN.finditer(code)
               if int(m.group(2)) > STANDARD_STRING_MAX}
     return names
@@ -453,15 +465,28 @@ def _wide_string_calls(path: Path, text: str) -> list[Finding]:
     outer = OUTER_IMPL.search(text)
     if outer:
         units.append(("body", members, outer.group(1), outer.start(1)))
-    for method in METHOD_BLOCK.finditer(text):
-        block = method.group(2)
+    # Methods, actions and property accessors each carry their own body; an
+    # accessor also sees the property's declared type through its own name.
+    scopes = [(m.group(1), m.group(2), m.start(2)) for m in METHOD_BLOCK.finditer(text)]
+    scopes += [(m.group(1), m.group(2), m.start(2)) for m in ACTION_BLOCK.finditer(text)]
+    for prop in PROPERTY_BLOCK.finditer(text):
+        for accessor in ACCESSOR_BLOCK.finditer(prop.group(2)):
+            scopes.append((f"{prop.group(1)}.{accessor.group(1)}", accessor.group(2),
+                           prop.start(2) + accessor.start(2)))
+        head = re.search(r"<Declaration><!\[CDATA\[(.*?)\]\]>", prop.group(2), re.S)
+        if head:
+            typed = re.search(r"\bPROPERTY\s+(?:\w+\s+)*?([A-Za-z_]\w*)\s*:\s*"
+                              r"W?STRING\s*[(\[]\s*(\d+)", head.group(1), re.I)
+            if typed and int(typed.group(2)) > STANDARD_STRING_MAX:
+                members = members | {typed.group(1).lower()}
+    for unit, block, start in scopes:
         declaration = re.search(r"<Declaration><!\[CDATA\[(.*?)\]\]>", block, re.S)
         implementation = METHOD_IMPL.search(block)
         if not implementation:
             continue
         local = _wide_names(declaration.group(1)) if declaration else set()
-        units.append((method.group(1), members | local, implementation.group(1),
-                      method.start(2) + implementation.start(1)))
+        units.append((unit, members | local, implementation.group(1),
+                      start + implementation.start(1)))
     for unit, wide, code, offset in units:
         if not wide:
             continue
@@ -490,8 +515,69 @@ def _skipped(path: Path) -> bool:
 
 
 def _without_comments(text: str) -> str:
-    text = re.sub(r"\(\*.*?\*\)", "", text, flags=re.S)
-    return re.sub(r"//[^\n]*", "", text)
+    """Drop comments, keeping string literals and every line break.
+
+    Literals are matched first, so `'http://x'` stays a literal instead of
+    opening a `//` comment that swallows the rest of the line. A block comment
+    leaves its newlines behind so line numbers taken from the result still
+    point at the source line.
+    """
+    def keep(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if token.startswith(("'", '"')):
+            return token
+        return "\n" * token.count("\n")
+    return ST_COMMENT_OR_LITERAL.sub(keep, text)
+
+
+class _Span:
+    """A CASE block found by nesting, shaped like the `re.Match` it replaces."""
+
+    def __init__(self, code: str, start: int, end: int) -> None:
+        self._code, self._start, self._end = code, start, end
+
+    def start(self) -> int:
+        return self._start
+
+    def end(self) -> int:
+        return self._end
+
+    def group(self, index: int = 0) -> str:
+        return self._code[self._start:self._end]
+
+
+def _case_blocks(code: str) -> list[_Span]:
+    """Every CASE..END_CASE, each closed by its OWN END_CASE.
+
+    A lazy regex closes an outer CASE at the first inner END_CASE, which both
+    cuts the outer block short and hides the inner one. Literals are blanked
+    first so a quoted `CASE` cannot open a block.
+    """
+    masked = ST_STRING_LITERAL.sub(lambda m: " " * len(m.group(0)), code)
+    blocks: list[_Span] = []
+    stack: list[int] = []
+    for keyword in CASE_KEYWORD.finditer(masked):
+        if keyword.group(1).upper() == "CASE":
+            stack.append(keyword.start())
+        elif stack:
+            blocks.append(_Span(code, stack.pop(), keyword.end()))
+    return sorted(blocks, key=lambda span: span.start())
+
+
+def _case_has_own_else(block: str) -> bool:
+    """True when the CASE itself has an ELSE, not an IF or CASE nested in it."""
+    masked = ST_STRING_LITERAL.sub(lambda m: " " * len(m.group(0)), block)
+    opening = CASE_KEYWORD.search(masked)
+    depth = 0
+    for keyword in NESTING_KEYWORD.finditer(masked, opening.end() if opening else 0):
+        word = keyword.group(1).upper()
+        if word in ("IF", "CASE"):
+            depth += 1
+        elif word in ("END_IF", "END_CASE"):
+            depth -= 1
+        elif depth == 0:
+            return True
+    return False
 
 
 def _first_declaration(text: str) -> str:
@@ -539,11 +625,18 @@ def _has_default_then_guard(code: str, block: re.Match[str]) -> bool:
     return guard is not None
 
 
+# Every authored project a user builds from or reads as an example. The starter
+# was outside this set, so the rules never saw the code a new project is copied
+# from. The core demo (Fraktal_Demo) stays out until its unit carries the D1
+# four-structure contract (IMPLEMENTATION_NOTES §187).
+SHIPPING_PARTS = {"Framework", "Fraktal_Press_Demo", "Fraktal_Starter"}
+
+
 def _shipping(path: Path) -> bool:
     parts = set(path.parts)
     if "scaffold" in parts or "Fraktal_Tests" in parts:
         return False
-    return "Framework" in parts or "Fraktal_Press_Demo" in parts
+    return bool(parts & SHIPPING_PARTS)
 
 
 def _normalize_enum_name(name: str) -> str:
@@ -747,8 +840,8 @@ def lint_repository(roots: list[Path]) -> list[Finding]:
         if not _shipping(path):
             continue
         code = _without_comments(text)
-        for block in CASE_BLOCK.finditer(code):
-            if re.search(r"\bELSE\b", block.group(0), re.I):
+        for block in _case_blocks(code):
+            if _case_has_own_else(block.group(0)):
                 continue
             if _has_default_then_guard(code, block):
                 continue
@@ -763,7 +856,7 @@ def lint_repository(roots: list[Path]) -> list[Finding]:
         if not _shipping(path):
             continue
         code = _without_comments(text)
-        for block in CASE_BLOCK.finditer(code):
+        for block in _case_blocks(code):
             if not re.search(r"(?m)^\s*'[^'\r\n]*'\s*:", block.group(0)):
                 continue
             findings.append(Finding(
@@ -817,7 +910,8 @@ def lint_repository(roots: list[Path]) -> list[Finding]:
             continue
         if not _shipping(path):
             continue
-        text = texts[path]
+        # A token named only in a comment is not a step record or a transition.
+        text = _without_comments(texts[path])
         # A chart-language body (SFC/LD/FBD) is not the ST skeleton: its runtime
         # owns the transition, so `CASE _step OF` and M_Advance are the wrong
         # things to demand. It still has to honour the §6.10 contract — carry the

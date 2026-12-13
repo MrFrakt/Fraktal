@@ -11,7 +11,18 @@ VAR
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[ft  := Tc2_Utilities.F_GetSystemTime();
-sec := (ft - 116444736000000000) / 10000000;    // -> seconds since 1970-01-01 (UTC)
+// A clock before 1970 (an unset RTC) underflowed the unsigned subtraction and
+// produced a plausible-looking date decades away. It reads as the epoch instead,
+// the value every consumer already treats as "no time"; past DT's range it holds
+// at the last representable second rather than wrapping.
+IF ft < 116444736000000000 THEN
+    sec := 0;
+ELSE
+    sec := (ft - 116444736000000000) / 10000000;    // -> seconds since 1970-01-01 (UTC)
+END_IF
+IF sec > 16#FFFFFFFF THEN
+    sec := 16#FFFFFFFF;
+END_IF
 F_Now := DWORD_TO_DT(ULINT_TO_DWORD(sec));]]></ST>
     </Implementation>
   </POU>

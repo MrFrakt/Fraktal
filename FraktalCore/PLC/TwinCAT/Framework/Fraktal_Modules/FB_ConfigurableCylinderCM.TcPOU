@@ -176,7 +176,20 @@ OutImm.AtWork := (ParCfg.WorkSensorCount > 0) AND _M_PosArrived(Work := TRUE);
 _tDiscH(IN := _M_PosSplit(Work := FALSE), PT := ParCfg.DiscrepancyTime);
 _tDiscW(IN := _M_PosSplit(Work := TRUE),  PT := ParCfg.DiscrepancyTime);
 IF (_tDiscH.Q OR _tDiscW.Q) AND (_exec <> E_ExecState.ERROR) THEN
+    // The sensors no longer say where the cylinder is: the drive is withdrawn to
+    // the configured safe state BEFORE faulting, so an ERROR never leaves the
+    // coil that was driving it energized. A move in progress ends here too.
+    _M_SafeOutputs(AllowEnergize := TRUE);
+    _drive.M_Reset();
     _M_FaultN(PL_ModuleReasons.CYL_DISCREPANCY, 'std.error.cylinderSensorDiscrepancy');
+END_IF
+// S9.3 - an interlock lost while no command runs (after DONE, or idle) leaves no
+// coil energized that the safe state would not hold, and nothing comes back by
+// itself when it returns: only a new command drives again. Nothing is ENERGIZED
+// here - an interlock loss must never start motion - so a coil is only dropped.
+// While BUSY, dispatch holds the move instead (S6.1).
+IF (NOT Intlk.AllOk) AND (_exec <> E_ExecState.BUSY) THEN
+    _M_SafeOutputs(AllowEnergize := FALSE);
 END_IF
 
 // resolve position (AtHome/AtWork already AND-combined)
@@ -198,18 +211,42 @@ END_IF]]></ST>
 METHOD PROTECTED OnAbort : DINT]]></Declaration>
       <Implementation>
         <ST><![CDATA[OnAbort := SUPER^.OnAbort();
-IF NOT __ISVALIDREF(_hal) THEN
+_drive.M_Reset();
+_M_SafeOutputs(AllowEnergize := TRUE);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_SafeOutputs" Id="{ef362d38-8383-4f67-9c60-ec29b5e15fc2}">
+      <Declaration><![CDATA[// The configured safe state (DeenergizeOnAbort / SafePosOnAbort), written ONCE for
+// abort, a discrepancy fault and a lost interlock. AllowEnergize = FALSE never
+// turns a coil ON: it only drops the outputs the safe state would not hold, so a
+// condition that is LOST cannot start a stroke towards the safe position.
+METHOD PRIVATE _M_SafeOutputs
+VAR_INPUT
+    AllowEnergize : BOOL;
+END_VAR
+VAR
+    work, home : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF NOT __ISVALIDREF(_hal) THEN
     RETURN;
 END_IF
 IF ParCfg.DeenergizeOnAbort THEN
-    _hal.ToWorkOut := FALSE;
-    _hal.ToHomeOut := FALSE;
+    work := FALSE;
+    home := FALSE;
 ELSIF ParCfg.SafePosOnAbort = E_CylinderPosition.WORK THEN
-    _hal.ToWorkOut := TRUE;  _hal.ToHomeOut := FALSE;
+    work := TRUE;
+    home := FALSE;
 ELSE
-    _hal.ToWorkOut := FALSE; _hal.ToHomeOut := NOT ParCfg.SingleActing;
-END_IF]]></ST>
-      </Implementation>
+    work := FALSE;
+    home := NOT ParCfg.SingleActing;
+END_IF
+IF AllowEnergize THEN
+    _hal.ToWorkOut := work;
+    _hal.ToHomeOut := home;
+ELSE
+    _hal.ToWorkOut := _hal.ToWorkOut AND work;
+    _hal.ToHomeOut := _hal.ToHomeOut AND home;
+END_IF]]></ST></Implementation>
     </Method>
     <Method Name="SetAreaSafe" Id="{c7a095d4-41be-46fd-ac44-180ddbc37b9b}">
       <Declaration><![CDATA[// Core §7.2/§7.2.1 — the application supplies this type's area/process interlock,
@@ -279,12 +316,35 @@ ELSE
     _M_TagCommand(Id := 1, Label := 'std.command.toHome');
     toWork := FALSE;
 END_IF
+IF NOT __ISVALIDREF(_hal) THEN
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.deviceConnectionNotConfigured');
+    RETURN;
+END_IF
 IF NOT Intlk.AllOk THEN
+    // S6.1 HELD, not a fault - the FB_CylinderCM rule. Losing an interlock mid-
+    // stroke is expected operator behaviour (a released enable is the designed
+    // way to stop), so the outputs are withdrawn by the same permit and the move
+    // waits; it resumes from step 10 when the condition returns, which re-drives
+    // the output and gives MoveTimeout a full window. Faulting forced an operator
+    // reset for a condition nobody broke.
     _hal.ToWorkOut := FALSE;
     _hal.ToHomeOut := FALSE;
+    _drive.M_Reset();
+    _tMove(IN := FALSE);
+    _tSettle(IN := FALSE);
     d := Intlk.Diagnostic;
     d.SourcePath := _name;
-    _M_FaultDiag(d);
+    _M_HoldDiag(Diag := d);
+    _step := 10;
+    RETURN;
+END_IF
+// Both positions reported at once is impossible: judged during the move as well
+// as idle, so a wiring fault on the TARGET sensors cannot read as a finished
+// stroke. The outputs are withdrawn before faulting.
+IF OutImm.AtHome AND OutImm.AtWork THEN
+    _M_SafeOutputs(AllowEnergize := TRUE);
+    _drive.M_Reset();
+    _M_FaultN(PL_ModuleReasons.CYL_POS_IMPLAUSIBLE, 'std.error.cylinderPositionImplausible');
     RETURN;
 END_IF
 n := SEL(toWork, ParCfg.HomeSensorCount, ParCfg.WorkSensorCount);   // sensors on the TARGET position

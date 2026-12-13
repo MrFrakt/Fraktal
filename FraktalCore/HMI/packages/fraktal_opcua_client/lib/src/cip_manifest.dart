@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'cip_read_coherence.dart';
+import 'cip_template.dart';
 
 const _limit = 100000;
 const _typeColumns = {
@@ -105,6 +106,73 @@ void _require(bool condition, String message) {
 bool _int(Object? value, int low, int high) =>
     value is int && value >= low && value <= high;
 bool _name(Object? value) => value is String && _identifier.hasMatch(value);
+
+final _crcTable = List<int>.generate(256, (entry) {
+  var value = entry;
+  for (var bit = 0; bit < 8; bit++) {
+    value = (value >> 1) ^ ((value & 1) == 0 ? 0 : 0xedb88320);
+  }
+  return value;
+}, growable: false);
+
+/// IEEE CRC-32, with the same unsigned result as Python zlib.crc32.
+String cipCrc32(List<int> raw) {
+  var crc = 0xffffffff;
+  for (final byte in raw) {
+    _require(byte >= 0 && byte <= 255, 'Invalid CRC image byte.');
+    // Unsigned: on the web, bitwise operands are signed 32-bit, and `>>`
+    // would sign-extend once the top bit is set.
+    crc = (crc >>> 8) ^ _crcTable[(crc ^ byte) & 255];
+  }
+  return ((crc ^ 0xffffffff) & 0xffffffff)
+      .toRadixString(16).padLeft(8, '0').toUpperCase();
+}
+
+/// V6.13 derived DINTs outside the digest: the revision derived from it (D7)
+/// and the fragment revision the controller bumps at runtime (D8).
+const cipNativeDerived = ['ConfigRevision', 'FragmentRevision'];
+
+/// V6.13 D7/D8: exclude ContentHash storage and the derived revision DINTs.
+/// Every offset and the string's complete padded storage come from Templates.
+String cipNativeDigest(List<int> raw, int handle, Map<int, CipTemplate> templates) {
+  final header = templates[handle];
+  _require(header != null && raw.length == header.byteSize,
+      'Native image differs from its Template size.');
+  final hashes = header!.members.where((m) => m.name == 'ContentHash').toList();
+  final derived = [
+    for (final name in cipNativeDerived) header.members.where((m) => m.name == name).toList()
+  ];
+  _require(hashes.length == 1 && hashes.single.isStructure && !hashes.single.isArray &&
+      hashes.single.info == 0 &&
+      derived.every((d) => d.length == 1 && d.single.code == 0xc4 && d.single.info == 0),
+      'Invalid native digest exclusions.');
+  final hash = hashes.single;
+  final text = templates[hash.handle];
+  final width = text?.stringByteCapacity;
+  _require(text != null && width != null && width > 0 &&
+      text.byteSize == ((width + 7) ~/ 4) * 4 &&
+      text.members[0].code == 0xc4 && text.members[0].info == 0 && text.members[0].offset == 0 &&
+      text.members[1].code == 0x20c2 && text.members[1].offset == 4,
+      'Native digest requires one exact StringFamily.');
+  final spans = [
+    (hash.offset, hash.offset + text!.byteSize),
+    for (final d in derived) (d.single.offset, d.single.offset + 4),
+  ];
+  for (var i = 0; i < spans.length; i++) {
+    _require(spans[i].$1 >= 0 && spans[i].$2 <= raw.length,
+        'Native digest exclusions overlap or exceed the image.');
+    for (var j = i + 1; j < spans.length; j++) {
+      _require(spans[i].$2 <= spans[j].$1 || spans[j].$2 <= spans[i].$1,
+          'Native digest exclusions overlap or exceed the image.');
+    }
+  }
+  final image = Uint8List.fromList(raw);
+  for (final (start, end) in spans) {
+    image.fillRange(start, end, 0);
+  }
+  return cipCrc32(image);
+}
+
 Object? _freeze(Object? value) {
   if (value is Map)
     return Map<String, Object?>.unmodifiable(
@@ -168,13 +236,39 @@ final class CipManifest {
         'TypeAnnotationsCapacity'
       });
 
-  factory CipManifest.fromPhysical(Map<String, Object?> record) {
+  factory CipManifest.fromImage(Uint8List raw, int handle, CipTemplateDecoder decoder) {
+    final record = Map<String, Object?>.from(decoder.decode(handle, raw) as Map);
+    return CipManifest.fromPhysical(record, imageDigest: record['SchemaMinor'] == 13
+        ? cipNativeDigest(raw, handle, decoder.templates) : null);
+  }
+
+  factory CipManifest.fromPhysical(Map<String, Object?> input, {String? imageDigest}) {
+    final record = Map<String, Object?>.from(input);
     final minor = record['SchemaMinor'];
     _require(
-        (const {4, 5, 6, 7, 8, 10, 11, 12}.contains(minor) && minor is int) &&
+        (const {4, 5, 6, 7, 8, 10, 11, 12, 13}.contains(minor) && minor is int) &&
             record['Magic'] == 0x46524b36,
         'Unsupported canonical manifest.');
     final version = minor as int;
+    if (version == 13) {
+      bool empty(Object? value) => value == '' || value == false || value == 0 ||
+          value is List && value.every(empty) || value is Map && value.values.every(empty);
+      for (final key in record.keys.toList()) {
+        if (!key.endsWith('Count')) continue;
+        final name = key.substring(0, key.length - 5);
+        if (!record.containsKey('${name}Capacity')) continue;
+        final count = record[key], capacity = record['${name}Capacity'];
+        final rows = record[name] ?? const [];
+        _require(count is int && capacity is int && count >= 0 && count <= capacity &&
+            capacity <= _limit && rows is List && rows.length == capacity,
+            'Invalid V6.13 table count/capacity.');
+        _require((rows as List).skip(count as int).every(empty),
+            'V6.13 rows past Count must be empty.');
+        record['${name}Capacity'] = count;
+        if (count == 0) { record.remove(name); }
+        else { record[name] = rows.take(count).toList(); }
+      }
+    }
     final expected = <String>{
       'Magic',
       'SchemaMajor',
@@ -196,7 +290,7 @@ final class CipManifest {
       _require(
           _int(count, minimum, maximum) && capacity == count && capacity is int,
           'Invalid $name allocation.');
-      if ((count as int) > 0 || always) expected.add(name);
+      if ((count as int) > 0 || always && version != 13) expected.add(name);
       final rows = record[name] ?? const [];
       _require(rows is List && rows.length == count,
           'Invalid $name physical count.');
@@ -235,28 +329,28 @@ final class CipManifest {
             always: true),
       if (version >= 8)
         'readServices':
-            table('ReadServices', _readServiceColumns, 1, 1024, always: true),
+            table('ReadServices', _readServiceColumns, version == 13 ? 0 : 1, 1024, always: true),
       if (version >= 10)
         'ownerReadBindings':
             table('OwnerReadBindings', _ownerColumns, 1, 1024, always: true),
       if (version >= 11)
         'hostServiceBindings': table(
-            'HostServiceBindings', _hostColumns, 1, 1024,
+            'HostServiceBindings', _hostColumns, version == 13 ? 0 : 1, 1024,
             always: true),
     };
     _require(
         _sameKeys(record, expected), 'Unexpected canonical manifest member.');
-    return CipManifest.fromNormalized(normalized);
+    return CipManifest.fromNormalized(normalized, imageDigest: imageDigest);
   }
 
-  factory CipManifest.fromNormalized(Map<String, Object?> input) {
+  factory CipManifest.fromNormalized(Map<String, Object?> input, {String? imageDigest}) {
     // Own a deep copy: caller mutation must not change negotiated publication.
     final d = Map<String, Object?>.from(jsonDecode(jsonEncode(input)) as Map);
     final minor = d['schemaMinor'];
     _require(
         d['schemaMajor'] == 6 &&
             minor is int &&
-            const {4, 5, 6, 7, 8, 10, 11, 12}.contains(minor) &&
+            const {4, 5, 6, 7, 8, 10, 11, 12, 13}.contains(minor) &&
             d['valid'] == true &&
             d['truncated'] == false &&
             _int(d['publicationStage'], 2, 0x7fffffff) &&
@@ -457,7 +551,7 @@ final class CipManifest {
     }
     if (version >= 8) {
       final roots = <String>{}, products = <String>{};
-      for (final row in table('readServices', _readServiceColumns, 1, 1024)) {
+      for (final row in table('readServices', _readServiceColumns, version == 13 ? 0 : 1, 1024)) {
         _require(
             row['Kind'] == 1 &&
                 row['Version'] == 1 &&
@@ -487,7 +581,12 @@ final class CipManifest {
         'CommitSymbol',
         'ReplySymbol'
       ];
-      for (final row in table('hostServiceBindings', _hostColumns, 1, 1024)) {
+      for (final row in table('hostServiceBindings', _hostColumns, version == 13 ? 0 : 1, 1024)) {
+        // H-29 (owner, 2026-12-02): V6.13 keeps LegacyContentHash empty, and
+        // the host services key their revision and cursor on it, so a native
+        // record publishes no host-service binding until a later minor does.
+        _require(version != 13,
+            'A V6.13 manifest publishes no host-service bindings.');
         _require(
             _hostColumns.difference(_hostText).every((k) => row[k] is int) &&
                 _hostText.every((k) => row[k] is String) &&
@@ -630,12 +729,12 @@ final class CipManifest {
     final legacy = d['legacyContentHash'], digest = d['contentHash'];
     _require(
         legacy is String &&
-            RegExp(r'^[A-F0-9]{16}$').hasMatch(legacy) &&
+            (version == 13 ? legacy.isEmpty : RegExp(r'^[A-F0-9]{16}$').hasMatch(legacy)) &&
             digest is String &&
-            RegExp(r'^[A-F0-9]{64}$').hasMatch(digest),
+            RegExp(version == 13 ? r'^[A-F0-9]{8}$' : r'^[A-F0-9]{64}$').hasMatch(digest),
         'Invalid manifest digest format.');
     _require(
-        cipSha256(utf8.encode(cipCanonicalJson(body))).toUpperCase() ==
+        (version == 13 ? imageDigest : cipSha256(utf8.encode(cipCanonicalJson(body))).toUpperCase()) ==
                 digest &&
             d['configRevision'] ==
                 (int.parse((digest as String).substring(0, 7), radix: 16) == 0

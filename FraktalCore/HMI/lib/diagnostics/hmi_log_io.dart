@@ -2,25 +2,15 @@ library;
 
 import 'dart:io';
 
+import '../content/hmi_data_dir_io.dart';
+
 /// Rotated past this so a panel that runs for months keeps a bounded file.
 const int _maxBytes = 1024 * 1024;
 
 final String logPath = () {
-  final env = Platform.environment;
   // `flutter test` must not write into the operator's real log.
-  if (env.containsKey('FLUTTER_TEST')) return '';
-  final String base;
-  if (Platform.isWindows) {
-    base = env['APPDATA'] ?? env['LOCALAPPDATA'] ?? Directory.current.path;
-  } else if (Platform.isMacOS) {
-    base =
-        '${env['HOME'] ?? Directory.current.path}/Library/Application Support';
-  } else {
-    base = env['XDG_CONFIG_HOME'] ??
-        '${env['HOME'] ?? Directory.current.path}/.config';
-  }
-  final sep = Platform.pathSeparator;
-  return '$base${sep}Fraktal${sep}HMI${sep}hmi.log';
+  if (Platform.environment.containsKey('FLUTTER_TEST')) return '';
+  return hmiDataFile('hmi.log').path;
 }();
 
 bool _ready = false;

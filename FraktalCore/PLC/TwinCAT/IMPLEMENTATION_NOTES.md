@@ -553,14 +553,14 @@ signal tower mapping (§8.13 — the training station has no tower and the HMI h
 scripted vision/reader child (§3.15.1a — worthwhile, but it needs its own review of the AUTO
 chain's quality path: NOK counting, REWORK routing, and the §3.16 verdict source).
 
-## 49. Nexeed reference comparison: sub-sequence extraction and §4.2 folders (2026-07-16)
+## 49. Reference comparison: sub-sequence extraction and §4.2 folders (2026-07-16)
 
-A Bosch Nexeed reference export (`NexeedReferenceOnly/REF1_Plc.xml`, ~140k lines) was reviewed for
+A third-party reference PLC export (~140k lines) was reviewed for
 code grouping and distribution. Its architecture maps almost one-to-one onto Fraktal contracts
 (the map is recorded in `AGENTS.md`), which validated two things Fraktal already prescribes and
 exposed two places the reference implementation did not practice them.
 
-**Adopted 1 — shared sub-sequences (Nexeed `SqS_*` ≈ new `_M_Seq<Name>` methods).** The press
+**Adopted 1 — shared sub-sequences (reference `SqS_*` ≈ new `_M_Seq<Name>` methods).** The press
 triplicated the ram-up→door-open→slide-outside motion chain across HOME and CHANGEOVER. It is now
 ONE reviewable `_M_SeqEstablishLoadPosition(BaseStepNo)` sub-sequence with a private `_seqStep`,
 called from both mode chains; the `BaseStepNo` window keeps per-mode step identity for the §6.9 walk
@@ -568,16 +568,16 @@ and the §8.11.4 profiler, and the changeover's "repeat position" decision reset
 HOME/CHANGEOVER step labels merged into shared `project.step.pressSafePosition*` keys. Behavior,
 scan counts (±1), and the press suite's assertions are unchanged.
 
-**Adopted 2 — §4.2 folder tree in the press application.** The demo was flat; Nexeed's per-location
+**Adopted 2 — §4.2 folder tree in the press application.** The demo was flat; the reference's per-location
 folders are exactly the spec's instance-tree layout. The project now ships `00_System/` (MAIN, raw
 I/O + safety GVLs, hardware driver, domain coordinator, output authority, sim plant) and
 `01_PneumaticPress/` (recipe catalog, approved I/O catalog, fieldbus publication GVL); the plcproj
 includes were repointed. Library projects keep their artifact-type folders — §4.2 governs
 applications, where the instance tree exists.
 
-**Noted, not adopted:** Nexeed's `Unit`+`Extension` pairs and `*Addon` plugins are composition-over-
+**Noted, not adopted:** the reference's `Unit`+`Extension` pairs and `*Addon` plugins are composition-over-
 inheritance seams; Fraktal deliberately uses base-class inheritance + §3.14 hooks + `I_EventSink`
-(§2.2 single-sourced lifecycle) — no change. Nexeed models TWO workpiece contexts per station
+(§2.2 single-sourced lifecycle) — no change. The reference models TWO workpiece contexts per station
 (`...Wp1/Wp2` part-event addons); Fraktal's Unit publishes one `Part : ST_PartContext`. Multi-
 workpiece stations are recorded as an open Part I §3.16 consideration, not silently bolted on.
 
@@ -670,16 +670,16 @@ a work-drift plus one starved excursion.
 
 `FB_Timing_Tests` extends to the new markers/ring and the published Expected guard.
 
-## 53. Ownership/sequence/release refinement from the Nexeed comparison (2026-07-16)
+## 53. Ownership/sequence/release refinement from the reference comparison (2026-07-16)
 
-The deeper review of `NexeedReferenceOnly/REF1_Plc.xml` separated reusable architecture ideas from
+The deeper review of the reference export separated reusable architecture ideas from
 vendor-specific implementation form. Part I §4.2 now makes ownership primary and distinguishes an
 application instance tree from a reusable type library. §6.7 defines three chain roles—Unit mode,
 module command, and owner-private sub-sequence—with one owner/step writer, an acyclic call graph, a
 promotion rule to EM, and a requirement that private-chain progress stay in the caller's step record.
 §7.2.1/§7.8 preserve condition provenance through common + mode/function-specific layering and keep
 future step waits out of the Start frontier. The non-normative decision record is
-`Specification/Reports/NEXEED_REFERENCE_INSIGHTS.md`.
+the reference insight note.
 
 One Core defect became visible under that rule: `ReleaseReportStart()` appended a concrete Unit's
 `_M_AppendInterlocks`, while `Start()` independently checked only framework state. A Unit could thus
@@ -698,7 +698,7 @@ replaced by the same `_M_SeqEstablishLoadPosition` already used by HOME/CHANGEOV
 `01_PneumaticPress/Recipes` and `01_PneumaticPress/Io`. Published PLC instance names and OPC UA paths
 did not change.
 
-Deliberately not adopted: Nexeed Unit+Extension duplication, per-step wrappers, opaque summed release
+Deliberately not adopted: the reference's Unit+Extension duplication, per-step wrappers, opaque summed release
 booleans, direct raw-global coupling, PLC-authored HMI visibility, and ordinary-PLC safety
 bridge/muting authority. Those conflict with Fraktal O1/O3/O7 and remain owned by base hooks, condition
 records, the generic HMI, and certified safety respectively.
@@ -786,7 +786,7 @@ archives because this workstation does not have the TwinCAT XAE compiler install
 
 The first SFC conversion incorrectly compiled the press Unit and its HOME/AUTO/CHANGEOVER charts into
 `Fraktal_Modules`. That made station behavior look reusable and hid the normal project extension point.
-The Nexeed reference and Core §4.2 both point to ownership-first application engineering instead.
+The reference export and Core §4.2 both point to ownership-first application engineering instead.
 
 `FB_PressDemoUnit`, its three native SFCs, their deterministic generator, and
 `FB_PressDemoRelease` now live under `Examples/Fraktal_Press_Demo/01_PneumaticPress`. The Release component
@@ -847,7 +847,7 @@ caller-supplied step-number window projects detailed progress through the normal
 project mode or shared motion chain remains an ST state machine; the generator deterministically emits the
 complete step-owned SFC set.
 
-Core §5.5/§6.8, Part II TC3 §3.5, the Nexeed insight note, the press documentation, and `AGENTS.md` now
+Core §5.5/§6.8, Part II TC3 §3.5, the reference insight note, the press documentation, and `AGENTS.md` now
 state that a token-only SFC plus external `CASE ActiveStep` is not a conforming claimed SFC implementation.
 The press application advances to `0.1.0.4`; the aggregate Tests project advances to `0.1.0.3` because it
 links the changed application sequence interface and charts.
@@ -856,11 +856,11 @@ links the changed application sequence interface and charts.
 
 Section 60 made every press SFC action own its real step logic, but each generated chart still carried
 its own host-interface copy, eleven per-step transition Booleans, per-step exit actions, and one
-`I_PressDemoSequenceHost` that existed only because the framework had no sequence base. The Nexeed
+`I_PressDemoSequenceHost` that existed only because the framework had no sequence base. The reference
 reference does this once in `OpconSfcChain` (`_retVal := OK` + `ExecuteUnit(...)`), and Part I §6.8(a)
 already PROMISED a provided shared step-chain base. This section delivers it.
 
-Core additions: `E_StepResult` (NONE/ADVANCE/JUMP1..3 — the Fraktal spelling of Nexeed's OK/JUMPx,
+Core additions: `E_StepResult` (NONE/ADVANCE/JUMP1..3 — the Fraktal spelling of the reference's OK/JUMPx,
 integrated with §6.10 branch rules), `I_SequenceHost` (the once-per-framework bridge to protected Unit
 services; `FB_UnitBase` implements it, replacing the press-private interface verbatim, plus
 `M_SequenceStopPending`/`M_SequenceStopNow`), and `FB_SequenceBase`: `M_Attach`, `M_Step` (step record +
@@ -884,7 +884,7 @@ aggregate tests, and the Unit's Setup passes `THIS^` as `I_SequenceHost`. Genera
 keep their §6.5 spacing; step-name keys unchanged except the merged drive steps
 (`pressRamUp`/`pressDoorOpen`/`pressSlideInside`/`pressDoorClose`/`pressRamDown`).
 
-Declined from Nexeed, deliberately: raw `BinIo` access inside sequence actions (violates §10.2.1 —
+Declined from the reference, deliberately: raw `BinIo` access inside sequence actions (violates §10.2.1 —
 Fraktal actions still drive children only through the §6.1 handshake), `OpconSetTimeout/CheckTimeout`
 step pairs (Fraktal timeouts live in the module's ParCfg per §6.1, and stall detection is the §6.9
 walk), and per-step `IndexInfoLine` enum juggling (the step record + condition records already name the
@@ -1129,7 +1129,7 @@ pinned-build CI compile (§1.5) would have caught at commit time.
 ## 70. Hardware Control-On adapter for a relay-safety machine (no TwinSAFE) (2026-07-23)
 
 The physical press deployment turned out to have **no safety controller**: safety
-is a hardwired Bosch/Nexeed N54 D2 "Control On" relay chain (Pilz-style). But
+is a hardwired N54 D2 "Control On" relay chain (Pilz-style). But
 `FB_PressIoDriver.M_ReadInputs` read the six safety-status values straight from
 the `GVL_PressSafety` `AT %I*` aliases, which were designed to be **linked to
 evaluated TwinSAFE results**. With no TwinSAFE to write them, they stayed FALSE,
@@ -1141,10 +1141,10 @@ real driver did not.
 
 Fix: `FB_PressControlOnCircuit` (new, in `00_System`) reconstructs the six
 read-only status mirrors from the **raw relay/sensor process image** —
-`_000K910A` E-stop mirror, `_101B201A` door-closed, `_101S101/102` two-hand,
-and crucially `_000K911_Y32` (the relay-chain **Control On feedback**) as the
+the E-stop mirror, the door-closed and two-hand input signals,
+and the relay-chain **Control On feedback** as the
 `SafePneumaticPermit`. Per N54 D2, the Main/Safety-Valve and Safety-Door add-ons
-already reset `EnableControlOn` on air/guard errors, so K911_Y32 subsumes air +
+already reset `EnableControlOn` on air/guard errors, so the relay-chain feedback subsumes air +
 guard monitoring; the adapter only ANDs in the E-stop mirror + bus-valid for
 defense in depth. `FB_PressIoDriver` owns the adapter (it remains the sole
 `GVL_PressIO` consumer) and gained a `BusOk` input; `MAIN` supplies it from a new
@@ -1352,7 +1352,7 @@ one-line `M_Run()` calls, while the application behavior remains solely in the
 three `FB_SequenceBase` POUs. A Press TcUnit case starts HOME twice in the same
 mode to guard the finite-chain restart behavior.
 
-This is the deliberate Fraktal distillation of the useful Nexeed transition
+This is the deliberate Fraktal distillation of the useful reference transition
 idea, not an import of `Unit+Extension`, `OnInitHierarchy`, or a second
 mode-release Boolean. Composition stays in `Setup`, first-scan work stays in
 `OnInit`, mode release remains the authoritative `ST_ReleaseReport`, and mode
@@ -1452,7 +1452,7 @@ released the two-hand button mid-stroke. The machine hard-locked: no action at t
 panel cleared it, and HOME — the sequence that exists to recover the machine — was
 blocked by the fault it would have recovered from.
 
-Read off the live PLC (`ads://5.132.128.188.1.1:851`) before changing anything:
+Read off the live PLC (`ads://<press-target NetId>:851`) before changing anything:
 
 ```
 PneumaticPress/Execute       = true        <- run command STILL asserted
@@ -1546,7 +1546,7 @@ place by the same permit; the reset clears the **latch**, never the **condition*
 and `FB_FaultRecovery_Tests.Reset_never_bypasses_a_live_condition` pins that by
 resetting with the air still missing and asserting `Start` stays refused, the live
 condition is still named, and no output is restored. The press safety authority
-remains the hardwired Bosch/Nexeed N54 D2 relay chain (§9.8,
+remains the hardwired N54 D2 relay chain (§9.8,
 `SAFETY_AND_CONTROL_POWER_PROFILE.md`); the standard PLC is not a safety function.
 
 Deliberate non-changes, recorded so they are not "fixed" blindly:
@@ -2248,7 +2248,7 @@ structural only; the next XAE build remains the authority.
 Building the SFC rendition of the AUTO chart surfaced a real gap: `M_Advance`
 clears `_retVal` as part of committing the transition, which is correct when
 `M_Advance` *is* the transition (ST), but leaves nothing to clear it when the
-SFC/LD/FBD runtime owns the transition. The Nexeed reference drives its charts
+SFC/LD/FBD runtime owns the transition. The reference export drives its charts
 exactly this way — step actions assign `_retVal := OK` / `JUMP1` /
 `CheckUnitDone(...)`, and transitions are expressions such as `_retVal = OK` and
 `(_retVal = OK) AND (_retVal2 = OK)`.
@@ -2640,7 +2640,7 @@ integer-state-machine form — one rung per state, `[EQ(_step, N)]──(A<N>_Ac
 with the action keeping its `M_Advance` because the rungs do not evaluate
 transitions. `FB_LD_PressDemoAuto` is not created here: an `<LD>` body is a
 serialized object graph and there is **no LD example anywhere** to derive it from —
-none in this repository and none in the Nexeed reference, which is entirely ST and
+none in this repository and none in the reference export, which is entirely ST and
 SFC. Synthesising one would be inventing a whole schema with no compiler to check
 it. The SFC arrived the same way: the empty chart shell was created in XAE first,
 after which filling and binding it was mechanical.
@@ -2968,7 +2968,7 @@ The two new TcUnit suites have never executed — the XAE download is their firs
 
 ## 110. Derived state flags — §3.12 (2026-08-04)
 
-Reading the Nexeed reference next to the press demo turned up a real modelling error
+Reading the reference export next to the press demo turned up a real modelling error
 in ours. `OutCmd.Homed` was set by the HOME sequence and by CHANGEOVER, and cleared at
 the start of AUTO. That is a **latch**, and a latch only a sequence can clear: jog an
 axis off the reference position in MANUAL and the Unit goes on reporting `Homed` with
@@ -6271,3 +6271,755 @@ by the preceding receipt; neither their authored source nor either installed
 library changed. The procedure is Specification/Guides/TC3_NATIVE_FORCE_ACCEPTANCE.md;
 raw phase/configuration snapshots and exact-runner JUnit results are in
 Specification/Evidence/2026-11-11_TC3_LiveForceAcceptance.md and its receipt.
+
+
+## 179. Native three-module starter and inherited composite services (2026-11-11)
+
+Core **0.26.10.0**, Modules **0.18.0.2**. The new `Starter/` application owns
+`FB_CellUnit` and `FB_PusherEM`, composing the library `FB_CylinderCM` as
+`Cell.Pusher.Cylinder`. Its separate StarterTests solution links the shipping
+Cell objects. It has one 10 ms task, MANUAL boot, HOME, repeated AUTO PUSH cycles,
+a synthetic nameplate, one DEFAULT model and an explicitly annunciated simulation
+constant. Physical I/O is unlinked and its driver writes no physical outputs in
+simulation. This is the starting checkpoint; illustrated tutorials and the
+second-person clean-machine gate follow separately.
+
+Building it exposed framework responsibilities that project code must not repeat
+(Core objectives O1/O9):
+
+- **Registered EM children run automatically.** `FB_EquipmentModuleBase.OnCyclic`
+  calls the composite tick after SUPER. The composite resets a hidden guard per
+  cyclic call, so existing EM overrides that still call `_M_TickChildren` do not
+  execute a child twice. UnitBase retains its sequence-scan-reset-before-children
+  order. A project writes no mandatory per-scan child glue.
+- **Composite abort releases the subtree.** Composite OnAbort and OnAbortInError
+  call SUPER first, then the existing recursive command-release service. A BUSY
+  child receives its own abort hook immediately; Execute drops so its inherited
+  terminal-state reset can finish. Functional outputs withdraw on that call;
+  derived Busy outputs refresh on the child's next cyclic call.
+- **Consecutive steps preserve their duration.** Previously the cursor was
+  overwritten when the next row was recorded without an idle scan. The old row's
+  LastDuration stayed zero. RecordSequenceStep now saves the departing cursor's
+  PLC-measured elapsed time before changing its row. The existing no-longer-touched
+  branch sweep still closes a leg that ends without a successor.
+- **Awaited faults mark the owning row.** UnitBase now routes awaited first-out
+  adoption through the existing sequence-raise service. The main-line cursor
+  selects the row, so a concurrent leg recorded last cannot receive its mark.
+  Reason, source and text remain the awaited module's diagnostic.
+
+The starter EM retains the cylinder's fault command until the inherited reset
+releases it, preserving the failed module for inspection. Reset clears the
+command/event latches; AUTO still requires consistent retracted feedback. The
+cylinder Setup requests the empty initial model, so its provider registration is
+an empty-model fallback. Pusher's own record and the offered product model are
+DEFAULT. Registering only DEFAULT for CylinderCM caused a real RECIPE_INVALID at
+Setup; the native gate caught it before acceptance.
+
+The native gates validate Core/Modules **358 tests / 54 suites**, Starter **9 / 1**
+and the existing Press integration **9 / 2**, all zero failures on the isolated
+4026.24 x64 usermode runtime. Starter checks include EM command timing, completed
+step duration, fault-row marking, one-reset HOME/AUTO recovery and immediate abort
+of descendant work. The live HMI test uses the production ADS repository and exact
+three-module discovery. See the dated `2026-11-11_TC3_Starter` evidence receipt for
+source identities, complete checks, artifacts and qualification limits.
+
+## 180. TwinCAT starter 0.2.0 configuration and manual routing (2026-11-21)
+
+Core 0.26.11.0 checks command conflicts in the registered composite tree.
+Both manual routing paths refuse a busy ancestor or descendant. A READY
+module with Execute already asserted reserves the branch before the next
+scan, and the axis accounts for a held jog it accepted before that scan.
+Manual release queries identify the blocking instance. Other registered
+branches remain independent. The active model can also be selected for
+configuration when its editable record belongs to a child and the root
+has no model record.
+
+Modules 0.18.1.0 registers Cylinder MoveTimeout as a station value.
+An accepted edit belongs to the instance and survives recipe reload.
+The inherited validator enforces its range and the cylinder checks its
+existing settle and minimum-output timing constraints. The starter's Pusher
+publishes Dwell for DEFAULT and writes accepted edits back to that recipe.
+A recipe store refusal restores the live value.
+
+The starter simulation branch reads the Hold and Abort injections before
+the Cell scan. StarterTests exercises Hold, manual exclusion, configuration
+write-back and shelving expiry. This entry records the source changes.
+See the dated evidence for the scope of measured acceptance.
+
+## 181. One HMI operator reset recovers a faulted Unit (2026-11-22)
+
+Core 0.26.12.0. An operator reset that arrived through the HMI mailbox left the
+Unit READY but still blocked: a MANUAL_RESET event sat in WAIT_RESET ("awaiting
+reset") and Start was refused until a second reset. `FB_UnitBase.OnCyclic` serves
+the mailbox before its section 8.3(c) fault capture, while `FB_ModuleBase.Cyclic` runs the
+Execute-drop reset at the top of the scan. In the reset scan the Unit was therefore
+still in ERROR when the capture ran, and `_faultEvt` had just been cleared by
+`_M_RecoverState`, so the capture raised the closed fault again; the next scan the
+drop made the Unit READY and `Gone()` parked that new event in WAIT_RESET.
+
+`_M_RecoverState` now also sets `_faultAnswered`, which keeps the capture from
+re-raising for the rest of that scan only. It is cleared after the capture every
+scan, so a cause that is still live next scan re-raises as before (the alarm
+log's "closing a still-live cause is self-correcting" rule is unchanged).
+
+The existing reset tests (StarterTests S7, the Press fault-recovery suite,
+`FB_SequenceRaise_Tests`) call `OperatorReset()` between scans, where the drop runs
+first, so they could not see this. `FB_SequenceRaise_Tests.Hmi_reset_recovers_with_one_request`
+resets through `HmiRequest` and asserts no blocking event in the reset scan and the
+next. Found by the starter's illustrated HMI walkthrough (step 027). Modules is
+rebuilt against it as 0.18.1.1 (revision: no change of its own).
+
+## 182. The starter carries AUTO in ST, SFC and ladder (2026-11-23)
+
+Starter 0.2.2. `FB_SFC_CellAuto` and `FB_LD_CellAuto` render the same three steps as
+`FB_CellAuto` (0 -> 100 -> 999 -> 100), so the public tree has a chart and a ladder
+chain to read and to photograph; until now only the private press bench had either.
+`FB_CellUnit.AUTO_SEQUENCE_LANGUAGE` (a `VAR CONSTANT` of the project's own
+`E_RenditionLanguage`) selects which one the Cell runs; ST stays the default. A real
+station carries one rendition per chain. `check_consistency` parity proves the ladder
+has the ST chain's steps, transitions and writes to the pusher. `StarterTests` gains
+`FB_StarterRendition_Tests`: two cells, one per rendition, each run HOME and ten AUTO
+cycles through a test-only `FB_CellRenditionProbe` that swaps `_M_SequenceAuto`.
+
+The chart was cloned from the press chart and cut down to three steps; the rungs were
+declared with `ld_rung_gen.py`. Both were read back with `sfc_dump.py`/`ld_dump.py`,
+opened in XAE, and the chart was saved from XAE. Two findings:
+
+- **A project with an SFC chart must reference `Tc2_System`.** Without it a correct,
+  editor-loadable chart fails with `Unknown type: 'SFCStepType'` and a cascade of
+  `C0018 'N100.t' is no valid assignment target`. The press bench and the test projects
+  already referenced it, which is why the cascade was attributed only to malformed
+  chart XML before. `Fraktal_Starter.plcproj` now references `Tc2_System`.
+- **XAE 4026 ignores a 4024-format SFC settings block.** The chart's `SFCProperty`
+  copied from the press (IecSfc `3.4.2.0`) was not applied: the Properties window showed
+  *Use default SFC settings = True*, and the build warned `C0373: Use of SFC flag
+  variable 'SFCReset' is disabled`. Setting *Use default SFC settings* to False and
+  *SFC Flags > SFCReset* to *Use* in the Properties window, then saving, wrote the 4026
+  block (IecSfc `4.4.0.0`) and the warning went away. Set SFC flags in XAE, never by
+  copying the block between files.
+
+## 183. A model set loads, never as per-field writes to the running record (2026-11-27)
+
+Core 0.26.13.0; Modules is rebuilt against it as 0.18.1.2 (revision: no change of its
+own). Until now `LoadConfigSet` refused every `PAR_CFG` set (section 3.8b said "applied
+through the changeover transaction", and this build had no such path). Core 3.8b now
+separates the two cases, and `_M_LoadModelSet` implements them:
+
+- **Another model.** The set is staged into that model's record through the model view
+  that editing another model already uses (`_M_OpenModelView`, section 149), every record
+  through its owning typed handler, and saved with `I_RecipeStore.Save`. Nothing running
+  changes and `CHANGEOVER` does not apply. This is `_M_LiveApply`'s start-up path with
+  the operator's per-value levels checked (`Restoring := FALSE`).
+- **The running model.** It also needs `CHANGEOVER`, checked before anything moves (READY
+  is already a set-operation gate). The model's STORED record is loaded into a new
+  `_modelUndo` buffer and copied into `_modelBuf`; the set is staged into that copy and
+  saved; then `SetModel(Model)` performs a same-model changeover. The live record is
+  never written field by field.
+
+**Why the activation is checked.** `FB_UnitBase` does not reload its registered model
+region at a changeover; the concrete Unit's `PrepareRecipe` does (the press loads
+`PRESS_RECIPE_KEY` from the same provider it registers as model data). A Unit whose
+changeover does not load that record would commit the old values while the load
+reported success. So after `SetModel` every registered value of the root's model record
+is read back from the live record and from the staged copy (`_M_ModelValuesTaken`,
+through `_M_ConfigValueText` and the model view) and compared. Values, not bytes: a
+first draft compared the regions with `MEMCMP`, which a `CommitRecipe` that copies field
+by field can fail on padding or the bytes after a STRING's terminator while every value
+was taken. On a refused changeover or a mismatch the undo copy is saved back and the
+load is refused naming the model. The undo copy is the stored record, not the live one,
+because for such a Unit the two differ; restoring from live would overwrite the stored
+record with stale values. If even that save fails (it was just made under the same
+model, key and size, so only a provider changed meanwhile can do it), a
+`CONFIG_PERSIST_FAILED` maintenance event says so. The buffer costs
+`MAX_MODEL_DATA_BYTES` (1 KB) per root Unit, excluded from OPC UA like `_modelBuf`.
+
+**One revision step.** A changeover advances `ConfigRev` itself, so `LoadConfigSet`
+does not advance it again after an activated model set. A changeover that ran but
+whose values were not taken leaves the step in place: the running record may have
+changed either way.
+
+**What a model set may carry.** Only the root's model record, all of it. Every capture
+now states which walk it is (`_M_CaptureInto`/`_M_CaptureConfig` gained `ModelOnly`,
+passed at every call), because the first draft assumed the validation capture was
+model-only and it was not. That walk included every child's `PAR_CFG`, so on a root
+whose children carry recipe values (the press: each cylinder's `MoveTimeout`) a
+root-only set failed the count, while a set carrying a child's value passed and was
+applied to the RUNNING child - no view is ever open on a child. Now:
+
+- the load validates against the model-only walk, so a child's value or a station value
+  matches nothing and is refused by name, and `_M_OwnsModelRecord` checks every record
+  lands in the root's own region;
+- `SaveConfigSet` and `ExportCurrentConfig` write a `PAR_CFG` set from the same
+  model-only walk, so a saved or exported model set is one its load accepts. On the press
+  that drops the cylinders' values from a model set; they were never loadable, and a
+  child's recipe follows the child's own changeover;
+- the live documents, their restore, the catalog guard (`ModelCapacity := 0` when a
+  `PAR_CFG` value lies outside the root's region) and `CreateModel` keep the whole walk.
+  The live documents are what keeps a child's recipe value across a restart, and
+  documents already persisted must still restore after an upgrade.
+
+Tests: `FB_ModelData_Tests` gains six, over `FB_ProbeRecipeUnit` (a probe whose
+changeover loads its record, as a station's does), the existing `FB_ProbeModelUnit`
+(whose changeover does not) and `FB_ProbeRecipeChildUnit` (the recipe probe over
+`FB_ProbeRecipeCM`, a child with a recipe value of its own). Another model's set lands
+only in its record; the running model's set is applied through a changeover; a station
+value in a model set is refused by name; without `CHANGEOVER` the running model's set is
+refused; a Unit that cannot activate the new record changes nothing; and beside a
+child's recipe value a root-only set loads while a set carrying the child's value is
+refused by name and leaves the running child alone (fails on the first draft).
+`FB_ConfigSet_Tests`'s refusal test is renamed for what it still proves: a set for a
+model the root does not offer is refused. Core/Modules 360 -> 366 tests, 54 suites.
+
+## 184. The HMI panel registry (Core 0.27.0.0, 2026-12-07)
+
+HMI cluster SPEC section 3 (planning/2026-12-07-hmi-cluster), Release 2 phase P5.1/P5.2.
+A PLC keeps one table of the HMI panels that take part in a cluster (only cluster
+panels have a row, owner decision Q15). `FB_PanelRegistry` (Connectivity) is declared
+in the composition root beside the roots, like `FB_LineData`, and attached with
+`SetPanelRegistry(pRegistry, Owner)`. Exactly one root owns it: only that root's
+mailbox takes `REGISTER_PANEL` (39), `REMOVE_PANEL` (40) and `PANEL_HEARTBEAT` (41),
+under its `ACCESS_POLICY`, and only that root services the table's storage. Every
+attached root publishes the table as `Panels : ST_HmiPanels`. A second owner is
+refused at `SetPanelRegistry` and, like no owner at all, stands as a configuration
+event (`std.error.panelRegistryOwner`, reason `NONE`, AUTO_RESET) on every attached
+root from the first scan.
+
+**No new gate.** The trust decision reuses `ACCESS_POLICY` (review C4):
+`E_GatedAction` and `ST_AccessPolicy` are unchanged, so the persistent `Policy`
+keeps its layout (52 B on the runtime) and no download reinitializes it. The caller
+decides the level with `Access.Permits` and passes it in; a refusal for want of it
+goes through `PermitsLogged` so the denial is audited. None of the three kinds calls
+`RecordActivity`, so a 60 s heartbeat never keeps an idle session alive. A register
+or remove that changed a row is audited; a heartbeat never is.
+
+**Arguments.** Fixed-order ASCII fields separated by `|` in the existing request
+strings, split by a byte loop (`_M_Split`/`_M_Take`) every brand can write; a field
+that is missing, extra or longer than its column is refused with
+`std.error.panelArgumentInvalid`, never cut. Identifiers are lowercase UUIDs, keys and
+hashes 64 lowercase hex characters, addresses letters, digits, `.`, `-` and `:`. Flags
+bit 0 (ClusterUpdate) is reserved and refused; bit 1 `PeerServiceUp` is advisory;
+bits 2 and 3 (`ViaGateway`, `StaticEntry`) are gated. A heartbeat changes only the
+address, port, content hash, `PeerServiceUp` and `LastSeen` of a non-static row and
+takes the gated bits from the row. An identical registration of a non-static row is
+treated as a heartbeat, so a panel restarting needs no login.
+
+**Retention: one image on the medium, not a PERSISTENT table.** SPEC section 3.5 named
+a `VAR PERSISTENT` table plus the medium. The table is kept like the user table
+(section 160, 163): one CRC-protected image document (`ST_HmiPanelImageV1`, magic
+`FRKP`) on the project's `I_PersistMedium` (`M_UseMedium`), else its own file medium
+in the Boot directory under `FraktalPanels_<CRC of the instance path>`. Carrying the
+same rows in a PERSISTENT variable as well would be two sources for one fact, and the
+medium is the one the project chooses. A restore is whole or nothing; a loss is
+announced once under `<owner>.Panels` (`std.error.panelRegistryRestoreLost`), and a
+write that fails raises `CONFIG_PERSIST_FAILED` until one succeeds. A heartbeat that
+moves nothing but `LastSeen` is written at most once a day.
+
+**Deviation: `Panels` is always published.** SPEC section 3.4 says a station with no
+registry publishes no `Panels` member. A TwinCAT FB cannot publish a member
+conditionally, so every root publishes `Panels`; without a registry it is empty with
+`OwnerPath = ''`, which the HMI reads as no registry. The owner's path is published
+by the owning root each scan, after the mailbox, so a request's answer and its row
+arrive in the same scan.
+
+Measured on UmRT_Default (3.1.4026.24): `ST_HmiPanel` 284 B (ten leaves),
+`ST_HmiPanels` with 8 rows 2,360 B, `ST_HmiPanelImageV1` 2,292 B,
+`FB_PanelRegistry` 9,016 B. Tests: `FB_PanelRegistry_Tests`, 12 tests. Core/Modules
+366 -> 378 tests, 54 -> 55 suites. Core 0.26.13.0 -> 0.27.0.0 (a published member on
+every root), Modules 0.18.1.2 -> 0.18.1.3 (repinned, unchanged).
+
+**Review of PR 37 (2026-12-08), before release, so still 0.27.0.0.** Four corrections.
+`M_ClaimOwner` takes the claiming root (`pOwner := THIS`) and remembers the winner, so
+a composition root that runs its setup again stays the one owner instead of counting
+as a second and leaving a conflict standing; another root is still refused. A restored
+image is held to the request rules for the address and port as well, so a
+checksummed row on port 0 or with a malformed address restores nothing and is
+announced as a loss. `PANEL_HEARTBEAT` no longer drops a held import piece or an
+open export cursor: it is another panel's background traffic on the same mailbox, not
+a step of this client's transfer. A boot read the medium cannot answer is announced
+as `std.error.storageUnreadable`, as `FB_AccessManager` does for the user table,
+rather than as a failed save. Tests: `FB_PanelRegistry_Tests` 12 -> 15, one each in
+`FB_Handover_Tests` (export cursor) and `FB_ConfigSet_Tests` (an assertion inside the
+existing import-pieces test); `FB_ProbeFailingMedium` is the test fixture for a medium
+that never answers. Core/Modules 378 -> 382 tests, 55 suites.
+
+## 185. Bug hunt Wave 1: motion, safety and output retention (Modules 0.18.2.0, 2026-12-08)
+
+An external eight-pass audit of `FraktalCore/PLC/TwinCAT/` reported 22 Critical and 42
+High findings in three waves. Its commit (`2280e9a27`) is not in this repository, so
+every Wave 1 Critical was checked against `main` at `eca5bc2c7` by reading the code; all
+ten reproduce there. Wave 1 is the `Fraktal_Modules` part. Modules 0.18.1.3 -> 0.18.2.0
+(patch: behaviour changes, no published or persistent layout changes). The Core/Modules
+tests, the Press bench and CoreDemo are repinned; the starter and StarterTests stay on
+0.18.1.3 because the tutorial captures in progress show that pin, and `FB_CylinderCM`
+(the starter's cylinder) is deliberately not changed here.
+
+**`FB_AxisCM`.** `MC_Stop` was triggered with `Execute := TRUE` and never released, which
+in Tc2_MC2 keeps the axis in Stopping, so every later move, home or jog was refused and a
+second abort could not stop it again. `WithdrawOutputs` now raises one edge, `OnCyclic`
+polls the stop to Done/Error/CommandAborted and releases `Execute`, and step 10 of every
+motion waits while a stop is pending. A held move withdraws at the onset only, so a held
+axis does not cycle through Stopping. `WithdrawOutputs` also drops `_moveRelFb`. A held
+`MOVE_REL`/`STEP_*` latches its absolute end position when it starts and resumes with
+the distance that is left; it used to re-apply the full distance from wherever the hold
+stopped it. `PrepareRecipe` judges the speed-scale band of the STAGED record: judging
+the live `ParCfg` accepted a bad record and then refused every later changeover. The
+command and its parameters are latched on the first dispatch of a command
+(`_M_Dispatch` wraps the device logic, now `_M_DispatchLatched`), and the caller's
+inputs are put back after the scan so a value written for the next command is kept.
+
+**`FB_RobotCM`.** `_tMove` was started in step 10 and never called again, so
+`MoveTimeout`/`HomeTimeout` were dead; it now runs every scan of step 20 and restarts
+after a hold. Motion is withheld (HELD) in step 10 while an interlock is lost, instead of
+being issued and interrupted a scan later. Once a request is out (step 20), a refusal of
+the validation ladder stops the arm first (`_M_Refuse` -> `_M_FaultStopped`). The safety
+alias stops only POWER_ON and motion; RECONNECT, POWER_OFF, REQUEST_MODE and SET_* are
+how a station recovers from a lost alias and are no longer faulted by it. Command and
+`ParCmd` are latched as in the axis.
+
+**Jog, axis and robot.** The jog gate read last scan's `Busy`, so a command accepted this
+scan and a jog both drove for one scan; it reads `_exec` now. A jog starts only on a scan
+a request arrived: a refused request stayed armed for `JogTimeout` and moved the axis or
+arm by itself when the blocker cleared.
+
+**`FB_StaubliVal3Connector`.** A status reply that left the controller before a queued
+SPD/MOV was sent set `MotionBusy` FALSE, and the robot CM completed a move the controller
+had not received; STA no longer touches `_busy` while requests wait. A command refused
+(`ERR`) or unanswered purges what waits behind it except ABT, INT and `PWR,0`, so a MOV
+queued after a refused SPD no longer goes out without its speed ceiling. A non-OK STA
+reply is the poll's, not the command's: it updates nothing and is never a first-out.
+
+**`FB_AnalogOutputCM`.** The area condition is defined at Setup (as `FB_CylinderCM` does),
+so `SetAreaSafe(Ok := FALSE, DescriptionKey := '')` gates. Whether a SET uses the manual
+target is reset on every command edge. A NaN target is refused with the band check.
+
+**`FB_AnalogInputCM`.** `_M_AdjustmentPlausible` refuses an invalid `ParCfg` itself, so no
+caller can divide by a zero span (an FPU exception that stops the task). A raw value that
+is not finite publishes invalid. The published manual MEASURE is consumed by dispatch.
+
+**`FB_PowerGroupCM`.** A POWER_ON feedback timeout withdraws the enable request and
+requires a deliberate rearm; every command starts its feedback window afresh, and abort
+resets the timer. An unbound HAL is no longer dereferenced.
+
+**`FB_SeparatorCM`.** A hold in steps 30-50 (the released carrier has already left the
+stopper) resumes where it was; rewinding to step 10 re-opened the stopper and released a
+second carrier. Both timers are reset on hold, abort and every command edge.
+
+**`FB_ConfigurableCylinderCM`.** A lost interlock during a stroke is HELD (outputs off,
+resume from step 10), the `FB_CylinderCM` rule, instead of a fault. A sensor discrepancy
+and both positions reported during a stroke withdraw to the configured safe state
+(`_M_SafeOutputs`, the abort policy written once) before faulting. A lost interlock while
+no command runs drops any coil the safe state would not hold and never energizes one.
+
+**`FB_ClampEM`.** `OutImm.Clamped/Unclamped` are derived from the cylinders every scan.
+A child fault releases and withdraws both cylinders, so an already finished partner is
+not left energized and no `Abort` input stays latched; a child aborted from outside
+aborts the clamp instead of leaving step 20 waiting for ever.
+
+**Held for the owner.** `FB_CylinderCM` output retention (both-sensors fault, interlock
+lost after DONE, `RestoreOutputs` after abort/error) is in the starter, whose tutorial
+captures are being taken; it waits for the owner's go.
+
+**Tests.** Seven rows: `FB_RobotCM_Tests` (a stalled move times out and stops the arm),
+`FB_PowerGroupCM_Tests` (a feedback timeout withdraws the request),
+`FB_AnalogOutputCM_Tests` (a keyless area condition gates; an automatic SET after a
+manual one uses `ParCmd`), `FB_AnalogInputCM_Tests` (a manual MEASURE runs; an active
+adjustment on an invalid scaling publishes invalid), `FB_Separator_Tests` (a hold after
+the carrier left releases no second one). Core/Modules 382 -> 389 tests, 55 suites.
+Static gates on 2026-12-08: `plc_lint` clean in both profiles (504 files), the TwinCAT
+tool tests 84 OK, `check_consistency --strict` 0/0. The XAE object check, the library
+install and both TcUnit gates need the TC3 workstation and are not yet run.
+
+## 186. Bug hunt Wave 2: lifecycle, connectivity and persistence (Core 0.27.1.0, 2026-12-08)
+
+Wave 2 is the `Fraktal_Core` part of the audit in §185. All eight Core Criticals were
+checked against `main` at `eca5bc2c7` by reading the code, and all eight reproduce. Core
+0.27.0.0 -> 0.27.1.0 (patch: behaviour changes only, no published or persistent layout
+change). Modules 0.18.2.0, the Core/Modules tests, the Press bench and CoreDemo are
+repinned; the starter and StarterTests stay on Core 0.27.0.0 for the tutorial captures.
+
+**`FB_UnitBase`.** A model-view write (`WriteModelConfig` for another model) passed
+`RootReady := TRUE` for every key, so a `RequiresReady` value anywhere in the tree
+could be written into running memory mid-cycle. The root now passes its real
+readiness, and `FB_ModuleBase.M_ApplyConfigWrite`/`M_StageConfigWrite` exempt only a
+value actually redirected into the other model's record (`_M_Target` differs from the
+registered target). A fault no command raised (`_cmdArmed` FALSE) had no exit: the
+reset closed its event, the next scan raised a fresh MANUAL_RESET event, that event
+refused Start, and a pending mode change waited for READY forever. An answered
+non-command fault now stays answered while it lasts, and Start and a mode change
+accept it, so the command edge §6.1 already provides for it clears it.
+`M_SequenceSetStep` and `_M_RecordSequenceStep` refuse a branch index outside
+`0..MAX_PARALLEL_BRANCHES`. `CaptureConfig` now saves a captured model value into its
+record and marks persistence pending, as `WriteConfig` does; `SetAccessLevel`,
+`SetSessionTimeout` and `SetDataClassLevel` change the retained access policy and mark
+it pending too.
+
+**`FB_SequenceBase`.** `M_RunSub` and `M_Delay` reset themselves on the scan they
+finished. A step whose transition also waited on something else (a join, a compound
+condition) restarted the sub-chain, motion included, or the delay from zero. Both now
+re-arm on step exit only, through `M_ClearTransition` and the step record. Leaving a
+fork also forgets each native leg's last step, so a one-step leg re-arms on the next
+cycle. `M_ChainReset` refuses an out-of-range leg; `M_ResetBase` clears `_errorRaised`.
+
+**Connectivity.** `FB_DeviceConnectorBase` never reset its loss timer after a loss, so
+every reconnect was dropped on its first scan; a new session and a disconnect now reset
+it. `FB_PersistentDataWriter` left `START` TRUE after a refusal at start, so every
+later write had no rising edge. `FB_IoTopologyPublisher` used plain `AND`/`OR` in the
+guards that bound its reference and its node index (§5.6, lint C7 in spirit); they are
+`AND_THEN`/`OR_ELSE`. `FB_ConfigSetDocument` read one byte past a full document for the
+same reason.
+
+**Device CMs.** `FB_TcpCodeReaderCM` and `FB_TcpVisionCM` (and so `FB_Matrix220CM` and
+`FB_Iv3VisionCM`) kept their `_sent` latch after an abort, fault or timeout, and the
+next command waited for a reply it never requested. `OnCommandStart` and `OnAbort` now
+clear the request state, the command no longer forgets its trigger when Execute drops
+while BUSY, and only a reply while the command's own trigger is in flight completes it
+(a raw `SendRequest` reply is still parsed and published). An empty vision prefix no
+longer matches every reply.
+
+**Highs taken with it.** `FB_AlarmLog` frees a closed slot's shelf state.
+`FB_CycleProfiler` records step N000. `FB_ModuleBase` drops an unconsumed manual
+request when its command ends. `FB_FilePersistMedium` retries a failed close three
+times and then fails the request instead of blocking its queue, and creates one- and
+two-character relative folders. `FB_TcWindowsTime` reads into a staging record and
+bounds its close retries. `F_Now` reads a pre-1970 clock as the epoch.
+
+**Not in this wave.** `F_TimingUpdate`'s truncating mean needs a wider `ST_TimingRow`
+(a layout change). `M_ResumeAfterError` re-arming parallel legs, `ImportConfigSetLine`,
+`_holdRun`, `_M_ValidateSetShape`, stale `_awaits`/`Pending` after a mode change,
+`F_TryParseNumber` exponents, `FB_ConfigSetJson._M_Field`, `FB_EcBusHealth`,
+`FB_AsciiLink`, `FB_LineDataV3` and `FB_TcSystemHealthProbe` stay open.
+
+New rows: `FB_Connector_Tests` (a reconnect after a LINK_TIMEOUT holds),
+`FB_TcpDev_Tests` (a command after a timed-out one completes), `FB_SequencePar_Tests`
+(a delay stays elapsed until its step is left, with the new `FB_ProbeDelayChain`).
+Core/Modules 389 -> 392 tests, 55 suites. The XAE object check, the library install and
+both TcUnit gates need the TC3 workstation and are not yet run.
+
+
+## 187. Bug hunt Wave 3: tooling, gates and the Press bench (2026-12-09)
+
+Wave 3 is the tooling, gate and `PressDemo` part of the audit in §185. The four Wave 3
+Criticals were checked against `main` by reading the code, and all four reproduce. No
+library version changes: the Press bench is an application, the tools are not shipped,
+and the two Core edits below land inside the unreleased Core 0.27.1.0 of §186.
+
+**Press bench (ST and SFC).** In `FB_SFC_PressDemoAuto` the A200 -> A210 transition
+waited for `_conRetVal[1] = ADVANCE`, a result A200 never returns (it jumps), so leg 1
+could not leave A200; it now waits for `JUMP1`, as the ST twin does. A240 sets
+`_branch := 1` before running its sub-chain, which otherwise inherited whatever leg the
+previous action of the scan left behind and published the load-position steps there. `FB_PressDemoLoadPosition` completed at `_baseStepNo + 60`, which collided with the
+next step of both callers (SFC base 240 -> 300, Changeover base 810 -> 870); it now
+completes at `+ 50`. Step 180 released the door with `_door.Execute := FALSE`, which
+left the door CM BUSY with no owner; the ST twin and the SFC both call
+`_door.M_ReleaseCommand()`, which aborts a BUSY command first.
+`FB_PressDemoUnit._M_AppendManualInterlocks` answers a manual command on the part feed
+itself: both release renditions reported it as an unsupported target and refused it,
+although the axis's own interlock and dispatch judge every manual move.
+
+**Ladder twin, deferred to the workstation.** `FB_LD_PressDemoAuto` carries the same two
+defects: network 7 (step 180) resets the `_door.Execute` coil (id 2010) instead of
+calling `M_ReleaseCommand`, and the step 150 network lacks the `M_PartStarted()` box
+the ST twin calls. Ladder bodies are generated with `ld_rung_gen` and compiled after
+each rung (AGENTS.md), which needs XAE, so both wait for the TC3 workstation.
+
+**Hardware Control On, reported and not changed.** The press bench's
+`SafePneumaticPermit` is computed from `ControlOnFeedback AND SafeEStopOk`, and the
+feedback is itself derived from the permit path, so the permit can hold itself on;
+`M_WriteOutputs` also ignores `PowerHal`. This is the electrical meaning of K951/K911
+and sits behind `CONTROL_CIRCUIT_MAPPING_CONFIRMED`, which only the commissioning
+engineer may confirm. It is reported to the owner and left as it is.
+
+**Gate scripts.** `Invoke-TwinCatTcUnitGate.ps1` referenced `$iecProject` before
+assigning it on one path and passed a run whose summary it never captured; it now
+initialises its state, hands the ADS port and assembly to `Read-TcUnitResults.ps1`,
+and fails when no summary was read. `Read-TcUnitResults.ps1` waits until the suite and
+case counts stop changing for one second before it reports, so a run still in
+progress is no longer read as finished. `Invoke-TwinCatBuild.ps1` treats StarterTests
+as a test solution (no boot-project autostart). `Test-OpcUaPublication.ps1` read a
+single-line declaration as characters, pointed at a fieldbus GVL that moved, and
+passed when the file was missing; all three are fixed. These scripts need PowerShell
+on the workstation and were not run here.
+
+**Tests.** `FB_PersistMedium_Tests` shared one `_buf` between test methods that TcUnit
+runs in the same scans, so one test could read another's bytes; each test has its own
+buffer.
+
+**`ld_rung_gen` and `ld_dump`.** `to_en_form` edited the first `EN`/`Names`/
+`OutputItems` marker it found, which could be a nested child's: an already-converted
+child made its parent look converted, and `convert_ld_boxes` looped for ever. Nested
+boxes are now masked while their parent converts, and a conversion that changes nothing
+raises. Operands and types are XML-escaped when written (`subst`, `set_input`,
+`_operand`), and a `"` in an operand is refused, as it already was in a network
+comment. `ld_dump` dropped an unwired output slot (`<n />`), which paired each wired
+operand with the wrong output name.
+
+**`plc_lint`.** Comment stripping keeps string literals (`'http://...'` no longer opens
+a `//` comment) and line breaks. C5 matches each `CASE` with its own `END_CASE` and
+accepts only the `CASE`'s own `ELSE`, not one of a nested `IF` or `CASE`; this found two
+real gaps, now closed: `FB_ModuleBase._M_ConfigValueText` (an unknown storage class
+reports empty text) and `FB_EcBusHealth` (an unknown step restarts from the NetId read).
+S1 ignores tokens named only in comments. C9 also checks actions, property accessors,
+`WSTRING` and the `W` string functions, arrays of wide strings and multi-name
+declarations. The starter (`Fraktal_Starter`) is now linted as shipping code and is
+clean. The core demo stays outside: `FB_ClampCellUnit` lacks the D1 four-structure
+contract, which is a design choice for the minimal demo and is left open.
+
+**Still open after Wave 3.** The two ladder rungs above, the Control On finding, the
+core demo's D1 contract, the Wave 1 Highs listed in §185 and the Wave 2 Highs in §186.
+
+## 188. Bug hunt: the open Wave 1 Highs (Modules 0.18.2.0, 2026-12-09)
+
+The four Wave 1 Highs that §185 left open all reproduce on the branch. They land inside
+the unreleased Modules 0.18.2.0; no published or persistent layout changes.
+
+**`FB_StaubliVal3Connector`.** After one status poll timed out, the heartbeat stayed
+PENDING with nothing on the wire, so a controller that would have answered the next poll
+was declared lost after `LinkTimeout`. `_M_HbPoll` now asks again as soon as the slot is
+free. Every request goes out through `_M_Send`, which records the keyword on the wire;
+a reply with another keyword (a late answer to a request that already timed out) proves
+the controller alive and is otherwise ignored, and a timeout is judged by what was on
+the wire instead of by flags a stray reply could leave set. A lost link also forgets the
+pose and the path progress. The protective-stop flag is kept until the controller
+reports again, because a stale "not stopped" is the dangerous direction.
+
+**`FB_SimRobotConnector`.** An aborted or interrupted home kept its homing flag, so the
+next ordinary move to complete set `Referenced` on an arm that was never homed. Every
+early end of a motion (abort, power off, protective stop, link loss) now goes through
+`_M_StopMotion`, which also drops a hold and an unfinished routine. A jog may leave a
+held move, abandoning its retained path, as the type's own comment always said.
+
+**`FB_RobotRoutePlanner`.** A route refused after its departure corridor was emitted
+kept those points in `Route`; every refusal now empties it. A nest's help count outside
+its array reads as no help (`ROBOT_NO_HELP_FOR_NEST`), and a corridor step count outside
+its array refuses the route, instead of indexing past either array.
+
+**`FB_CurveMonitor`.** A NaN or infinite sample compared FALSE against every window and
+envelope, so a curve of them cut nothing and could finish OK. A non-finite sample is
+judged by no rule and makes the curve incomplete (`CURVE_INCOMPLETE`), and `M_Validate`
+refuses an envelope with a non-finite point.
+
+**Tests.** Four rows: an aborted home establishes no reference (`FB_RobotCM_Tests`), one
+unanswered status poll does not drop a live link (`FB_RobotConnector_Tests`), a refused
+route leaves nothing and out-of-array counts are refused (`FB_RobotPlanner_Tests`), and a
+non-finite sample never finishes OK (`FB_CurveMonitor_Tests`). Core/Modules 392 -> 396
+tests, 55 suites. The TcUnit run needs the TC3 workstation.
+
+## 189. Bug hunt: Wave 2 Highs without a layout change (Core 0.27.1.0, 2026-12-09)
+
+Seven of the Wave 2 Highs that §186 left open are fixed inside the unreleased Core
+0.27.1.0. None changes a published or persistent layout.
+
+**`FB_TcSystemHealthProbe.M_UseWindowsTime`** returned FALSE for a refused
+configuration but stored it anyway; a refusal now changes nothing.
+
+**`FB_LineDataV3`.** A retained V3 calendar whose rows failed validation was passed to
+`M_RestoreStationCfg` as version 3, which matched, so the calendar was wiped with no
+`CONFIG_RESTORE_LOST`. It is now reported as a lost image, like a missing one.
+
+**`FB_AsciiLink`.** A partial reply survived a timeout, a channel fault and a new
+session and prefixed the next reply; `INVALID_STATE` closed the channel but left
+`Pending` set. Each of those now clears the receive buffer, the request and its timer,
+and `M_Open` starts clean. An overflow still reports first, but the response timer keeps
+running, so a stream that overflows every scan cannot hold a request open for ever.
+
+**`F_TryParseNumber`** refused exponent notation, which is what `TO_STRING` writes for a
+small or large REAL (`5E-05`); such a value could not round-trip through a config set.
+`[+|-] digits [. digits] [E [+|-] digits]` is accepted (`e` is read as `E`), and
+`1E`, `E5`, `1E2.5`, `1E2E3` and a misplaced sign are still refused.
+
+**`FB_EcBusHealth`.** `M_BusOk` read the slave count and state buffer of the read in
+flight, and glitched FALSE every 250 ms while the fieldbus view was open; it now uses
+`_slavesOp`, judged when a read completes. The per-slave read stopped after the first
+scan even when the bus was still starting, which held `M_BusOk` FALSE for good on a
+cell that booted before its slaves reached OP; it now continues until a read finds
+every reported slave OPERATIONAL.
+
+**`FB_UnitBase` hold-to-run.** A hold is cleared whenever the conditions `SetHoldRun`
+accepts it under no longer hold (Unit BUSY, `HOLD_TO_RUN`, a login permitted to
+START_STOP; checked with the silent `Permits`, so no audit row per scan) and on every
+mode change. An HMI that dropped off while held no longer leaves a hold stepping the
+next run. A hold timeout would need the HMI to refresh the hold, a protocol change,
+and is not made here.
+
+**Tests.** One row: exponent notation parses and malformed numbers do not
+(`FB_ConfigWrite_Tests`). Core/Modules 396 -> 397 tests, 55 suites. The bus-health
+change needs EtherCAT hardware to exercise and is reviewed by reading.
+
+**Still open from §186.** `F_TimingUpdate` (layout), `M_ResumeAfterError` legs,
+`ImportConfigSetLine`, `_M_ValidateSetShape`'s revision rule (whether a set saved at a
+later `ConfigRev` should load is a design decision, not a clear bug),
+stale `_awaits`/`Pending` after a mode change, `RunStyle` re-validation on a mode change
+(falling back to CONTINUOUS would be the less conservative choice), and
+`FB_ConfigSetJson._M_Field`.
+
+## 190. Review of the Wave 1-3 fixes (Core 0.27.2.0, Modules 0.18.3.0, 2026-12-09)
+
+Executes the review plan `Specification/Reports/TC3_BUGFIX_WAVES_1_3_REVIEW_2026-12-09.md`
+(Phases 0-2). The fixes change behaviour only, with no layout change. Core 0.27.2.0 and
+Modules 0.18.3.0 replace 0.27.1.0 and 0.18.2.0 everywhere those were pinned. The starter
+stays on 0.27.0.0 / 0.18.1.3.
+
+**C1, `FB_DeviceConnectorBase._M_TryOpen` (a regression from §186).** Owners call
+`Connect()` every scan until Linked (`FB_RobotCM` RECONNECT and the robot tests). The
+re-open reset the heartbeat timer on every call, so the link never came up. With a
+session already up, `_M_TryOpen` now returns TRUE without touching it. New row:
+`Connect_called_every_scan_still_links` (`FB_Connector_Tests`).
+
+**M6, re-entrant test rows.** TcUnit keeps calling a row after `TEST_FINISHED`. Four
+rows re-ran their last phase and could assert against a later state:
+`A_reconnect_after_a_link_timeout_holds`, `A_command_after_a_timed_out_one_completes`,
+`A_delay_stays_elapsed_until_the_step_is_left` and
+`A_stalled_move_times_out_and_stops_the_arm` (whose Setup ran every scan). Each one now
+parks in a terminal phase or guard.
+
+**H1, Staubli reply keyword mismatch.** A reply whose keyword did not match the command
+on the wire was dropped, but the link was no longer `Pending`, so the real reply was
+never awaited and the command timed out. `FB_AsciiLink.M_Rearm` puts the request back
+into Pending with a fresh response timer, and `_M_OnResponse` calls it on a mismatch.
+
+**H2 and M4, Staubli queue.** A failed send left the queue unshifted and the same entry
+was re-sent for ever. The failed entry is now dropped and the rest of the queue is purged,
+so a queued `PWR,0` is not sent after a command it depended on had failed. `Abort()` calls
+`_M_PurgeQueue()` instead of `_queued := 0`.
+
+**H4, TCP code reader and vision manual trigger.** The manual branch sent its own frame
+and then fell into the normal send path, so one trigger produced two. The manual branch
+now only validates, and the normal path tags and sends exactly once. *Not changed:* the
+review also proposed cancelling `_link.Pending` in `OnAbort`. After an abort, the next
+command waits until the old reply arrives or times out. `_sent` is FALSE then, so that
+late reply is ignored. Cancelling it instead would let the old reply be taken as the new
+command's answer.
+
+**H3, `FB_UnitBase` non-command faults.** A fault raised outside a command (Setup
+validation, a cyclic monitor) has no Execute-drop exit, and in MANUAL no Start retries it.
+The Unit stayed in ERROR after the operator reset and refused every RequiresReady action
+(config writes, config sets, forces). Two changes fix this. In MANUAL, `_M_RecoverState`
+now returns such a fault to READY. Entering MANUAL with an answered non-command fault does
+the same. A cause that is still live faults again from its monitor, and a Start edge still
+re-validates. The reset's answer is now tied to the fault's reason code
+(`_faultAnsweredReason`), so a different fault that follows it raises its own event. The
+same reason is deliberately treated as the same fault: a monitor that keeps re-faulting
+must not re-latch an event the operator has just answered. New rows in
+`FB_ManualCmd_Tests`: `Reset_in_manual_clears_a_non_command_fault` and
+`A_different_fault_after_a_reset_raises_its_own_event`. They use a new test seam,
+`FB_ProbeUnitManual.TestMonitorFault`.
+
+**M1, `FB_FilePersistMedium` write close.** Phase 48 treated `CLOSE_DONE` (16#703, the
+handle is already released) as a failed write, unlike every other close phase. It now
+counts as closed. A failed write reported whatever `StorageError` held, which could be
+the error of a close that later succeeded on a retry. Phase 48 now reports the write's own
+error (`_writeErr`). A short write without an ADS error ends as `INVALID_REQUEST`.
+
+**M2, `FB_AxisCM`.** A held `MOVE_REL` that stopped exactly on its end position
+completes on resume, with no zero-distance `MC_MoveRelative` call. `PrepareRecipe` now
+refuses `SoftMin > SoftMax` and a velocity that is not positive (NaN included) with
+`AXIS_CFG_INVALID`. New row: `Inverted_limits_or_no_velocity_refused_at_prepare`. The
+resume path needs an NC axis and is reviewed by reading.
+
+**M3, non-finite configuration.** `FB_AnalogInputCM` and `FB_AnalogOutputCM` now
+require finite `RawMin`, `RawMax`, `EngMin` and `EngMax`: `NaN <> NaN` is TRUE, so the
+inequality alone let a NaN end through into the scaling division.
+`FB_CurveMonitor.M_Validate` refuses an infinite window edge, which otherwise passed
+the ordering test. The curve case is covered in
+`Spec_validation_refuses_what_cannot_be_judged`. The analog cases are reviewed by
+reading.
+
+**M5, `FB_SequenceBase.M_ClearTransition`.** Leaving a fork step on the main line now
+clears each leg's `_subRunning` along with `_stepSeen`. A one-step leg that opened
+directly with `M_RunSub` would otherwise resume a Done sub-chain on its next visit.
+
+**Tests.** Core/Modules 397 -> 401 tests, 55 suites. On FRAKTAL-TC3 all 8 solutions build, Press passes 9/9 and Core/Modules passes 401/401. Two test corrections were needed for that run. `Feedback_timeout_withdraws_the_request` (§186) read `ControlPower.RearmRequired` on the same scan as the trip, but `OnCyclic` publishes it before dispatch, so it shows one scan later. The new H3 row asked for `M_ForcePermitted`, which this fixture can never grant because it has no engineering mode. The row now checks READY instead.
+
+**Still open (review Phase 3).** These need XAE or a decision:
+- LD rungs 150 and 180 of `FB_LD_PressDemoAuto`, regenerated with `ld_rung_gen` and
+  compiled in XAE.
+- Control On sign-off (`CONTROL_CIRCUIT_MAPPING_CONFIRMED`), which belongs to the
+  commissioning engineer.
+- The `FB_CylinderCM` port and the starter repin, after the tutorial captures.
+- The §189 Core items.
+- The `F_TimingUpdate` layout change (Core 0.28.0.0).
+
+## 191. Timing mean from an exact sum (Core 0.28.0.0, Modules 0.18.4.0, 2026-12-09)
+
+Review Phase 3D, approved by the owner. `F_TimingUpdate` kept the mean as a DINT running
+mean, `avg += (x - avg) / n`. Once `n` exceeded the spread between a duration and the
+mean, the integer step truncated to zero. A long-running command or step row froze at an
+early value: after 1000 runs of 100 ms, any number of longer runs left it at 100 ms.
+
+`F_TimingUpdate` now takes `SumMs : ULINT` (VAR_IN_OUT), the row's exact total, and sets
+`Avg := SumMs / Count`, truncated to whole milliseconds as before. The owners keep the
+sums privately beside their rows: `FB_ModuleBase._timingSumMs` for `Timing.Rows` and
+`FB_CycleProfiler._stepSumMs` for `StepStats`, which `ResetStats` clears. A row whose
+`Count` is 0 restarts its sum. The function signature changes, so Core moves to
+0.28.0.0. Modules 0.18.4.0 and every TC3 project pinned to 0.27.2.0 / 0.18.3.0 follow
+it. The starter stays on 0.27.0.0 / 0.18.1.3.
+
+**Why the sum is not in `ST_TimingRow`.** The plan suggested widening the row. That row
+is part of the frozen TIA candidate ABI (`TIA_FROZEN_CONTRACTS_V5.json`), which takes a
+new reviewed baseline for any added member. It is also published over OPC UA and
+mirrored in the HMI. Keeping the sum out of the row fixes the mean with no published
+layout change: the TIA contract gate, the HMI contract and the OPC UA surface are all
+unchanged. Timing rows are not retained, so nothing needs migrating.
+
+**Parity.** The AB generator states that it mirrors TC3's integer running mean, and the
+TIA candidate has its own copy of the update. Neither is changed here. Both now compute
+a different mean from TC3 on long runs, and need the same change in their own threads.
+
+**Tests.** New row: `TimingUpdate_mean_keeps_moving_on_a_long_run` (`FB_Timing_Tests`).
+Core/Modules 401 -> 402 tests, 55 suites.
+
+## 192. Press AUTO ladder twin: rungs 150 and 180 brought into line (2026-12-09)
+
+Review Phase 3A. The ST (`FB_PressDemoAuto`) and SFC (`FB_SFC_PressDemoAuto`) chains
+already make both calls below; the ladder twin `FB_LD_PressDemoAuto` lacked them:
+
+- **N150 (slide inside)** never called `M_PartStarted()`, so a station running the LD
+  rendition raised no §3.16 part-started event. The rung now calls it on the issue edge
+  (`_doStep`), the same scan the slide's EXTEND is issued, as ST/SFC step 150. Like the
+  ST twin it is not guarded by `_partInMachine`: each pass is a processing attempt.
+- **N180 (door close)**, when the two-hand control is released mid-close, only reset
+  `_door.Execute`. A door still BUSY is not stopped by an Execute drop (§6.1), so N185's
+  RETRACT could race a door still closing. That branch now calls
+  `_door.M_ReleaseCommand()` (abort if BUSY, then Execute low) in place of the Reset
+  coil, as ST/SFC step 180. Its BOOL result lands in the new local `_doorReleased`.
+
+Both rungs were redeclared with `tools/ld_rung_gen.py` (no hand-written XML), checked
+with `ld_dump.py` against the previous rungs - the only graph changes are the two
+boxes, the removed coil and the step literals typed `INT` like the newer rungs - and
+compiled in XAE after each rung. Rung order is unchanged: N185 stays above N180.
+
+No step, transition or contract changes, so the parity check and the test counts are
+unchanged. Gates: object check 8/8 solutions, PressTests 9/9 in 2 suites. Core/Modules
+was not rerun: nothing in either library changed.
+
+## 193. `FB_CylinderCM` output retention and the starter repin (Modules 0.18.5.0, starter 0.2.3, 2026-12-09)
+
+Review Phase 3B. This was held back from §185 while the starter's tutorial captures were
+taken; they are finished, and the owner gave the go. Modules moves to 0.18.5.0 as a
+patch: behaviour only, with no published or persistent layout change.
+
+**Both sensors made.** The fault left the commanded coil energized against two sensors
+that cannot both be true. Both coils now go off, as on abort, before the fault.
+
+**Interlock lost after DONE.** A coil held after DONE (the default, without
+`ResetOnEndPos`) stayed energized when its interlock dropped, because only dispatch
+withdrew it, and dispatch runs only during a move. Outside a move, `OnCyclic` now
+withdraws both coils when the interlock is lost, the same as the HELD path does during a
+move. The coils stay off when the interlock returns, until `RestoreOutputs` or the next
+move re-drives them. Both coils off holds position on a double-solenoid valve, which is
+this type's model.
+
+**`RestoreOutputs` after an abort or a fault.** It re-drove the last direction even
+after an abort or a fault had dropped it. It now re-drives only a move that started
+(step 10) and was not ended by an abort, a both-sensors fault or a timeout
+(`_restorable`). The Press dwell restore after a two-hand re-press is unchanged.
+
+**Tests.** Three rows in `FB_CylinderCM_Tests`: `Both_sensors_fault_withdraws_the_coil`,
+`Interlock_lost_after_done_withdraws_the_held_coil` and
+`Restore_after_an_abort_keeps_the_coils_off`. Core/Modules 402 -> 405 tests, 55 suites.
+
+**Starter 0.2.3.** `Fraktal_Starter` and `StarterTests` now pin Core 0.28.0.0 and
+Modules 0.18.5.0, the same pair as everything else, so a single install serves every
+project. The nameplate reads `starter-tc3-v0.2.3`. The website's Quick Start screenshots
+show the 0.2.2 pins in the Library Manager. They follow the public docs pin, so they
+need retaking only when that pin moves past this change.

@@ -125,11 +125,21 @@ class IoGatewayOpcUaClient
     }
     final httpClient = security.createHttpClient(endpoint);
     try {
-      final socket = await WebSocket.connect(
+      final connecting = WebSocket.connect(
         endpoint.toString(),
         headers: effectiveHeaders,
         customClient: httpClient,
-      ).timeout(timeout);
+      );
+      final socket = await connecting.timeout(timeout, onTimeout: () {
+        // The connect goes on after the deadline: a socket that arrives late
+        // is closed, never left open with nobody reading it (M-31).
+        // A failed connect and a failed close are both dropped here: the
+        // caller already has its TimeoutException.
+        unawaited(connecting
+            .then((late) => late.close())
+            .then<void>((_) {}, onError: (Object _) {}));
+        throw TimeoutException('Gateway connection timed out.', timeout);
+      });
       socket.pingInterval = heartbeatInterval;
       return IoGatewayOpcUaClient._(socket, httpClient);
     } on Object {
@@ -195,7 +205,8 @@ class IoGatewayOpcUaClient
       if (decoded['ok'] == true) {
         completer.complete(decoded['result']);
       } else {
-        completer.completeError(OpcUaRemoteException('${decoded['error']}'));
+        completer.completeError(OpcUaRemoteException('${decoded['error']}',
+            code: '${decoded['code'] ?? ''}'));
       }
     } on Object catch (error) {
       _terminate(
@@ -267,7 +278,8 @@ class IoGatewayOpcUaClient
           : const {};
     await _ensureDiscovery();
     final indices = <int>[];
-    for (final path in browsePaths) {
+    // Each path once: the gateway refuses a repeated index (L-14).
+    for (final path in {...browsePaths}) {
       final index = _pathIndex[path];
       if (index == null) {
         throw FormatException(
@@ -376,7 +388,7 @@ class IoGatewayOpcUaClient
     if (revision is! int || revision <= 0) {
       throw const FormatException('Gateway discovery revision is invalid.');
     }
-    final paths = [for (final path in rawPaths) '$path'];
+    final paths = decodeGatewayDiscoveryPaths(rawPaths);
     _discoveryRevision = revision;
     _discoveredPaths = List.unmodifiable(paths);
     _pathIndex = Map.unmodifiable({
@@ -425,5 +437,7 @@ String _nativeOrigin(Uri endpoint) {
   final port = endpoint.hasPort && endpoint.port != defaultPort
       ? ':${endpoint.port}'
       : '';
-  return '$scheme://${endpoint.host}$port';
+  // An IPv6 literal is bracketed in an origin, as in a URL (M-31).
+  final host = endpoint.host.contains(':') ? '[${endpoint.host}]' : endpoint.host;
+  return '$scheme://$host$port';
 }

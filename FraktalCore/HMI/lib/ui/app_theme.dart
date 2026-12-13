@@ -539,6 +539,18 @@ ThemeData _applyScale(ThemeData theme, UiMetrics m) {
       minTileHeight: m.touchTarget,
     ),
     switchTheme: const SwitchThemeData(),
+    checkboxTheme: theme.checkboxTheme.copyWith(
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      splashRadius: m.touchTarget / 2,
+    ),
+    radioTheme: theme.radioTheme.copyWith(
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      splashRadius: m.touchTarget / 2,
+    ),
+    sliderTheme: theme.sliderTheme.copyWith(
+      overlayShape: RoundSliderOverlayShape(overlayRadius: m.touchTarget / 2),
+      padding: EdgeInsets.all(m.touchTarget / 2),
+    ),
     tabBarTheme: TabBarThemeData(
       labelStyle:
           scaled(theme.textTheme.titleSmall, 14, weight: FontWeight.w600),
@@ -731,8 +743,8 @@ const kThemes = <FraktalThemeSpec>[
         radius: 6,
       )),
   // Reference-inspired themes are appended so existing selections never move.
-  FraktalThemeSpec('std.theme.likeABosch', Color(0xFF005C8F), Brightness.light,
-      chrome: kLikeABoschChrome,
+  FraktalThemeSpec('std.theme.industrialStrip', Color(0xFF005C8F), Brightness.light,
+      chrome: kIndustrialStripChrome,
       alarmShade: Color(0xFFA51515),
       surfaces: FraktalSurfaceTheme(
         canvas: Color(0xFFEEEEEE), panel: Color(0xFFFFFFFF),

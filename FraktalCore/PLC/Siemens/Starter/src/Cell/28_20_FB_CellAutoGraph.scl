@@ -1,0 +1,46 @@
+// The GRAPH rendition's owner. A GRAPH block cannot be a multi-instance, so the
+// chart is a parameter instance: the composition root declares its DB
+// ("CellAutoChart") and FB_CellUnit passes it in. The owner keeps the same chain
+// state as FB_CellAuto and drives the chart; the chart itself carries the steps.
+FUNCTION_BLOCK "FB_CellAutoGraph"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Run {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Reset {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    OwnerIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Delta {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Time;
+    StopRequested {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_IN_OUT
+    Pusher : "FB_PusherEM";
+    Chart : "FB_GRAPH_CellAuto";
+END_VAR
+VAR
+    Seq {ExternalWritable := 'False'} : "FRK_SequenceCtx";
+    Row1 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row2 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row3 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row4 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Cycles {ExternalWritable := 'False'} : UDInt;
+    Ready1 {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR CONSTANT
+    CHAIN : DInt := 1;
+END_VAR
+BEGIN
+    // GRAPH evaluates a transition before the new step's actions: this begin keeps
+    // the previous scan's step result for that evaluation.
+    "FRK_SeqGraphBegin"(Run := #Run, Reset := #Reset, OwnerIndex := #OwnerIndex, ChainIndex := #CHAIN, BranchIndex := 0,
+        ViewOffset := 0, ViewDepth := 0, Delta := #Delta, Seq := #Seq);
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Pusher.Lease, Execute := #Pusher.Execute, Abort := #Pusher.Abort,
+        TargetIndex := #Pusher.Core.RegIndex);
+    // A restart returns the chart to its initial step (INIT_SQ); a stopped chain switches it off.
+    IF NOT #Seq.Frozen OR #Seq.RestartPending THEN
+        #Chart(Run := #Run, Reset := #Reset, OwnerIndex := #OwnerIndex, Delta := #Delta, StopRequested := #StopRequested,
+            Pusher := #Pusher, Seq := #Seq, Row1 := #Row1, Row2 := #Row2, Row3 := #Row3, Row4 := #Row4,
+            Cycles := #Cycles, Ready1 := #Ready1, INIT_SQ := #Seq.Restart AND #Seq.Running, OFF_SQ := NOT #Seq.Running);
+    END_IF;
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Pusher.Lease, Execute := #Pusher.Execute, Abort := #Pusher.Abort,
+        TargetIndex := #Pusher.Core.RegIndex);
+END_FUNCTION_BLOCK

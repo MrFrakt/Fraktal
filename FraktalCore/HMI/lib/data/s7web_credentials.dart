@@ -30,6 +30,7 @@ class S7WebCredentialStore {
 
   S7WebVault _vault;
   final Map<String, S7WebCredentials> _byTarget = {};
+  final Set<String> _rejected = {};
   Map<String, S7WebLogin>? _saved;
   bool _ready = false;
   Future<Map<String, S7WebLogin>?>? _loading;
@@ -45,6 +46,7 @@ class S7WebCredentialStore {
     _loading = null;
     _writes = null;
     _byTarget.clear();
+    _rejected.clear();
   }
 
   /// Reads the remembered logins once. The connection screen and the s7web
@@ -92,6 +94,7 @@ class S7WebCredentialStore {
       {bool persist = false}) {
     final key = _key(target);
     _byTarget[key] = S7WebCredentials(user, password);
+    _rejected.remove(key);
     final saved = _saved;
     if (saved == null) return;
     final current = saved[key];
@@ -104,6 +107,13 @@ class S7WebCredentialStore {
     }
     _persist(saved);
   }
+
+  void reject(S7WebEndpoint target) {
+    forget(target);
+    _rejected.add(_key(target));
+  }
+
+  bool wasRejected(S7WebEndpoint target) => _rejected.contains(_key(target));
 
   /// Drops the login everywhere, used when the CPU refuses it.
   void forget(S7WebEndpoint target) {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
   <POU Name="FB_ProbeUnitManual" Id="{b70d8e32-bdb5-4442-86f6-dfc08ed3da9a}" SpecialFunc="None">
-    <Declaration><![CDATA[// Minimal Unit for §7.6.1 tests: owns one basic cylinder, routes manual commands.
+    <Declaration><![CDATA[// Minimal Unit for §7.6.1 tests: registers one cylinder for inherited manual routing.
 FUNCTION_BLOCK FB_ProbeUnitManual EXTENDS FB_UnitBase
 VAR_OUTPUT
     Cyl : FB_ConfigurableCylinderCM;
@@ -18,9 +18,9 @@ VAR_INPUT
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[_M_SetName(Name);
-Cyl.Setup(Name := CONCAT(Name, '.Cyl'), HalRef := Hal, Recipe := 0);
-Intlk.Define(Index := 1, Description := 'project.interlock.airPressureOk', Reason := E_Reason.PERMISSIVE_NOT_MET, Bypassable := FALSE);
-Setup := TRUE;]]></ST>
+Setup := Cyl.Setup(Name := CONCAT(Name, '.Cyl'), HalRef := Hal, Recipe := 0);
+Setup := _M_Register(Child := Cyl) AND Setup;
+Intlk.Define(Index := 1, Description := 'project.interlock.airPressureOk', Reason := E_Reason.PERMISSIVE_NOT_MET, Bypassable := FALSE);]]></ST>
       </Implementation>
     </Method>
     <Method Name="_M_Dispatch" Id="{65b784f2-3cb8-45c4-9d2f-0967fa381126}">
@@ -29,26 +29,11 @@ Setup := TRUE;]]></ST>
         <ST><![CDATA[_M_Complete();  // trivial sequence]]></ST>
       </Implementation>
     </Method>
-    <Method Name="_M_RouteManual" Id="{fd9bd26d-5208-41b0-a717-76ac266aa5f1}">
-      <Declaration><![CDATA[METHOD PROTECTED _M_RouteManual : BOOL
-VAR_INPUT
-    TargetPath : STRING(255);
-    Value : DINT;
-END_VAR]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[IF TargetPath = CONCAT(_name, '.Cyl') THEN
-    _M_RouteManual := Cyl.ManualCommand(Value := Value);
-ELSE
-    _M_RouteManual := FALSE;
-END_IF]]></ST>
-      </Implementation>
-    </Method>
     <Method Name="OnCyclic" Id="{43b1f141-bf55-4e98-99fe-e8371696ffd2}">
       <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT]]></Declaration>
       <Implementation>
         <ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
-Intlk();
-Cyl();]]></ST>
+Intlk();]]></ST>
       </Implementation>
     </Method>
     <Method Name="_M_AppendInterlocks" Id="{8160ac86-aa62-483d-99e3-c7c748806f90}">
@@ -74,6 +59,15 @@ VAR_INPUT
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[Cyl.Abort := Value;
 TestSetCylinderAbort := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="TestMonitorFault" Id="{3014f4ba-0968-4840-a240-a70486d8f564}">
+      <Declaration><![CDATA[// Test seam: a fault raised OUTSIDE a command, as a cyclic monitor raises one.
+METHOD TestMonitorFault : BOOL
+VAR_INPUT
+    Reason : E_Reason;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_Fault(Reason, 'probe monitor fault');
+TestMonitorFault := TRUE;]]></ST></Implementation>
     </Method>
     <Method Name="TestOeeCompute" Id="{877a9d73-6071-4e97-991b-805ab45ff83a}">
       <Declaration><![CDATA[// test driver: recompute OEE from externally-set accumulators (§8.5.1 pure compute)

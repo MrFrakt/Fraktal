@@ -165,6 +165,7 @@ void main() {
             of: find.byKey(const ValueKey('cfg-card-parCfg')),
             matching: find.byType(TextFormField)),
         '260');
+    await tester.pump();
     await tester.tap(find.descendant(
         of: find.byKey(const ValueKey('cfg-card-parCfg')),
         matching: find.byIcon(Icons.save_outlined)));

@@ -60,7 +60,10 @@ ELSIF _queued THEN
             MODE := Tc2_Utilities.SPDM_2PASS);
     IF NOT _writer.BUSY THEN
         // Refused before it began (bad port, runtime not accepting): that is a
-        // completed failure, not an operation still in progress.
+        // completed failure, not an operation still in progress. START is
+        // released here too: left TRUE, the next request would present no rising
+        // edge and every later write would be refused the same way, forever.
+        _writer(START := FALSE);
         _busy := FALSE;
         _failed := TRUE;
     END_IF

@@ -135,7 +135,8 @@ class WebGatewayOpcUaClient
       if (decoded['ok'] == true) {
         completer.complete(decoded['result']);
       } else {
-        completer.completeError(OpcUaRemoteException('${decoded['error']}'));
+        completer.completeError(OpcUaRemoteException('${decoded['error']}',
+            code: '${decoded['code'] ?? ''}'));
       }
     } on Object catch (error) {
       _terminate(
@@ -205,7 +206,8 @@ class WebGatewayOpcUaClient
           : const {};
     await _ensureDiscovery();
     final indices = <int>[];
-    for (final path in browsePaths) {
+    // Each path once: the gateway refuses a repeated index (L-14).
+    for (final path in {...browsePaths}) {
       final index = _pathIndex[path];
       if (index == null) {
         throw FormatException(
@@ -314,7 +316,7 @@ class WebGatewayOpcUaClient
     if (revision is! int || revision <= 0) {
       throw const FormatException('Gateway discovery revision is invalid.');
     }
-    final paths = [for (final path in rawPaths) '$path'];
+    final paths = decodeGatewayDiscoveryPaths(rawPaths);
     _discoveryRevision = revision;
     _discoveredPaths = List.unmodifiable(paths);
     _pathIndex = Map.unmodifiable({

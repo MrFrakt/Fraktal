@@ -13,12 +13,14 @@
 default
 #
 # PLC transport — pick ONE --plc-endpoint:
+#   ads://<AmsNetId>:851    native TwinCAT ADS, the default: no runtime licence.
+#                           Needs fraktal_ads.dll beside the gateway exe + an
+#                           AMS route; the OPC UA security profile/certs/
+#                           credentials below are IGNORED for ADS. FraktalSetup
+#                           writes the AMS Net ID the local router reports.
 #   opc.tcp://<host>:4840   TF6100 / multi-brand (uses the security profile below)
-#   ads://<AmsNetId>:851    native TwinCAT ADS (needs fraktal_ads.dll beside the
-#                           gateway exe + an AMS route; the OPC UA security
-#                           profile/certs/credentials below are IGNORED for ADS)
 --plc-endpoint
-opc.tcp://127.0.0.1:4840
+ads://127.0.0.1.1.1:851
 --port
 8080
 --path

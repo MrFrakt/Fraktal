@@ -90,6 +90,12 @@ VAR
     _caps        : ST_RobotCapabilities;   // the connector's report, read once per scan (C0185)
     _movePoint   : ARRAY[1..PL_Robot.MAX_MANUAL_MOVES] OF DWORD;   // declared manual moves; 0 = slot free
     _manualSlot  : INT;                  // the declared move this command runs; 0 = not one
+    // §6.1 - the command and its parameters as they were when it was accepted. A
+    // caller that rewrites Command/ParCmd while the arm moves neither redirects
+    // the motion nor faults it halfway with the arm still commanded.
+    _cmdLatched     : BOOL;
+    _latchedCommand : E_RobotCommand;
+    _latchedParCmd  : ST_RobotParCmd;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Cyclic();]]></ST>
@@ -152,6 +158,7 @@ METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
 OutCmd.ReachedId := 0;
 _heldOnPath      := FALSE;
 _manualSlot      := 0;          // a manual move names itself in the first dispatch
+_cmdLatched      := FALSE;      // the new command latches its own Command/ParCmd
 _tMove(IN := FALSE);]]></ST>
         </Implementation>
       </Method>
@@ -228,11 +235,39 @@ OutImm.SpeedScale    := _applied;]]></ST>
         </Implementation>
       </Method>
       <Method Name="_M_Dispatch" Id="{94521a8b-b114-4b8f-b626-e8cdb85b5c46}">
-        <Declaration><![CDATA[// The ONLY thing this type writes (Core S2.2): validation ladder (S5.6), then the
-// ID-addressed primitive, then completion/hold/timeout at step 20.
+        <Declaration><![CDATA[// §6.1 - the command runs on the Command/ParCmd it was accepted with. The
+// caller's inputs are put back after the scan, so a value written for the NEXT
+// command while this one runs is not lost.
 METHOD PROTECTED _M_Dispatch
 VAR
+    callerCommand : E_RobotCommand;
+    callerParCmd  : ST_RobotParCmd;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[callerCommand := Command;
+callerParCmd := ParCmd;
+IF _cmdLatched THEN
+    Command := _latchedCommand;
+    ParCmd := _latchedParCmd;
+END_IF
+_M_DispatchLatched();
+IF NOT _cmdLatched AND (_exec = E_ExecState.BUSY) THEN
+    // Latched after the first dispatch, so a manual command's value is in it.
+    _latchedCommand := Command;
+    _latchedParCmd := ParCmd;
+    _cmdLatched := TRUE;
+END_IF
+Command := callerCommand;
+ParCmd := callerParCmd;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_DispatchLatched" Id="{a2375460-f32c-4a2e-b85b-efedbbed648b}">
+        <Declaration><![CDATA[// The device logic (Core S2.2): validation ladder (S5.6), then the ID-addressed
+// primitive, then completion/hold/timeout at step 20.
+METHOD PRIVATE _M_DispatchLatched
+VAR
     _cd    : ST_Diagnostic;   // C0185: cannot read .member off a property result
+    moveTimeout : TIME;
 END_VAR]]></Declaration>
         <Implementation>
           <ST><![CDATA[// §7.6.1 - a manual command arrives through the catalog. A declared move runs
@@ -279,21 +314,21 @@ IF Command = E_RobotCommand.RECONNECT THEN
     RETURN;
 END_IF
 IF NOT _conn.Linked THEN
-    _M_Fault(E_Reason.LINK_TIMEOUT, 'std.error.robotLinkDown');
+    _M_Refuse(Code := TO_DINT(E_Reason.LINK_TIMEOUT), Text := 'std.error.robotLinkDown');
     RETURN;
 END_IF
 _M_Tag();
 _M_ApplyConditions();
 IF (Command <> E_RobotCommand.REQUEST_MODE) AND NOT _M_Supported(Cmd := Command) THEN
     // NONE, or a held jog sent through Execute: nothing to issue (§5.6, §7.6.1).
-    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedRobotCommand');
+    _M_Refuse(Code := TO_DINT(E_Reason.UNSUPPORTED_COMMAND), Text := 'std.error.unsupportedRobotCommand');
     RETURN;
 END_IF
 // A command the connected controller does not offer is refused before anything
 // is sent. An unreported set filters nothing: the controller's own refusal
 // stays the authority.
 IF NOT _M_Offered(Value := TO_DINT(Command)) THEN
-    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.robotCommandNotOffered');
+    _M_Refuse(Code := TO_DINT(E_Reason.UNSUPPORTED_COMMAND), Text := 'std.error.robotCommandNotOffered');
     RETURN;
 END_IF
 // A mode request is not motion: it needs the link and a real mode, and it
@@ -306,7 +341,7 @@ END_IF
 // would make them a different test, so they carry no speed scale.
 IF _M_IsMotion(Command) AND NOT _M_IsRoutine(Cmd := Command) THEN
     IF (_M_Scale() < ParCfg.SpeedScaleMin) OR (_M_Scale() > ParCfg.SpeedScaleMax) THEN
-        _M_FaultN(Code := PL_ModuleReasons.ROBOT_PARAM_OOR, Text := 'std.error.robotSpeedScaleOutOfRange');
+        _M_Refuse(Code := PL_ModuleReasons.ROBOT_PARAM_OOR, Text := 'std.error.robotSpeedScaleOutOfRange');
         RETURN;
     END_IF
 END_IF
@@ -315,34 +350,47 @@ END_IF
 // the controller's to refuse, with the same reason.
 IF (_M_IsAddressed(Cmd := Command) AND (_M_TargetId() = 0))
     OR ((Command = E_RobotCommand.MOVE_TEMPLATE) AND (ParCmd.FromId = 0)) THEN
-    _M_FaultN(Code := PL_ModuleReasons.ROBOT_POINT_UNKNOWN, Text := 'std.error.robotPointNotGiven');
+    _M_Refuse(Code := PL_ModuleReasons.ROBOT_POINT_UNKNOWN, Text := 'std.error.robotPointNotGiven');
     RETURN;
 END_IF
 // §9 read-only: without the safety alias no power and no motion are requested.
 // It grants nothing when present - the controller and the safety system still
 // decide - but its absence is reason enough not to ask.
 IF ((Command = E_RobotCommand.POWER_ON) OR _M_IsMotion(Command)) AND NOT _safetyPermit THEN
-    _M_FaultN(Code := PL_ModuleReasons.ROBOT_SAFETY_DROPPED, Text := 'std.error.robotSafetyNotPermitted');
+    _M_Refuse(Code := PL_ModuleReasons.ROBOT_SAFETY_DROPPED, Text := 'std.error.robotSafetyNotPermitted');
     RETURN;
 END_IF
 IF _M_IsMotion(Command) THEN
     // The controller REPORTED mode bounds what motion is physically allowed; an
     // unreported (UNKNOWN) mode is never treated as permissive (I.4a(a)).
     IF _conn.ActualMode <> E_RobotOpMode.AUTO_REMOTE THEN
-        _M_FaultN(Code := PL_ModuleReasons.ROBOT_MODE_NOT_PERMITTED, Text := 'std.error.robotModeNotPermitted');
+        _M_Refuse(Code := PL_ModuleReasons.ROBOT_MODE_NOT_PERMITTED, Text := 'std.error.robotModeNotPermitted');
         RETURN;
     END_IF
     // HOME is deliberately exempt: homing is what ESTABLISHES the reference, so
     // requiring one first would make the robot permanently unhomeable - the
     // deadlock this ladder exists to prevent, not create.
     IF (Command <> E_RobotCommand.HOME) AND NOT _conn.Referenced THEN
-        _M_FaultN(Code := PL_ModuleReasons.ROBOT_NOT_REFERENCED, Text := 'std.error.robotNotReferenced');
+        _M_Refuse(Code := PL_ModuleReasons.ROBOT_NOT_REFERENCED, Text := 'std.error.robotNotReferenced');
         RETURN;
     END_IF
 END_IF
 
+// Homing and the controller's routines get the long timeout.
+moveTimeout := SEL((Command = E_RobotCommand.HOME) OR _M_IsRoutine(Cmd := Command),
+                   ParCfg.MoveTimeout, ParCfg.HomeTimeout);
 CASE _step OF
     10:
+        // A lost permissive withholds the motion before it is issued (HELD, §6.1),
+        // exactly as it interrupts it at step 20: asking the controller to move and
+        // interrupting it a scan later is not withholding it.
+        IF _M_IsMotion(Command) THEN
+            Intlk();
+            IF NOT Intlk.AllOk THEN
+                _M_HoldDiag(Diag := Intlk.Diagnostic);
+                RETURN;
+            END_IF
+        END_IF
         IF _M_IsMotion(Command) AND NOT _M_IsRoutine(Cmd := Command) THEN
             // MIN(mode ceiling, recipe scale): reduced speed outside automatic is a
             // property of this type, not per-project habit (I.4a(b)).
@@ -353,9 +401,7 @@ CASE _step OF
             _M_AdoptRefusal();
             RETURN;
         END_IF
-        // Homing and the controller's routines get the long timeout.
-        _tMove(IN := TRUE, PT := SEL((Command = E_RobotCommand.HOME) OR _M_IsRoutine(Cmd := Command),
-                                     ParCfg.MoveTimeout, ParCfg.HomeTimeout));
+        _tMove(IN := FALSE);
         _step := 20;
 
     20:
@@ -376,6 +422,7 @@ CASE _step OF
                 _conn.Interrupt();
                 _heldOnPath := TRUE;
             END_IF
+            _tMove(IN := FALSE);               // a hold is not travel time: full window on resume
             _M_HoldDiag(Diag := Intlk.Diagnostic);
             RETURN;
         END_IF
@@ -401,6 +448,11 @@ CASE _step OF
             _M_FaultDiag(Diag := _cd);
             RETURN;
         END_IF
+
+        // The move timer runs HERE, every scan of the wait: a TON only advances when
+        // it is called, and calling it once at step 10 left MoveTimeout and
+        // HomeTimeout dead, so a stalled arm stayed BUSY for ever.
+        _tMove(IN := TRUE, PT := moveTimeout);
 
         // (d) completion: accepted, and the arm has stopped moving. A routine has
         //     passed only when the controller withdraws its demand; one that ends
@@ -441,6 +493,24 @@ END_VAR]]></Declaration>
     _conn.Abort();
 END_IF
 _M_FaultN(Code := Code, Text := Text);]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_Refuse" Id="{20f6a54b-efb1-4ea6-bfdb-7ac7f3767826}">
+        <Declaration><![CDATA[// A refusal from the validation ladder. Before anything was issued (step 10) it is
+// a plain fault; once the request is out (step 20) the arm may be moving, so it is
+// stopped first (_M_FaultStopped) - the ladder runs every scan, and a mode, link or
+// safety change mid-motion used to fault the module while the arm kept going.
+METHOD PRIVATE _M_Refuse
+VAR_INPUT
+    Code : DINT;
+    Text : STRING(255);
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[IF _step >= 20 THEN
+    _M_FaultStopped(Code := Code, Text := Text);
+ELSE
+    _M_FaultN(Code := Code, Text := Text);
+END_IF]]></ST>
         </Implementation>
       </Method>
       <Method Name="DeclareCondition" Id="{d1eb925a-e540-4b8b-ba1c-cb223c67023e}">
@@ -739,7 +809,12 @@ VAR CONSTANT
 END_VAR]]></Declaration>
         <Implementation>
           <ST><![CDATA[IF NOT _safetyPermit THEN
-    IF _exec = E_ExecState.BUSY THEN
+    // Only a command the alias gates is stopped: power on and motion. RECONNECT,
+    // POWER_OFF, REQUEST_MODE and SET_* are how a station recovers from exactly
+    // this state, and faulting them made the recovery impossible. A command not yet
+    // latched (accepted this scan) is judged by the dispatch ladder before it issues.
+    IF (_exec = E_ExecState.BUSY) AND _cmdLatched
+        AND ((_latchedCommand = E_RobotCommand.POWER_ON) OR _M_IsMotion(_latchedCommand)) THEN
         text := 'std.error.robotSafetyDropped';
         IF _safetyKey <> '' THEN
             text := _safetyKey;
@@ -820,6 +895,12 @@ VAR
 END_VAR]]></Declaration>
         <Implementation>
           <ST><![CDATA[_tJogStale(IN := NOT _jogSeen, PT := ParCfg.JogTimeout);
+// A jog STARTS only on a scan a request actually arrived. Without this a request
+// that was refused stayed armed for JogTimeout and the arm moved by itself the
+// moment the blocker cleared.
+IF NOT _jogSeen AND NOT _jogDriving THEN
+    _jogReqDir := 0;
+END_IF
 _M_ApplyConditions();
 Intlk();
 manual := (_conn.ActualMode = E_RobotOpMode.MANUAL_REDUCED)
@@ -832,7 +913,7 @@ drive := (_jogReqDir <> 0)
     AND manual
     AND _safetyPermit
     AND Intlk.AllOk
-    AND NOT Busy                        // a running command owns the arm (§6.1)
+    AND (_exec <> E_ExecState.BUSY)     // a running command owns the arm (§6.1); _exec, not last scan's Busy
     AND _conn.Linked
     AND NOT _conn.ProtectiveStop;
 IF drive AND ((NOT _jogDriving) OR (_jogReqDir <> _jogDir)) THEN

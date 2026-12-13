@@ -8,12 +8,12 @@ import 'theme_surfaces.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
 import '../state/app_state.dart';
-import 'touch_text_field.dart';
+import 'config_field_editor.dart';
 import 'config_sets_dialog.dart';
 import 'parameter_set_export.dart';
 import 'model_creation_dialog.dart';
 import 'app_theme.dart';
-import 'weekday_selector.dart';
+import 'field_notes/fault_notes.dart';
 
 /// §3.8a/§3.8d/§3.8e - one card per kind of editable persistent data (model,
 /// station, line), grouped within it by data class. Every value carries the
@@ -84,10 +84,14 @@ class _ConfigEditorState extends State<ConfigEditor> {
     super.didUpdateWidget(oldWidget);
     if (_model != 0 &&
         (oldWidget.node.path != _node.path ||
-            _model > _node.availableModels.length)) {
+            _model > _node.availableModels.length ||
+            _model > oldWidget.node.availableModels.length ||
+            oldWidget.node.availableModels[_model - 1] != _node.availableModels[_model - 1])) {
       _select(0);
     }
   }
+
+  int _queryGeneration = 0;
 
   Future<void> _select(int model) async {
     setState(() {
@@ -96,9 +100,25 @@ class _ConfigEditorState extends State<ConfigEditor> {
       _refused = false;
       _loading = model != 0;
     });
-    if (model == 0) return;
-    final fields = await widget.app.repo.queryModelConfig(_node.path, model);
-    if (!mounted || _model != model) return;
+    _queryGeneration++;
+    if (model != 0) await _readModel(model);
+  }
+
+  Future<void> _readModel(int model) async {
+    final generation = ++_queryGeneration;
+    final path = _node.path;
+    final models = _node.availableModels;
+    final code = model > 0 && model <= models.length ? models[model - 1] : null;
+    List<CfgField>? fields;
+    try {
+      if (code != null) fields = await widget.app.repo.queryModelConfig(path, model);
+    } on Object {
+      // A lost query is shown as an unavailable record.
+    }
+    if (!mounted || generation != _queryGeneration ||
+        _model != model || _node.path != path ||
+        model > _node.availableModels.length ||
+        _node.availableModels[model - 1] != code) return;
     setState(() {
       _loading = false;
       _modelFields = fields;
@@ -116,8 +136,6 @@ class _ConfigEditorState extends State<ConfigEditor> {
     final app = widget.app;
     final s = app.session;
     final root = app.rootOf(_node.path);
-    // Another model's record is not the running recipe: READY does not apply.
-    final rootReady = _model != 0 || root?.state == ExecState.ready;
     final fields = _fields;
     final anyEditable = !app.repo.readOnly &&
         fields.any(
@@ -186,7 +204,7 @@ class _ConfigEditorState extends State<ConfigEditor> {
               ),
             )
           else
-            ..._classRows(context, fields, classes, s, rootReady),
+            ..._classRows(context, fields, classes),
         ]),
       ),
     );
@@ -253,7 +271,7 @@ class _ConfigEditorState extends State<ConfigEditor> {
   }
 
   List<Widget> _classRows(BuildContext context, List<CfgField> fields,
-      List<String> classes, AccessSession s, bool rootReady) {
+      List<String> classes) {
     return [
       for (final classId in classes) ...[
         if (classId.isNotEmpty)
@@ -267,247 +285,19 @@ class _ConfigEditorState extends State<ConfigEditor> {
             ]),
           ),
         for (final f in fields.where((f) => f.classId == classId))
-          _row(context, f, s, rootReady),
+          ConfigFieldEditor(
+            key: ValueKey(('cfg', _model, f.name)),
+            app: widget.app,
+            nodePath: _node.path,
+            item: f.name,
+            modelIndex: _model,
+            modelField: _model == 0 ? null : f,
+            onWritten: _model == 0 ? null : () => _readModel(_model),
+          ),
       ],
     ];
   }
 
-  String _levelName(BuildContext context, AccessLevel? level) =>
-      level == null ? '' : context.tr('std.access.${level.name}');
-
-  Widget _row(
-      BuildContext context, CfgField f, AccessSession s, bool rootReady) {
-    final label = SizedBox(
-        width: 160, child: LText(f.labelKey.isEmpty ? f.name : f.labelKey));
-    if (!f.canReadIn(s)) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(children: [
-          label,
-          const Icon(Icons.visibility_off_outlined, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-                f.readLevel == null
-                    ? context.tr('Hidden (requires DATA_READ)')
-                    : '${context.tr('Hidden - requires')} '
-                        '${_levelName(context, f.readLevel)}',
-                style: Theme.of(context).textTheme.bodySmall),
-          ),
-        ]),
-      );
-    }
-    final levelOk = f.canWriteIn(s);
-    final fieldCanWrite = !widget.app.repo.readOnly &&
-        f.hasWriteCapability &&
-        levelOk &&
-        (!f.requiresReady || rootReady);
-    final String? helper;
-    if (widget.app.repo.readOnly) {
-      helper = context.tr('read-only');
-    } else if (!f.writable) {
-      helper = context.tr('Mirrored line config - edit it at the line owner');
-    } else if (!levelOk) {
-      helper = f.writeLevel == null
-          ? context.tr('Requires DATA_WRITE')
-          : '${context.tr('Requires')} ${_levelName(context, f.writeLevel)}';
-    } else if (f.requiresReady && !rootReady) {
-      helper = context.tr('Unit must be READY');
-    } else {
-      helper = null;
-    }
-    return _ConfigRow(
-      // Keyed by model too: another model's value is another field, so its
-      // input starts from that model's value, not the one shown before.
-      key: ValueKey('cfg-$_model-${f.writeKey.isEmpty ? f.name : f.writeKey}'),
-      app: widget.app,
-      node: _node,
-      field: f,
-      label: label,
-      canWrite: fieldCanWrite,
-      helper: helper,
-      modelIndex: _model,
-      // A model that is not running is not in the live tree: read its record
-      // back so the card shows what the PLC stored.
-      onWritten: _model == 0 ? null : () => _select(_model),
-    );
-  }
-}
-
-/// One editable value, in the control its type calls for: a checkbox for a
-/// flag, a dropdown of translated labels for a choice, a text field otherwise
-/// - never TRUE/FALSE or an ordinal typed by hand. The unit (translated from
-/// the PLC's code) follows the value in a fixed column, empty when the value
-/// has none, so the inputs line up row to row. The row follows the reading
-/// direction, so a right-to-left language mirrors it.
-class _ConfigRow extends StatefulWidget {
-  final AppState app;
-  final ModuleNode node;
-  final CfgField field;
-  final Widget label;
-  final bool canWrite;
-  final String? helper;
-
-  /// The model the value belongs to (0 = the running one) - see [ConfigEditor].
-  final int modelIndex;
-
-  /// Called after the PLC accepted a write.
-  final VoidCallback? onWritten;
-
-  const _ConfigRow({
-    super.key,
-    required this.app,
-    required this.node,
-    required this.field,
-    required this.label,
-    required this.canWrite,
-    required this.helper,
-    this.modelIndex = 0,
-    this.onWritten,
-  });
-
-  @override
-  State<_ConfigRow> createState() => _ConfigRowState();
-}
-
-class _ConfigRowState extends State<_ConfigRow> {
-  late String _edited = widget.field.value;
-
-  @override
-  void didUpdateWidget(covariant _ConfigRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // The PLC changed the value (another panel, a set load): show it, unless
-    // the operator is in the middle of changing it here.
-    if (oldWidget.field.value != widget.field.value &&
-        _edited == oldWidget.field.value) {
-      _edited = widget.field.value;
-    }
-  }
-
-  /// `<enumLabelKey>.<value>` from the catalogs; the raw value when the
-  /// field names no prefix or the catalog has no entry for it.
-  String _choiceLabel(BuildContext context, String value) {
-    final prefix = widget.field.enumLabelKey;
-    if (prefix.isEmpty) return value;
-    final key = '$prefix.$value';
-    final label = context.tr(key);
-    return label == key ? value : label;
-  }
-
-  Future<void> _write() async {
-    final f = widget.field;
-    final app = widget.app;
-    final ok = f.accepts(_edited)
-        ? await app.repo.writeConfig(widget.node.path, f, _edited,
-            modelIndex: widget.modelIndex)
-        : false;
-    if (ok) widget.onWritten?.call();
-    if (!ok) {
-      final root = app.rootOf(widget.node.path);
-      if (root != null) {
-        await app.showReleaseReportAction(
-            root.path, GatedAction.dataWrite, 'Configuration write blocked');
-      }
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: LText(ok ? '${f.name} saved' : '${f.name} rejected by PLC'),
-      ));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final f = widget.field;
-    final unitKey = f.unitKey;
-    final unit = unitKey.isEmpty ? '' : context.tr(unitKey);
-    final decoration = InputDecoration(
-      isDense: true,
-      border: const OutlineInputBorder(),
-      helperText: widget.helper,
-    );
-    final Widget input;
-    if (f.isWeekdayMask) {
-      final mask = int.tryParse(_edited) ?? 0;
-      input = InputDecorator(
-        decoration: decoration.copyWith(border: InputBorder.none),
-        child: WeekdaySelector(
-            mask: mask,
-            enabled: widget.canWrite,
-            keyPrefix: 'cfg-weekday-${f.writeKey}',
-            onChanged: (value) => setState(() => _edited = '$value')),
-      );
-    } else if (f.isFlag) {
-      input = InputDecorator(
-        decoration: decoration.copyWith(border: InputBorder.none),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: PresetToggle(
-            child: Checkbox(
-              key: ValueKey('cfg-flag-${f.name}'),
-              value: _edited.trim().toUpperCase() == 'TRUE',
-              onChanged: widget.canWrite
-                  ? (value) =>
-                      setState(() => _edited = value == true ? 'TRUE' : 'FALSE')
-                  : null,
-            ),
-          ),
-        ),
-      );
-    } else if (f.isChoice) {
-      final current = _edited.trim();
-      input = DropdownButtonFormField<String>(
-        key: ValueKey('cfg-choice-${f.name}:$current'),
-        initialValue: f.enumDomain.contains(current) ? current : null,
-        isExpanded: true,
-        decoration: decoration,
-        items: [
-          for (final value in f.enumDomain)
-            DropdownMenuItem(
-              value: value,
-              child: Text(_choiceLabel(context, value),
-                  overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: widget.canWrite
-            ? (value) => setState(() => _edited = value ?? _edited)
-            : null,
-      );
-    } else {
-      input = TouchTextFormField(
-        initialValue: f.value,
-        enabled: widget.canWrite,
-        decoration: decoration,
-        keyboardType: f.type == CfgType.number || f.type == CfgType.time
-            ? TextInputType.number
-            : TextInputType.text,
-        onChanged: (value) => _edited = value,
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(children: [
-        widget.label,
-        Expanded(child: input),
-        SizedBox(
-          width: 64,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(start: 8),
-            child: Text(unit,
-                key: ValueKey('cfg-unit-${f.name}'),
-                textAlign: TextAlign.start,
-                style: Theme.of(context).textTheme.bodyMedium),
-          ),
-        ),
-        if (widget.canWrite)
-          IconButton(
-            tooltip: context.tr('Write to PLC (re-checked, 7.7)'),
-            icon: const Icon(Icons.save_outlined),
-            onPressed: _write,
-          ),
-      ]),
-    );
-  }
 }
 
 /// §8.3 — full event history browser (gated by ALARM_HISTORY), newest-first,
@@ -515,7 +305,13 @@ class _ConfigRowState extends State<_ConfigRow> {
 class HistoryBrowser extends StatefulWidget {
   final ModuleNode node;
   final Set<Severity>? hiddenSeverities;
-  const HistoryBrowser({super.key, required this.node, this.hiddenSeverities});
+
+  /// When given, each entry shows the field notes of its fault (cluster spec
+  /// §6.6), found by the snapshot the notes keep, so a renamed or removed
+  /// module's history still shows them.
+  final AppState? app;
+  const HistoryBrowser(
+      {super.key, required this.node, this.hiddenSeverities, this.app});
   @override
   State<HistoryBrowser> createState() => _HistoryBrowserState();
 }
@@ -577,7 +373,10 @@ class _HistoryBrowserState extends State<HistoryBrowser> {
       title: LText(e.description),
       subtitle: LText(
           '${e.sourcePath}${e.ioTag.isEmpty ? '' : ' · ${e.ioTag}${e.ioAddress.isEmpty ? '' : ' · ${e.ioAddress}'}'} · ${e.resetClass.name}${e.timestampsSynchronized ? '' : ' · TIME UNSYNCHRONIZED'}'),
-      trailing: LText(dur, style: Theme.of(context).textTheme.labelLarge),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (widget.app != null) FaultNoteActions(app: widget.app!, event: e),
+        LText(dur, style: Theme.of(context).textTheme.labelLarge),
+      ]),
     );
   }
 }

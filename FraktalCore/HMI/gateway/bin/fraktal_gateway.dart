@@ -10,6 +10,7 @@ import 'package:fraktal_opcua_client/opcua_native_client.dart';
 import 'package:fraktal_opcua_client/opcua_session_client.dart';
 import 'package:fraktal_opcua_client/certificate_pin.dart';
 import 'package:fraktal_opcua_client/user_seal.dart';
+import 'package:fraktal_opcua_client/s7web_endpoint.dart';
 import 'package:fraktal_opcua_client/webapi_session_client.dart';
 
 Future<void> main(List<String> arguments) async {
@@ -39,11 +40,13 @@ Future<void> main(List<String> arguments) async {
   final securityProfileName = _securityProfileName(options.securityProfile);
   final plcScheme = options.plcEndpoint.scheme;
   final isAds = plcScheme == 'ads';
-  final isWebApi = plcScheme == 's7web';
+  final webApi = options.webApi;
+  final isWebApi = webApi != null;
+  final logEndpoint = options.plcEndpoint.replace(userInfo: '', queryParameters: const {}, fragment: '');
   final isCip = plcScheme == 'cip';
   stdout.writeln('[Fraktal/Gateway] stage=config '
       'instance=${options.instanceName.isEmpty ? '(unnamed)' : options.instanceName} '
-      'plcEndpoint=${options.plcEndpoint} '
+      'plcEndpoint=$logEndpoint '
       'plcTransport=${plcScheme.isEmpty ? "(unknown)" : plcScheme} '
       // On ADS the OPC UA profile is not applied at all; say so explicitly so a
       // leftover --security-profile in gateway.args is not mistaken for active.
@@ -55,9 +58,14 @@ Future<void> main(List<String> arguments) async {
   if (options.writeRoots.isEmpty && !options.allowAllRootMailboxes) {
     // A very common misconfiguration: the gateway starts and serves data but
     // every HMI command is refused, which looks like "the HMI cannot control".
+    // The scope's shape follows the transport (DEPLOYMENT.md, "Write roots"):
+    // a TF6100 browse path over OPC UA, the root Unit's own name otherwise.
+    final example =
+        plcScheme == 'opc.tcp' ? 'PLC1/MAIN/YourUnit'
+            : isWebApi ? 'PLC1/YourRootUnit' : 'YourRootUnit';
     stdout.writeln('[Fraktal/Gateway] stage=config-warning '
         'detail=No --write-root configured: the gateway is READ-ONLY and every '
-        'HMI command will be refused. Add "--write-root <PLC1/MAIN/YourUnit>".');
+        'HMI command will be refused. Add "--write-root <$example>".');
   }
   try {
     if (plcScheme == 'ads') {
@@ -91,24 +99,25 @@ Future<void> main(List<String> arguments) async {
         log: stdout.writeln,
       );
       stdout.writeln('[Fraktal/Gateway] stage=connected transport=cip');
-    } else if (isWebApi) {
+    } else if (webApi != null) {
       // Siemens S7 Web API (Fraktal/TIA Part IV §11.1a): licence-free HTTPS to
       // the CPU's web server, trusting exactly the pinned server certificate;
       // the web user's rights in the CPU are the PLC-side write gate.
       final login = _plcLogin(options);
       final user = login.user;
       final password = login.password;
-      final host = options.plcEndpoint.host;
-      final port = options.plcEndpoint.hasPort ? options.plcEndpoint.port : 443;
+      final host = webApi.host;
+      final port = webApi.port;
       // The pin is either the certificate captured at commissioning
       // (--plc-certificate) or its SHA-256 fingerprint in the endpoint
       // (?pin=, the same form the native HMI and the installer use).
-      final pin = options.plcEndpoint.queryParameters['pin'] ?? '';
+      final pin = webApi.pinSha256;
       stdout.writeln('[Fraktal/Gateway] stage=webapi-connect '
-          'host=$host port=$port user=$user login=${login.source} '
+          'host=$host port=$port login=${login.source} '
           'pinnedCertificate=${options.plcCertificatePath.isEmpty ? 'sha256:${normalizeSha256Fingerprint(pin)}' : options.plcCertificatePath} '
-          'batch=${options.webApiBatch}');
-      client = await WebApiSessionClient.connect(
+          'batch=${webApi.batchSize}');
+      client = await ReconnectingOpcUaSessionClient.connect(
+        factory: () => WebApiSessionClient.connect(
         transport: options.plcCertificatePath.isEmpty
             ? HttpsWebApiTransport.fingerprint(
                 host: host,
@@ -125,7 +134,10 @@ Future<void> main(List<String> arguments) async {
               ),
         user: user,
         password: password,
-        batchSize: options.webApiBatch,
+        roots: webApi.roots,
+        batchSize: webApi.batchSize,
+        ),
+        log: stdout.writeln,
       );
       stdout.writeln('[Fraktal/Gateway] stage=connected '
           'transport=s7web host=$host port=$port');
@@ -250,7 +262,7 @@ Future<void> main(List<String> arguments) async {
     final passwordFile = File('$credentials${sep}tia-web-password');
     if (userFile.existsSync() && passwordFile.existsSync()) {
       final user = userFile.readAsStringSync().trim();
-      final password = passwordFile.readAsStringSync().trimRight();
+      final password = passwordFile.readAsStringSync().replaceFirst(RegExp(r'\r?\n$'), '');
       if (user.isNotEmpty && password.isNotEmpty) {
         return (user: user, password: password, source: 'systemd-credentials');
       }
@@ -307,7 +319,7 @@ class _GatewayOptions {
   final String revocationListPath;
   final Duration commissioningTtl;
   final String plcCertificatePath;
-  final int webApiBatch;
+  final S7WebEndpoint? webApi;
   final String plcLoginFile;
   final String sealPlcLoginFile;
   final bool help;
@@ -332,7 +344,7 @@ class _GatewayOptions {
     required this.revocationListPath,
     required this.commissioningTtl,
     required this.plcCertificatePath,
-    required this.webApiBatch,
+    required this.webApi,
     required this.plcLoginFile,
     required this.sealPlcLoginFile,
     required this.help,
@@ -365,7 +377,11 @@ class _GatewayOptions {
   }
 
   static _GatewayOptions parse(List<String> arguments) {
-    var endpoint = Uri.parse('opc.tcp://127.0.0.1:4840');
+    // Licence-free TwinCAT ADS where it exists (TcAdsDll is Windows-only), the
+    // same default the native HMI wizard proposes; OPC UA elsewhere.
+    var endpoint = Uri.parse(Platform.isWindows
+        ? 'ads://127.0.0.1.1.1:851'
+        : 'opc.tcp://127.0.0.1:4840');
     var port = 8080;
     var path = '/fraktal';
     var instanceName = '';
@@ -481,6 +497,10 @@ class _GatewayOptions {
     // Two PLC transports: opc.tcp (TF6100/multi-brand) and ads (native TwinCAT,
     // ads://<AmsNetId a.b.c.d.e.f>:<port>). ADS bypasses the OPC UA security
     // profile entirely — the AMS route is the trust boundary.
+    S7WebEndpoint? webApi;
+    if (endpoint.userInfo.isNotEmpty) {
+      throw const FormatException('PLC credentials must be supplied separately from the endpoint.');
+    }
     if (endpoint.scheme == 'ads') {
       if (endpoint.host.split('.').length != 6) {
         throw const FormatException(
@@ -494,24 +514,11 @@ class _GatewayOptions {
         throw const FormatException(
             'CIP requires explicit --write-root values.');
     } else if (endpoint.scheme == 's7web') {
-      // Siemens S7 Web API: s7web://<host>[:443]. The server certificate is
-      // pinned; there is no "accept any certificate" mode.
-      if (endpoint.host.isEmpty) {
-        throw const FormatException('--plc-endpoint s7web:// needs a host.');
-      }
-      final pin = endpoint.queryParameters['pin'] ?? '';
-      if (plcCertificatePath.isEmpty && pin.isEmpty) {
-        throw const FormatException(
-          's7web:// requires the CPU web server certificate pinned: '
-          '--plc-certificate (PEM or DER captured at commissioning) or '
-          '?pin=<SHA-256 fingerprint> in the endpoint.',
-        );
-      }
-      if (plcCertificatePath.isEmpty) normalizeSha256Fingerprint(pin);
       if (webApiBatch < 1 || webApiBatch > 200) {
-        throw const FormatException(
-            '--webapi-batch must be between 1 and 200.');
+        throw const FormatException('--webapi-batch must be between 1 and 200.');
       }
+      webApi = S7WebEndpoint.parse(endpoint,
+          hasCertificateFile: plcCertificatePath.isNotEmpty, fallbackBatch: webApiBatch);
     } else if (endpoint.scheme != 'opc.tcp' || endpoint.host.isEmpty) {
       throw const FormatException(
         '--plc-endpoint must be a complete opc.tcp://, ads://, s7web:// or cip:// URI.',
@@ -557,7 +564,7 @@ class _GatewayOptions {
       revocationListPath: revocationListPath,
       commissioningTtl: commissioningTtl,
       plcCertificatePath: plcCertificatePath,
-      webApiBatch: webApiBatch,
+      webApi: webApi,
       plcLoginFile: plcLoginFile,
       sealPlcLoginFile: sealPlcLoginFile,
       help: help,
@@ -592,10 +599,13 @@ Usage:
 
 Options:
   --plc-endpoint URI       PLC endpoint. Four transports:
-                             opc.tcp://<host>:4840  (TF6100, default)
-                             ads://<AmsNetId>:851   (native TwinCAT; the AMS
-                             route is the trust boundary, so the OPC UA security
-                             profile/credentials below are ignored)
+                             ads://<AmsNetId>:851   (native TwinCAT, no runtime
+                             licence; default ads://127.0.0.1.1.1:851 on
+                             Windows; the AMS route is the trust boundary, so
+                             the OPC UA security profile/credentials below are
+                             ignored)
+                             opc.tcp://<host>:4840  (TF6100 / multi-brand;
+                             default on Linux, where ADS is unavailable)
                              s7web://<host>[:443][?pin=<SHA-256>]
                                                     (Siemens S7 Web API, no
                              runtime licence; needs the pin or --plc-certificate

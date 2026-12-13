@@ -1,0 +1,40 @@
+// State and results of the starter's native S1-S9 assertions (F_StarterTests).
+DATA_BLOCK "GDB_StarterTest"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+VAR
+    Phase : DInt;
+    Checks : DInt;
+    Failures : DInt;
+    FirstFailure : DInt;
+    Failed : Array[1..59] of Bool;
+    Scenario : Array[1..9] of Bool;
+    PhaseSeen : DInt := -1;
+    PhaseStartMs : UDInt;
+    LastScanMs : UDInt;
+    MaxScanMs : UDInt;
+    Sequence : UDInt;
+    CycleBase : UDInt;
+    Page : Int;
+    Row20 : Int;
+    Used : Int;
+    Alarms : Int;
+    ShelfSlot : Int;
+    GateEvents : Int;
+    RevBase : UDInt;
+    Done : Bool;
+    SawExtended : Bool;
+    Violation : Bool;
+    SawCatalog : Bool;
+    Marked : Bool;
+    Unsupported : Bool;
+    SawCellTimeout : Bool;
+    SawDwell : Bool;
+    SawCylinderTimeout : Bool;
+    SawModel : Bool;
+    SawGate : Bool;
+    ForceConflictingFeedback : Bool;
+END_VAR
+BEGIN
+END_DATA_BLOCK

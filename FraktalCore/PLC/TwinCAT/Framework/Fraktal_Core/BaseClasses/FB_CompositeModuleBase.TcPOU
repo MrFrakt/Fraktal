@@ -2,18 +2,35 @@
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
   <POU Name="FB_CompositeModuleBase" Id="{63098d21-8fd7-4883-9a89-b8cb22e5ae0c}" SpecialFunc="None">
     <Declaration><![CDATA[// Core §2.2 / §8.2 — CM lifecycle + child registry + first-out rollup.
-// An EM type registers its children in Setup (_M_Register), ticks them every scan
-// (_M_TickChildren, so status stays live whether or not a command runs — Annex B),
+// An EM registers children in Setup; its tier base ticks them every scan.
+// The once-per-Cyclic guard also preserves existing explicit tick callers,
 // and adopts the first faulted child's diagnostic verbatim (_M_RollupFault).
 FUNCTION_BLOCK ABSTRACT FB_CompositeModuleBase EXTENDS FB_ModuleBase
 VAR
     {attribute 'OPC.UA.DA' := '0'}
     _children : ARRAY[1..PL_Fraktal.MAX_EM_CHILDREN] OF I_Module;
     _nChild   : INT;
+    {attribute 'OPC.UA.DA' := '0'}
+    _childrenTicked : BOOL;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Cyclic();]]></ST>
     </Implementation>
+    <Method Name="OnAbort" Id="{09475111-275a-4fb2-bbf8-5f9edc269381}">
+      <Declaration><![CDATA[METHOD PROTECTED OnAbort : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnAbort := SUPER^.OnAbort();
+_M_ReleaseChildCommands();]]></ST></Implementation>
+    </Method>
+    <Method Name="OnAbortInError" Id="{97a8b269-8f84-431e-abc3-35723c99fd4e}">
+      <Declaration><![CDATA[METHOD PROTECTED OnAbortInError : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnAbortInError := SUPER^.OnAbortInError();
+_M_ReleaseChildCommands();]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCyclic" Id="{44a1e100-aee2-49a6-a610-12c2883598e5}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+_childrenTicked := FALSE;]]></ST></Implementation>
+    </Method>
     <Method Name="_M_Register" Id="{f4ee4a09-9702-4f84-aaec-2532ff317d62}">
       <Declaration><![CDATA[// called from the type's Setup (Core §3.11); bounds-checked per Core §5.6
 METHOD PROTECTED _M_Register : BOOL
@@ -139,7 +156,9 @@ VAR
     i : INT;
 END_VAR]]></Declaration>
       <Implementation>
-        <ST><![CDATA[FOR i := 1 TO _nChild DO
+        <ST><![CDATA[IF _childrenTicked THEN RETURN; END_IF
+_childrenTicked := TRUE;
+FOR i := 1 TO _nChild DO
     IF _children[i] <> 0 THEN
         _children[i].Cyclic();
     END_IF
@@ -363,7 +382,9 @@ VAR
     iMan : I_ManualTarget;
 END_VAR]]></Declaration>
         <Implementation>
-          <ST><![CDATA[M_ApplyManual := SUPER^.M_ApplyManual(Scope := Scope, Value := Value);
+          <ST><![CDATA[M_ApplyManual := FALSE;
+IF _M_ManualLocalBlocker(Scope := Scope) <> '' THEN RETURN; END_IF
+M_ApplyManual := SUPER^.M_ApplyManual(Scope := Scope, Value := Value);
 IF M_ApplyManual THEN
     RETURN;
 END_IF
@@ -393,7 +414,9 @@ VAR
     iMan : I_ManualTarget;
 END_VAR]]></Declaration>
         <Implementation>
-          <ST><![CDATA[M_ApplyHeld := SUPER^.M_ApplyHeld(Scope := Scope, Value := Value,
+          <ST><![CDATA[M_ApplyHeld := FALSE;
+IF _M_ManualLocalBlocker(Scope := Scope) <> '' THEN RETURN; END_IF
+M_ApplyHeld := SUPER^.M_ApplyHeld(Scope := Scope, Value := Value,
     Enable := Enable);
 IF M_ApplyHeld THEN
     RETURN;
@@ -411,5 +434,68 @@ FOR i := 1 TO _nChild DO
 END_FOR]]></ST>
         </Implementation>
       </Method>
+    <Method Name="M_ManualActivePath" Id="{a52ea904-b1f2-4191-8c4b-3019e277b0ce}">
+      <Declaration><![CDATA[METHOD M_ManualActivePath : STRING(80)]]></Declaration>
+      <Implementation><ST><![CDATA[M_ManualActivePath := SUPER^.M_ManualActivePath();
+IF M_ManualActivePath = '' THEN
+    M_ManualActivePath := _M_ActiveDescendant();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_ActiveDescendant" Id="{6d9a4fab-a6c3-48ef-b7db-cf4c2dcdd38d}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_ActiveDescendant : STRING(80)
+VAR
+    i : INT;
+    activity : I_ManualActivity;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_ActiveDescendant := '';
+FOR i := 1 TO _nChild DO
+    IF __QUERYINTERFACE(_children[i], activity) THEN
+        _M_ActiveDescendant := activity.M_ManualActivePath();
+    ELSIF _children[i].State = E_ExecState.BUSY THEN
+        _M_ActiveDescendant := _children[i].Name;
+    END_IF
+    IF _M_ActiveDescendant <> '' THEN RETURN; END_IF
+END_FOR]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_ManualLocalBlocker" Id="{96b512b5-cde3-4aaf-add7-23311cdddaa2}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_ManualLocalBlocker : STRING(80)
+VAR_INPUT
+    Scope : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF Scope = Status.Name THEN
+    _M_ManualLocalBlocker := _M_ActiveDescendant();
+ELSE
+    // On the way to a child only this ancestor matters. Siblings are independent.
+    _M_ManualLocalBlocker := SUPER^.M_ManualActivePath();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="M_ManualConflict" Id="{554a35cc-de2b-42f1-ae0c-ce8ffffa1a47}">
+      <Declaration><![CDATA[METHOD M_ManualConflict : STRING(80)
+VAR_INPUT
+    Scope : STRING(255);
+END_VAR
+VAR_OUTPUT
+    Found : BOOL;
+END_VAR
+VAR
+    i : INT;
+    activity : I_ManualActivity;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[Found := (Scope = Status.Name);
+M_ManualConflict := '';
+IF NOT Found THEN
+    FOR i := 1 TO _nChild DO
+        IF __QUERYINTERFACE(_children[i], activity) THEN
+            M_ManualConflict := activity.M_ManualConflict(Scope := Scope, Found => Found);
+        ELSE
+            Found := (Scope = _children[i].Name);
+        END_IF
+        IF Found THEN EXIT; END_IF
+    END_FOR
+END_IF
+IF Found AND (M_ManualConflict = '') THEN
+    M_ManualConflict := _M_ManualLocalBlocker(Scope := Scope);
+END_IF]]></ST></Implementation>
+    </Method>
 </POU>
 </TcPlcObject>

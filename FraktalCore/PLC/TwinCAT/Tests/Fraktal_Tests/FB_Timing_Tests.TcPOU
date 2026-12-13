@@ -6,6 +6,9 @@
 FUNCTION_BLOCK FB_Timing_Tests EXTENDS TcUnit.FB_TestSuite
 VAR
     _row : ST_TimingRow;
+    _long : ST_TimingRow;
+    _rowSum, _longSum : ULINT;
+    _i : UDINT;
     _pf  : FB_CycleProfiler;
     _p   : FB_ProbeCM;
     _wp  : BOOL;
@@ -13,6 +16,7 @@ VAR
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[TimingUpdate_math_is_exact();
+TimingUpdate_mean_keeps_moving_on_a_long_run();
 Profiler_publishes_classified_cycle();
 Base_captures_tagged_command_row();]]></ST>
     </Implementation>
@@ -20,14 +24,34 @@ Base_captures_tagged_command_row();]]></ST>
       <Declaration><![CDATA[METHOD TimingUpdate_math_is_exact]]></Declaration>
       <Implementation>
         <ST><![CDATA[TEST('TimingUpdate_math_is_exact');
-F_TimingUpdate(Row := _row, DurMs := 100);
-F_TimingUpdate(Row := _row, DurMs := 200);
-F_TimingUpdate(Row := _row, DurMs := 300);
+F_TimingUpdate(Row := _row, SumMs := _rowSum, DurMs := 100);
+F_TimingUpdate(Row := _row, SumMs := _rowSum, DurMs := 200);
+F_TimingUpdate(Row := _row, SumMs := _rowSum, DurMs := 300);
 AssertEquals_UDINT(Expected := 3, Actual := _row.Count, Message := 'count');
 AssertEquals_TIME(Expected := T#300MS, Actual := _row.Last, Message := 'last');
 AssertEquals_TIME(Expected := T#100MS, Actual := _row.Minimum, Message := 'minimum');
 AssertEquals_TIME(Expected := T#300MS, Actual := _row.Maximum, Message := 'maximum');
 AssertEquals_TIME(Expected := T#200MS, Actual := _row.Avg,  Message := 'running mean 100,200,300 -> 200');
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="TimingUpdate_mean_keeps_moving_on_a_long_run" Id="{5f0c3e1a-7b2d-4c8e-9a16-3d4e5f60718b}">
+      <Declaration><![CDATA[// Core 0.28.0.0: 1000 runs each of 100, 101 and 102 ms. The DINT running mean
+// stopped moving once n passed the spread and stayed at 100 ms; the true mean is 101.
+METHOD TimingUpdate_mean_keeps_moving_on_a_long_run]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('TimingUpdate_mean_keeps_moving_on_a_long_run');
+FOR _i := 1 TO 1000 DO
+    F_TimingUpdate(Row := _long, SumMs := _longSum, DurMs := 100);
+END_FOR
+FOR _i := 1 TO 1000 DO
+    F_TimingUpdate(Row := _long, SumMs := _longSum, DurMs := 101);
+END_FOR
+FOR _i := 1 TO 1000 DO
+    F_TimingUpdate(Row := _long, SumMs := _longSum, DurMs := 102);
+END_FOR
+AssertEquals_UDINT(Expected := 3000, Actual := _long.Count, Message := 'count');
+AssertEquals_TIME(Expected := T#101MS, Actual := _long.Avg, Message := 'the mean follows a long run');
 TEST_FINISHED();]]></ST>
       </Implementation>
     </Method>

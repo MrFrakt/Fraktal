@@ -34,7 +34,7 @@ void main() {
     expect(kThemes.skip(14), hasLength(16));
     expect(kThemes[27].nameKey, 'std.theme.processGrey');
     expect(kThemes[28].nameKey, 'std.theme.processGreyDark');
-    expect(kThemes[29].nameKey, 'std.theme.likeABosch');
+    expect(kThemes[29].nameKey, 'std.theme.industrialStrip');
     expect(kThemes.map((theme) => theme.nameKey).toSet(),
         hasLength(kThemes.length));
     for (final spec in kThemes) {

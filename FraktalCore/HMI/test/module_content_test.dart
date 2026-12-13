@@ -326,6 +326,66 @@ void main() {
         reason: 'the class is recorded in the export');
   });
 
+  test('profiles 1 through 4 import and v4 image controls infer maintenance',
+      () async {
+    ModuleContentController newController() => ModuleContentController(
+        store: MemoryContentStore(),
+        localization: LocalizationController(
+            enabledLanguages: {'en'}, activeLanguage: 'en'));
+    final seed = jsonDecode(newController().exportBundle()) as Map;
+    for (var schema = 1; schema <= 4; schema++) {
+      final content = newController();
+      final bundle = {
+        'schemaVersion': schema,
+        'documents': <Object>[],
+        'policies': <String, Object>{},
+        if (schema >= 2)
+          'layouts': {
+            'StationA': [
+              {
+                'id': 'photo',
+                'title': 'Photo',
+                'kind': 'custom',
+                'requiredLevel': 'none',
+                'controls': [
+                  {
+                    'id': 'photo-control',
+                    'kind': 'image',
+                    'imageBase64': base64Encode([1, 2, 3]),
+                    if (schema == 4) 'layer': 'Photos',
+                  },
+                ],
+              },
+            ],
+          },
+        if (schema >= 3) ...{
+          'bundleType': seed['bundleType'],
+          'localization': seed['localization'],
+        },
+        if (schema == 4) 'layoutRevisions': <String, Object>{},
+      };
+      await content.importBundle(jsonEncode(bundle));
+      final saved = jsonDecode(content.exportBundle()) as Map;
+      expect(saved['schemaVersion'], 4);
+      if (schema == 1) continue;
+
+      final view = content
+          .tabsFor('StationA', const ModuleTabCapabilities())
+          .singleWhere((view) => view.id == 'photo');
+      expect(view.viewClass, ModuleViewClass.maintenance);
+      expect(view.declaredClass, isNull);
+      expect(view.controls.single.layer, schema == 4 ? 'Photos' : isEmpty);
+
+      final operating = view.copyWith(declaredClass: ModuleViewClass.operating);
+      await expectLater(
+        content.publishTabs('StationA', [operating],
+            const ModuleTabCapabilities(), author: 'admin'),
+        throwsA(isA<FormatException>().having((error) => error.message,
+            'message', 'std.module.editor.operatingNoImagery')),
+      );
+    }
+  });
+
   test('a view over its read budget is refused at publish (§7.3)',
       () async {
     final content = ModuleContentController(
@@ -533,7 +593,8 @@ void main() {
             'StationA', withBackground(controller, level), capabilities,
             author: 'admin');
       }
-      final images = store.value['images'] as Map;
+      final images = store.value['assets'] as Map;
+      expect(images.keys.single, matches(RegExp(r'^sha256-[0-9a-f]{64}$')));
       expect(images, hasLength(1),
           reason: 'one image, however many revisions carry it');
       expect(images.values.single, image);
@@ -574,11 +635,11 @@ void main() {
           'StationA', withBackground(writer, AccessLevel.operator));
       // Rebuild the pre-packing (inline) form from the packed one.
       final packed = (writer.store as MemoryContentStore).value;
-      final images = packed['images'] as Map;
+      final images = packed['assets'] as Map;
       Object? inline(Object? node) => node is Map
           ? {
               for (final e in node.entries)
-                if (e.key != 'images')
+                if (e.key != 'assets')
                   (e.key == 'imageRef' ? 'imageBase64' : e.key):
                       e.key == 'imageRef' ? images[e.value] : inline(e.value),
             }
@@ -587,7 +648,7 @@ void main() {
               : node;
       final legacy = MemoryContentStore(
           Map<String, Object?>.from(inline(packed) as Map));
-      expect(legacy.value.containsKey('images'), isFalse);
+      expect(legacy.value.containsKey('assets'), isFalse);
 
       final restored =
           ModuleContentController(store: legacy, localization: localization);
@@ -601,7 +662,19 @@ void main() {
           image);
       await restored.setTabs(
           'StationA', withBackground(restored, AccessLevel.technician));
-      expect((legacy.value['images'] as Map).values.single, image);
+      expect((legacy.value['assets'] as Map).values.single, image);
+
+      // The previous generation also packed by sequential image id.
+      final oldEncoding = jsonEncode(packed).replaceAll(
+          images.keys.single as String, 'img1');
+      final legacyPacked = Map<String, Object?>.from(jsonDecode(oldEncoding) as Map);
+      legacyPacked['images'] = legacyPacked.remove('assets');
+      final oldStore = ModuleContentController(
+        store: MemoryContentStore(legacyPacked), localization: localization,
+      );
+      await oldStore.load();
+      expect(oldStore.tabsFor('StationA', capabilities)
+          .singleWhere((tab) => tab.id == 'cell').background?.imageBase64, image);
     });
 
     test('the portable export keeps schema 4 with images inline', () async {
@@ -613,9 +686,73 @@ void main() {
           'StationA', withBackground(controller, AccessLevel.operator));
       final bundle = jsonDecode(controller.exportBundle()) as Map;
       expect(bundle['schemaVersion'], 4);
-      expect(bundle.containsKey('images'), isFalse);
+      expect(bundle.containsKey('assets'), isFalse);
       expect(controller.exportBundle().contains(image), isTrue);
+      final roundTrip = ModuleContentController(localization: localization);
+      await roundTrip.importBundle(controller.exportBundle());
+      expect(roundTrip.exportBundle(), controller.exportBundle());
     });
+  });
+
+  test('schema 5 round-trips typed settings and assets including revisions',
+      () async {
+    ModuleContentController controller() => ModuleContentController(
+        localization: LocalizationController(
+          enabledLanguages: {'en'}, activeLanguage: 'en'));
+    final editor = controller();
+    const caps = ModuleTabCapabilities();
+    final background = ModuleTabBackground(imageBase64: base64Encode([1, 2, 3]));
+    const control = ModuleControlDefinition(
+        id: 'input', kind: ModuleControlKind.textInput,
+        binding: 'StationCfg/Policy',
+        settings: ModuleControlSettings(variant: ModuleInputVariant.radio));
+    final tab = ModuleTabDefinition(id: 'authored', title: 'Authored',
+      kind: ModuleTabKind.custom, background: background, controls: [control]);
+    await editor.publishTabs('Cell', [tab], caps, author: 'admin');
+    await editor.publishTabs('Cell', [
+      tab.copyWith(controls: [control.copyWith(settings: const ModuleControlSettings())]),
+    ], caps, author: 'admin');
+
+    final bundle = editor.exportBundle();
+    final decoded = jsonDecode(bundle) as Map;
+    expect(decoded['schemaVersion'], 5, reason: 'a revision requires schema 5');
+    final assets = decoded['assets'] as Map;
+    expect(assets.values.single, background.imageBase64);
+    expect(bundle.indexOf(background.imageBase64),
+        bundle.lastIndexOf(background.imageBase64));
+    expect(ModuleControlDefinition.fromJson(control.withPlacement(
+        const ModulePlacement(x: 0.1, y: 0.1, width: 0.1, height: 0.1),
+    ).toJson())?.settings.variant, ModuleInputVariant.radio);
+
+    final imported = controller();
+    await imported.importBundle(bundle);
+    expect(imported.revisionsFor('Cell').first.tabs
+        .singleWhere((view) => view.id == 'authored').controls.single.settings.variant,
+        ModuleInputVariant.radio);
+    expect(imported.tabsFor('Cell', caps)
+        .singleWhere((view) => view.id == 'authored').background?.imageBase64,
+        background.imageBase64);
+
+    final persisted = imported.exportBundle();
+    final layout = decoded['layouts']['Cell'][0];
+    layout['controls'][0]['variant'] = 'unknown';
+    await expectLater(imported.importBundle(jsonEncode(decoded)), throwsA(
+      isA<FormatException>().having((e) => e.message, 'pointer',
+          startsWith('/layouts/Cell/0/controls/0/variant:')),
+    ));
+    expect(imported.exportBundle(), persisted);
+
+    layout['controls'][0].remove('variant');
+    assets[assets.keys.single] = base64Encode([4, 5, 6]);
+    await expectLater(imported.importBundle(jsonEncode(decoded)), throwsA(
+      isA<FormatException>().having((e) => e.message, 'pointer', startsWith('/assets/sha256-')),
+    ));
+    expect(imported.exportBundle(), persisted);
+    // Schema 6 is the cluster schema now; the next one is still refused.
+    decoded['schemaVersion'] = ModuleContentController.kHmiContentSchema + 1;
+    await expectLater(imported.importBundle(jsonEncode(decoded)), throwsA(
+      isA<FormatException>().having((e) => e.message, 'pointer', startsWith('/schemaVersion:')),
+    ));
   });
 
   test('published module layouts retain bounded rollback history', () async {

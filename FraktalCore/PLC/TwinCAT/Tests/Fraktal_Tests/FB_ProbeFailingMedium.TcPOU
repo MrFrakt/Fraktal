@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ProbeFailingMedium" Id="{520c7695-23d9-4675-ab65-18b88381a6d0}" SpecialFunc="None">
+    <Declaration><![CDATA[// Test helper: a persistence medium that can never answer. Every request is
+// taken and finishes at once with Ok = FALSE, which is what a medium reports
+// when the storage itself cannot be read (Core §3.8b: nothing is claimed lost).
+FUNCTION_BLOCK FB_ProbeFailingMedium IMPLEMENTS I_PersistMedium
+VAR_OUTPUT
+    Reads  : UDINT;     // requests seen, for a test to prove the fixture was used
+    Writes : UDINT;
+END_VAR
+VAR CONSTANT
+    STORAGE_ERROR : UDINT := 16#70C;    // ADSERR_DEVICE_NOTFOUND
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[]]></ST>
+    </Implementation>
+    <Method Name="M_Kind" Id="{14898020-aacd-4d86-af71-bf4aa27e5417}">
+      <Declaration><![CDATA[METHOD M_Kind : E_ConfigStore]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[M_Kind := E_ConfigStore.FILE_JSON;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="M_Confidential" Id="{2bc4cbc0-edb4-41f7-85a6-05499bb77f5d}">
+      <Declaration><![CDATA[METHOD M_Confidential : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[M_Confidential := FALSE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="M_StartWrite" Id="{c7b5e115-566d-48fe-ac94-f39968fe5f07}">
+      <Declaration><![CDATA[METHOD M_StartWrite : UDINT
+VAR_INPUT
+    Key   : STRING(80);
+    pData : PVOID;
+    Size  : UDINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Writes := Writes + 1;
+M_StartWrite := 1;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="M_StartRead" Id="{3b4287b4-b3fe-49ed-ab09-1639cfed95e7}">
+      <Declaration><![CDATA[METHOD M_StartRead : UDINT
+VAR_INPUT
+    Key   : STRING(80);
+    pData : PVOID;
+    Size  : UDINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Reads := Reads + 1;
+M_StartRead := 1;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="M_Poll" Id="{cf7eb887-d068-4d16-b567-412bc8e2da2d}">
+      <Declaration><![CDATA[METHOD M_Poll : BOOL
+VAR_INPUT
+    Ticket : UDINT;
+END_VAR
+VAR_IN_OUT
+    Result : ST_PersistResult;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Result.Ok := FALSE;
+Result.Found := FALSE;
+Result.Lost := FALSE;
+Result.Length := 0;
+Result.ErrorId := STORAGE_ERROR;
+M_Poll := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

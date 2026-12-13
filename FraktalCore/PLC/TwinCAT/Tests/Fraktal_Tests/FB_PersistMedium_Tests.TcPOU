@@ -12,7 +12,10 @@ VAR
     _tag     : STRING(24);
     _docA    : ARRAY[0..99] OF BYTE;
     _docB    : ARRAY[0..199] OF BYTE;
-    _buf     : ARRAY[0..299] OF BYTE;
+    // One read buffer per test: TcUnit runs every test of a suite in the same scans,
+    // and five tests clearing, filling and comparing one shared buffer read each
+    // other's data.
+    _buf1, _buf2, _buf3, _buf4, _buf5 : ARRAY[0..299] OF BYTE;
     _small   : ARRAY[0..9] OF BYTE;
     _garbage : ARRAY[0..15] OF BYTE := [16(16#5A)];
     _filled  : BOOL;
@@ -103,8 +106,8 @@ CASE _s1 OF
     2:
         IF _m1.M_Poll(Ticket := _k1, Result := _r1) THEN
             AssertTrue(Condition := _r1.Ok, Message := 'the second copy is durable');
-            MEMSET(destAddr := ADR(_buf), fillByte := 0, n := SIZEOF(_buf));
-            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf), Size := SIZEOF(_buf));
+            MEMSET(destAddr := ADR(_buf1), fillByte := 0, n := SIZEOF(_buf1));
+            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf1), Size := SIZEOF(_buf1));
             _s1 := 3;
         END_IF
     3:
@@ -113,7 +116,7 @@ CASE _s1 OF
             AssertFalse(Condition := _r1.Lost, Message := 'nothing was lost');
             AssertEquals_UDINT(Expected := SIZEOF(_docB), Actual := _r1.Length,
                 Message := 'the newest copy, whole');
-            AssertEquals_DINT(Expected := 0, Actual := MEMCMP(pBuf1 := ADR(_buf),
+            AssertEquals_DINT(Expected := 0, Actual := MEMCMP(pBuf1 := ADR(_buf1),
                 pBuf2 := ADR(_docB), n := SIZEOF(_docB)), Message := 'byte for byte');
             // The second write went to slot b: tear it.
             _f1.M_Write(Path := CONCAT(key, '.b'), Where := Tc2_System.PATH_BOOTPATH,
@@ -122,7 +125,7 @@ CASE _s1 OF
         END_IF
     4:
         IF NOT _f1.Busy THEN
-            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf), Size := SIZEOF(_buf));
+            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf1), Size := SIZEOF(_buf1));
             _s1 := 5;
         END_IF
     5:
@@ -130,7 +133,7 @@ CASE _s1 OF
             AssertTrue(Condition := _r1.Found, Message := 'the previous whole copy is returned');
             AssertEquals_UDINT(Expected := SIZEOF(_docA), Actual := _r1.Length,
                 Message := 'never a mix of the two');
-            AssertEquals_DINT(Expected := 0, Actual := MEMCMP(pBuf1 := ADR(_buf),
+            AssertEquals_DINT(Expected := 0, Actual := MEMCMP(pBuf1 := ADR(_buf1),
                 pBuf2 := ADR(_docA), n := SIZEOF(_docA)), Message := 'the first document');
             AssertTrue(Condition := _r1.Lost,
                 Message := 'and it is older than the copy confirmed written: a loss');
@@ -140,7 +143,7 @@ CASE _s1 OF
         END_IF
     6:
         IF NOT _f1.Busy THEN
-            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf), Size := SIZEOF(_buf));
+            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf1), Size := SIZEOF(_buf1));
             _s1 := 7;
         END_IF
     7:
@@ -158,7 +161,7 @@ CASE _s1 OF
         END_IF
     9:
         IF NOT _f1.Busy THEN
-            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf), Size := SIZEOF(_buf));
+            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf1), Size := SIZEOF(_buf1));
             _s1 := 10;
         END_IF
     10:
@@ -172,7 +175,7 @@ CASE _s1 OF
     11:
         IF _m1.M_Poll(Ticket := _k1, Result := _r1) THEN
             AssertTrue(Condition := _r1.Ok, Message := 'an empty document is a durable deletion');
-            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf), Size := SIZEOF(_buf));
+            _k1 := _m1.M_StartRead(Key := key, pData := ADR(_buf1), Size := SIZEOF(_buf1));
             _s1 := 12;
         END_IF
     12:
@@ -194,8 +197,8 @@ CASE _s1 OF
                 Message := 'a document larger than the buffer is refused, not cut');
             AssertEquals_UDINT(Expected := 16#705, Actual := _r1.ErrorId,
                 Message := 'with the size error');
-            _k1 := _m1.M_StartRead(Key := _M_Key(Name := 'Never'), pData := ADR(_buf),
-                Size := SIZEOF(_buf));
+            _k1 := _m1.M_StartRead(Key := _M_Key(Name := 'Never'), pData := ADR(_buf1),
+                Size := SIZEOF(_buf1));
             _s1 := 15;
         END_IF
     15:
@@ -240,20 +243,20 @@ AssertEquals_UDINT(Expected := 0, Actual := _m2.M_StartWrite(Key := 'two words',
 AssertEquals_UDINT(Expected := 0, Actual := _m2.M_StartWrite(Key := '..\x',
     pData := ADR(_docA), Size := SIZEOF(_docA)), Message := 'a key can never leave the folder');
 AssertEquals_UDINT(Expected := 0, Actual := _m2.M_StartRead(Key := '',
-    pData := ADR(_buf), Size := SIZEOF(_buf)), Message := 'an empty key is refused');
+    pData := ADR(_buf2), Size := SIZEOF(_buf2)), Message := 'an empty key is refused');
 AssertEquals_UDINT(Expected := 0, Actual := _m2.M_StartWrite(Key := 'k',
     pData := ADR(_docA), Size := PL_Fraktal.MAX_PERSIST_DOC_BYTES + 1),
     Message := 'a document over the bound is refused');
 AssertEquals_UDINT(Expected := 0, Actual := _m2.M_StartRead(Key := 'k',
-    pData := ADR(_buf), Size := 0), Message := 'a read needs a buffer');
+    pData := ADR(_buf2), Size := 0), Message := 'a read needs a buffer');
 AssertTrue(Condition := _m2.M_Poll(Ticket := 424242, Result := answer),
     Message := 'an unknown ticket finishes at once');
 AssertFalse(Condition := answer.Ok, Message := 'and is not a success');
 AssertEquals_UDINT(Expected := 16#706, Actual := answer.ErrorId, Message := 'it is an invalid request');
 queued := 0;
 FOR i := 1 TO PL_Fraktal.MAX_PERSIST_QUEUE + 1 DO
-    IF _m2.M_StartRead(Key := _M_Key(Name := 'Queue'), pData := ADR(_buf),
-            Size := SIZEOF(_buf)) <> 0 THEN
+    IF _m2.M_StartRead(Key := _M_Key(Name := 'Queue'), pData := ADR(_buf2),
+            Size := SIZEOF(_buf2)) <> 0 THEN
         queued := queued + 1;
     END_IF
 END_FOR
@@ -291,23 +294,23 @@ CASE _s3 OF
     1:
         IF _ret.M_Poll(Ticket := _k3, Result := _r3) THEN
             AssertTrue(Condition := _r3.Ok, Message := 'the document reaches the persistent image');
-            MEMSET(destAddr := ADR(_buf), fillByte := 0, n := SIZEOF(_buf));
-            _k3 := _ret.M_StartRead(Key := _M_Key(Name := 'Pool'), pData := ADR(_buf),
-                Size := SIZEOF(_buf));
+            MEMSET(destAddr := ADR(_buf3), fillByte := 0, n := SIZEOF(_buf3));
+            _k3 := _ret.M_StartRead(Key := _M_Key(Name := 'Pool'), pData := ADR(_buf3),
+                Size := SIZEOF(_buf3));
             _s3 := 2;
         END_IF
     2:
         IF _ret.M_Poll(Ticket := _k3, Result := _r3) THEN
             AssertTrue(Condition := _r3.Found AND NOT _r3.Lost, Message := 'and comes back');
-            AssertEquals_DINT(Expected := 0, Actual := MEMCMP(pBuf1 := ADR(_buf),
+            AssertEquals_DINT(Expected := 0, Actual := MEMCMP(pBuf1 := ADR(_buf3),
                 pBuf2 := ADR(_docB), n := SIZEOF(_docB)), Message := 'byte for byte');
             _k3 := _ret.M_StartWrite(Key := _M_Key(Name := 'Pool'), pData := ADR(_docB), Size := 0);
             _s3 := 3;
         END_IF
     3:
         IF _ret.M_Poll(Ticket := _k3, Result := _r3) THEN
-            _k3 := _ret.M_StartRead(Key := _M_Key(Name := 'Pool'), pData := ADR(_buf),
-                Size := SIZEOF(_buf));
+            _k3 := _ret.M_StartRead(Key := _M_Key(Name := 'Pool'), pData := ADR(_buf3),
+                Size := SIZEOF(_buf3));
             _s3 := 4;
         END_IF
     4:
@@ -383,8 +386,8 @@ CASE _s4 OF
     1:
         IF _m4.M_Poll(Ticket := _k4, Result := _r4) THEN
             AssertTrue(Condition := _r4.Ok, Message := 'the document is written into the folder');
-            _k4 := _m4.M_StartRead(Key := _M_Key(Name := 'Folder'), pData := ADR(_buf),
-                Size := SIZEOF(_buf));
+            _k4 := _m4.M_StartRead(Key := _M_Key(Name := 'Folder'), pData := ADR(_buf4),
+                Size := SIZEOF(_buf4));
             _s4 := 2;
         END_IF
     2:
@@ -445,8 +448,8 @@ CASE _s5 OF
         IF _m5.M_Poll(Ticket := _k5, Result := _r5) THEN
             AssertTrue(Condition := _r5.Ok, Message := 'three copies written');
             _m6.Setup(Folder := '', Where := Tc2_System.PATH_BOOTPATH);
-            MEMSET(destAddr := ADR(_buf), fillByte := 0, n := SIZEOF(_buf));
-            _k5 := _m6.M_StartRead(Key := key, pData := ADR(_buf), Size := SIZEOF(_buf));
+            MEMSET(destAddr := ADR(_buf5), fillByte := 0, n := SIZEOF(_buf5));
+            _k5 := _m6.M_StartRead(Key := key, pData := ADR(_buf5), Size := SIZEOF(_buf5));
             _s5 := 4;
         END_IF
     4:      // a fresh run reads the newest copy, which is in slot a
@@ -468,7 +471,7 @@ CASE _s5 OF
     6:
         IF NOT _f5.Busy THEN
             _m7.Setup(Folder := '', Where := Tc2_System.PATH_BOOTPATH);
-            _k5 := _m7.M_StartRead(Key := key, pData := ADR(_buf), Size := SIZEOF(_buf));
+            _k5 := _m7.M_StartRead(Key := key, pData := ADR(_buf5), Size := SIZEOF(_buf5));
             _s5 := 7;
         END_IF
     7:

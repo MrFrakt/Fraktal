@@ -1,7 +1,7 @@
 /// Core 3.8b parameter-set documents and their host store.
 ///
 /// The same portable JSON-lines format, bounds and file layout as
-/// `fraktal_ab_set_documents.py`, byte for byte: a set the Python broker saved
+/// the portable engineering broker, byte for byte: a set the Python broker saved
 /// is a set this store reads, and the reverse.
 library;
 

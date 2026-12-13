@@ -21,6 +21,7 @@ import 'dart:typed_data';
 
 import 'package:fraktal_gateway/host_adapter.dart';
 import 'package:fraktal_opcua_client/cip_host_service.dart';
+import 'package:fraktal_opcua_client/src/cip_manifest.dart' show cipCanonicalJson;
 import 'package:test/test.dart';
 
 final _tools = Directory('../../PLC/Allen-Bradley/tools');
@@ -155,6 +156,39 @@ final class BenchWire implements CipReadTransport {
   void abort() => closed = true;
 }
 
+/// The bench, except that the root's AvailableModelCount reads as [count].
+final class _ModelCountWire extends BenchWire {
+  final int count;
+  _ModelCountWire(super.bench, this.count);
+
+  @override
+  Future<CipReply> request(int service, Uint8List path, [Uint8List? data]) async {
+    final segments = _segments(path);
+    if (segments.length == 2 && segments.last[0] == 'AvailableModelCount') {
+      return CipReply(0, const [], Uint8List.fromList([
+        0xc4, 0, ...(ByteData(4)..setInt32(0, count, Endian.little)).buffer.asUint8List()
+      ]));
+    }
+    return super.request(service, path, data);
+  }
+}
+
+/// A V6.11 manifest's content hash and revision, recomputed after an edit.
+Map<String, Object?> _rehashed(Map source) {
+  final d = Map<String, Object?>.from(jsonDecode(jsonEncode(source)) as Map);
+  final body = Map<String, Object?>.from(d)
+    ..remove('valid')
+    ..remove('truncated')
+    ..remove('contentHash')
+    ..remove('configRevision')
+    ..remove('fragmentRevision');
+  final hash = cipSha256(utf8.encode(cipCanonicalJson(body))).toUpperCase();
+  final revision = int.parse(hash.substring(0, 7), radix: 16);
+  return d
+    ..['contentHash'] = hash
+    ..['configRevision'] = revision == 0 ? 1 : revision;
+}
+
 /// The controller's command connection. A write reaches the bench unless the
 /// test drops it (no acknowledgement follows) or refuses it (a CIP error).
 final class BenchCommand implements CipCommandTransport {
@@ -270,7 +304,7 @@ final class Rig {
 
 bool get _available {
   try {
-    return _tools.existsSync() &&
+    return File('${_tools.path}/fraktal_ab_host_bench_server.py').existsSync() &&
         Process.runSync(_python, ['--version']).exitCode == 0;
   } on ProcessException {
     return false;
@@ -279,12 +313,14 @@ bool get _available {
 
 void main() {
   final skip = _available ? false : 'needs Python and the Fraktal/AB tools beside the HMI';
+  // The group hooks honour the same decision: a skipped group must not start
+  // the bench, or setUpAll fails where every test was meant to be skipped.
 
   for (final wire in [false, true]) {
   group(wire ? 'configuration sets through the CIP port' : 'configuration sets', () {
     late Bench bench;
-    setUpAll(() async => bench = await Bench.start('sets'));
-    tearDownAll(() => bench.stop());
+    setUpAll(() async { if (skip == false) bench = await Bench.start('sets'); });
+    tearDownAll(() async { if (skip == false) await bench.stop(); });
 
     late Rig r;
     setUp(() async => r = await Rig.create(bench, live: false, wire: wire));
@@ -377,8 +413,8 @@ void main() {
 
   group('the CIP port', () {
     late Bench bench;
-    setUpAll(() async => bench = await Bench.start('sets'));
-    tearDownAll(() => bench.stop());
+    setUpAll(() async { if (skip == false) bench = await Bench.start('sets'); });
+    tearDownAll(() async { if (skip == false) await bench.stop(); });
     setUp(() => bench.call('station'));
 
     final envelope = {
@@ -440,10 +476,86 @@ void main() {
     }, skip: skip);
   });
 
+  group('negotiation and facts refuse what they cannot read (M-27)', () {
+    late Bench bench;
+    setUpAll(() async { if (skip == false) bench = await Bench.start('sets'); });
+    tearDownAll(() async { if (skip == false) await bench.stop(); });
+    setUp(() => bench.call('station'));
+
+    Future<CipHostIngress> ingress({void Function(Map capture)? alter, CipReadTransport? wire}) async {
+      final capture = jsonDecode(jsonEncode(await bench.call('capture'))) as Map;
+      alter?.call(capture);
+      final namespace = CipNamespace.fromCapture(
+          {'symbols': capture['symbols'], 'templates': capture['templates']});
+      final manifest =
+          CipManifest.fromNormalized(Map<String, Object?>.from(capture['manifest'] as Map));
+      return cipHostIngresses(wire ?? BenchWire(bench), namespace, manifest,
+          (bytes) async => BenchCommand(bench, [], drop: false, refuse: false)).single;
+    }
+
+    test('a reply Template unlike V6.11 is refused before any job', () async {
+      void mistype(Map capture) {
+        final reply = ((capture['manifest'] as Map)['hostServiceBindings'] as List).first['ReplySymbol'];
+        final symbol = (capture['symbols'] as List).cast<Map>().singleWhere((s) => s['name'] == reply);
+        final handle = symbol['handle'] ?? (symbol['typeCode'] as int) & 0xfff;
+        final template = (capture['templates'] as List).cast<Map>().singleWhere((t) => t['handle'] == handle);
+        (template['members'] as List).cast<Map>().singleWhere((m) => m['name'] == 'AckSequence')['code'] = 0xc3;
+      }
+      await expectLater(ingress(alter: mistype),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('reply layout'))));
+    }, skip: skip);
+
+    test('a reply Snapshot unlike V6.11 is refused before any job', () async {
+      // Review Wave 5 (M-27): negotiate checked the reply's named members
+      // only, not its exact set or its Snapshot structure, as the binding does.
+      Map template(Map capture, int handle) =>
+          (capture['templates'] as List).cast<Map>().singleWhere((t) => t['handle'] == handle);
+      Map replyTemplate(Map capture) {
+        final reply = ((capture['manifest'] as Map)['hostServiceBindings'] as List).first['ReplySymbol'];
+        final symbol = (capture['symbols'] as List).cast<Map>().singleWhere((s) => s['name'] == reply);
+        return template(capture, symbol['handle'] ?? (symbol['typeCode'] as int) & 0xfff);
+      }
+      void snapshotMistyped(Map capture) {
+        final member = (replyTemplate(capture)['members'] as List).cast<Map>()
+            .singleWhere((m) => m['name'] == 'Snapshot');
+        final held = template(capture, member['handle'] ?? (member['code'] as int) & 0xfff);
+        (held['members'] as List).cast<Map>().singleWhere((m) => m['name'] == 'Kind')['code'] = 0xc3;
+      }
+      void extraMember(Map capture) {
+        final members = (replyTemplate(capture)['members'] as List).cast<Map>();
+        members.add({...members.singleWhere((m) => m['name'] == 'JobInt'), 'name': 'Extra'});
+      }
+      for (final alter in [snapshotMistyped, extraMember]) {
+        await expectLater(ingress(alter: alter),
+            throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('reply'))));
+      }
+    }, skip: skip);
+
+    test('a root with no capabilities resolves no capability Symbol', () async {
+      void none(Map capture) {
+        final manifest = capture['manifest'] as Map;
+        for (final row in (manifest['commandBindings'] as List).cast<Map>()) {
+          row['CapabilitiesCount'] = 0;
+          row['CapabilitiesSymbol'] = '';
+        }
+        capture['manifest'] = _rehashed(manifest);
+      }
+      final facts = await (await ingress(alter: none)).facts();
+      expect(facts.capabilities, isEmpty);
+    }, skip: skip);
+
+    test('a model count past the published array is refused', () async {
+      final port = await ingress(wire: _ModelCountWire(bench, 9));
+      await expectLater(port.facts(),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('model count'))));
+      expect((await (await ingress(wire: _ModelCountWire(bench, 0))).facts()).codes, isEmpty);
+    }, skip: skip);
+  });
+
   group('parity with the engineering code', () {
     late Bench bench;
-    setUpAll(() async => bench = await Bench.start('sets'));
-    tearDownAll(() => bench.stop());
+    setUpAll(() async { if (skip == false) bench = await Bench.start('sets'); });
+    tearDownAll(() async { if (skip == false) await bench.stop(); });
 
     test('a chunk encodes to the engineering encoder\'s bytes', () async {
       final envelope = {
@@ -535,8 +647,8 @@ void main() {
 
   group('live documents', () {
     late Bench bench;
-    setUpAll(() async => bench = await Bench.start('live'));
-    tearDownAll(() => bench.stop());
+    setUpAll(() async { if (skip == false) bench = await Bench.start('live'); });
+    tearDownAll(() async { if (skip == false) await bench.stop(); });
 
     late Rig r;
     setUp(() async => r = await Rig.create(bench, live: true));

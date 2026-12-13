@@ -50,6 +50,13 @@ class PublishedTagValue {
   }
 
   bool get usable => quality == PublishedTagQuality.good;
+
+  PublishedTagValue forPreview({required bool badQuality}) => PublishedTagValue(
+        value: value, typeName: typeName,
+        statusCode: badQuality ? 0x80000000 : 0,
+        sourceTimestamp: sourceTimestamp, serverTimestamp: serverTimestamp,
+        engineeringUnit: engineeringUnit, minimum: minimum, maximum: maximum,
+      );
 }
 
 class ModuleNode {
@@ -280,10 +287,21 @@ class ModuleNode {
       for (final entry in values.entries)
         entry.key:
             publishedTags[entry.key] ?? PublishedTagValue.good(entry.value),
+      if (diagnosticSince case final stamp?)
+        'Status/Diagnostic/Since': PublishedTagValue.good(stamp),
       // Preserve Bad/Uncertain tags even when the compatibility `values`
       // object correctly omitted their unusable value.
       ...publishedTags,
     };
+  }
+
+  /// Manifest Item identity shared by the editor and bound readouts.
+  CfgField? configAt(String item) {
+    final matches = config.where((field) => field.name == item);
+    final iterator = matches.iterator;
+    if (!iterator.moveNext()) return null;
+    final field = iterator.current;
+    return iterator.moveNext() ? null : field;
   }
 
   Object? valueAt(String relativePath) {

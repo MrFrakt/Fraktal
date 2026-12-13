@@ -20,6 +20,17 @@ clean compile live:
                 missing node as a default, so a projection can stop publishing
                 something and every screen keeps working, slightly wrong.
 
+  generated     the published reference pages (COMPATIBILITY.md, the module
+                catalog) equal what their generators render from today's
+                sources, and every library function block has its brand
+                availability declared. A stale page publishes an old fact.
+
+  contract      every section of HMI_CONTRACT.md is linked from at least one
+                HMI guide, and every link in the HMI and station guides
+                reaches a real file and heading. A section no guide links is
+                behaviour the manual never mentions; a renamed heading breaks
+                its links silently.
+
   parity        a chain carried in more than one language says the same thing
                 in each. Carrying N renditions is duplication §1.1 O9 forbids
                 unless something enforces that they ARE the same chain; a
@@ -30,10 +41,20 @@ Severity: `error` fails the run, `warning` reports. Localization is a warning
 today because the catalogue has a real backlog (see `--emit`); making it fail on
 day one would just train everyone to skip the gate.
 
+Profiles
+  full    (default) the private development home. Every input below is
+          REQUIRED: a missing Allen-Bradley station or projection surface is an
+          error, never a quiet skip.
+  public  the free-edition export, which deliberately carries no Allen-Bradley
+          binding, no internal press bench and no runtime CI job. The checks
+          that need those inputs are skipped BY NAME and announced on every run
+          (PUBLIC_SKIPS); everything else runs exactly as in `full`.
+
 Usage
   python tools/check_consistency.py                 # all checks
   python tools/check_consistency.py localization    # one check
   python tools/check_consistency.py --strict        # warnings fail too
+  python tools/check_consistency.py --profile public  # the free-edition export
   python tools/check_consistency.py --emit          # Dart stubs for missing keys
 Exit status: 0 clean, 1 findings, 2 bad invocation.
 """
@@ -42,6 +63,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import importlib
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -57,6 +79,18 @@ PLC_ROOT = Path("FraktalCore/PLC/TwinCAT")
 HMI_L10N = Path("FraktalCore/HMI/lib/localization")
 WORKFLOW_DOC = Path("Specification/Guides/TWINCAT_XAE_WORKFLOW.md")
 CI_WORKFLOW = Path(".github/workflows/ci.yml")
+
+PROFILES = ("full", "public")
+# What the public profile does not check, and why. Printed on every public run:
+# a skip nobody can see is the silent pass this gate exists to prevent.
+PUBLIC_SKIPS = {
+    "localization": "Allen-Bradley station keys: the AB binding is not part of the "
+                    "free edition; the private home checks them",
+    "inventory": "TcUnit counts pinned in ci.yml: the public CI runs no runtime "
+                 "gate; the guide's expected-count table is still checked",
+    "readsurface": "the Allen-Bradley projection surface is not part of the free "
+                   "edition; the private home checks the HMI read surface against it",
+}
 
 # A localization key literal in IEC source: 'project.step.foo' / 'std.error.bar'.
 # A literal ending in '.' is a key PREFIX a CONCAT completes at run time (e.g.
@@ -176,6 +210,25 @@ def _ab_localization_keys() -> set[str]:
         return keys
 
 
+def _ab_starter_keys() -> set[str]:
+    """Operator-facing keys the AB starter publishes: its native registered
+    key table (Starter/Starter.L5X is emitted from this declaration). The
+    station gate above reads the selected generated station, so without this
+    the starter shipped ten raw keys with the gate green."""
+    if not (AB_TOOLS / "fraktal_ab_starter.py").is_file():
+        return set()
+    with _ab_tools_on_path():
+        import fraktal_ab_manifest as ab_manifest
+        import fraktal_ab_starter as ab_starter
+        app = ab_starter.application()
+        keys = {row["PortableKey"] for root in app.roots
+                for row in ab_manifest.native_localization(app, root.module_id)
+                if row["PortableKey"].startswith(("project.", "std."))}
+        # The chart's step names travel in its step definitions, not the key table.
+        return keys | {f"project.step.{step.name}" for root in app.roots
+                       for chain in root.chains for step in chain.steps}
+
+
 def _ab_station_source() -> str:
     """The declaration file the AB keys come from, named in each finding."""
     with _ab_tools_on_path():
@@ -183,7 +236,8 @@ def _ab_station_source() -> str:
     return f"{ab_station.module_name()}.py"
 
 
-def check_localization(root: Path) -> tuple[list[Finding], dict[str, set[str]]]:
+def check_localization(root: Path, profile: str = "full"
+                       ) -> tuple[list[Finding], dict[str, set[str]]]:
     """Every key shipping PLC source emits resolves in a shipped catalogue."""
     findings: list[Finding] = []
     referenced: dict[str, set[str]] = {}
@@ -192,10 +246,19 @@ def check_localization(root: Path) -> tuple[list[Finding], dict[str, set[str]]]:
             continue
         for match in KEY_LITERAL.finditer(_read(path)):
             referenced.setdefault(match.group(1), set()).add(path.name)
-    if (AB_TOOLS / "fraktal_ab_station.py").is_file():
-        source = _ab_station_source()
-        for key in _ab_localization_keys():
-            referenced.setdefault(key, set()).add(source)
+    if profile == "full":
+        if not (AB_TOOLS / "fraktal_ab_station.py").is_file():
+            findings.append(Finding(
+                "localization", "error", str(AB_TOOLS),
+                "the Allen-Bradley station declaration is missing, so its keys "
+                "were not checked; the full profile requires it (the free-edition "
+                "export runs --profile public)"))
+        else:
+            source = _ab_station_source()
+            for key in _ab_localization_keys():
+                referenced.setdefault(key, set()).add(source)
+            for key in _ab_starter_keys():
+                referenced.setdefault(key, set()).add("fraktal_ab_starter.py")
 
     catalogues = sorted(HMI_L10N.glob("*.dart")) if HMI_L10N.is_dir() else []
     if not catalogues:
@@ -214,7 +277,7 @@ def check_localization(root: Path) -> tuple[list[Finding], dict[str, set[str]]]:
     return findings, missing
 
 
-def check_inventory(root: Path) -> list[Finding]:
+def check_inventory(root: Path, profile: str = "full") -> list[Finding]:
     """Runners instantiate every suite, and documented counts match source."""
     findings: list[Finding] = []
     suites: dict[str, int] = {}          # suite type -> TEST() count
@@ -260,7 +323,8 @@ def check_inventory(root: Path) -> list[Finding]:
         live = [m for m in members if m in suites]
         totals = (len(live), sum(suites[m] for m in live))
         findings += _check_documented_counts(runner, totals)
-        findings += _check_ci_counts(runner, totals)
+        if profile == "full":
+            findings += _check_ci_counts(runner, totals)
     return findings
 
 
@@ -276,7 +340,7 @@ def _check_documented_counts(runner: str, totals: tuple[int, int]) -> list[Findi
     if len(current) > 1:
         text = current[1]
     # Rows read "| … | `PRG_X` | 94 tests / 29 suites / 0 failed |".
-    rows = re.findall(r"`" + re.escape(runner) + r"`[^|]*\|\s*(\d+) tests / (\d+) suites",
+    rows = re.findall(r"`" + re.escape(runner) + r"`[^|]*\|\s*(\d+) tests? / (\d+) suites?",
                       text)
     if not rows:
         return [Finding("inventory", "warning", WORKFLOW_DOC.name,
@@ -325,7 +389,7 @@ def _check_ci_counts(runner: str, totals: tuple[int, int]) -> list[Finding]:
     return findings
 
 
-def check_parity(root: Path) -> list[Finding]:
+def check_parity(root: Path, profile: str = "full") -> list[Finding]:
     """A chain in several languages is the same chain in each.
 
     Compares the ST twin against every `FB_<LANG>_<Name>` rendition beside it:
@@ -338,7 +402,7 @@ def check_parity(root: Path) -> list[Finding]:
     try:
         from ld_dump import gate_step                # noqa: F401  (import check)
         import xml.etree.ElementTree as ET
-        from ld_rung_gen import split_networks
+        from ld_dump import split_networks           # the public reader, not the generator
     except Exception as error:                        # pragma: no cover
         return [Finding("parity", "error", "tools", f"cannot load LD reader: {error}")]
 
@@ -768,7 +832,7 @@ def _absent_reason(suffix: str) -> str | None:
     return None
 
 
-def check_read_surface(root: Path) -> list[Finding]:
+def check_read_surface(root: Path, profile: str = "full") -> list[Finding]:
     """Every node the HMI reads is published by AB, or declared absent here.
 
     The HMI is generic: it reads what a conforming station publishes, and a
@@ -777,7 +841,12 @@ def check_read_surface(root: Path) -> list[Finding]:
     something and every screen keeps working, slightly wrong.
     `SupportedModesPublished` went missing exactly that way, and the symptom
     was a mode bar offering one mode, three layers from the cause.
+
+    The public profile skips it by name (PUBLIC_SKIPS): the AB projection it
+    compares against is not part of the free edition.
     """
+    if profile == "public":
+        return []
     findings: list[Finding] = []
     where = str(HMI_MAPPER)
     gate = Path(__file__).name
@@ -877,8 +946,149 @@ def check_read_surface(root: Path) -> list[Finding]:
     return findings
 
 
+def check_generated(root: Path, profile: str = "full") -> list[Finding]:
+    """Generated reference pages equal what their generators render now.
+
+    COMPATIBILITY.md (tools/compatibility.py) and the module catalog
+    (tools/module_catalog.py) are published as wiki pages; an edited source
+    whose page was not regenerated publishes a stale fact. Both generators
+    read only trees the free edition carries, so this runs in both profiles.
+    The reason catalog is a Dart output, checked by
+    `dart run tool/generate_reason_catalog.dart --check` in CI.
+    """
+    # The sibling generators, imported the way this module was: as
+    # tools.<name> under the test runner, as plain scripts from the CLI.
+    if __package__:
+        compatibility = importlib.import_module(f"{__package__}.compatibility")
+        module_catalog = importlib.import_module(f"{__package__}.module_catalog")
+    else:
+        tools = str(Path(__file__).resolve().parent)
+        if tools not in sys.path:
+            sys.path.insert(0, tools)
+        compatibility = importlib.import_module("compatibility")
+        module_catalog = importlib.import_module("module_catalog")
+    findings: list[Finding] = []
+    data = __import__("json").loads(compatibility.SOURCE.read_text(encoding="utf-8"))
+    page = compatibility.TARGET
+    if not page.is_file() or page.read_bytes() != compatibility.render(data).encode("utf-8"):
+        findings.append(Finding("generated", "error", "Specification/COMPATIBILITY.md",
+                                "stale: run python tools/compatibility.py"))
+    items = module_catalog.modules()
+    problems = module_catalog.problems(items, data["modules"])
+    findings += [Finding("generated", "error", "Specification/compatibility.json", p) for p in problems]
+    catalog = module_catalog.TARGET
+    if not problems and (not catalog.is_file()
+                         or catalog.read_bytes() != module_catalog.render(items, data["modules"]).encode("utf-8")):
+        findings.append(Finding("generated", "error", catalog.relative_to(module_catalog.ROOT).as_posix(),
+                                "stale: run python tools/module_catalog.py"))
+    return findings
+
+
+HMI_CONTRACT = Path("Specification/HMI_CONTRACT.md")
+HMI_GUIDES = Path("Specification/Guides/HMI")
+# Guides whose links are checked too (the station guides link the bindings and
+# Core the same way); only the HMI guides count towards contract coverage.
+LINKED_GUIDES = (Path("Specification/Guides/Station"),)
+# Contract sections no task guide explains, because they are about the
+# contract itself rather than something an operator or administrator does.
+# The HMI developer README links them instead.
+CONTRACT_META_SECTIONS = {
+    "array-bounds-across-bindings-d2-canonical-unification",
+    "known-deferred-tracked",
+}
+MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
+FENCE = re.compile(r"^\s*(```|~~~)")
+
+
+def _heading_slug(text: str) -> str:
+    """The anchor GitHub (and the wiki's slugger) derives from a heading."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)     # a link keeps its text
+    return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
+
+
+def _anchors(path: Path, level: str = "#") -> list[str]:
+    """Every heading anchor of a Markdown file, in order, duplicates numbered.
+
+    `level` restricts the result to one heading depth ("##") but numbers
+    duplicates across all of them, as the slugger does."""
+    seen: dict[str, int] = {}
+    found: list[str] = []
+    fenced = False
+    for line in _read(path).splitlines():
+        if FENCE.match(line):
+            fenced = not fenced
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", line)
+        if fenced or not heading:
+            continue
+        slug = _heading_slug(heading.group(2))
+        count = seen.get(slug, 0)
+        seen[slug] = count + 1
+        if count:
+            slug = f"{slug}-{count}"
+        if level == "#" or heading.group(1) == level:
+            found.append(slug)
+    return found
+
+
+def check_contract_coverage(root: Path, profile: str = "full") -> list[Finding]:
+    """Every HMI contract section is explained by at least one HMI guide.
+
+    The guides under Specification/Guides/HMI explain tasks and link the
+    contract section that states the rule, instead of restating it. A section
+    no guide links is behaviour the manual never mentions. The same pass
+    checks that every relative link in a guide reaches a file, and its anchor
+    a heading of that file: a renamed heading breaks its links silently.
+    Both trees are in the free edition, so this runs in both profiles.
+    """
+    findings: list[Finding] = []
+    if not HMI_CONTRACT.is_file() or not HMI_GUIDES.is_dir():
+        return [Finding("contract", "error", HMI_GUIDES.as_posix(),
+                        "the HMI contract or the HMI guides are missing")]
+    anchors: dict[Path, set[str]] = {}
+    linked: set[str] = set()
+    contract = HMI_CONTRACT.resolve()
+    guides = sorted(HMI_GUIDES.glob("*.md"))
+    for folder in LINKED_GUIDES:
+        guides += sorted(folder.glob("*.md"))
+    for guide in guides:
+        fenced = False
+        for number, line in enumerate(_read(guide).splitlines(), 1):
+            if FENCE.match(line):
+                fenced = not fenced
+            if fenced:
+                continue
+            for target in MD_LINK.findall(line):
+                if re.match(r"^[a-z][a-z0-9+.-]*:", target):     # http:, mailto:
+                    continue
+                file, _, anchor = target.partition("#")
+                path = (guide.parent / file).resolve() if file else guide.resolve()
+                where = f"{guide.as_posix()}:{number}"
+                if not path.is_file():
+                    findings.append(Finding("contract", "error", where,
+                                            f"links {target}, which is not a file"))
+                    continue
+                if not anchor:
+                    continue
+                if path.suffix == ".md" and path not in anchors:
+                    anchors[path] = set(_anchors(path))
+                if path.suffix == ".md" and anchor not in anchors[path]:
+                    findings.append(Finding("contract", "error", where,
+                                            f"links {target}, which has no such heading"))
+                if path == contract and guide.parent == HMI_GUIDES:
+                    linked.add(anchor)
+    for section in _anchors(HMI_CONTRACT, "##"):
+        if section not in linked and section not in CONTRACT_META_SECTIONS:
+            findings.append(Finding(
+                "contract", "error", f"{HMI_CONTRACT.as_posix()}#{section}",
+                "no guide in Specification/Guides/HMI links this section; explain "
+                "the task it serves in the guide that owns it"))
+    return findings
+
+
 CHECKS = {"localization": None, "inventory": check_inventory,
-          "parity": check_parity, "readsurface": check_read_surface}
+          "parity": check_parity, "readsurface": check_read_surface,
+          "generated": check_generated, "contract": check_contract_coverage}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -905,6 +1115,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--emit", action="store_true",
                         help="print Dart stubs for missing localization keys")
     parser.add_argument("--quiet", action="store_true", help="only findings")
+    # The export's CI and hook declare their profile once, in the environment,
+    # rather than on every invocation; the run still prints which one it used.
+    parser.add_argument("--profile", choices=PROFILES,
+                        default=os.environ.get("FRAKTAL_CHECK_PROFILE", "full"),
+                        help="full (default): the private home, every input "
+                             "required; public: the free-edition export, which "
+                             "skips the PUBLIC_SKIPS checks by name and says so. "
+                             "Defaults to $FRAKTAL_CHECK_PROFILE when set")
     return parser
 
 
@@ -912,6 +1130,9 @@ def main(argv: list[str]) -> int:
     parser = build_parser()
     args = parser.parse_args(argv[1:])
 
+    if args.profile not in PROFILES:      # argparse does not validate a default
+        parser.error(f"FRAKTAL_CHECK_PROFILE={args.profile!r}: "
+                     f"choose from {', '.join(PROFILES)}")
     unknown = [c for c in args.checks if c not in CHECKS]
     if unknown:
         parser.error(f"argument checks: invalid choice: {unknown[0]!r} "
@@ -921,24 +1142,29 @@ def main(argv: list[str]) -> int:
     missing: dict[str, set[str]] = {}
 
     if "localization" in selected:
-        local_findings, missing = check_localization(args.root)
+        local_findings, missing = check_localization(args.root, args.profile)
         findings += local_findings
     for name in selected:
         if name != "localization":
-            findings += CHECKS[name](args.root)
+            findings += CHECKS[name](args.root, args.profile)
 
     if args.emit:
         print(emit_stubs(missing))
         return 0
 
+    if args.profile == "public" and not args.quiet:
+        for name in selected:
+            if name in PUBLIC_SKIPS:
+                print(f"skip  [{name}] public profile: {PUBLIC_SKIPS[name]}")
     for finding in findings:
         print(finding)
 
     errors = [f for f in findings if f.severity == "error"]
     warnings = [f for f in findings if f.severity == "warning"]
     if not args.quiet:
+        profile = "" if args.profile == "full" else f" (profile: {args.profile})"
         print(f"\ncheck_consistency: {len(errors)} error(s), {len(warnings)} warning(s) "
-              f"across {', '.join(selected)}")
+              f"across {', '.join(selected)}{profile}")
         if warnings and not args.strict:
             print("  warnings do not fail this run; use --strict to require them, "
                   "and --emit to generate the missing catalogue entries")

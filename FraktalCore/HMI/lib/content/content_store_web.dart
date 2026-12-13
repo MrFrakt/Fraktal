@@ -5,10 +5,21 @@ import 'dart:convert';
 import 'dart:html' as html;
 import 'content_store_base.dart';
 
-ContentStore createContentStore() => _WebContentStore();
+ContentStore createContentStore() => _WebContentStore(
+    key: 'fraktal.hmi.moduleContent.v1.v5',
+    legacyKey: 'fraktal.hmi.moduleContent.v1');
+
+/// Field notes keep their own record (HMI cluster spec §6.7).
+ContentStore createFieldNotesStore() =>
+    _WebContentStore(key: 'fraktal.hmi.fieldNotes.v1');
 
 class _WebContentStore implements ContentStore {
-  static const _key = 'fraktal.hmi.moduleContent.v1';
+  _WebContentStore({required String key, String? legacyKey})
+      : _key = key,
+        _legacyKey = legacyKey;
+
+  final String _key;
+  final String? _legacyKey;
   static const _databaseName = 'fraktal.hmi.content';
   static const _objectStore = 'content';
 
@@ -29,26 +40,32 @@ class _WebContentStore implements ContentStore {
 
   @override
   Future<Map<String, Object?>> load() async {
+    dynamic database;
     try {
-      final database = await _database();
-      String? raw;
-      if (database != null) {
-        final transaction = database.transaction(_objectStore, 'readonly');
-        final stored =
-            await transaction.objectStore(_objectStore).getObject(_key);
-        await transaction.completed;
-        raw = stored is String ? stored : null;
-      }
-      raw ??= html.window.localStorage[_key];
-      final value = raw == null ? null : jsonDecode(raw);
-      if (raw != null && database != null) {
-        await _saveToDatabase(database, raw);
-        html.window.localStorage.remove(_key);
-      }
-      return value is Map ? Map<String, Object?>.from(value) : {};
+      database = await _database();
     } on Object {
-      return {};
+      // Local storage can still be available.
     }
+    // A local, not the field: promoting a private field needs Dart 3.2 and
+    // the package still declares 3.0 as its floor.
+    final legacyKey = _legacyKey;
+    for (final key in [_key, if (legacyKey != null) legacyKey]) {
+      try {
+        String? raw;
+        if (database != null) {
+          final transaction = database.transaction(_objectStore, 'readonly');
+          final stored = await transaction.objectStore(_objectStore).getObject(key);
+          await transaction.completed;
+          raw = stored is String ? stored : null;
+        }
+        raw ??= html.window.localStorage[key];
+        final value = raw == null ? null : jsonDecode(raw);
+        if (value is Map) return Map<String, Object?>.from(value);
+      } on Object {
+        // Try the previous key without rewriting it.
+      }
+    }
+    return {};
   }
 
   @override

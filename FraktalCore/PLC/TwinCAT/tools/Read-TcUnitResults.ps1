@@ -136,6 +136,25 @@ try {
         }
         Start-Sleep -Milliseconds 250
     }
+    # A non-zero suite count is only the FIRST row of a table still being
+    # collected: reading it then returned a partial inventory. The table is
+    # complete when its counts stop moving, so wait for one second of no change.
+    $stableSince = [DateTime]::UtcNow
+    $lastCounts = ''
+    while ($true) {
+        $counts = '{0}/{1}' -f (Read-SymUint $client "$results.NumberOfTestSuites"),
+            (Read-SymUint $client "$results.NumberOfTestCases")
+        if ($counts -ne $lastCounts) {
+            $lastCounts = $counts
+            $stableSince = [DateTime]::UtcNow
+        } elseif (([DateTime]::UtcNow - $stableSince).TotalSeconds -ge 1) {
+            break
+        }
+        if ([DateTime]::UtcNow -ge $deadline) {
+            throw "TcUnit results were still changing after $TimeoutSeconds s ($counts)"
+        }
+        Start-Sleep -Milliseconds 250
+    }
     $suites     = Read-SymUint  $client "$results.NumberOfTestSuites"
     $cases      = Read-SymUint  $client "$results.NumberOfTestCases"
     $successful = Read-SymUint  $client "$results.NumberOfSuccessfulTestCases"

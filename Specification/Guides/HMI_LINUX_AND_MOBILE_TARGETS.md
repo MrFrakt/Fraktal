@@ -3,7 +3,8 @@
 Non-normative. The HMI contract is unchanged on every platform; this guide is the
 work list for the first build and test of the Linux, Android and iOS targets,
 and for the remembered CPU web login they carry. The normative description of
-the login stores is `OPCUA_TRANSPORT.md`, "Direct native HMI".
+the login stores is the transport contract,
+[Direct native HMI](../OPCUA_TRANSPORT.md#direct-native-hmi-no-gateway).
 
 ## 1. Status (2026-10-17)
 

@@ -18,6 +18,7 @@ import 'package:fraktal_opcua_client/opcua_session_client.dart';
 import 'package:fraktal_opcua_client/user_seal.dart';
 import 'package:fraktal_opcua_client/webapi_session_client.dart';
 
+import 'support/ephemeral_tls_identity.dart';
 import 'support/memory_s7web_vault.dart';
 
 const _fixturePin =
@@ -95,13 +96,16 @@ void main() {
   });
 
   group('pinned HTTPS against a loopback TLS server', () {
+    late EphemeralTlsIdentity identity;
+    setUpAll(() async => identity = await EphemeralTlsIdentity.create());
+    tearDownAll(() => identity.dispose());
     late SecureServerSocket server;
     late StreamSubscription<SecureSocket> serving;
 
     setUp(() async {
       final context = SecurityContext()
-        ..useCertificateChain('test/fixtures/tls/s7web_test_cert.pem')
-        ..usePrivateKey('test/fixtures/tls/s7web_test_key.pem');
+        ..useCertificateChain(identity.certificatePath)
+        ..usePrivateKey(identity.keyPath);
       server = await SecureServerSocket.bind(
           InternetAddress.loopbackIPv4, 0, context);
       serving = server.listen(_answerPing);
@@ -116,7 +120,7 @@ void main() {
       final transport = HttpsWebApiTransport.fingerprint(
         host: '127.0.0.1',
         port: server.port,
-        sha256Fingerprint: _fixturePin,
+        sha256Fingerprint: identity.fingerprint,
         keepAlive: null,
       );
       final reply = await transport
@@ -138,7 +142,7 @@ void main() {
         throwsA(isA<OpcUaTransportException>().having(
             (error) => error.message,
             'message',
-            contains(_fixtureHex))),
+            contains(identity.fingerprint))),
       );
       await transport.close();
     });
@@ -147,6 +151,9 @@ void main() {
   group('CPU web login for the direct link (memory only)', () {
     final fromEnvironment =
         (Platform.environment['FRAKTAL_TIA_WEB_USER'] ?? '').isNotEmpty;
+    late EphemeralTlsIdentity identity;
+    setUpAll(() async => identity = await EphemeralTlsIdentity.create());
+    tearDownAll(() => identity.dispose());
     late SecureServerSocket server;
     late StreamSubscription<SecureSocket> serving;
     final logins = <Object?>[];
@@ -154,8 +161,8 @@ void main() {
     setUp(() async {
       logins.clear();
       final context = SecurityContext()
-        ..useCertificateChain('test/fixtures/tls/s7web_test_cert.pem')
-        ..usePrivateKey('test/fixtures/tls/s7web_test_key.pem');
+        ..useCertificateChain(identity.certificatePath)
+        ..usePrivateKey(identity.keyPath);
       server = await SecureServerSocket.bind(
           InternetAddress.loopbackIPv4, 0, context);
       serving = server.listen((socket) => _refuseLogin(socket, logins));
@@ -167,7 +174,7 @@ void main() {
     });
 
     ConnectionSettings settings() => ConnectionSettings(
-        endpoint: 's7web://127.0.0.1:${server.port}?pin=$_fixtureHex');
+        endpoint: 's7web://127.0.0.1:${server.port}?pin=${identity.fingerprint}');
 
     test('the store keys a login by host, port and certificate pin', () {
       final store = S7WebCredentialStore();

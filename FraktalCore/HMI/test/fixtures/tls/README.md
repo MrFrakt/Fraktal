@@ -1,15 +1,15 @@
-# Test-only TLS identity
+# Ephemeral loopback TLS test identities
 
-`s7web_test_cert.pem` / `s7web_test_key.pem` are a self-signed certificate and
-its unencrypted private key, generated for `test/s7web_direct_test.dart` only.
-They let the test run a loopback HTTPS server and prove that the direct
-`s7web://` transport accepts exactly the pinned certificate and refuses any
-other. They secure nothing and must never be installed on a CPU, gateway or
-proxy.
+The tests in `test/s7web_direct_test.dart` generate a new self-signed RSA
+certificate and private key for each TLS test group in a unique system-temp
+folder. The key is never committed, and the folder is removed at teardown.
+The acceptance and rejection assertions use the generated certificate's actual
+SHA-256 fingerprint; fixed fingerprint strings elsewhere are format test vectors.
 
-SHA-256 fingerprint:
-`DB:09:EC:F4:AD:75:60:04:03:97:06:31:E5:9C:C3:67:DE:9B:FA:5C:35:87:F3:27:FA:B4:15:A0:FA:B7:2D:57`
+Install OpenSSL on PATH or set `FRAKTAL_TEST_OPENSSL` to its executable.
+On Windows the helper also checks the standard Git for Windows OpenSSL paths.
+Linux CI images must provide OpenSSL. A missing or failed generator is a test
+failure rather than an unreported skip.
 
-Regenerate with
-`openssl req -x509 -newkey rsa:2048 -nodes -keyout s7web_test_key.pem -out s7web_test_cert.pem -days 36500 -subj "/CN=fraktal-s7web-test"`
-and update the fingerprint in the test.
+These identities serve loopback HTTPS tests only. They must not be installed
+on a PLC, gateway or production proxy. No shared private-key fixture is needed.

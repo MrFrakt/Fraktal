@@ -41,6 +41,10 @@ class FraktalGatewayConfig {
   final Duration socketPingInterval;
   final Directory? webRoot;
 
+  /// How often a transport that can read the controller's wall clock is
+  /// sampled for `/healthz` (AB §2.7). Zero disables the observation.
+  final Duration controllerClockInterval;
+
   FraktalGatewayConfig({
     InternetAddress? address,
     this.port = 8080,
@@ -54,6 +58,7 @@ class FraktalGatewayConfig {
     this.initialPlcReady = false,
     this.socketPingInterval = const Duration(seconds: 2),
     Directory? webRoot,
+    this.controllerClockInterval = const Duration(seconds: 30),
   })  : address = address ?? InternetAddress.loopbackIPv4,
         webRoot = _canonicalWebRoot(webRoot),
         allowedOrigins = Set.unmodifiable(
@@ -112,9 +117,12 @@ class FraktalGatewayConfig {
       return false;
     }
     if (origin.scheme != 'http' && origin.scheme != 'https') return false;
+    // A browser's Origin never carries credentials (M-31): a userinfo part
+    // would otherwise pass as loopback on its host alone.
     if (origin.path.isNotEmpty && origin.path != '/' ||
         origin.hasQuery ||
         origin.hasFragment ||
+        origin.userInfo.isNotEmpty ||
         origin.host.isEmpty) {
       return false;
     }
@@ -157,6 +165,7 @@ class FraktalGatewayServer {
   final Map<WebSocket, _SocketReadProfile> _readProfiles = {};
 
   HttpServer? _server;
+  bool _starting = false;
   Future<void> _writeTail = Future<void>.value();
   Future<void> _configurationTail = Future<void>.value();
   Future<void> _tierTail = Future<void>.value();
@@ -170,6 +179,12 @@ class FraktalGatewayServer {
   bool _plcReady;
   DateTime? _lastOpcUaSuccess;
   Object? _lastOpcUaFailure;
+  Timer? _controllerClockTimer;
+  bool _controllerClockSampling = false;
+  ControllerClockSample? _controllerClock;
+  DateTime? _controllerClockSampledAt;
+  int? _loggedClockOffsetUs;
+  bool _controllerClockFailing = false;
 
   FraktalGatewayServer(
     this._client, {
@@ -181,20 +196,88 @@ class FraktalGatewayServer {
   int get port => _server?.port ?? config.port;
 
   Future<void> start() async {
-    if (_server != null) throw StateError('Gateway is already running.');
-    final server = await HttpServer.bind(config.address, config.port);
-    _server = server;
-    server.listen(
-      (request) => unawaited(_handleHttp(request)),
-      onError: (Object error, StackTrace stackTrace) {
-        _log('[Fraktal/Gateway] stage=http-error error=$error');
-      },
-    );
-    _log('[Fraktal/Gateway] stage=listen '
-        'instance=${config.instanceName.isEmpty ? '-' : config.instanceName} '
-        'address=${config.address.address} port=${server.port} '
-        'path=${config.webSocketPath} '
-        'webRoot=${config.webRoot?.path ?? '-'}');
+    if (_server != null || _starting) {
+      throw StateError('Gateway is already running.');
+    }
+    _starting = true;
+    // The running guard is _server; _starting only covers the start itself, so
+    // a start that fails (a port in use) may be tried again.
+    try {
+      // A CIP session qualifies its read schedule in its first tier update
+      // (seconds on a slow controller) and runs one operation at a time. So the
+      // tiers a newly connected client publishes (none slow, none excluded) are
+      // installed before anyone is served: a client's first command never waits
+      // behind that qualification (review Wave 6). A failure is logged as on an
+      // upgrade, and the gateway still serves, not ready: an initialPlcReady
+      // gateway would otherwise answer /readyz 200 over a session that failed.
+      try {
+        await _queueAggregateTiers();
+      } on Object catch (error) {
+        _log('[Fraktal/Gateway] stage=read-tier-reset-failed error=$error');
+        _markOpcUaFailure(error);
+      }
+      // close() may run while the tiers are qualified or the port is bound. It
+      // found no server then, so this start must not leave one, or a clock
+      // timer on the closed client.
+      if (_closing) return;
+      final server = await HttpServer.bind(config.address, config.port);
+      if (_closing) {
+        await server.close(force: true);
+        return;
+      }
+      _server = server;
+      server.listen(
+        (request) => unawaited(serveHttpRequest(request, _handleHttp, _log)),
+        onError: (Object error, StackTrace stackTrace) {
+          _log('[Fraktal/Gateway] stage=http-error error=$error');
+        },
+      );
+      _log('[Fraktal/Gateway] stage=listen '
+          'instance=${config.instanceName.isEmpty ? '-' : config.instanceName} '
+          'address=${config.address.address} port=${server.port} '
+          'path=${config.webSocketPath} '
+          'webRoot=${config.webRoot?.path ?? '-'}');
+      final client = _client;
+      if (client is OpcUaControllerClockClient &&
+          config.controllerClockInterval > Duration.zero) {
+        unawaited(_sampleControllerClock(client as OpcUaControllerClockClient));
+        _controllerClockTimer = Timer.periodic(
+            config.controllerClockInterval,
+            (_) => unawaited(
+                _sampleControllerClock(client as OpcUaControllerClockClient)));
+      }
+    } finally {
+      _starting = false;
+    }
+  }
+
+  /// AB §2.7: observe the controller's wall clock against the host's. Read
+  /// only, never sets the clock, and says nothing about PLC readiness, which
+  /// the snapshot path owns. A change of a second or more is logged.
+  Future<void> _sampleControllerClock(OpcUaControllerClockClient client) async {
+    if (_closing || _controllerClockSampling) return;
+    _controllerClockSampling = true;
+    try {
+      final sample = await client.readControllerClock();
+      if (sample == null || _closing) return;
+      _controllerClock = sample;
+      _controllerClockSampledAt = DateTime.now().toUtc();
+      _controllerClockFailing = false;
+      final logged = _loggedClockOffsetUs;
+      if (logged == null || (sample.offsetUs - logged).abs() >= 1000000) {
+        _loggedClockOffsetUs = sample.offsetUs;
+        _log('[Fraktal/Gateway] stage=controller-clock '
+            'offsetMs=${(sample.offsetUs / 1000).round()} '
+            'roundTripMs=${(sample.roundTripUs / 1000).round()}');
+      }
+    } on Object catch (error) {
+      if (!_controllerClockFailing) {
+        _controllerClockFailing = true;
+        _log('[Fraktal/Gateway] stage=controller-clock-failed error=$error');
+      }
+    } finally {
+      _controllerClockSampling = false;
+    }
   }
 
   Future<void> _handleHttp(HttpRequest request) async {
@@ -231,6 +314,13 @@ class FraktalGatewayServer {
           'lastOpcUaSuccess': _lastOpcUaSuccess!.toUtc().toIso8601String(),
         if (_lastOpcUaFailure != null)
           'lastOpcUaFailure': _lastOpcUaFailure.toString(),
+        // Read-only observation; never a claim of synchronized time (AB §2.7).
+        if (_controllerClock != null)
+          'controllerClock': {
+            'offsetMs': (_controllerClock!.offsetUs / 1000).round(),
+            'roundTripMs': (_controllerClock!.roundTripUs / 1000).round(),
+            'sampledAt': _controllerClockSampledAt!.toIso8601String(),
+          },
       }));
       await request.response.close();
       return;
@@ -496,18 +586,35 @@ class FraktalGatewayServer {
     }
     try {
       await _ensureDiscovery();
-      if (!_discoveredPaths.contains('$root/HmiResponse/AckSequence')) {
-        _sendError(socket, id, 'Configuration root is not a discovered Unit.');
-        return;
-      }
-      final page = await (_client as OpcUaReadOnlyConfigurationClient)
+    } on Object catch (error) {
+      // Discovery that fails, with a FormatException too (a snapshot that
+      // exposes no paths), is the PLC's failure, not this request's: it
+      // degrades readiness (Wave 6).
+      _markOpcUaFailure(error);
+      _sendError(socket, id, 'Configuration page read failed: $error');
+      return;
+    }
+    if (!_discoveredPaths.contains('$root/HmiResponse/AckSequence')) {
+      _sendError(socket, id, 'Configuration root is not a discovered Unit.');
+      return;
+    }
+    final Object? page;
+    try {
+      page = await (_client as OpcUaReadOnlyConfigurationClient)
           .readConfigurationPage(root, model);
-      _markOpcUaSuccess();
-      _sendResult(socket, id, page);
+    } on FormatException catch (error) {
+      // The request's own refusal (a page the published data cannot
+      // assemble): the PLC answered, so readiness stays as it was (H-28).
+      _sendError(
+          socket, id, 'Configuration page read refused: ${error.message}');
+      return;
     } on Object catch (error) {
       _markOpcUaFailure(error);
       _sendError(socket, id, 'Configuration page read failed: $error');
+      return;
     }
+    _markOpcUaSuccess();
+    _sendResult(socket, id, page);
   }
 
   Future<void> _discoverPaths(WebSocket socket, int id) async {
@@ -530,8 +637,10 @@ class FraktalGatewayServer {
     int id,
     Map<Object?, Object?> parameters,
   ) async {
+    if (!await _discovered(socket, id, 'OPC UA tier configuration failed')) {
+      return;
+    }
     try {
-      await _ensureDiscovery();
       final revision = parameters['revision'];
       if (revision != _discoveryRevision) {
         throw const FormatException(
@@ -573,8 +682,8 @@ class FraktalGatewayServer {
     int id,
     Map<Object?, Object?> parameters,
   ) async {
+    if (!await _discovered(socket, id, 'OPC UA targeted read failed')) return;
     try {
-      await _ensureDiscovery();
       if (parameters['revision'] != _discoveryRevision) {
         throw const FormatException(
           'Discovery revision is stale; discover paths again.',
@@ -593,16 +702,50 @@ class FraktalGatewayServer {
           'The configured PLC transport does not support targeted reads.',
         );
       }
-      final values = await bulk.readValues(
-        [for (final index in indices) allowed[index]],
-      );
+      final paths = [for (final index in indices) allowed[index]];
+      // H-30: a client that asks for each value's quality and age receives
+      // them, from the session's own DataValue read where it has one. Without
+      // the flag it receives plain values, even from a session whose plain
+      // read is already the envelope: its keys are not browse paths.
+      final Object? result;
+      if (parameters['includeDataValues'] == true) {
+        final envelope = bulk is OpcUaDataValueReadClient
+            ? await (bulk as OpcUaDataValueReadClient).readDataValues(paths)
+            : decodeTargetedDataValues(await bulk.readValues(paths));
+        result = {
+          'protocol': 'fraktal.opcua.read-values.v1',
+          'values': envelope['values'],
+          'dataValues': envelope['dataValues'],
+        };
+      } else {
+        final values = await bulk.readValues(paths);
+        result = values['protocol'] == 'fraktal.opcua.read-values.v1'
+            ? decodeTargetedDataValues(values)['values']
+            : values;
+      }
       _markOpcUaSuccess();
-      _sendResult(socket, id, values);
+      _sendResult(socket, id, result);
     } on FormatException catch (error) {
       _sendError(socket, id, error.message);
     } on Object catch (error) {
       _markOpcUaFailure(error);
       _sendError(socket, id, 'OPC UA targeted read failed: $error');
+    }
+  }
+
+  /// Discovers the PLC's paths for a request, or answers it with discovery's
+  /// failure. Discovery that fails, with a FormatException too (a snapshot
+  /// that exposes no paths), is the PLC's failure, not the request's: it
+  /// degrades readiness (review Wave 6), as for a configuration page.
+  Future<bool> _discovered(WebSocket socket, int id, String failure) async {
+    try {
+      await _ensureDiscovery();
+      return true;
+    } on Object catch (error) {
+      _markOpcUaFailure(error);
+      _sendError(socket, id,
+          error is FormatException ? error.message : '$failure: $error');
+      return false;
     }
   }
 
@@ -620,12 +763,14 @@ class FraktalGatewayServer {
     validateCompleteOpcUaSnapshot(snapshot);
     _rememberDiscovery(snapshot);
     _seedMailboxSequences(snapshot);
-    _markOpcUaSuccess();
+    // A snapshot without paths is discovery's failure (_discovered): it is no
+    // success to stamp on /healthz first.
     if (_discoveredPaths.isEmpty) {
       throw const FormatException(
         'The PLC snapshot did not expose any discoverable browse paths.',
       );
     }
+    _markOpcUaSuccess();
   }
 
   void _rememberDiscovery(Map<String, Object?> snapshot) {
@@ -654,8 +799,8 @@ class FraktalGatewayServer {
     for (final profile in _readProfiles.values) {
       profile
         ..configured = false
-        ..slowPaths = const {}
-        ..excludedPaths = const {};
+        ..slowPaths = profile.slowPaths.intersection(unique.toSet())
+        ..excludedPaths = profile.excludedPaths.intersection(unique.toSet());
     }
     _log('[Fraktal/Gateway] stage=discovery '
         'revision=$_discoveryRevision paths=${unique.length}');
@@ -755,8 +900,8 @@ class FraktalGatewayServer {
       return;
     }
     if (!config.permitsWrite(write.path)) {
-      _sendError(
-          socket, id, 'Write path is outside the allowed HmiRequest scope.');
+      _refuseScope(socket, id, write.path,
+          'Write path is outside the allowed HmiRequest scope.');
       return;
     }
     if (write.path.endsWith('/HmiRequest/Sequence')) {
@@ -776,6 +921,10 @@ class FraktalGatewayServer {
       }
       _markOpcUaSuccess();
       _sendResult(socket, id, true);
+    } on FormatException catch (error) {
+      // The session refused this request's input (H-28), as the read paths
+      // already report: the PLC link is not what failed.
+      _sendError(socket, id, error.message);
     } on Object catch (error) {
       _markOpcUaFailure(error);
       _sendError(socket, id, 'OPC UA write failed: $error');
@@ -799,12 +948,7 @@ class FraktalGatewayServer {
     if (query) {
       // D5: a page query is a read operation. It may use the mailbox in a
       // viewer, but only for a discovered, readable Unit's response page.
-      try {
-        await _ensureDiscovery();
-      } on Object catch (error) {
-        _sendError(socket, id, 'OPC UA discovery failed: $error');
-        return;
-      }
+      if (!await _discovered(socket, id, 'OPC UA discovery failed')) return;
       final root = batch.mailbox.substring(
         0,
         batch.mailbox.length - '/HmiRequest'.length,
@@ -816,11 +960,8 @@ class FraktalGatewayServer {
         return;
       }
     } else if (batch.writes.any((write) => !config.permitsWrite(write.path))) {
-      _sendError(
-        socket,
-        id,
-        'A write path is outside the allowed HmiRequest scope.',
-      );
+      _refuseScope(socket, id, batch.mailbox,
+          'A write path is outside the allowed HmiRequest scope.');
       return;
     }
 
@@ -832,6 +973,8 @@ class FraktalGatewayServer {
       }
       _markOpcUaSuccess();
       _sendResult(socket, id, true);
+    } on FormatException catch (error) {
+      _sendError(socket, id, error.message);
     } on Object catch (error) {
       _markOpcUaFailure(error);
       _sendError(socket, id, 'OPC UA write batch failed: $error');
@@ -917,13 +1060,25 @@ class FraktalGatewayServer {
     socket.add(jsonEncode({'id': id, 'ok': true, 'result': result}));
   }
 
-  void _sendError(WebSocket socket, int? id, String error) {
-    socket.add(jsonEncode({'id': id, 'ok': false, 'error': error}));
+  void _sendError(WebSocket socket, int? id, String error, {String? code}) {
+    socket.add(jsonEncode(
+        {'id': id, 'ok': false, 'error': error, if (code != null) 'code': code}));
+  }
+
+  /// A request the write-root scope refuses never reaches the PLC. Name it to
+  /// the client (`code`) and in the log, so a read-only viewer is not mistaken
+  /// for a transport fault.
+  void _refuseScope(WebSocket socket, int? id, String path, String error) {
+    final mailbox = path.lastIndexOf('/HmiRequest');
+    final root = mailbox > 0 ? path.substring(0, mailbox) : path;
+    _log('[Fraktal/Gateway] stage=write-refused reason=scope root=$root');
+    _sendError(socket, id, error, code: 'writeScope');
   }
 
   Future<void> close() async {
     if (_closing) return;
     _closing = true;
+    _controllerClockTimer?.cancel();
     final server = _server;
     _server = null;
     if (server != null) await server.close(force: true);
@@ -1202,6 +1357,28 @@ Directory? _canonicalWebRoot(Directory? value) {
     );
   }
   return Directory(value.resolveSymbolicLinksSync());
+}
+
+/// Serves one HTTP request behind an error boundary (H-27).
+///
+/// Requests are dispatched unawaited, so an exception escaping a handler (a
+/// client that disconnects while an asset streams, a file that changed while
+/// it was served) reached the root zone and ended the gateway for every HMI it
+/// served. The boundary logs it, closes the response if it still can, and the
+/// failure ends with that one request.
+Future<void> serveHttpRequest(HttpRequest request,
+    Future<void> Function(HttpRequest request) handler, GatewayLog log) async {
+  try {
+    await handler(request);
+  } on Object catch (error) {
+    log('[Fraktal/Gateway] stage=http-request-failed '
+        'path=${request.uri.path} error=$error');
+    try {
+      await request.response.close();
+    } on Object {
+      // The connection is already gone: there is nobody left to answer.
+    }
+  }
 }
 
 File? _resolveWebAsset(Directory root, Uri uri) {

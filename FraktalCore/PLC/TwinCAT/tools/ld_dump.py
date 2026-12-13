@@ -29,8 +29,64 @@ The grammar you will see:
 """
 from __future__ import annotations
 
+import re
 import sys
 import xml.etree.ElementTree as ET
+
+# A network is a direct <o> child of <l2 n="NetworkList" cet="Network">.
+NETWORK_LIST_OPEN = '<l2 n="NetworkList"'
+O_TAG = re.compile(r"<(/?)o\b[^>]*?(/?)>")
+
+
+class NetworkListError(ValueError):
+    """The body has no networks, or its networks are not uniformly separated."""
+
+
+def split_networks(source: str) -> tuple[str, list[str], str, str]:
+    """Return (prefix, [raw network blocks], separator, suffix).
+
+    The one reader every tool shares - the public gates compare rungs with it
+    and a rung editor splices with it - so it lives here, beside the dump.
+
+    Scans bracket depth over <o> tags rather than parsing, because the archive
+    carries xml:space="preserve" and an ElementTree round-trip would rewrite the
+    indentation that sits inside those preserved elements.
+
+    The separator between two networks (a newline plus the list's indent) is
+    returned rather than assumed: it is real content under xml:space="preserve",
+    so rejoining without it produces `</o><o>` on one line - still valid XML,
+    which is precisely why it would go unnoticed.
+    """
+    start = source.index(NETWORK_LIST_OPEN)
+    body_start = source.index(">", start) + 1
+    blocks: list[tuple[int, int]] = []
+    depth = 0
+    opened_at = 0
+    end_of_list = len(source)
+    for match in O_TAG.finditer(source, body_start):
+        if match.group(2):            # self-closing <o ... />
+            continue
+        if not match.group(1):        # opening <o>
+            if depth == 0:
+                opened_at = match.start()
+            depth += 1
+        else:                         # closing </o>
+            depth -= 1
+            if depth == 0:
+                blocks.append((opened_at, match.end()))
+            elif depth < 0:           # the </o> that closes NetworkList's parent
+                end_of_list = match.start()
+                break
+    if not blocks:
+        raise NetworkListError("no networks found; is this an <NWL> body?")
+    separators = {source[blocks[i][1]:blocks[i + 1][0]]
+                  for i in range(len(blocks) - 1)}
+    if len(separators) > 1:
+        raise NetworkListError(f"networks are not uniformly separated: {separators!r}")
+    separator = separators.pop() if separators else "\n" + " " * 16
+    prefix = source[:blocks[0][0]]
+    suffix = source[blocks[-1][1]:]
+    return prefix, [source[a:b] for a, b in blocks], separator, suffix
 
 
 def _value(node: ET.Element, name: str) -> str | None:
@@ -66,8 +122,10 @@ def describe(node: ET.Element, depth: int = 0, label: str = "",
                  node.findall("./o[@n='InputParam']/l2[@n='Names']/v")]
         outs = [v.text for v in
                 node.findall("./o[@n='OutputParam']/l2[@n='Names']/v")]
-        wired = [_value(o, "Operand") for o in
-                 node.findall("./o[@n='OutputItems']/l2[@n='OutputItems']/o")]
+        # An unwired output slot is a bare `<n />`. Keep it as `None` so each
+        # wired operand stays aligned with the output name it belongs to.
+        wired = [_value(o, "Operand") if o.tag == "o" else None for o in
+                 node.findall("./o[@n='OutputItems']/l2[@n='OutputItems']/*")]
         lines.append(f"{pad}{label}BOX {_value(node, 'BoxType')}{ident} "
                      f"params={names} returns={outs}->{wired}")
         for child, child_type in _children(node, "InputItems"):

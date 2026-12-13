@@ -5,8 +5,6 @@
 /// access-gated (7.7) and re-checked in the PLC.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'theme_surfaces.dart';
 import '../domain/module_node.dart';
@@ -31,20 +29,42 @@ import 'touch_text_field.dart';
 import '../diagnostics/hmi_log.dart';
 import 'module_layout_editor.dart';
 import 'hmi_icons.dart';
+import 'image_overlay.dart' show kOverlayPaletteKinds;
+import 'held_manual_button.dart';
 import 'module_io_signals.dart';
 import 'theme_chrome.dart';
+import 'field_notes/fault_notes.dart';
+import 'field_notes/guidance_notes.dart';
 
-Set<String> _controlDetailContainers(ModuleTabDefinition tab) =>
-    OpcUaFieldTier.demandedContainers([
-      for (final control in tab.controls) ...[
-        ...control.linkedBindings,
-        if (control.visibleWhen != null) control.visibleWhen!.binding,
+Set<String> _controlDetailContainers(
+  AppState app,
+  ModuleNode node,
+  ModuleTabDefinition tab, {
+  bool editing = false,
+  Iterable<ModuleControlDefinition>? subset,
+}) {
+  final controls = subset ?? tab.controls;
+  final hidden = hiddenCustomLayers(app, node, tab);
+  return OpcUaFieldTier.demandedContainers([
+    for (final control in controls) ...[
+      if (control.visibleWhen != null) control.visibleWhen!.binding,
+      if (tab.layerConditions[control.layer] case final condition?) condition.binding,
+      if (customControlShown(node, tab, control, hidden, editing: editing)) ...[
+        if (control.kind == ModuleControlKind.chart)
+          ...control.linkedBindings.where((binding) =>
+              !hiddenTrendSeries(app, node, tab, control).contains(binding) &&
+              (node.configAt(binding)?.canReadIn(app.session) ?? true))
+        else
+          ...control.linkedBindings,
         if (control.enabledWhen != null) control.enabledWhen!.binding,
         if (control.dimmedWhen != null) control.dimmedWhen!.binding,
         if (control.rotation != null) control.rotation!.binding,
       ],
+    ],
+    if (subset == null)
       for (final condition in tab.layerConditions.values) condition.binding,
-    ]);
+  ]);
+}
 
 class ModuleDetail extends StatefulWidget {
   final AppState app;
@@ -73,6 +93,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
   VoidCallback? _detailDemandChanged;
   VoidCallback? _detailSelectionChanged;
   String? _detailModulePath;
+  int _demandRevision = 0;
 
   void _onDetailTabChanged() {
     _detailSelectionChanged?.call();
@@ -107,6 +128,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
       app.moduleView(node.path).selectedTabId = tabs[controller.index].id;
     };
     _detailDemandChanged = () {
+      final revision = ++_demandRevision;
       final index = controller.index;
       final tab = tabs[index];
       final includesIo = tab.kind.hostsCards &&
@@ -116,17 +138,21 @@ class _ModuleDetailState extends State<ModuleDetail> {
                   app: app, node: node, tab: tab, guidanceTab: _guidanceTab)
               .detailContainers(context)
           : tab.kind == ModuleTabKind.sequence
-              ? <String>{'SequenceSteps', 'SequenceAnnotations'}
-              : tab.kind == ModuleTabKind.curve
-                  ? <String>{'Curve'}
-                  : _controlDetailContainers(tab);
-      if (_guidanceOpen && _guidanceTab != null) {
-        containers.addAll(_controlDetailContainers(_guidanceTab!));
+          ? <String>{'SequenceSteps', 'SequenceAnnotations'}
+          : tab.kind == ModuleTabKind.curve
+          ? <String>{'Curve'}
+          : _controlDetailContainers(app, node, tab, editing: _editing);
+      final guidance = _guidanceTab;
+      if (_guidanceOpen &&
+          guidance != null &&
+          app.session.level.index >= guidance.requiredLevel.index) {
+        containers.addAll(_controlDetailContainers(app, node, guidance));
       }
       // Tab changes must not rebuild the chart-heavy TabBarView or notify
       // listeners during build. A superseded tab/module callback is discarded.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted &&
+            _demandRevision == revision &&
             _detailController == controller &&
             controller.index == index) {
           app.setModuleDetailContainers(node.path, containers,
@@ -150,8 +176,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
     if (tab.kind.hostsCards) {
       return _ModuleCardsTab(
               app: app, node: node, tab: tab, guidanceTab: _guidanceTab)
-          .shownCards(context)
-          .isEmpty;
+          .isEmpty(context);
     }
     return tab.kind == ModuleTabKind.custom &&
         tab.controls.isEmpty &&
@@ -179,6 +204,8 @@ class _ModuleDetailState extends State<ModuleDetail> {
     _scheduleGuidance(node, visibleTabs);
 
     if (visibleTabs.isEmpty) {
+      _demandRevision++;
+      _detailDemandChanged = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) app.setModuleDetailContainers(node.path, const {});
       });
@@ -191,7 +218,8 @@ class _ModuleDetailState extends State<ModuleDetail> {
     }
 
     final controllerKey = ValueKey(
-      '${node.path}:${visibleTabs.map((tab) => tab.id).join(',')}:$_editing',
+      '${node.path}:${visibleTabs.map((tab) => tab.id).join(',')}:$_editing:'
+      '${app.moduleView(node.path).navigationRevision}',
     );
     return DefaultTabController(
       key: controllerKey,
@@ -249,8 +277,9 @@ class _ModuleDetailState extends State<ModuleDetail> {
                 : TabBarView(
                     physics: const NeverScrollableScrollPhysics(),
                     children: [
-                      for (final tab in visibleTabs)
-                        _tabContent(context, node, tab, capabilities),
+                      for (var index = 0; index < visibleTabs.length; index++)
+                        _tabContent(context, node, visibleTabs[index],
+                            capabilities, controller: controller, index: index),
                     ],
                   ),
           ),
@@ -408,7 +437,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
                   icon: const Icon(Icons.add_card_outlined),
                   itemBuilder: (_) => [
                     for (final kind in ModuleCardKind.values)
-                      if (!selectedTab.effectiveCards
+                      if (kind != ModuleCardKind.authored && !selectedTab.effectiveCards
                           .any((card) => card.kind == kind))
                         PopupMenuItem(
                           value: kind,
@@ -422,7 +451,26 @@ class _ModuleDetailState extends State<ModuleDetail> {
                     ],
                   )),
                 ),
+                IconButton(
+                  key: const Key('tab-add-authored-card'),
+                  tooltip: context.tr('std.module.editor.addAuthoredCard'),
+                  icon: const Icon(Icons.library_add_outlined),
+                  onPressed: selectedTab.effectiveCards
+                      .where((card) => card.kind == ModuleCardKind.authored).length >=
+                          ModuleTabDefinition.maxAuthoredCards
+                      ? null
+                      : () => _addControl(node, selectedTab, capabilities,
+                          kind: ModuleControlKind.group, authoredCard: true),
+                ),
               ],
+              if (selectedTab.kind.hostsCards ||
+                  selectedTab.kind == ModuleTabKind.custom ||
+                  selectedTab.kind == ModuleTabKind.guidance)
+                IconButton(
+                  tooltip: context.tr('std.module.editor.preview'),
+                  icon: const Icon(Icons.preview_outlined),
+                  onPressed: () => _previewTab(node, selectedTab),
+                ),
               // §7.5: only a root Unit has a station tile on the overview.
               if (app.rootOf(node.path)?.path == node.path)
                 IconButton(
@@ -474,59 +522,106 @@ class _ModuleDetailState extends State<ModuleDetail> {
         ),
       );
 
+  List<ModuleTabDefinition> _navigationTabs(ModuleNode node) =>
+      _editing && node.path == _draftPath ? _draftTabs :
+          app.content.tabsFor(node.path, moduleTabCapabilities(node), typeKey: node.typeKey);
+
+  AuthoredNavigation _navigation(BuildContext context, ModuleNode source,
+      {VoidCallback? onOpen}) => (target, {required open}) {
+    final root = app.visibleRoots.where((root) => root.find(source.path) != null).firstOrNull;
+    if (root == null || app.selectedPath != source.path ||
+        !ModuleNavigateTarget.validPath(target.path)) {
+      return 'std.module.custom.navigationUnavailable';
+    }
+    final destination = root.find(target.path.isEmpty ? source.path
+        : '${source.path}.${target.path}');
+    if (destination == null) return 'std.module.custom.navigationMissingModule';
+    final tab = app.content.tabsFor(destination.path, moduleTabCapabilities(destination),
+        typeKey: destination.typeKey).where((tab) => tab.id == target.tab).firstOrNull;
+    if (tab == null) return 'std.module.custom.navigationMissingTab';
+    if (app.session.level.index < tab.requiredLevel.index) {
+      return 'std.module.custom.navigationAccess';
+    }
+    if (_isEmptyTab(context, destination, tab)) {
+      return 'std.module.custom.navigationMissingTab';
+    }
+    if (open) {
+      onOpen?.call();
+      app.select(destination.path, tabId: tab.id);
+    }
+    return null;
+  };
+
   Widget _tabContent(
     BuildContext context,
     ModuleNode node,
     ModuleTabDefinition tab,
-    ModuleTabCapabilities capabilities,
-  ) =>
-      switch (tab.kind) {
-        ModuleTabKind.overview ||
-        ModuleTabKind.description ||
-        ModuleTabKind.configuration ||
-        ModuleTabKind.hardware ||
-        ModuleTabKind.statistics ||
-        ModuleTabKind.events =>
-          _ModuleCardsTab(
-            app: app,
-            node: node,
-            tab: tab,
-            guidanceTab: _guidanceTab,
-            editing: _editing,
-            onChanged: _upsertDraftTab,
-          ),
-        ModuleTabKind.sequence => SequenceModuleTab(app: app, node: node),
-        ModuleTabKind.motion => MotionModuleTab(node: node),
-        ModuleTabKind.vision => VisionModuleTab(app: app, node: node),
-        ModuleTabKind.codeReader => CodeReaderModuleTab(app: app, node: node),
-        ModuleTabKind.rfid => RfidModuleTab(app: app, node: node),
-        ModuleTabKind.curve => CurveModuleTab(node: node),
-        ModuleTabKind.custom || ModuleTabKind.guidance => _ViewClassBadge(
-            viewClass: tab.kind.acceptsBackground ? tab.viewClass : null,
-            child: CustomModuleTabView(
-              app: app,
-              node: node,
-              tab: tab,
-              editing: _editing,
-              onEditControl: (control) =>
-                  _editControl(node, tab, control, capabilities),
-              onRemoveControl: (id) =>
-                  _removeControl(node, tab, id, capabilities),
-              onMoveControlUp: (index) =>
-                  _moveControl(node, tab, index, -1, capabilities),
-              onMoveControlDown: (index) =>
-                  _moveControl(node, tab, index, 1, capabilities),
-              onReorderControl: (oldIndex, newIndex) =>
-                  _reorderControl(node, tab, oldIndex, newIndex, capabilities),
-              onPlaceControl: (id, placement) =>
-                  _placeControl(tab, id, placement),
-              onAddControlAt: (kind, placement) => _addControl(
-                  node, tab, capabilities,
-                  kind: kind, placement: placement),
-              onGridChanged: (grid) => _upsertDraftTab(tab.withGrid(grid)),
-            ),
-          ),
-      };
+    ModuleTabCapabilities capabilities, {
+    TabController? controller,
+    int index = 0,
+  }) => switch (tab.kind) {
+    ModuleTabKind.overview ||
+    ModuleTabKind.description ||
+    ModuleTabKind.configuration ||
+    ModuleTabKind.hardware ||
+    ModuleTabKind.statistics ||
+    ModuleTabKind.events => _ModuleCardsTab(
+      app: app,
+      node: node,
+      tab: tab,
+      guidanceTab: _guidanceTab,
+      editing: _editing,
+      onChanged: _upsertDraftTab,
+      onNavigate: _navigation(context, node),
+      tabController: controller,
+      tabIndex: index,
+      onLayerVisibilityChanged: () {
+        setState(() {});
+        _scheduleDetailDemand();
+      },
+      onEditAuthored: (control) => _editControl(node, tab, control, capabilities),
+      onAddAuthoredChild: (id) => _addControl(node, tab, capabilities, groupId: id),
+      onRemoveAuthoredChild: (id) => _removeControl(node, tab, id, capabilities),
+      onMoveAuthoredChild: (id, delta) => _moveGroupChild(tab, id, delta),
+    ),
+    ModuleTabKind.sequence => SequenceModuleTab(app: app, node: node),
+    ModuleTabKind.motion => MotionModuleTab(node: node),
+    ModuleTabKind.vision => VisionModuleTab(app: app, node: node),
+    ModuleTabKind.codeReader => CodeReaderModuleTab(app: app, node: node),
+    ModuleTabKind.rfid => RfidModuleTab(app: app, node: node),
+    ModuleTabKind.curve => CurveModuleTab(node: node),
+    ModuleTabKind.custom || ModuleTabKind.guidance => _ViewClassBadge(
+      viewClass: tab.viewClass,
+      child: CustomModuleTabView(
+        app: app,
+        node: node,
+        tab: tab,
+        editing: _editing,
+        tabController: controller,
+        tabIndex: index,
+        onNavigate: _navigation(context, node),
+        onLayerVisibilityChanged: _scheduleDetailDemand,
+        onEditControl: (control) =>
+            _editControl(node, tab, control, capabilities),
+        onRemoveControl: (id) => _removeControl(node, tab, id, capabilities),
+        onMoveControlUp: (index) =>
+            _moveControl(node, tab, index, -1, capabilities),
+        onMoveControlDown: (index) =>
+            _moveControl(node, tab, index, 1, capabilities),
+        onReorderControl: (oldIndex, newIndex) =>
+            _reorderControl(node, tab, oldIndex, newIndex, capabilities),
+        onPlaceControl: (id, placement) => _placeControl(tab, id, placement),
+        onAddControlAt: (kind, placement) => _addControl(
+          node,
+          tab,
+          capabilities,
+          kind: kind,
+          placement: placement,
+        ),
+        onGridChanged: (grid) => _upsertDraftTab(tab.withGrid(grid)),
+      ),
+    ),
+  };
 
   Future<void> _addTab(
       ModuleNode node, ModuleTabCapabilities capabilities) async {
@@ -582,12 +677,21 @@ class _ModuleDetailState extends State<ModuleDetail> {
   /// [kind]/[placement]: dropped from the palette onto the tab's picture.
   Future<void> _addControl(ModuleNode node, ModuleTabDefinition tab,
       ModuleTabCapabilities capabilities,
-      {ModuleControlKind? kind, ModulePlacement? placement}) async {
+      {ModuleControlKind? kind, ModulePlacement? placement,
+        String? groupId, bool authoredCard = false}) async {
+    if (tab.controls.length >= ModuleTabDefinition.maxControls) return;
     final control = await showModuleControlEditor(context,
-        node: node, initialKind: kind, placement: placement);
-    if (control != null) {
-      _upsertDraftTab(tab.copyWith(controls: [...tab.controls, control]));
-    }
+        node: node, initialKind: kind, placement: placement,
+        tab: tab, groupId: groupId, fixedKind: authoredCard,
+        navigationTabs: _navigationTabs);
+    if (!mounted || control == null) return;
+    _upsertDraftTab(tab.copyWith(
+      controls: [...tab.controls, control],
+      cards: authoredCard
+          ? [...tab.effectiveCards, ModuleCardPlacement(ModuleCardKind.authored,
+              groupId: control.id)]
+          : tab.cards,
+    ));
   }
 
   /// A control dragged or resized on the picture (or taken off it: null).
@@ -597,7 +701,12 @@ class _ModuleDetailState extends State<ModuleDetail> {
     final controls = tab.controls.toList();
     final index = controls.indexWhere((item) => item.id == id);
     if (index < 0 || controls[index].placement == placement) return;
-    controls[index] = controls[index].withPlacement(placement);
+    final control = controls[index];
+    if (placement != null && control.placement == null &&
+        (control.groupId != null || !kOverlayPaletteKinds.contains(control.kind))) {
+      return;
+    }
+    controls[index] = control.withPlacement(placement);
     _upsertDraftTab(tab.copyWith(controls: controls));
   }
 
@@ -610,21 +719,57 @@ class _ModuleDetailState extends State<ModuleDetail> {
       context,
       existing: existing,
       node: node,
+      tab: tab,
+      groupId: tab.kind.hostsCards ? existing.groupId : null,
+      fixedKind: existing.kind == ModuleControlKind.group,
+      navigationTabs: _navigationTabs,
     );
-    if (control == null) return;
+    if (!mounted || control == null) return;
     final controls = tab.controls.toList();
     final index = controls.indexWhere((item) => item.id == existing.id);
     if (index < 0) return;
     controls[index] = control;
-    _upsertDraftTab(tab.copyWith(controls: controls));
+    _upsertDraftTab(tab.copyWith(controls: controls).withGrid(
+      tab.grid?.keepOnly({
+        for (final control in controls)
+          if (control.groupId == null) control.id,
+      }),
+    ));
   }
 
   Future<void> _removeControl(ModuleNode node, ModuleTabDefinition tab,
       String id, ModuleTabCapabilities capabilities) async {
-    final controls = tab.controls.where((item) => item.id != id).toList();
+    final controls = [
+      for (final item in tab.controls)
+        if (item.id != id)
+          if (item.groupId == id) item.copyWith(detachFromGroup: true) else item,
+    ];
     // Its grid cells go with it, in every variant.
     _upsertDraftTab(tab.copyWith(controls: controls).withGrid(
         tab.grid?.keepOnly({for (final control in controls) control.id})));
+  }
+
+  void _previewTab(ModuleNode node, ModuleTabDefinition tab) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => _LayoutPreview(app: app, node: node, tab: tab),
+    );
+  }
+
+  void _moveGroupChild(ModuleTabDefinition tab, String id, int delta) {
+    final controls = tab.controls.toList();
+    final child = controls.where((item) => item.id == id).firstOrNull;
+    if (child?.groupId == null) return;
+    final siblings = tab.childrenOf(child!.groupId!).toList();
+    final to = siblings.indexOf(child) + delta;
+    if (to < 0 || to >= siblings.length) return;
+    final other = siblings[to];
+    final fromIndex = controls.indexOf(child);
+    final toIndex = controls.indexOf(other);
+    controls[toIndex] = child;
+    controls[fromIndex] = other;
+    // The two entries are positions in the same persisted flat list.
+    _upsertDraftTab(tab.copyWith(controls: controls));
   }
 
   Future<void> _moveControl(ModuleNode node, ModuleTabDefinition tab, int from,
@@ -1047,12 +1192,29 @@ class _ModuleDetailState extends State<ModuleDetail> {
                 DecisionPrompt(app: app, node: node),
                 SizedBox(
                   height: 520,
-                  child: CustomModuleTabView(
-                    app: app,
-                    node: node,
-                    tab: tab,
+                  child: ListenableBuilder(
+                    listenable: app,
+                    builder: (context, _) {
+                      final current = app.selected;
+                      if (current?.path != node.path ||
+                          app.session.level.index < tab.requiredLevel.index) {
+                        return const SizedBox.shrink();
+                      }
+                      return CustomModuleTabView(
+                        app: app,
+                        node: current!,
+                        tab: tab,
+                        onNavigate: forced ? null : _navigation(
+                            context, current, onOpen: () => Navigator.of(context).pop()),
+                        onLayerVisibilityChanged: _scheduleDetailDemand,
+                      );
+                    },
                   ),
                 ),
+                // Cluster spec §7: field notes on the live step, under the
+                // authored controls.
+                GuidanceNotesPanel(
+                    app: app, modulePath: node.path, tabId: tab.id),
               ],
             ),
           );
@@ -1111,9 +1273,88 @@ class _ViewClassBadge extends StatelessWidget {
   }
 }
 
-/// The Configuration tab. The HMI's per-module section policy still decides
-/// who may see it (Configuration defaults to ENGINEER, LOCALIZATION §5); below
-/// that level the tab says what it needs instead of rendering empty.
+/// Inspect draft controls with a simulated panel width, quality and access level.
+class _LayoutPreview extends StatefulWidget {
+  final AppState app;
+  final ModuleNode node;
+  final ModuleTabDefinition tab;
+
+  const _LayoutPreview({required this.app, required this.node, required this.tab});
+
+  @override
+  State<_LayoutPreview> createState() => _LayoutPreviewState();
+}
+
+class _LayoutPreviewState extends State<_LayoutPreview> {
+  bool _bad = false;
+  bool _operator = false;
+  bool _wide = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final activeSession = widget.app.session;
+    final session = _operator
+        ? AccessSession(level: AccessLevel.operator, required: activeSession.required,
+            classes: activeSession.classes)
+        : activeSession;
+    final tab = widget.tab;
+    final permitted = session.level.index >= tab.requiredLevel.index;
+    final view = !permitted
+        ? const Center(child: LText('std.module.editor.previewAccess'))
+        : tab.kind.hostsCards
+            ? _ModuleCardsTab(app: widget.app, node: widget.node, tab: tab,
+                previewSession: session, badQuality: _bad)
+            : CustomModuleTabView(app: widget.app, node: widget.node, tab: tab,
+                previewSession: session, badQuality: _bad);
+    return AlertDialog(
+      title: const LText('std.module.editor.preview'),
+      content: SizedBox(
+        width: 960,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Wrap(spacing: kInlineItemGap, runSpacing: kInlineItemGap, children: [
+            FilterChip(
+              key: const Key('preview-bad-quality'),
+              selected: _bad,
+              label: LText(_bad ? 'std.module.editor.previewBad' : 'std.module.editor.previewGood'),
+              onSelected: (value) => setState(() => _bad = value),
+            ),
+            FilterChip(
+              key: const Key('preview-operator'),
+              selected: _operator,
+              label: LText(_operator ? 'std.access.operator' : 'std.module.editor.previewCurrent'),
+              onSelected: (value) => setState(() => _operator = value),
+            ),
+            FilterChip(
+              key: const Key('preview-panel-width'),
+              selected: _wide,
+              label: Text(_wide ? '1280 dp' : '400 dp'),
+              onSelected: (value) => setState(() => _wide = value),
+            ),
+          ]),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: _wide ? 1280 : 400,
+                height: 520,
+                child: Material(
+                  child: IgnorePointer(child: ExcludeFocus(child: view)),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const LText('std.common.close'),
+        ),
+      ],
+    );
+  }
+}
+
 /// A card tab (Overview, Hardware, Statistics, Events, Description,
 /// Configuration): the tab's cards, in its order, flowed across its columns.
 /// In edit mode every card carries a header to drag, hide, gate and remove it.
@@ -1126,6 +1367,17 @@ class _ModuleCardsTab extends StatelessWidget {
   final ModuleTabDefinition? guidanceTab;
   final bool editing;
   final ValueChanged<ModuleTabDefinition>? onChanged;
+  final VoidCallback? onLayerVisibilityChanged;
+  final TabController? tabController;
+  final int tabIndex;
+  final ValueChanged<ModuleControlDefinition>? onEditAuthored;
+  final ValueChanged<String>? onAddAuthoredChild;
+  final ValueChanged<String>? onRemoveAuthoredChild;
+  final void Function(String, int)? onMoveAuthoredChild;
+  final AccessSession? previewSession;
+  final bool badQuality;
+  final AuthoredNavigation? onNavigate;
+
   const _ModuleCardsTab({
     required this.app,
     required this.node,
@@ -1133,43 +1385,82 @@ class _ModuleCardsTab extends StatelessWidget {
     this.guidanceTab,
     this.editing = false,
     this.onChanged,
+    this.onLayerVisibilityChanged,
+    this.tabController,
+    this.tabIndex = 0,
+    this.onEditAuthored,
+    this.onAddAuthoredChild,
+    this.onRemoveAuthoredChild,
+    this.onMoveAuthoredChild,
+    this.previewSession,
+    this.badQuality = false,
+    this.onNavigate,
   });
 
   static const _gap = 12.0;
 
-  /// The cards an operator sees on this tab now: arranged, not hidden, within
-  /// the session's level, and with something to show for this module.
-  List<Widget> shownCards(BuildContext context) {
-    return [
-      for (final item in _shownCards(context))
-        KeyedSubtree(
-            key: ValueKey('module-card-${item.key.name}'), child: item.value),
-    ];
+  AccessLevel get _level => previewSession?.level ?? app.session.level;
+
+  bool _eligible(ModuleCardPlacement placement) =>
+      !placement.hidden &&
+      _level.index >= tab.requiredLevel.index &&
+      _level.index >= placement.requiredLevel.index &&
+      (placement.kind == ModuleCardKind.authored
+          ? tab.group(placement.groupId) != null
+          : previewSession == null && _sectionPermits(placement.kind));
+
+  Iterable<ModuleControlDefinition> get _eligibleAuthoredControls sync* {
+    for (final placement in tab.effectiveCards) {
+      if (placement.kind != ModuleCardKind.authored || !_eligible(placement)) continue;
+      yield tab.group(placement.groupId)!;
+      yield* tab.childrenOf(placement.groupId!);
+    }
   }
 
-  Iterable<MapEntry<ModuleCardKind, Widget>> _shownCards(
-      BuildContext context) sync* {
-    final s = app.session;
+  // Keep a tab with an eligible group reachable when visibility changes.
+  bool isEmpty(BuildContext context) =>
+      _shownCards(context).isEmpty &&
+      !_eligibleAuthoredControls.any((control) => control.groupId != null);
+
+  List<Widget> shownCards(BuildContext context) => [
+    for (final (placement, card) in _shownCards(context))
+      KeyedSubtree(key: ValueKey('module-card-${placement.key}'), child: card),
+  ];
+
+  Iterable<(ModuleCardPlacement, Widget)> _shownCards(BuildContext context) sync* {
+    final hidden = previewSession == null
+        ? hiddenCustomLayers(app, node, tab) : const <String>{};
     for (final placement in tab.effectiveCards) {
-      if (!placement.hidden &&
-          _sectionPermits(placement.kind) &&
-          s.level.index >= placement.requiredLevel.index) {
-        final card = _card(context, node, placement.kind);
-        if (card != null) yield MapEntry(placement.kind, card);
+      if (!_eligible(placement)) continue;
+      final id = placement.groupId;
+      if (placement.kind == ModuleCardKind.authored && id != null) {
+        if (!tab.childrenOf(id).any((child) => customControlShown(
+            node, tab, child, hidden, editing: false, badQuality: badQuality,
+            preview: previewSession != null))) continue;
+        yield (placement, CustomModuleTabView(
+          app: app, node: node, tab: tab, groupId: id,
+          tabController: tabController, tabIndex: tabIndex,
+          onNavigate: onNavigate, onLayerVisibilityChanged: onLayerVisibilityChanged,
+          previewSession: previewSession, badQuality: badQuality,
+        ));
+      } else if (_card(context, node, placement.kind) case final card?) {
+        yield (placement, card);
       }
     }
   }
 
-  Set<String> detailContainers(BuildContext context) => {
-        for (final item in _shownCards(context)) ...item.key.detailContainers,
-        if (guidanceTab != null &&
-            _shownCards(context)
-                .any((item) => item.key == ModuleCardKind.operatorGuidance))
-          ..._controlDetailContainers(guidanceTab!),
-      };
+  Set<String> detailContainers(BuildContext context) {
+    final kinds = _shownCards(context).map((item) => item.$1.kind).toSet();
+    return {
+      for (final kind in kinds) ...kind.detailContainers,
+      if (guidanceTab != null && kinds.contains(ModuleCardKind.operatorGuidance))
+        ..._controlDetailContainers(app, node, guidanceTab!),
+      ..._controlDetailContainers(app, node, tab, subset: _eligibleAuthoredControls),
+    };
+  }
 
   bool usesModuleIo(BuildContext context) => _shownCards(context)
-      .any((item) => item.key == ModuleCardKind.manualCommands);
+      .any((item) => item.$1.kind == ModuleCardKind.manualCommands);
 
   /// Narrower than this and a column is dropped: a card needs room to read.
   static const _minCardWidth = 320.0;
@@ -1185,7 +1476,11 @@ class _ModuleCardsTab extends StatelessWidget {
             _endDropTarget(context, placements),
           ]
         : shownCards(context);
-    if (items.isEmpty) {
+    final layers = !editing && previewSession == null
+        ? _eligibleAuthoredControls.map((control) => control.layer)
+            .where((layer) => layer.isNotEmpty).toSet()
+        : const <String>{};
+    if (items.isEmpty && layers.isEmpty) {
       return const Center(child: LText('std.module.cards.none'));
     }
     return LayoutBuilder(builder: (context, constraints) {
@@ -1199,7 +1494,17 @@ class _ModuleCardsTab extends StatelessWidget {
       // card leaves no row-high gap beside it.
       return SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: FlowColumns(columns: columns, gap: _gap, children: items),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (layers.isNotEmpty) ...[
+            CustomLayerBar(layers: layers, hidden: hiddenCustomLayers(app, node, tab),
+                onChanged: onLayerVisibilityChanged ?? () {}),
+            const SizedBox(height: _gap),
+          ],
+          if (items.isEmpty)
+            const Center(child: LText('std.module.cards.none'))
+          else
+            FlowColumns(columns: columns, gap: _gap, children: items),
+        ]),
       );
     });
   }
@@ -1235,6 +1540,8 @@ class _ModuleCardsTab extends StatelessWidget {
     final operations =
         app.content.permits(n.path, ModuleSection.operations, s.level);
     switch (kind) {
+      case ModuleCardKind.authored:
+        return null; // Authored cards resolve by placement group ID.
       case ModuleCardKind.diagnostic:
         if (n.message.isEmpty) return null;
         return FraktalCard(
@@ -1442,6 +1749,7 @@ class _ModuleCardsTab extends StatelessWidget {
               for (final e in n.activeEvents) _eventTile(context, e),
               if (n.activeEvents.isEmpty)
                 const ListTile(dense: true, title: LText('—')),
+              ModuleFaultNotesSection(app: app, node: n),
             ]),
           ),
         );
@@ -1449,6 +1757,7 @@ class _ModuleCardsTab extends StatelessWidget {
         return n.isUnit && s.permits(GatedAction.alarmHistory)
             ? HistoryBrowser(
                 node: n,
+                app: app,
                 hiddenSeverities: app
                     .moduleView(n.path)
                     .hiddenFor<Severity>('${tab.id}/history'))
@@ -1485,16 +1794,26 @@ class _ModuleCardsTab extends StatelessWidget {
         return FraktalCard(
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              LText(guidance.title,
-                  style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 420,
-                child: CustomModuleTabView(app: app, node: n, tab: guidance),
-              ),
-            ]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LText(
+                  guidance.title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 420,
+                  child: CustomModuleTabView(
+                    app: app,
+                    node: n,
+                    tab: guidance,
+                    onNavigate: onNavigate,
+                    onLayerVisibilityChanged: onLayerVisibilityChanged,
+                  ),
+                ),
+              ],
+            ),
           ),
         );
     }
@@ -1505,9 +1824,9 @@ class _ModuleCardsTab extends StatelessWidget {
   void _commit(List<ModuleCardPlacement> cards) =>
       onChanged?.call(tab.copyWith(cards: cards));
 
-  void _move(List<ModuleCardPlacement> cards, ModuleCardKind kind, int before) {
+  void _move(List<ModuleCardPlacement> cards, String key, int before) {
     final list = cards.toList();
-    final from = list.indexWhere((card) => card.kind == kind);
+    final from = list.indexWhere((card) => card.key == key);
     if (from < 0) return;
     final moved = list.removeAt(from);
     var at = before > from ? before - 1 : before;
@@ -1519,17 +1838,20 @@ class _ModuleCardsTab extends StatelessWidget {
   Widget _editableCard(BuildContext context, ModuleNode n,
       ModuleCardPlacement placement, List<ModuleCardPlacement> cards) {
     final index = cards.indexOf(placement);
+    final group = tab.group(placement.groupId);
     final content = _card(context, n, placement.kind);
+    final title = group?.label.isNotEmpty == true
+        ? group!.label : 'std.module.card.${placement.kind.name}';
     final theme = Theme.of(context);
     final header = Row(children: [
-      Draggable<ModuleCardKind>(
-        data: placement.kind,
+      Draggable<String>(
+        data: placement.key,
         feedback: Material(
           elevation: 6,
           borderRadius: BorderRadius.circular(8),
           child: Padding(
             padding: const EdgeInsets.all(10),
-            child: LText('std.module.card.${placement.kind.name}'),
+            child: LText(title),
           ),
         ),
         child: Tooltip(
@@ -1541,11 +1863,11 @@ class _ModuleCardsTab extends StatelessWidget {
         ),
       ),
       Expanded(
-        child: LText('std.module.card.${placement.kind.name}',
+        child: LText(title,
             style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
       ),
       PopupMenuButton<AccessLevel>(
-        key: ValueKey('card-level-${placement.kind.name}'),
+        key: ValueKey('card-level-${placement.key}'),
         tooltip: context.tr('std.module.editor.cardLevel'),
         initialValue: placement.requiredLevel,
         onSelected: (level) => _commit([
@@ -1568,7 +1890,7 @@ class _ModuleCardsTab extends StatelessWidget {
         ),
       ),
       IconButton(
-        key: ValueKey('card-visibility-${placement.kind.name}'),
+        key: ValueKey('card-visibility-${placement.key}'),
         tooltip: context.tr(placement.hidden
             ? 'std.module.editor.showCard'
             : 'std.module.editor.hideCard'),
@@ -1582,16 +1904,22 @@ class _ModuleCardsTab extends StatelessWidget {
       ),
       IconButton(
         tooltip: context.tr('std.module.editor.removeCard'),
-        onPressed: () => _commit([
-          for (final card in cards)
-            if (card != placement) card
-        ]),
+        onPressed: () {
+          final remaining = cards.where((card) => card != placement).toList();
+          onChanged?.call(tab.copyWith(
+            cards: remaining,
+            controls: group == null ? tab.controls : [
+              for (final control in tab.controls)
+                if (control.id != group.id && control.groupId != group.id) control,
+            ],
+          ));
+        },
         icon: const Icon(Icons.close),
       ),
     ]);
     final body = Opacity(
       opacity: placement.hidden ? 0.4 : 1,
-      child: IgnorePointer(
+      child: group != null ? _editableGroup(context, group) : IgnorePointer(
         // Arranging, not operating: the card's own buttons stay inert.
         child: content ??
             Padding(
@@ -1601,11 +1929,11 @@ class _ModuleCardsTab extends StatelessWidget {
             ),
       ),
     );
-    return DragTarget<ModuleCardKind>(
-      onWillAcceptWithDetails: (details) => details.data != placement.kind,
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (details) => details.data != placement.key,
       onAcceptWithDetails: (details) => _move(cards, details.data, index),
       builder: (context, candidates, _) => Container(
-        key: ValueKey('card-${placement.kind.name}'),
+        key: ValueKey('card-${placement.key}'),
         decoration: BoxDecoration(
           border: Border.all(
             color: candidates.isNotEmpty
@@ -1624,10 +1952,54 @@ class _ModuleCardsTab extends StatelessWidget {
     );
   }
 
+  Widget _editableGroup(BuildContext context, ModuleControlDefinition group) {
+    final children = tab.childrenOf(group.id).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(spacing: kInlineItemGap, children: [
+        TextButton.icon(
+          onPressed: () => onEditAuthored?.call(group),
+          icon: const Icon(Icons.edit_outlined),
+          label: const LText('std.module.editor.editControl'),
+        ),
+        TextButton.icon(
+          onPressed: children.length >= ModuleTabDefinition.maxGroupChildren ||
+              tab.controls.length >= ModuleTabDefinition.maxControls ? null : () => onAddAuthoredChild?.call(group.id),
+          icon: const Icon(Icons.add),
+          label: const LText('std.module.editor.addControl'),
+        ),
+      ]),
+      for (final (index, child) in children.indexed)
+        Row(children: [
+          Expanded(child: LText(child.label.isEmpty
+              ? 'std.module.control.${child.kind.name}' : child.label)),
+          IconButton(
+            tooltip: context.tr('std.common.moveUp'),
+            onPressed: index == 0 ? null : () => onMoveAuthoredChild?.call(child.id, -1),
+            icon: const Icon(Icons.arrow_upward),
+          ),
+          IconButton(
+            tooltip: context.tr('std.common.moveDown'),
+            onPressed: index + 1 == children.length ? null : () => onMoveAuthoredChild?.call(child.id, 1),
+            icon: const Icon(Icons.arrow_downward),
+          ),
+          IconButton(
+            tooltip: context.tr('std.common.edit'),
+            onPressed: () => onEditAuthored?.call(child),
+            icon: const Icon(Icons.edit_outlined),
+          ),
+          IconButton(
+            tooltip: context.tr('std.common.delete'),
+            onPressed: () => onRemoveAuthoredChild?.call(child.id),
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ]),
+    ]);
+  }
+
   /// Dropping here moves a card to the end.
   Widget _endDropTarget(
           BuildContext context, List<ModuleCardPlacement> cards) =>
-      DragTarget<ModuleCardKind>(
+      DragTarget<String>(
         onAcceptWithDetails: (details) =>
             _move(cards, details.data, cards.length),
         builder: (context, candidates, _) => Container(
@@ -1657,13 +2029,13 @@ class _ModuleCardsTab extends StatelessWidget {
     // The card paints a tinted fill, so its content is wrapped in onContainer:
     // a Card only paints, it does not re-pair the foreground, and without this
     // every glyph inside inherits whatever style encloses the card (app_theme).
-    final bosch = FraktalChromeTheme.of(context) != null;
-    final cardFill = bosch ? Colors.white : operatorActionContainer(context);
+    final hasChrome = FraktalChromeTheme.of(context) != null;
+    final cardFill = hasChrome ? Colors.white : operatorActionContainer(context);
     return FraktalCard(
       color: cardFill,
       shape: RoundedRectangleBorder(
           side: const BorderSide(color: kOperatorActionColor),
-          borderRadius: BorderRadius.circular(bosch ? 0 : 12)),
+          borderRadius: BorderRadius.circular(hasChrome ? 0 : 12)),
       child: onContainer(
         context,
         cardFill,
@@ -1701,7 +2073,27 @@ class _ModuleCardsTab extends StatelessWidget {
                     // refreshes the request while it is down and releases it on lift,
                     // cancel, dispose - anything that ends the asking stops the motion.
                     if (c.style == CommandStyle.held)
-                      _HeldManualButton(app: app, node: n.path, command: c)
+                      HeldManualButton(
+                        key: ValueKey((n.path, c.value)),
+                        app: app,
+                        node: n.path,
+                        command: c,
+                        label: c.label,
+                        canHold: () =>
+                            app.rootOf(n.path)?.modeActive == UnitMode.manual &&
+                            app.selected?.path == n.path &&
+                            app.selected!.commands.any(
+                              (command) =>
+                                  command.value == c.value &&
+                                  command.style == CommandStyle.held,
+                            ) &&
+                            app.permitsLocal(GatedAction.manual),
+                        explain: () => app.showReleaseReportManual(
+                          app.rootOf(n.path)?.path ?? '',
+                          n.path,
+                          c.value,
+                        ),
+                      )
                     else
                       FilledButton.tonal(
                         style: enabled
@@ -1735,18 +2127,19 @@ class _ModuleCardsTab extends StatelessWidget {
   Future<void> _manual(
       BuildContext context, ModuleNode n, CommandInfo c) async {
     final root = app.rootOf(n.path)?.path ?? '';
+    // The app's messenger outlives this card. A card rebuilt or left while
+    // the PLC answers must not drop the acknowledgement.
+    final messenger = ScaffoldMessenger.of(context);
     final ok = await app.repo.manualCommand(root, n.path, c.value);
     if (!ok) {
       await app.showReleaseReportManual(root, n.path, c.value);
     }
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: LText(ok
-                ? 'std.manual.commandAccepted'
-                : 'std.manual.commandRejected')),
-      );
-    }
+    messenger.showSnackBar(
+      SnackBar(
+          content: LText(ok
+              ? 'std.manual.commandAccepted'
+              : 'std.manual.commandRejected')),
+    );
   }
 
   Widget _controls(BuildContext context, ModuleNode n, AccessSession s) {
@@ -1862,9 +2255,10 @@ class _ModuleCardsTab extends StatelessWidget {
         subtitle: LText(
             '${e.sourcePath}${e.ioTag.isEmpty ? '' : '\n${e.ioTag}${e.ioAddress.isEmpty ? '' : ' · ${e.ioAddress}'}'}$st$dur${e.timestampsSynchronized ? '' : ' · TIME UNSYNCHRONIZED'}${meta != null ? '\n→ ${context.tr(meta.operatorAction)}' : ''}'),
         isThreeLine: meta != null,
-        trailing: !active || e.severity == Severity.low
-            ? null
-            : IconButton(
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          FaultNoteActions(app: app, event: e),
+          if (active && e.severity != Severity.low)
+            IconButton(
                 tooltip: context.tr(e.shelved
                     ? 'Unshelve (restore annunciation)'
                     : (meta?.shelvable == true
@@ -1877,6 +2271,7 @@ class _ModuleCardsTab extends StatelessWidget {
                     size: 20),
                 onPressed: () => _shelve(context, e, meta),
               ),
+        ]),
       ),
     );
   }
@@ -1904,14 +2299,13 @@ class _ModuleCardsTab extends StatelessWidget {
           root, GatedAction.alarmShelve, 'Shelve blocked');
       return;
     }
+    final messenger = ScaffoldMessenger.of(context);
     final ok = await app.repo.shelveAlarm(
         root, e.sourcePath, e.description, const Duration(minutes: 30));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: LText(ok
-              ? 'Shelved 30 min (logged). Control is unaffected — a blocking alarm still blocks.'
-              : 'Shelve refused by the PLC')));
-    }
+    messenger.showSnackBar(SnackBar(
+        content: LText(ok
+            ? 'Shelved 30 min (logged). Control is unaffected — a blocking alarm still blocks.'
+            : 'Shelve refused by the PLC')));
   }
 }
 
@@ -1955,12 +2349,6 @@ String _flagLabel(String name, StateFlag f, DateTime now) {
   return '$name · ${held.inHours}h';
 }
 
-/// §7.6.1a refresh cadence for hold-to-run: 300 ms against the PLC's 750 ms
-/// MANUAL_HELD_REFRESH_MS deadline, so two lost frames are tolerated before the
-/// hold lapses. One constant, shared by every held control, so the cadence can
-/// never drift per-button.
-const _heldManualRefresh = Duration(milliseconds: 300);
-
 /// A chip whose label and icon are explicitly paired to the chip's OWN fill.
 ///
 /// Every bare `Chip` in this file was a latent white-on-white: Material gives it
@@ -1980,110 +2368,4 @@ Widget _pairedChip(BuildContext context, IconData? icon, String label) {
     avatar: icon == null ? null : Icon(icon, size: 16, color: ink),
     label: LText(label, style: TextStyle(color: ink)),
   );
-}
-
-/// §7.6.1a — the press-and-hold control for a `Style = HELD` manual command.
-///
-/// Pointer DOWN latches the request on the PLC and starts a refresh timer;
-/// pointer UP, pointer CANCEL, the widget's disposal, or the app going stale
-/// releases it. Every path that ends the asking ends the motion — that is the
-/// whole property of hold-to-run, and it is enforced on both ends: the PLC's
-/// own `MANUAL_HELD_REFRESH_MS` deadline lets go if refreshes stop for any
-/// reason this widget did not foresee.
-///
-/// Non-safety by construction (§9): no panel control is a dead-man. The
-/// enabling-device fact is derived on the PLC from the §9 safety facet and
-/// weighed there; this control only asks.
-class _HeldManualButton extends StatefulWidget {
-  final AppState app;
-  final String node;
-  final CommandInfo command;
-  const _HeldManualButton(
-      {required this.app, required this.node, required this.command});
-
-  @override
-  State<_HeldManualButton> createState() => _HeldManualButtonState();
-}
-
-class _HeldManualButtonState extends State<_HeldManualButton> {
-  Timer? _refresh;
-  bool _down = false;
-
-  String get _root => widget.app.rootOf(widget.node)?.path ?? '';
-
-  Future<void> _send(bool held) async {
-    try {
-      await widget.app.repo
-          .manualHeld(_root, widget.node, widget.command.value, held);
-    } catch (_) {
-      // Transport gone: stop asking. The PLC deadline is the backstop; this
-      // merely stops paying refreshes into a dead link.
-      _stop();
-    }
-  }
-
-  void _start() {
-    if (_down) return;
-    _down = true;
-    _send(true);
-    _refresh?.cancel();
-    // §7.6.1a refresh cadence: 300 ms against the PLC's 750 ms deadline, so two
-    // lost frames are tolerated before the hold lapses.
-    _refresh = Timer.periodic(_heldManualRefresh, (_) {
-      if (_down) {
-        _send(true);
-      } else {
-        _stop();
-      }
-    });
-    if (mounted) setState(() {});
-  }
-
-  void _stop() {
-    if (!_down) return;
-    _down = false;
-    _refresh?.cancel();
-    _refresh = null;
-    _send(false);
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    // Disposal while held is the "operator navigated away mid-hold" case: the
-    // release is issued without awaiting, because there is no frame left to
-    // await it in. The PLC deadline covers the case where even this does not
-    // get through.
-    if (_down) {
-      _send(false);
-    }
-    _refresh?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Listener(
-      // Pointer-level rather than GestureDetector: a tap detector can swallow
-      // the UP event in drag contexts, and a hold control must never miss the
-      // release. onPointerCancel covers focus loss and route pops.
-      onPointerDown: (_) => _start(),
-      onPointerUp: (_) => _stop(),
-      onPointerCancel: (_) => _stop(),
-      child: FilledButton.tonal(
-        style: FilledButton.styleFrom(
-          backgroundColor: _down ? kOperatorActionColor : null,
-          foregroundColor: _down ? Colors.white : null,
-        ),
-        onPressed: () {
-          // Keyboard/assistive-tech activation has no "hold" semantics. For a
-          // hold-to-run control, a click must NOT latch motion it cannot later
-          // release through the same gesture - so it explains instead.
-          widget.app.showReleaseReportManual(
-              _root, widget.node, widget.command.value);
-        },
-        child: LText(widget.command.label),
-      ),
-    );
-  }
 }

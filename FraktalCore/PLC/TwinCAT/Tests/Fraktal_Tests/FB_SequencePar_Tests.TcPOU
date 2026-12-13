@@ -10,10 +10,15 @@ VAR
     _w1, _w2 : BOOL;
     _rowA, _rowB : INT;
     _i : INT;
+    _dc : FB_ProbeDelayChain;
+    _dcSeen : BOOL;
+    _dcDone : BOOL;
+    _dcScans : INT;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Legs_run_together_with_independent_step_state();
-Join_waits_for_every_leg_and_publishes_them_separately();]]></ST>
+Join_waits_for_every_leg_and_publishes_them_separately();
+A_delay_stays_elapsed_until_the_step_is_left();]]></ST>
     </Implementation>
     <Method Name="Legs_run_together_with_independent_step_state" Id="{834f7a9f-31c4-47d9-947c-9e4ed1b0b1f4}">
       <Declaration><![CDATA[METHOD Legs_run_together_with_independent_step_state]]></Declaration>
@@ -73,6 +78,37 @@ IF NOT _w2 THEN
     _w2 := TRUE;
 END_IF
 TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_delay_stays_elapsed_until_the_step_is_left" Id="{03713370-6797-4b17-aa07-6635ff01bd81}">
+      <Declaration><![CDATA[// §6.8 M_Delay re-arms on step EXIT only. It used to reset itself on the scan it
+// elapsed, so a step whose transition also waited on something else (a join) saw
+// the delay restart from zero and could livelock there.
+METHOD A_delay_stays_elapsed_until_the_step_is_left]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_delay_stays_elapsed_until_the_step_is_left');
+IF _dcDone THEN
+    RETURN;                            // judged once; later scans assert nothing
+END_IF
+_dc.M_BeginScan();
+_dc.M_ChainRun();
+IF NOT _dcSeen THEN
+    _dcScans := _dcScans + 1;
+    IF _dc.LastDelay = E_StepResult.ADVANCE THEN
+        _dcSeen := TRUE;               // assert on the NEXT scan
+    ELSIF _dcScans > 2000 THEN
+        AssertTrue(Condition := FALSE, Message := 'the 20 ms delay never elapsed');
+        _dcDone := TRUE;
+        TEST_FINISHED();
+    END_IF
+ELSE
+    AssertTrue(Condition := _dc.LastDelay = E_StepResult.ADVANCE,
+        Message := 'an elapsed delay stays elapsed while its step is still active');
+    AssertEquals_INT(Expected := 10, Actual := _dc.ActiveStep,
+        Message := 'the step was held by its second condition, not left');
+    _dcDone := TRUE;
+    TEST_FINISHED();
+END_IF]]></ST>
       </Implementation>
     </Method>
   </POU>

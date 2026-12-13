@@ -12,6 +12,9 @@ VAR
     // A shared fixture in a non-shareable state is what that test was really
     // measuring; give it its own.
     _uCfg : FB_ProbeUnit;
+    _durationUnit : FB_ProbeUnit;
+    _durationPhase : INT;
+    _durationTimer : TON;
     _w : BOOL;
     _wCfg : BOOL;
     _pager : FB_ConfigPager;
@@ -21,7 +24,8 @@ END_VAR]]></Declaration>
       <ST><![CDATA[Unit_run_stall_classes_and_cycle();
 Unit_mode_change_is_estop_by_default();
 Sequence_rows_belong_to_the_active_mode();
-Unit_config_capability_is_typed_and_fail_closed();]]></ST>
+Unit_config_capability_is_typed_and_fail_closed();
+Sequence_transition_keeps_previous_duration();]]></ST>
     </Implementation>
     <Method Name="Unit_run_stall_classes_and_cycle" Id="{14ae51c7-c760-4004-9fdd-4ede7d4f00ff}">
       <Declaration><![CDATA[METHOD Unit_run_stall_classes_and_cycle]]></Declaration>
@@ -188,6 +192,35 @@ AssertEquals_STRING(Expected := '1',
     Message := 'new mode is projected in the compact event value');
 TEST_FINISHED();]]></ST>
       </Implementation>
+    </Method>
+    <Method Name="Sequence_transition_keeps_previous_duration" Id="{4718efaa-d23a-4be1-a843-3881be3e9bb0}">
+      <Declaration><![CDATA[METHOD Sequence_transition_keeps_previous_duration]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Sequence_transition_keeps_previous_duration');
+CASE _durationPhase OF
+0:
+    _durationUnit.Setup(Name := 'Test.Duration');
+    _durationUnit.Start();
+    _durationPhase := 1;
+1:
+    _durationUnit();
+    _durationTimer(IN := TRUE, PT := T#100MS);
+    IF _durationTimer.Q THEN
+        _durationUnit.SimA := TRUE;
+        _durationPhase := 2;
+    END_IF
+2:
+    _durationUnit();
+    _durationUnit();
+    AssertEquals_INT(Expected := 2, Actual := _durationUnit.SequenceStepCount,
+        Message := 'second step follows the first without an idle scan');
+    AssertTrue(Condition := _durationUnit.SequenceSteps[1].LastDuration >= T#100MS,
+        Message := 'previous row retains its PLC-measured duration across the transition');
+    AssertTrue(Condition := _durationUnit.SequenceSteps[2].Visited,
+        Message := 'new row is published normally');
+    _durationUnit.AbortCommand();
+    _durationPhase := 3;
+    TEST_FINISHED();
+END_CASE]]></ST></Implementation>
     </Method>
   </POU>
 </TcPlcObject>

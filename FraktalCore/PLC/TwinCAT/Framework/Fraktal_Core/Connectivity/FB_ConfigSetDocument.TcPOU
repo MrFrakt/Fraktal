@@ -170,7 +170,7 @@ records := 0;
 opened := FALSE;
 WHILE pos < _length DO
     n := 0;
-    WHILE (pos < _length) AND (_doc[pos] <> 10) DO
+    WHILE (pos < _length) AND_THEN (_doc[pos] <> 10) DO   // AND_THEN: a full document ends at the array's last byte
         IF n >= LINE_MAX THEN
             IF opened THEN Store.M_SaveAbort(); END_IF
             RETURN;                         // longer than any line we write
@@ -267,7 +267,7 @@ END_VAR]]></Declaration>
         <ST><![CDATA[_M_AppendLine := FALSE;
 p := ADR(Line);
 n := 0;
-WHILE (n < LINE_MAX) AND (p[n] <> 0) DO
+WHILE (n < LINE_MAX) AND_THEN (p[n] <> 0) DO
     n := n + 1;
 END_WHILE
 IF (n = 0) OR ((_length + n + 1) > PL_Fraktal.MAX_PERSIST_DOC_BYTES) THEN

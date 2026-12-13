@@ -43,11 +43,22 @@ is absent, so the HMI falls back to OPC UA and non-TwinCAT builds are unaffected
   symbol and datatype tables, `SYM_DT_UPLOAD` (`0xF00E`) uploads the datatype
   table (members reference their type by namespaced name, e.g.
   `Fraktal_Core.ST_ModuleStatus`, resolved recursively), and `SYM_UPLOAD`
-  (`0xF00B`) lists top-level symbols; each `MAIN.*` / fieldbus symbol is expanded
-  to leaves. The resulting flat path set feeds the **unchanged** mapper —
+  (`0xF00B`) lists top-level symbols. Discovery honours the same publication
+  markers as TF6100 (Part II §3.10): a top-level symbol carrying
+  `{attribute 'OPC.UA.DA' := '1'}` is expanded to leaves, and a member carrying
+  `'OPC.UA.DA' := '0'` is pruned with its subtree, so ADS and OPC UA discover the
+  same tree. An image that marks no symbol `DA=1` keeps the earlier scope
+  (`MAIN.*` and `*Fieldbus*` symbols), still pruned by `DA=0`. The resulting flat
+  path set feeds the **unchanged** mapper —
   `MAIN.PneumaticPress.Status.State` becomes `PLC1/MAIN/PneumaticPress/Status/State`
   (synthetic `PLC1/` prefix, dots→slashes), the same identity the OPC UA snapshot
   emits.
+- **Unpublished paths** stay reachable by explicit path: a targeted read or write
+  of a scalar outside the snapshot (an engineering injection such as
+  `MAIN.SimHoldCylinder`, or a `DA=0` count the bridge itself needs) is resolved
+  on demand by `SYM_INFOBYNAMEEX` (`0xF009`) within the earlier `MAIN.*` /
+  `*Fieldbus*` reach plus the published roots. It is never discovered, never read
+  cyclically, and a browser still writes only root mailboxes through the gateway.
 - **Reads** use value handles (`SYM_HNDBYNAME` `0xF003` → `SYM_VALBYHND` `0xF005`
   → `SYM_RELEASEHND` `0xF006`). The whole fast tier is read in **one** round trip
   by the ADS sum-command `SUMUP_READ` (`0xF080`); a per-symbol path is kept as a
@@ -119,7 +130,7 @@ unlike the CPU's OPC UA server. Measured on a CPU 1214C V4.7.3
   microseconds. `lint`/`ulint` keep exact decimal strings labelled Int64/UInt64;
   wide `wstring` fields become String. These encodings passed the live client
   on simulated1516 V3.0/Advanced7; full Unit rendering and commands are separate
-  gates ([evidence](Siemens/Evidence/TIA_S12_WEBAPI_ADVANCED7_2026-10-10.md)).
+  gates; the draft PLC binding and its detailed qualification records are not part of Alpha 1.
 
 ### Direct native HMI (no gateway)
 
@@ -395,7 +406,7 @@ a credential token cannot be sent over a `None` channel. Initialization then
 be re-added afterward. On a usermode/standalone runtime the server lacks rights to
 create its admin OS user during init; pre-create that account in Windows first.
 Full procedure and the local-PC quick path are in
-`FIRST_PROJECT_AGENT_GUIDE.md` §7.0 / §11.
+`FIRST_PROJECT_GUIDE.md` §7.0 / §11.
 
 In the OPC UA Configurator connected to the **remote PLC**, open **Security** and:
 
@@ -462,7 +473,15 @@ The gateway replies:
 {"id":1,"ok":true,"result":{"protocol":"fraktal.opcua.snapshot.v1","values":{},"dataValues":{}}}
 {"id":2,"ok":true,"result":true}
 {"id":4,"ok":true,"result":{"revision":7,"nodeCount":1234,"paths":["PLC1/MAIN/Unit/Status/State"]}}
+{"id":8,"ok":false,"error":"A write path is outside the allowed HmiRequest scope.","code":"writeScope"}
 ```
+
+A refusal carries `error` text and may carry an additive `code`. `writeScope`
+means the gateway's write-root scope refused the request before the PLC saw it;
+the gateway logs `stage=write-refused reason=scope root=<root>`. A client names
+that refusal ("this gateway is read-only for this Unit") instead of reporting the
+transport or acknowledgement as unavailable. An older gateway omits `code`;
+clients then report the request as unanswered, as before.
 
 `readConfigurationPage` is an additive optional method. `root` identifies a
 discovered readable Unit and `model` is its non-negative model ordinal (zero
@@ -582,6 +601,15 @@ after the normal 30 s gate.
 OPC UA operation succeeded and HTTP 503 after an observed OPC UA failure.
 `/healthz` is the backward-compatible JSON summary. None returns PLC data.
 
+When the PLC transport can read the controller's own wall clock (today CIP:
+Get_Attribute_Single on the WallClockTime object's UTC value, class 0x8B,
+instance 1, attribute 0x0B), the replies also carry `controllerClock`:
+`offsetMs` (controller minus the host's midpoint, positive when the controller is
+ahead), `roundTripMs` and `sampledAt`. The gateway samples it every 30 s, logs
+`stage=controller-clock` on the first sample and on every change of a second or
+more, and omits the field until a sample succeeds. It is an observation, never a
+synchronization claim, and the gateway never sets the clock (AB §2.7).
+
 All three replies include `writeAccess`: `enabled` reports whether the configured
 gateway policy enables mutations, `roots` is the sorted list of configured write
 roots, and `allRootMailboxes` reports an effective all-root scope. Explicit roots
@@ -657,6 +685,26 @@ It returns the immutable document's header as `ConfigSetDocumentLine = 0`;
 `EXPORT_CONFIG_SET` continues lines 1..`ConfigSetDocumentLines` by that name on
 the same connection. No saved-set slot is allocated. The PLC re-checks access
 for every line. Older bindings expose no capability and refuse these requests.
+
+**Panel registry (HMI cluster).** Core `0.27.0.0` (TwinCAT) appends
+`REGISTER_PANEL = 39`, `REMOVE_PANEL = 40` and `PANEL_HEARTBEAT = 41`, accepted
+only by the root named in `<Root>.Panels.OwnerPath`. Arguments are fixed-order
+ASCII fields separated by `|`, parsed by a byte loop and refused, never cut, when a
+field is missing or too long: `NameValue = 'PanelId|Name'` (`PanelId` alone for
+remove and heartbeat), `TextValue = 'Address|PeerKey|ContentHash'`
+(`'Address|ContentHash'` for a heartbeat), `IntValue = Port` (1-65535),
+`DurationMs = Flags` (bit 1 `PeerServiceUp`, bit 2 `ViaGateway`, bit 3
+`StaticEntry`; bit 0 is reserved and refused). A new panel, a different key, name
+or gated bit, and every removal need the owner's `ACCESS_POLICY` level; a
+heartbeat needs none and changes only the address, port, content hash,
+`PeerServiceUp` and `LastSeen` of a non-static row. None of the three refreshes
+session activity, and heartbeats are not audited. A refusal answers one of
+`std.error.panelArgumentInvalid`, `panelLevelRequired`, `panelKeyChangeRefused`,
+`panelStaticRow`, `panelRegistryFull`, `panelUnknown`, `panelWrongRoot`,
+`panelRegistryAbsent` or `panelRegistryRestoring`. Every root that references
+the registry publishes the same read-only table as `Panels` (`OwnerPath`, `Count`,
+`Generation`, `Rows[1..MAX_HMI_PANELS]`); a root with none publishes an empty
+table with `OwnerPath = ''`. Older bindings refuse the three kinds as unsupported.
 
 **HMI behavior.** The repository fetches all pages when a forest is live and
 the `ConfigRev` signature is new (startup, reconnect to a restarted PLC,

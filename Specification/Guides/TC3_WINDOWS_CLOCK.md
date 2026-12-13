@@ -50,7 +50,7 @@ elevated PowerShell on that target:
 ```
 
 The current packages were built with MSVC 19.51 and require **Windows 10 or
-later**. The Press target NEXEED-O650RLB3 (`5.132.128.188.1.1`) runs Windows 10
+later**. The Press bench target runs Windows 10
 Embedded (owner statement, 2026-10-06), so these packages apply; install the package
 whose architecture matches that Windows installation (32-bit Windows runs the x86
 package, 64-bit Windows the x64 one) and let the installer's own checks refuse a

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_StarterIoDriver" Id="{ae75780f-95c4-4389-b088-777c4f98e9d9}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_StarterIoDriver]]></Declaration>
+    <Implementation><ST><![CDATA[;]]></ST></Implementation>
+    <Method Name="M_ReadInputs" Id="{da97f42d-0be5-4e5b-9c42-3d5409e9eb87}">
+      <Declaration><![CDATA[METHOD M_ReadInputs
+VAR_IN_OUT
+    Hal : ST_CylinderHal;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[Hal.ExtendedFb := GVL_StarterIO._CylinderExtended;
+Hal.RetractedFb := GVL_StarterIO._CylinderRetracted;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_WriteOutputs" Id="{57b21ed4-8746-4a59-9a6c-332c07ba1181}">
+      <Declaration><![CDATA[METHOD M_WriteOutputs
+VAR_INPUT
+    Enabled : BOOL;
+END_VAR
+VAR_IN_OUT
+    Hal : ST_CylinderHal;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[GVL_StarterIO._CylinderExtend := Enabled AND Hal.ExtendOut;
+GVL_StarterIO._CylinderRetract := Enabled AND Hal.RetractOut;]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

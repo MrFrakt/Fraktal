@@ -1,0 +1,2164 @@
+{
+  "schema_version": 1,
+  "tutorial_id": "hmi-starter",
+  "title": "Operate the starter with the generic HMI",
+  "track": "B",
+  "brand": "shared",
+  "profile": "tc3-4026.24-x64-ads",
+  "guide": "Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md",
+  "slug": "tutorials/hmi-starter",
+  "status": "draft",
+  "fraktal_revision": "a2bab4400af59d1553ee8b31a3e3bb4a7b42fb08",
+  "versions": {
+    "starter": "starter-tc3-v0.2.1",
+    "ide": "Visual Studio 2026 / TwinCAT XAE 3.1.4026.24",
+    "runtime": "3.1.4026.24",
+    "hmi": "Fraktal HMI source checkpoint a2bab4400",
+    "target_class": "isolated TwinCAT usermode runtime; simulation; no linked physical I/O",
+    "libraries": {
+      "Fraktal_Core": "0.26.12.0",
+      "Fraktal_Modules": "0.18.1.1"
+    }
+  },
+  "introduction": "This shared chapter operates the same three-module starter through the real PLC connection. Finish [the TwinCAT native checkpoint](../TwinCAT/STARTER.md) before starting. Other brands can reuse the HMI actions after their own native authoring and connection profiles are released.\n\nThe browser demo is a richer Dart simulation. Its pictures do not prove that a native PLC performed these commands. Captures for this chapter must use the production HMI connected to the identified isolated starter, with the version and source kind recorded.\n\nThe native acceptance suite separately verifies functional abort and unsupported-command behavior. This chapter demonstrates normal operation, graceful Stop, a simulated missing-feedback fault and one-reset recovery. Keep the injection disabled outside that exercise. End with the simulated machine idle and the isolated PLC stopped.",
+  "source_inputs": {
+    "FraktalCore/HMI/lib/content/content_store.dart": "8a289bb7df4fad9a3770dcded7c140b90632e66bff2e8d23f6bdd94028982874",
+    "FraktalCore/HMI/lib/content/content_store_base.dart": "ba5d852e5a21b8382f8706af39e677fe6d819ae61bd72c965809a0db52cf970c",
+    "FraktalCore/HMI/lib/content/content_store_io.dart": "d76c1c491f7ac86910ca664ad4dedd47aae62a413643e624e8bcd326a4cbb4da",
+    "FraktalCore/HMI/lib/content/content_store_stub.dart": "a515c68b2c3efb58ea704775923b192c1d40cd5cf7c24e01c46667b772cb0ae8",
+    "FraktalCore/HMI/lib/content/content_store_web.dart": "2dfdb06c75fe36243da591362c0397e9861fe116aa291954a65b83f739f62ec9",
+    "FraktalCore/HMI/lib/content/module_content_controller.dart": "5c3908252c992c765b6fd71a42f66101ad6ca348bb9d973ef2888b3be8df9e4a",
+    "FraktalCore/HMI/lib/content/module_layout.dart": "ffa7a17ff2e2a7d57ae69314b8e26a1b75ef6a46bf9df688aec3c519233be677",
+    "FraktalCore/HMI/lib/data/ads_session_client.dart": "bec4a1b12d989a7d060d3e9178ace764a1ae74d00b031302b8cfd3b453a7943a",
+    "FraktalCore/HMI/lib/data/connection_preflight.dart": "259721b315012c2fb09696a3309b3f4bc53e8d93405361ae6dfa57c0501c73ae",
+    "FraktalCore/HMI/lib/data/connection_preflight_io.dart": "c1c2c6f092aeeb30ab2de97da51d865da22c6acf89e41935814fefa4c3ef11a8",
+    "FraktalCore/HMI/lib/data/connection_preflight_result.dart": "58c075d971e6ae48b2e4edeb45342b3ef63a672c6a7cc3666d9c392ee899b11f",
+    "FraktalCore/HMI/lib/data/connection_preflight_web.dart": "33792652fa686f700d19a8c59bb5f6deada38e8647f51255e75261afbeb5544c",
+    "FraktalCore/HMI/lib/data/connection_settings_store.dart": "38e97c26e0bc3632e7062f2e57f93a9202ffc13d94cd19ec777e6dabccdd956d",
+    "FraktalCore/HMI/lib/data/connection_settings_store_base.dart": "60324776b309cf82364f166f64374f4192aa0acafbc961c86a6b1b4a88a8ace5",
+    "FraktalCore/HMI/lib/data/connection_settings_store_io.dart": "13c70cae81c2ef940362305ffbacf9dea24c0e6c8bbc12a4cfdcd86b9a6b9444",
+    "FraktalCore/HMI/lib/data/connection_settings_store_stub.dart": "c2efa19f4b611bdfb293065de6f4564726215543d4d8f34b819f52f9b028b079",
+    "FraktalCore/HMI/lib/data/connection_settings_store_web.dart": "f1d10d9d74aa8425473c29b67a995b6ca011342378b05c589c726b1207b3d249",
+    "FraktalCore/HMI/lib/data/external_repository_factory.dart": "0c77c59b6a3f8e3b5040bd034cb9d35d37cf1942aaad9e0fadc4259abfd99b4f",
+    "FraktalCore/HMI/lib/data/external_repository_factory_native.dart": "5afaf45bcb99bd9a7210f46ca0ec729a07ce884a81d508be33539bc99ad224f4",
+    "FraktalCore/HMI/lib/data/external_repository_factory_stub.dart": "4381ab880d71da9bd442b0603d90e3a0760ff5de2c574a04208f1a8ded1ea99e",
+    "FraktalCore/HMI/lib/data/external_repository_factory_web.dart": "1e628f3297806ce436fd019233de0f4fdfa1578b54e7e1d7dfb86403ab11a806",
+    "FraktalCore/HMI/lib/data/opcua_browse_paths.dart": "5af9a60201dd2ef2054ab0f6cd64fafa300d03514ec9bdf8a6a01ce20dfcc684",
+    "FraktalCore/HMI/lib/data/opcua_config_manifest.dart": "fb49969844e97cb15103ffd08c3811761da0d3471d6e4ff0456a8fa30d2905eb",
+    "FraktalCore/HMI/lib/data/opcua_field_tier.dart": "89dce74e12063cf2fd66474d4d41b378dee03903736a3cb53d52ef6b1dfb3ad8",
+    "FraktalCore/HMI/lib/data/opcua_freshness.dart": "7c68fb177108542edf5cffb499e6af6de1379ce57f9e59368fd211fe1ab28710",
+    "FraktalCore/HMI/lib/data/opcua_gateway_client_io.dart": "868f52ec1ace72d70138ae1fad12648c47f0134b3aa796d0145d62c030aebfea",
+    "FraktalCore/HMI/lib/data/opcua_gateway_client_web.dart": "d2b39b8a932fbdf74669c32ff2a1d1433bf9ee4dd726962bacc10e2feb0eb092",
+    "FraktalCore/HMI/lib/data/opcua_native_client.dart": "06ac04c14046ece467a576eaebf8c2e15287a05d8caeb05e3a54ba5135d39794",
+    "FraktalCore/HMI/lib/data/opcua_repository.dart": "3d53792a04a6bf551a6a68a29d19f5217f9580d4c93f8a2cb001248fcdf45aff",
+    "FraktalCore/HMI/lib/data/opcua_session_client.dart": "631044e383fcd36ebdbbaec62457450aef60d87fc7fb34ac5385a5f18508985f",
+    "FraktalCore/HMI/lib/data/opcua_snapshot_mapper.dart": "95f989727815ae0ef673d11190e4462f009982d7fb8ec085e7325c7e9cec73c6",
+    "FraktalCore/HMI/lib/data/panel_platform.dart": "2698f72eb6f48759cfa10231400ada455109beed2c1e906b0ffbacf8bf3472a9",
+    "FraktalCore/HMI/lib/data/panel_platform_base.dart": "3919a3705430d63ba168d507d5b358d51ddf649a39d0a8296bd01bc4fc07067b",
+    "FraktalCore/HMI/lib/data/panel_platform_io.dart": "594aa4bd814466da06f5c40593c761c800ca2f89566e86168ffa8093cc5c3530",
+    "FraktalCore/HMI/lib/data/panel_platform_stub.dart": "68af220ee89d071d805de51a474aaf4b0b14cac4c3e465cee6407002302fd9e9",
+    "FraktalCore/HMI/lib/data/panel_platform_web.dart": "a8c008f24f74b4965c5055bc51b2d83e89425f70924524fcf8bb8cdfa24af892",
+    "FraktalCore/HMI/lib/data/plc_repository.dart": "d204b544f871e02b584ff3a4f967b63cd2ef2264b4344bcfd281439de451fe3b",
+    "FraktalCore/HMI/lib/data/reconnecting_opcua_session_client.dart": "9f499a3140defa6db7e56b72f5530d2944eab9fc04338f83be5698eb99c205b1",
+    "FraktalCore/HMI/lib/data/repository_factory.dart": "38dc0499a96fbdcaa3f9084900b10e3a714b61423ab8dc1f48bb600f0b234459",
+    "FraktalCore/HMI/lib/data/s7web_credentials.dart": "452f103eee7b2978b71687e041bf2d745d4d6520b19c5bd637e5bd8a66342e12",
+    "FraktalCore/HMI/lib/data/s7web_endpoint.dart": "b65091fe4799173f0c6085518863af45a64398963e2c833db36461e7b8b077f3",
+    "FraktalCore/HMI/lib/data/s7web_vault.dart": "eaae63c3641911f68611e606068e25a23ce8c7cecbdfeadc2bbadf49e5b529e1",
+    "FraktalCore/HMI/lib/data/s7web_vault_base.dart": "31bb26629cd261a6648fe2dc975cffcee637cc71ce92775e0e90f8ec065fbcd3",
+    "FraktalCore/HMI/lib/data/s7web_vault_io.dart": "8742ff87550ed3ae0e4253eef6f43525b6f5b5068964ce9faa6c35523d72b002",
+    "FraktalCore/HMI/lib/data/s7web_vault_libsecret.dart": "22bd741c5c3754f8b73ca23f55dc7ff5df1ee0c6c4bdd1721819dd06af37c3e4",
+    "FraktalCore/HMI/lib/data/s7web_vault_stub.dart": "b5f22af602ca9589f3480c74433a5b5a13cc68455239d7f4d88757443cdbd456",
+    "FraktalCore/HMI/lib/data/scoped_plc_repository.dart": "03374a589bb8ae225338d6d82b8dd0c24121724b13d9d54d2bc2ec8f10cafbb9",
+    "FraktalCore/HMI/lib/data/sim_repository.dart": "1abf958e9a02b1aca5df33e9b70ab2c323c659cb361fa1ed651d272af10f0a89",
+    "FraktalCore/HMI/lib/data/sim_sequence.dart": "463f1c02e6eb797d3b9669e28917bcc8ee99c13c6b42ee25c6a97d88a6253d6b",
+    "FraktalCore/HMI/lib/diagnostics/hmi_log.dart": "0f29dccdb9ede4a64d486031011569c5f015896b044eade8efcd3e2d1e8a9edd",
+    "FraktalCore/HMI/lib/diagnostics/hmi_log_io.dart": "c2365b83d835bd8c45f6544ff43d1069785e0247a212236499366c6c0a5774cc",
+    "FraktalCore/HMI/lib/diagnostics/hmi_log_stub.dart": "caf021c9427e61e2e35a0f4d75f294d217678381e0c4afb6cf46a9cbd2a4302e",
+    "FraktalCore/HMI/lib/domain/connection_settings.dart": "4f802ecbc07b7b3093690c04bed9ae01e43414470cc232768828a808696a28ff",
+    "FraktalCore/HMI/lib/domain/fieldbus.dart": "2a4cfbe20bbb967888ff73c7b46f3a2c9c51ca1eb15d1a8d54aecabf6edace42",
+    "FraktalCore/HMI/lib/domain/module_node.dart": "15dcc2c525716a047e11e8d3c2244ff90dae2f7e4994fe8b573aef8deea4dc99",
+    "FraktalCore/HMI/lib/domain/types.dart": "4f7099766219b89a6cb33f022715b6e0b481241309e925226624a0fc1aa7065e",
+    "FraktalCore/HMI/lib/localization/catalog_csv.dart": "5677daa1df919865ef464bd53ed1a886f6cb1921dde5ef3e635bf84eeeb577d6",
+    "FraktalCore/HMI/lib/localization/catalog_store.dart": "c5c9e1f221de0013cdb0d04fd6ce00d8b115387a75ac80fb6bf7c924fedde2c8",
+    "FraktalCore/HMI/lib/localization/catalog_store_base.dart": "ac80456d848efcb227559da20f8fb46ac9bbd36db4beb9c511f310d3068a3c50",
+    "FraktalCore/HMI/lib/localization/catalog_store_io.dart": "4a7807e642a32e14d8f641896e0eab47eb7695e280082f070584cc9631ee6af6",
+    "FraktalCore/HMI/lib/localization/catalog_store_stub.dart": "c9ebdde8b58cdb2c672c96291558a958864cc37d39b3be4ef0928fc676b6751b",
+    "FraktalCore/HMI/lib/localization/catalog_store_web.dart": "58fad29f45c943ebeed8763b485f2ef5d19713ceba0aa785ad76bcf108215416",
+    "FraktalCore/HMI/lib/localization/default_catalogs.dart": "0fb24310832e1bfe51e879cb675a14ad3db543c737e7f19346575a8860824863",
+    "FraktalCore/HMI/lib/localization/localization_controller.dart": "c56250ed68588fe793da63797a7767d0e5837b10698baec891d4e6c7c87a3ec8",
+    "FraktalCore/HMI/lib/localization/localized_text.dart": "72294b7d52210fca34fb1886fbba67c4ba29287c91bde1d08f9de54e2389fc03",
+    "FraktalCore/HMI/lib/localization/reason_catalog.g.dart": "7b78df56e8059f815ce8cbb9dd04acab950e5e92f69a8164a7fa7002d27ccf33",
+    "FraktalCore/HMI/lib/main.dart": "e9aaf2265c4820eae6261298f96a8187f4f216918bbc1f5ffff55e60d0e856b8",
+    "FraktalCore/HMI/lib/state/app_state.dart": "018449ea3a9038828a2b0a60e987c96863b03fb3f6e5f1571cc8f788001163c5",
+    "FraktalCore/HMI/lib/state/hmi_clock.dart": "1bb82ad3571602493cbb946d6116f40db42c1b60948176385df2f1ec304c64a1",
+    "FraktalCore/HMI/lib/state/module_view_state.dart": "1047473580a286f5fd49f073b49538873ff4ce21127b9ae906736e3f9774298c",
+    "FraktalCore/HMI/lib/ui/access_policy_editor.dart": "ba59ab42f55bae7380f4629e2d63c4f2ec60d055a41b5d0be227ffc1f8aa1ea4",
+    "FraktalCore/HMI/lib/ui/access_setup.dart": "1c47808e3b5b1cdcae5eabcd935ae241224519786eef3b9bae4858a4a1a9928b",
+    "FraktalCore/HMI/lib/ui/app_theme.dart": "43556f4f38c89ed55b5a41e6c6a1682354d6e9842037a6528860b2272e94c1a2",
+    "FraktalCore/HMI/lib/ui/appearance_setup.dart": "7fc08a8e7bb13f47cdbba48cf2dc13b7e5f937ff15364e3eafd52bf5e2571e4f",
+    "FraktalCore/HMI/lib/ui/authored_trend.dart": "329f2ef3ede5a72dac26bebc7c7b7dc93603f0ec58a9b3597b0eb553ad279d39",
+    "FraktalCore/HMI/lib/ui/background_canvas.dart": "9e359ae5199cbec314e35820ca6a70e648ecbda900f5d28d7e2227bad15b6e97",
+    "FraktalCore/HMI/lib/ui/config_and_history.dart": "45c193c1a1007e833d86dc807b83144b41c0c5ec098b207f4244b8b8853d9711",
+    "FraktalCore/HMI/lib/ui/config_field_editor.dart": "650c9f3f4278d77b55fe4ea4e35fe07180062fdc53c04011ffc561d65ac4a793",
+    "FraktalCore/HMI/lib/ui/config_sets_dialog.dart": "423ae79dbad4b4dd19233d1f88bd52d6bd393365a2571d8b320d79abba814a31",
+    "FraktalCore/HMI/lib/ui/connection_bootstrap.dart": "a0a6864c296a4bc209f9293839dcdb838970a99283dcec8b2ddc9ad7e3bd4b32",
+    "FraktalCore/HMI/lib/ui/control_graphics.dart": "a591472a5152ab4fae63eeb111a5852dcdfaa8b32f6b2291e6073ec2ba198007",
+    "FraktalCore/HMI/lib/ui/control_inspection.dart": "4477b78b7863008095be71352503e8855d3062bb44f7124e1211bc1cdb09f9b0",
+    "FraktalCore/HMI/lib/ui/control_palette.dart": "38abc4589ad922c2897c693eb6eb2a0ff751eb9c89b84a91ccc672a7d08f4893",
+    "FraktalCore/HMI/lib/ui/control_readout.dart": "962d98f31571a9b0335011b73398747f6b968884bb3690ebdade5293f0af2b66",
+    "FraktalCore/HMI/lib/ui/curve_view.dart": "7ac6d477adea9ab4c44bbe78a14251afc896ae7854d6ab9e8c4a5ee451d78115",
+    "FraktalCore/HMI/lib/ui/custom_module_tabs.dart": "5b367f7234036f2226fce4957753164b12ec8c7405346c4c73e0d48e4b222399",
+    "FraktalCore/HMI/lib/ui/cycle_profile_view.dart": "52b2c4626f2f1ef0cb94b89d3e2b509c8a1c2870bc40cff419729bd0d7f63192",
+    "FraktalCore/HMI/lib/ui/cycle_trend_view.dart": "0d174d2df933feb25f0fa62b93c1d3cf5483289266dd766c2355d7f36dcff03f",
+    "FraktalCore/HMI/lib/ui/embedded_image.dart": "11a913f2eea7560bec951f9fbb9f56ef10ad54a1713c35b06d8db47f674d6114",
+    "FraktalCore/HMI/lib/ui/facet_cards.dart": "e40f6b467baf10d3b633bd96104339669f9b1ead9691df1cc20e301228c23dbb",
+    "FraktalCore/HMI/lib/ui/fieldbus_tree.dart": "8799ae7fd93f4ea8892602e261a0e7dd8cbc2ca152d79ab59cb3e380cb75a132",
+    "FraktalCore/HMI/lib/ui/flow_columns.dart": "3e1b18104e4430e92fdd7c0fb95f5065bea2e6d6549d3bf2180efdf4e9f5a906",
+    "FraktalCore/HMI/lib/ui/fraktal_hmi_app.dart": "6998e97937085b87a33ff9bbbf6fb15b1b8a1db29c7004b5d7f1021f9fe9d3ce",
+    "FraktalCore/HMI/lib/ui/global_reset_button.dart": "0b72216b809758307e6f9402c83dd27f1d7f0f01c2e74fdcad0c15ef08779560",
+    "FraktalCore/HMI/lib/ui/held_manual_button.dart": "eed4096be0118146003d16d1e0957a2e5042e86ca123f238be2f59fefbc1b59e",
+    "FraktalCore/HMI/lib/ui/hmi_icons.dart": "007cfccd4926439b084015a2b6243a569ef9f3a7275b6030ad3f6779d69fd558",
+    "FraktalCore/HMI/lib/ui/image_overlay.dart": "8e4e90f03190a0f86b262ce4b67f1b3d2851fadd5129e71a0dae8c8713eeddbd",
+    "FraktalCore/HMI/lib/ui/io_signal_led.dart": "a50cbf43d18bd255dc5a04db0d34a71fd8d31d32bab549d1104450bdca53313f",
+    "FraktalCore/HMI/lib/ui/language_settings.dart": "3076fa57aeb5d0c0c3f1046d086d404c1d07075a38d48c18df5d6528d9c895ea",
+    "FraktalCore/HMI/lib/ui/login_dialog.dart": "232fcd22a684c07329e2df669e1a940bdae66dc4a45bc2232ef52307449ad090",
+    "FraktalCore/HMI/lib/ui/mode_bar.dart": "404bce283102c349259e4ea869ee5077abe991b43c8efa2cfa7a0d95193498a6",
+    "FraktalCore/HMI/lib/ui/model_creation_dialog.dart": "7324bccdb604647f38066761f6885b38bec2f215ab002b501c7b3f662a777155",
+    "FraktalCore/HMI/lib/ui/module_detail.dart": "7ce759aec6a40d42db003a3ef9b1673247955f4fd9c705aa209a5afff403f0b3",
+    "FraktalCore/HMI/lib/ui/module_information.dart": "fe736a5de4231bfe557d6ed057a90762c2f38b2137da981060b74f97efad0d6d",
+    "FraktalCore/HMI/lib/ui/module_io_signals.dart": "e9f86c6e0e54cbd3099583e9119284a096a235a4fa700ef9c0e6187af697663c",
+    "FraktalCore/HMI/lib/ui/module_layout_editor.dart": "40a3021829577390d74237bdaa05e792a45f03748fa0b1ccdfbb5a7774aff4b9",
+    "FraktalCore/HMI/lib/ui/on_screen_keyboard.dart": "3349854fc803af28b4af719087dc5a1449e821c7c1f4bf44e6b613c1333109e6",
+    "FraktalCore/HMI/lib/ui/overview_and_indicators.dart": "2024de2f3ca3990530bd911e610a7dc37c0222c7953582c9c5f36bc321f0befa",
+    "FraktalCore/HMI/lib/ui/panel_window_watcher.dart": "7057253f096ba6c36e60f6e187c5018394c3e28121ecb954e178bea1e98fb426",
+    "FraktalCore/HMI/lib/ui/parameter_set_export.dart": "714305aac085adfaee274bcca9dd37788f14e83f2bddb52721a941bf5c382acc",
+    "FraktalCore/HMI/lib/ui/release_panel.dart": "d7c5f2c481d9bcf61950481028dc5c9be7457fc58e281347169734a31e9ff296",
+    "FraktalCore/HMI/lib/ui/sequence_module_tab.dart": "cff5594fdeea9333ef07b9390f1c6d01e1fa41392293220c1dd5c3b6313c534e",
+    "FraktalCore/HMI/lib/ui/settings_dialog.dart": "981b8c445640f47a4b88e0324c0b03b34e4d51235cce243ac692958bcc87d496",
+    "FraktalCore/HMI/lib/ui/shell.dart": "64cb1ca710fe56c25311715da8305e183aa10857eff5c1ce69b6a588eab535ed",
+    "FraktalCore/HMI/lib/ui/theme_chrome.dart": "abfed59373956cf42e5635fe06a7218e6ebbebb1fd8fbca7a15adce4f093f11a",
+    "FraktalCore/HMI/lib/ui/theme_picker.dart": "5ac9877d4fd10d336631438bd9d4666adb417bd2f7be8c4de52ecaa20f358687",
+    "FraktalCore/HMI/lib/ui/theme_surfaces.dart": "18726500790de28e1abd559b331121fcb726708d96a61e222625e74edadfc6d1",
+    "FraktalCore/HMI/lib/ui/timing_chart_filters.dart": "590042f6ae471d179722b410e7f98a2e521c6e93dd02c86391beb49b4d9c8ca8",
+    "FraktalCore/HMI/lib/ui/touch_keyboard.dart": "709fd2733ba69dbbfd15a3a74e30a1e6de982c9a746d77e809889da06d37ca50",
+    "FraktalCore/HMI/lib/ui/touch_text_field.dart": "5a8cbd681aa798b260309f64d8c08a0099bf7bf80f507cdd1d1ce5285aafcf52",
+    "FraktalCore/HMI/lib/ui/tree_menu.dart": "bc1bb92594d21b1804f313170384d2362534c55256ed44caa5eba96d2182f697",
+    "FraktalCore/HMI/lib/ui/view_switch.dart": "e558a48d8d642d36755faa2e4a542a963bf88d3b161bf13604470f862141c81d",
+    "FraktalCore/HMI/lib/ui/weekday_selector.dart": "b58350a4eed5d0467c0d90e5001e320f39afc5e8f43a1f69eca8517aef043670"
+  },
+  "environment": {
+    "profile_id": "hmi-capture-clean-v1",
+    "capture_language": "en-US",
+    "window_pixels": [
+      1440,
+      900
+    ],
+    "scale_factor": 1,
+    "theme": "processGrey",
+    "synthetic_values": [
+      "SN-0001",
+      "FRAKTAL-DEV",
+      "127.0.0.1",
+      "127.0.0.1.1.1",
+      "3.4.7.0",
+      "1.0.0.0",
+      "SN-OOOI",
+      "SN-DDOI",
+      "192.168.1.6.1.1"
+    ],
+    "forbidden_text": [
+      "Fraktal-I5.0",
+      "SoftIndVM",
+      "WORKSTATION"
+    ]
+  },
+  "steps": [
+    {
+      "step_id": "hmi-starter-001",
+      "page_anchor": "hmi-starter-001",
+      "section": "Set up and connect the HMI",
+      "action": "Launch the matched generic Windows HMI and keep the detected language.",
+      "starting_state": "Installed prerequisites and copied unmodified starter checkpoint",
+      "input_values": {},
+      "expected_result": "The first-run wizard opens at its language page, with English enabled.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Launch the matched generic Windows HMI and keep the detected language."
+      },
+      "expect_text": [
+        "Select HMI languages"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Start the generic HMI",
+      "alt_text": "Start the generic HMI: The first-run wizard opens at its language page, with English enabled.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            428,
+            831,
+            584,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-001a",
+      "page_anchor": "hmi-starter-001a",
+      "action": "Keep the default Process Grey theme.",
+      "starting_state": "Expected result of hmi-starter-001",
+      "input_values": {},
+      "expected_result": "The appearance page offers the industrial themes; Process Grey (ISA-101) is selected.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Keep the default Process Grey theme."
+      },
+      "expect_text": [
+        "Appearance"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Keep the default theme",
+      "alt_text": "Keep the default theme: The appearance page offers the industrial themes; Process Grey (ISA-101) is selected.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            369,
+            326,
+            130,
+            116
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-001b",
+      "page_anchor": "hmi-starter-001b",
+      "action": "Scroll to the end of the appearance page and continue.",
+      "starting_state": "Expected result of hmi-starter-001a",
+      "input_values": {},
+      "expected_result": "The control size stays Compact.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Scroll to the end of the appearance page and continue."
+      },
+      "expect_text": [
+        "Continue"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Continue past appearance",
+      "alt_text": "Continue past appearance: The control size stays Compact.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            954,
+            807,
+            118,
+            40
+          ]
+        },
+        {
+          "blur": [
+            360,
+            482,
+            320,
+            150
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-001c",
+      "page_anchor": "hmi-starter-001c",
+      "action": "Keep the panel access defaults and continue.",
+      "starting_state": "Expected result of hmi-starter-001b",
+      "input_values": {},
+      "expected_result": "The panel adds no requirement of its own; the PLC policy decides every command.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Keep the panel access defaults and continue."
+      },
+      "expect_text": [
+        "Access and permissions"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Keep the access defaults",
+      "alt_text": "Keep the access defaults: The panel adds no requirement of its own; the PLC policy decides every command.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            954,
+            777,
+            118,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-002",
+      "page_anchor": "hmi-starter-002",
+      "action": "Choose the TwinCAT ADS connection path.",
+      "starting_state": "Expected result of hmi-starter-001c",
+      "input_values": {},
+      "expected_result": "The connection type is PLC / gateway endpoint, which accepts an ads:// endpoint.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose the TwinCAT ADS connection path."
+      },
+      "expect_text": [
+        "PLC / gateway endpoint"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Choose the ADS transport",
+      "alt_text": "Choose the ADS transport: The connection type is PLC / gateway endpoint, which accepts an ads:// endpoint.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            463,
+            412,
+            514,
+            64
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-003",
+      "page_anchor": "hmi-starter-003",
+      "action": "Enter the endpoint from the verified isolated runtime record.",
+      "starting_state": "Expected result of hmi-starter-002",
+      "input_values": {
+        "Endpoint": "ads://<confirmed-six-part-AMS-Net-ID>:851"
+      },
+      "expected_result": "The displayed endpoint matches that record; do not copy an address from an unrelated screenshot.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Enter the endpoint from the verified isolated runtime record."
+      },
+      "expect_text": [
+        "gateway endpoint"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Enter the isolated endpoint",
+      "alt_text": "Enter the isolated endpoint: The displayed endpoint matches that record; do not copy an address from an unrelated screenshot.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            463,
+            478,
+            514,
+            62
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-004",
+      "page_anchor": "hmi-starter-004",
+      "action": "Save and connect.",
+      "starting_state": "Expected result of hmi-starter-003",
+      "input_values": {},
+      "expected_result": "The HMI connects and lists the discovered root Unit, Cell.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Save and connect."
+      },
+      "expect_text": [
+        "Select Unit modules",
+        "Cell"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Connect to the starter",
+      "alt_text": "Connect to the starter: The HMI connects and lists the discovered root Unit, Cell.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            436,
+            482,
+            564,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-004a",
+      "page_anchor": "hmi-starter-004a",
+      "action": "Tick Cell.",
+      "starting_state": "Expected result of hmi-starter-004",
+      "input_values": {},
+      "expected_result": "Cell is assigned to this HMI.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Tick Cell."
+      },
+      "expect_text": [
+        "Cell"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Assign Cell to this HMI",
+      "alt_text": "Assign Cell to this HMI: Cell is assigned to this HMI.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            944,
+            483,
+            40,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-004b",
+      "page_anchor": "hmi-starter-004b",
+      "action": "Save the assignment.",
+      "starting_state": "Expected result of hmi-starter-004a",
+      "input_values": {},
+      "expected_result": "The plant overview shows Cell in MANUAL. Nobody is logged in, so the HMI only displays.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Save the assignment."
+      },
+      "expect_text": [
+        "Login"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "See the plant before login",
+      "alt_text": "See the plant before login: The plant overview shows Cell in MANUAL. Nobody is logged in, so the HMI only displays.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1300,
+            48,
+            78,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-004c",
+      "page_anchor": "hmi-starter-004c",
+      "section": "Register an operator and log in",
+      "action": "In XAE, still logged in to the running starter, open GVL_StarterCommissioning.",
+      "starting_state": "Expected result of hmi-starter-004b",
+      "input_values": {},
+      "expected_result": "The online view lists OperatorPin, TechnicianPin and AdminPin, all empty.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In XAE, still logged in to the running starter, open GVL_StarterCommissioning."
+      },
+      "expect_text": [
+        "OperatorPin"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the commissioning variables",
+      "alt_text": "Open the commissioning variables: The online view lists OperatorPin, TechnicianPin and AdminPin, all empty.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1249,
+            593,
+            330,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-004d",
+      "page_anchor": "hmi-starter-004d",
+      "action": "Prepare a PIN for OperatorPin. Choose your own; the picture uses 1111.",
+      "starting_state": "Expected result of hmi-starter-004c",
+      "input_values": {
+        "GVL_StarterCommissioning.OperatorPin": "'<your PIN>'"
+      },
+      "expected_result": "The PIN is prepared but not yet written.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Prepare a PIN for OperatorPin. Choose your own; the picture uses 1111."
+      },
+      "expect_text": [
+        "OperatorPin"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Prepare an operator PIN",
+      "alt_text": "Prepare an operator PIN: The PIN is prepared but not yet written.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1016,
+            228,
+            59,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-004e",
+      "page_anchor": "hmi-starter-004e",
+      "action": "Press Write Values.",
+      "starting_state": "Expected result of hmi-starter-004d",
+      "input_values": {},
+      "expected_result": "MAIN registers user operator with a salted hash of the PIN and clears OperatorPin in the same scan.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Write Values."
+      },
+      "expect_text": [
+        "OperatorPin"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Register the operator",
+      "alt_text": "Register the operator: MAIN registers user operator with a salted hash of the PIN and clears OperatorPin in the same scan.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            545,
+            68,
+            24,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-004f",
+      "page_anchor": "hmi-starter-004f",
+      "action": "In the HMI, press Login.",
+      "starting_state": "Expected result of hmi-starter-004e",
+      "input_values": {},
+      "expected_result": "The login dialog opens with an on-screen keyboard.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In the HMI, press Login."
+      },
+      "expect_text": [
+        "Login"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Open the login dialog",
+      "alt_text": "Open the login dialog: The login dialog opens with an on-screen keyboard.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1300,
+            48,
+            78,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-004g",
+      "page_anchor": "hmi-starter-004g",
+      "action": "Enter user operator and the PIN.",
+      "starting_state": "Expected result of hmi-starter-004f",
+      "input_values": {
+        "User": "operator",
+        "PIN": "<your PIN>"
+      },
+      "expected_result": "The PIN is masked.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Enter user operator and the PIN."
+      },
+      "expect_text": [
+        "operator"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Enter the operator credentials",
+      "alt_text": "Enter the operator credentials: The PIN is masked.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            598,
+            280,
+            244,
+            104
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-004h",
+      "page_anchor": "hmi-starter-004h",
+      "action": "Confirm with Login.",
+      "starting_state": "Expected result of hmi-starter-004g",
+      "input_values": {},
+      "expected_result": "The header shows operator (operator).",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Confirm with Login."
+      },
+      "expect_text": [
+        "operator"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Log in as operator",
+      "alt_text": "Log in as operator: The header shows operator (operator).",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1208,
+            48,
+            164,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-005",
+      "page_anchor": "hmi-starter-005",
+      "section": "Command the modules in MANUAL",
+      "action": "Select Cell in the module tree.",
+      "starting_state": "Expected result of hmi-starter-004h",
+      "input_values": {},
+      "expected_result": "Cell is a Unit in MANUAL with the synthetic SN-0001 nameplate and a commissioning notice.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select Cell in the module tree."
+      },
+      "expect_text": [
+        "Cell",
+        "MANUAL"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Inspect the root Unit",
+      "alt_text": "Inspect the root Unit: Cell is a Unit in MANUAL with the synthetic SN-0001 nameplate and a commissioning notice.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            6,
+            244,
+            292,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-006",
+      "page_anchor": "hmi-starter-006",
+      "action": "Find Pusher beneath Cell in the tree.",
+      "starting_state": "Expected result of hmi-starter-005",
+      "input_values": {},
+      "expected_result": "Cell is already expanded; Pusher is its only child.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Find Pusher beneath Cell in the tree."
+      },
+      "expect_text": [
+        "Pusher"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Expand the EM",
+      "alt_text": "Expand the EM: Cell is already expanded; Pusher is its only child.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            20,
+            286,
+            278,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-007",
+      "page_anchor": "hmi-starter-007",
+      "action": "Expand Pusher in the tree.",
+      "starting_state": "Expected result of hmi-starter-006",
+      "input_values": {},
+      "expected_result": "Cylinder appears beneath Pusher; there are exactly three modules.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Expand Pusher in the tree."
+      },
+      "expect_text": [
+        "Cylinder"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Expand the CM leaf",
+      "alt_text": "Expand the CM leaf: Cylinder appears beneath Pusher; there are exactly three modules.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            26,
+            294,
+            24,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-008",
+      "page_anchor": "hmi-starter-008",
+      "action": "Open Pusher in MANUAL.",
+      "starting_state": "Expected result of hmi-starter-007",
+      "input_values": {},
+      "expected_result": "The generic command card offers PUSH and RETRACT.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Pusher in MANUAL."
+      },
+      "expect_text": [
+        "Push",
+        "Retract"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Open the Pusher manual card",
+      "alt_text": "Open the Pusher manual card: The generic command card offers PUSH and RETRACT.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            20,
+            286,
+            278,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-009",
+      "page_anchor": "hmi-starter-009",
+      "action": "Press PUSH on the Pusher command card.",
+      "starting_state": "Expected result of hmi-starter-008",
+      "input_values": {},
+      "expected_result": "Pusher becomes Busy while the cylinder extends, dwells and retracts.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press PUSH on the Pusher command card."
+      },
+      "expect_text": [
+        "Pusher"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Run a manual PUSH",
+      "alt_text": "Run a manual PUSH: Pusher becomes Busy while the cylinder extends, dwells and retracts.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            334,
+            401,
+            63,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-010",
+      "page_anchor": "hmi-starter-010",
+      "action": "Wait for Pusher to become Ready.",
+      "starting_state": "Expected result of hmi-starter-009",
+      "input_values": {},
+      "expected_result": "The cylinder is retracted; the confirmed result and command timing are available.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Wait for Pusher to become Ready."
+      },
+      "expect_text": [
+        "Ready"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Observe manual completion",
+      "alt_text": "Observe manual completion: The cylinder is retracted; the confirmed result and command timing are available.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-011",
+      "page_anchor": "hmi-starter-011",
+      "action": "Press RETRACT on the Pusher command card.",
+      "starting_state": "Expected result of hmi-starter-010",
+      "input_values": {},
+      "expected_result": "The retract command is accepted and completes.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press RETRACT on the Pusher command card."
+      },
+      "expect_text": [
+        "Retract"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Run a manual RETRACT",
+      "alt_text": "Run a manual RETRACT: The retract command is accepted and completes.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            405,
+            401,
+            78,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-011a",
+      "page_anchor": "hmi-starter-011a",
+      "section": "Home the Cell",
+      "action": "Select Cell in the tree.",
+      "starting_state": "Expected result of hmi-starter-011",
+      "input_values": {},
+      "expected_result": "Cell is READY in MANUAL, with Pusher command timing.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select Cell in the tree."
+      },
+      "expect_text": [
+        "Cell"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Return to Cell",
+      "alt_text": "Return to Cell: Cell is READY in MANUAL, with Pusher command timing.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            6,
+            244,
+            292,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-012",
+      "page_anchor": "hmi-starter-012",
+      "action": "Open the mode menu on the right-hand rail.",
+      "starting_state": "Expected result of hmi-starter-011a",
+      "input_values": {},
+      "expected_result": "The menu offers AUTO, MANUAL and HOME.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the mode menu on the right-hand rail."
+      },
+      "expect_text": [
+        "HOME"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Open the mode menu",
+      "alt_text": "Open the mode menu: The menu offers AUTO, MANUAL and HOME.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1312,
+            198,
+            118,
+            164
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-012a",
+      "page_anchor": "hmi-starter-012a",
+      "action": "Choose HOME.",
+      "starting_state": "Expected result of hmi-starter-012",
+      "input_values": {},
+      "expected_result": "The PLC acknowledges HOME mode and offers Start.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose HOME."
+      },
+      "expect_text": [
+        "HOME"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Select HOME",
+      "alt_text": "Select HOME: The PLC acknowledges HOME mode and offers Start.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1379,
+            199,
+            48,
+            82
+          ]
+        },
+        {
+          "box": [
+            1379,
+            838,
+            48,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-013",
+      "page_anchor": "hmi-starter-013",
+      "action": "Press Start for Cell.",
+      "starting_state": "Expected result of hmi-starter-012a",
+      "input_values": {},
+      "expected_result": "The HOME chain commands RETRACT.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Start for Cell."
+      },
+      "expect_text": [
+        "HOME"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Start HOME",
+      "alt_text": "Start HOME: The HOME chain commands RETRACT.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-014",
+      "page_anchor": "hmi-starter-014",
+      "action": "Wait for Cell to report Done.",
+      "starting_state": "Expected result of hmi-starter-013",
+      "input_values": {},
+      "expected_result": "HOME has completed and the current Homed state is true.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Wait for Cell to report Done."
+      },
+      "expect_text": [
+        "Done"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Observe HOME completion",
+      "alt_text": "Observe HOME completion: HOME has completed and the current Homed state is true.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-015",
+      "page_anchor": "hmi-starter-015",
+      "section": "Run AUTO and stop gracefully",
+      "action": "Open the mode menu again.",
+      "starting_state": "Expected result of hmi-starter-014",
+      "input_values": {},
+      "expected_result": "The menu offers AUTO, MANUAL and HOME.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the mode menu again."
+      },
+      "expect_text": [
+        "AUTO"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Open the mode menu",
+      "alt_text": "Open the mode menu: The menu offers AUTO, MANUAL and HOME.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1312,
+            198,
+            118,
+            164
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-015a",
+      "page_anchor": "hmi-starter-015a",
+      "action": "Choose AUTO.",
+      "starting_state": "Expected result of hmi-starter-015",
+      "input_values": {},
+      "expected_result": "The PLC acknowledges AUTO mode.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose AUTO."
+      },
+      "expect_text": [
+        "AUTO"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Select AUTO",
+      "alt_text": "Select AUTO: The PLC acknowledges AUTO mode and offers Start.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1379,
+            199,
+            48,
+            82
+          ]
+        },
+        {
+          "box": [
+            1379,
+            838,
+            48,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-016",
+      "page_anchor": "hmi-starter-016",
+      "action": "Press Start for Cell.",
+      "starting_state": "Expected result of hmi-starter-015a",
+      "input_values": {},
+      "expected_result": "Repeated PUSH cycles begin.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Start for Cell."
+      },
+      "expect_text": [
+        "AUTO"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Start AUTO",
+      "alt_text": "Start AUTO: Repeated PUSH cycles begin.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-017",
+      "page_anchor": "hmi-starter-017",
+      "action": "Open the Sequence tab for Cell.",
+      "starting_state": "Expected result of hmi-starter-016",
+      "input_values": {},
+      "expected_result": "The generic chart shows named starter steps.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the Sequence tab for Cell."
+      },
+      "expect_text": [
+        "Sequence"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Open the sequence chart",
+      "alt_text": "Open the sequence chart: The generic chart shows named starter steps.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            888,
+            256,
+            74,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-018",
+      "page_anchor": "hmi-starter-018",
+      "action": "Observe GoodCount advance through at least ten complete cycles.",
+      "starting_state": "Expected result of hmi-starter-017",
+      "input_values": {},
+      "expected_result": "The counter advances and the PLC retains completed step durations.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Observe GoodCount advance through at least ten complete cycles."
+      },
+      "expect_text": [
+        "Cell"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Observe ten completed cycles",
+      "alt_text": "Observe ten completed cycles: The counter advances and the PLC retains completed step durations.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            856,
+            694,
+            82,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-019",
+      "page_anchor": "hmi-starter-019",
+      "action": "Press Stop while a PUSH cycle is running.",
+      "starting_state": "Expected result of hmi-starter-018",
+      "input_values": {},
+      "expected_result": "The stop remains pending until the current cycle ends.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Stop while a PUSH cycle is running."
+      },
+      "expect_text": [
+        "BUSY"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Request graceful Stop",
+      "alt_text": "Request graceful Stop: The stop remains pending until the current cycle ends.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1379,
+            838,
+            48,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-020",
+      "page_anchor": "hmi-starter-020",
+      "action": "Wait for Cell to become Ready.",
+      "starting_state": "Expected result of hmi-starter-019",
+      "input_values": {},
+      "expected_result": "The current cycle has finished and the cylinder is retracted.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Wait for Cell to become Ready."
+      },
+      "expect_text": [
+        "Ready"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Verify graceful completion",
+      "alt_text": "Verify graceful completion: The current cycle has finished and the cylinder is retracted.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-021",
+      "page_anchor": "hmi-starter-021",
+      "section": "Inject a fault and read the diagnosis",
+      "action": "Press Start in AUTO with the cylinder retracted.",
+      "starting_state": "Expected result of hmi-starter-020",
+      "input_values": {},
+      "expected_result": "AUTO begins from its normal start release.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Start in AUTO with the cylinder retracted."
+      },
+      "expect_text": [
+        "AUTO"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Resume AUTO for the fault exercise",
+      "alt_text": "Resume AUTO for the fault exercise: AUTO begins from its normal start release.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1379,
+            838,
+            48,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-022",
+      "page_anchor": "hmi-starter-022",
+      "action": "Inspect MAIN.Hal.ExtendOut in XAE while AUTO runs.",
+      "starting_state": "Expected result of hmi-starter-021",
+      "input_values": {},
+      "expected_result": "ExtendOut is TRUE during the simulated extending stroke.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Inspect MAIN.Hal.ExtendOut in XAE while AUTO runs."
+      },
+      "expect_text": [
+        "ExtendOut"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Watch the extending stroke",
+      "alt_text": "Watch the extending stroke: ExtendOut is TRUE during the simulated extending stroke.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            956,
+            305,
+            40,
+            17
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-023",
+      "page_anchor": "hmi-starter-023",
+      "action": "Prepare TRUE for MAIN.SimFeedbackBlocked.",
+      "starting_state": "Expected result of hmi-starter-022",
+      "input_values": {
+        "MAIN.SimFeedbackBlocked": "TRUE"
+      },
+      "expected_result": "TRUE is prepared, not yet written. Each double-click on the Prepared cell moves it on; repeat until it reads TRUE.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Prepare TRUE for MAIN.SimFeedbackBlocked."
+      },
+      "expect_text": [
+        "SimFeedbackBlocked"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Prepare the feedback block",
+      "alt_text": "Prepare the feedback block: TRUE is prepared, not yet written. Each double-click on the Prepared cell moves it on; repeat until it reads TRUE.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1016,
+            494,
+            59,
+            19
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              890,
+              491,
+              190,
+              26
+            ],
+            "to": [
+              700,
+              772
+            ],
+            "scale": 2,
+            "lines": true
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-023a",
+      "page_anchor": "hmi-starter-023a",
+      "action": "Press Write Values during an extending stroke.",
+      "starting_state": "Expected result of hmi-starter-023",
+      "input_values": {
+        "MAIN.SimFeedbackBlocked": "TRUE"
+      },
+      "expected_result": "Both simulated end-position feedbacks are withheld.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Write Values during an extending stroke."
+      },
+      "expect_text": [
+        "SimFeedbackBlocked"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Withhold simulated feedback",
+      "alt_text": "Withhold simulated feedback: Both simulated end-position feedbacks are withheld.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            545,
+            68,
+            24,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-024",
+      "page_anchor": "hmi-starter-024",
+      "action": "Open Cell diagnostics in the HMI after the travel timeout.",
+      "starting_state": "Expected result of hmi-starter-023a",
+      "input_values": {},
+      "expected_result": "Cell and Pusher report Error; the first-out source is Cell.Pusher.Cylinder.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Cell diagnostics in the HMI after the travel timeout."
+      },
+      "expect_text": [
+        "Cylinder"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Inspect the first-out fault",
+      "alt_text": "Inspect the first-out fault: Cell and Pusher report Error; the first-out source is Cell.Pusher.Cylinder. A manual-reset event blocks the Cell until an operator reset.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            322,
+            341,
+            502,
+            74
+          ]
+        },
+        {
+          "box": [
+            330,
+            656,
+            486,
+            60
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-025",
+      "page_anchor": "hmi-starter-025",
+      "action": "Open the Cell sequence chart.",
+      "starting_state": "Expected result of hmi-starter-024",
+      "input_values": {},
+      "expected_result": "The awaited PUSH row carries an error mark and drill-down link.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the Cell sequence chart."
+      },
+      "expect_text": [
+        "Sequence"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Inspect the faulted chart row",
+      "alt_text": "Inspect the faulted chart row: The awaited PUSH row carries an error mark and drill-down link.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            888,
+            260,
+            74,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-026",
+      "page_anchor": "hmi-starter-026",
+      "section": "Recover with one reset",
+      "action": "Prepare FALSE for MAIN.SimFeedbackBlocked.",
+      "starting_state": "Expected result of hmi-starter-025",
+      "input_values": {
+        "MAIN.SimFeedbackBlocked": "FALSE"
+      },
+      "expected_result": "FALSE is prepared, not yet written. Repeat the double-click until the Prepared cell reads FALSE.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Prepare FALSE for MAIN.SimFeedbackBlocked."
+      },
+      "expect_text": [
+        "SimFeedbackBlocked"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Prepare the feedback restore",
+      "alt_text": "Prepare the feedback restore: FALSE is prepared, not yet written. Repeat the double-click until the Prepared cell reads FALSE.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1016,
+            494,
+            59,
+            19
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              890,
+              491,
+              190,
+              26
+            ],
+            "to": [
+              700,
+              772
+            ],
+            "scale": 2,
+            "lines": true
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-026a",
+      "page_anchor": "hmi-starter-026a",
+      "action": "Press Write Values.",
+      "starting_state": "Expected result of hmi-starter-026",
+      "input_values": {
+        "MAIN.SimFeedbackBlocked": "FALSE"
+      },
+      "expected_result": "The injected cause is removed; the command and event latches still need the normal reset.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Write Values."
+      },
+      "expect_text": [
+        "SimFeedbackBlocked"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Restore simulated feedback",
+      "alt_text": "Restore simulated feedback: The injected cause is removed; the command and event latches still need the normal reset.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            545,
+            68,
+            24,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-027",
+      "page_anchor": "hmi-starter-027",
+      "action": "Press Operator Reset once for Cell.",
+      "starting_state": "Expected result of hmi-starter-026a",
+      "input_values": {},
+      "expected_result": "The command and manual-reset event latches release; missing position conditions remain authoritative.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Operator Reset once for Cell."
+      },
+      "expect_text": [
+        "READY"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Reset once",
+      "alt_text": "Reset once: The command and manual-reset event latches release; missing position conditions remain authoritative.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-028",
+      "page_anchor": "hmi-starter-028",
+      "action": "Open the mode menu.",
+      "starting_state": "Expected result of hmi-starter-027",
+      "input_values": {},
+      "expected_result": "The menu offers AUTO, MANUAL and HOME.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the mode menu."
+      },
+      "expect_text": [
+        "HOME"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Open the mode menu for recovery",
+      "alt_text": "Open the mode menu for recovery: The menu offers AUTO, MANUAL and HOME.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1312,
+            198,
+            118,
+            164
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-028a",
+      "page_anchor": "hmi-starter-028a",
+      "action": "Choose HOME.",
+      "starting_state": "Expected result of hmi-starter-028",
+      "input_values": {},
+      "expected_result": "HOME mode is acknowledged; nothing is blocking Start after the single reset.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose HOME."
+      },
+      "expect_text": [
+        "HOME"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Select recovery HOME",
+      "alt_text": "Select recovery HOME: HOME mode is acknowledged; nothing is blocking Start after the single reset.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1379,
+            199,
+            48,
+            82
+          ]
+        },
+        {
+          "box": [
+            1379,
+            838,
+            48,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-029",
+      "page_anchor": "hmi-starter-029",
+      "action": "Press Start for Cell in HOME.",
+      "starting_state": "Expected result of hmi-starter-028a",
+      "input_values": {},
+      "expected_result": "The cylinder retracts normally without a second reset.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Start for Cell in HOME."
+      },
+      "expect_text": [
+        "HOME"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Start recovery HOME",
+      "alt_text": "Start recovery HOME: The cylinder retracts normally without a second reset.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-030",
+      "page_anchor": "hmi-starter-030",
+      "action": "Wait for Cell to report Done.",
+      "starting_state": "Expected result of hmi-starter-029",
+      "input_values": {},
+      "expected_result": "The current retracted/Homed condition is restored.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Wait for Cell to report Done."
+      },
+      "expect_text": [
+        "Done"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Observe recovery HOME completion",
+      "alt_text": "Observe recovery HOME completion: The current retracted/Homed condition is restored.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-031",
+      "page_anchor": "hmi-starter-031",
+      "action": "Open the mode menu again.",
+      "starting_state": "Expected result of hmi-starter-030",
+      "input_values": {},
+      "expected_result": "The menu offers AUTO, MANUAL and HOME.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the mode menu again."
+      },
+      "expect_text": [
+        "AUTO"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Open the mode menu",
+      "alt_text": "Open the mode menu: The menu offers AUTO, MANUAL and HOME.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1379,
+            199,
+            48,
+            82
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-031a",
+      "page_anchor": "hmi-starter-031a",
+      "action": "Choose AUTO.",
+      "starting_state": "Expected result of hmi-starter-031",
+      "input_values": {},
+      "expected_result": "AUTO mode is acknowledged.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Choose AUTO."
+      },
+      "expect_text": [
+        "AUTO"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Select recovery AUTO",
+      "alt_text": "Select recovery AUTO: AUTO mode is acknowledged and Start is offered.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1379,
+            199,
+            48,
+            82
+          ]
+        },
+        {
+          "box": [
+            1379,
+            838,
+            48,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-032",
+      "page_anchor": "hmi-starter-032",
+      "action": "Press Start for Cell in AUTO.",
+      "starting_state": "Expected result of hmi-starter-031a",
+      "input_values": {},
+      "expected_result": "A fresh cycle runs after that single reset.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Start for Cell in AUTO."
+      },
+      "expect_text": [
+        "AUTO"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Restart AUTO",
+      "alt_text": "Restart AUTO: A fresh cycle runs after that single reset.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-033",
+      "page_anchor": "hmi-starter-033",
+      "action": "Observe GoodCount advance again.",
+      "starting_state": "Expected result of hmi-starter-032",
+      "input_values": {},
+      "expected_result": "The recovered automatic cycle completes with no fault.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Observe GoodCount advance again."
+      },
+      "expect_text": [
+        "Cell"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Verify a recovered cycle",
+      "alt_text": "Verify a recovered cycle: The recovered automatic cycle completes with no fault.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            856,
+            737,
+            82,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-034",
+      "page_anchor": "hmi-starter-034",
+      "section": "Stop and clean up",
+      "action": "Press Stop for Cell.",
+      "starting_state": "Expected result of hmi-starter-033",
+      "input_values": {},
+      "expected_result": "A graceful stop is requested; the active cycle may finish.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Stop for Cell."
+      },
+      "expect_text": [
+        "READY"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Stop before cleanup",
+      "alt_text": "Stop command requested at Cell.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-035",
+      "page_anchor": "hmi-starter-035",
+      "action": "Observe Cell until its current cycle finishes.",
+      "starting_state": "Expected result of hmi-starter-034",
+      "input_values": {},
+      "expected_result": "Cell becomes idle with the cylinder retracted.",
+      "source_kind": "hmi-native",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Observe Cell until its current cycle finishes."
+      },
+      "expect_text": [
+        "Cell"
+      ],
+      "depends_on": [
+        "hmi-source",
+        "starter-contract",
+        "ads-transport"
+      ],
+      "caption": "Verify graceful stop",
+      "alt_text": "Cell idle after its active cycle finishes.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            1281,
+            203,
+            73,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "hmi-starter-036",
+      "page_anchor": "hmi-starter-036",
+      "action": "Use PLC Stop in XAE after graceful machine Stop.",
+      "starting_state": "Expected result of hmi-starter-035",
+      "input_values": {},
+      "expected_result": "The isolated PLC is stopped: Start is offered again and its boot autostart remains disabled.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Use PLC Stop in XAE after graceful machine Stop."
+      },
+      "expect_text": [
+        "Online"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Stop the isolated PLC",
+      "alt_text": "Stop the isolated PLC: The isolated PLC is stopped: Start is offered again and its boot autostart remains disabled.",
+      "evidence_reference": "Specification/Evidence/2026-11-11_TC3_Starter.md",
+      "annotations": [
+        {
+          "box": [
+            301,
+            68,
+            24,
+            24
+          ]
+        }
+      ]
+    }
+  ]
+}

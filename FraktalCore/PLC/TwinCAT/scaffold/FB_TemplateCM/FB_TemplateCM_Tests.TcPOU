@@ -35,7 +35,7 @@ TEST_FINISHED();]]></ST>
       <Declaration><![CDATA[METHOD T3_Interlock_withholds_output]]></Declaration>
       <Implementation>
         <ST><![CDATA[TEST('T3_Interlock_withholds_output');
-// TODO: force interlock low (SIM-only hook, Core §5.7), command, then:
+// TODO: drop the interlock through the method a station uses to set it (no SIM-only hook, Core §5.7), command, then:
 AssertFalse(Condition := TRUE,                 // TODO: Actual := _hal.OutA
             Message := 'RED until the interlock reaction is proven');
 TEST_FINISHED();]]></ST>

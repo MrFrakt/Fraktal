@@ -212,13 +212,26 @@ Layers are show/hide sets, not stacking — a maintenance overlay, a set of sens
 identifiers — and a layer's visibility may itself be bound, so one condition reveals
 or hides a whole annotation set.
 
+A **group** is a control in the tab's flat control list. Each child names its group
+by `groupId`. Group membership shall stay within the tab and shall be one level deep.
+A view may hold 64 controls including groups and their children. A group may hold
+16 children. A grid places the group as a unit. Its children flow within its card
+and inherit the group's visibility and layer in addition to their own. An authored
+card placement on a card tab names the group in `groupId` and carries the same
+`hidden` and `requiredLevel` flags as a built-in placement. A card tab may hold up
+to eight authored placements and 48 placements overall. Publish and schema 5
+import reject an unresolved or nested group, unresolved or duplicate authored
+placement, or ungrouped non-group control on a card tab.
+
 ### 7.3 Bound presentation
 
 A control property may be bound rather than fixed. A binding names a source — a
 compatible scalar owned by the module, as §6 requires of every binding — and a
 **transform** that maps the source value onto the property. The transform set is
 bounded: comparison against a constant, a range-to-token map, an enum-to-token map,
-and boolean inversion. An expression language is excluded. It would be a surface
+and boolean inversion. Mapping a value onto a fill level, slider position or
+angle changes its presentation. Numeric readouts show the PLC value in its
+published unit. An expression language is excluded. It would be a surface
 nobody can review, a cost nobody can bound on a display holding two hundred
 indicators, and a second place where station behaviour is defined.
 
@@ -239,7 +252,7 @@ Authored colour selects a **semantic token** — the ok/warning/info/severity/st
 vocabulary the shipped themes already resolve — and never a literal colour. A literal
 walks straight out of the contrast guarantees the themes are measured against, and an
 operator-authored shade that is legible on the theme it was drawn in is not legible on
-the other twenty-four. Tokens keep authored content inside the same measurement as
+every other theme. Tokens keep authored content inside the same measurement as
 built-in content.
 
 A view declares a **binding budget**. Every bound property is a read, and a display
@@ -260,11 +273,9 @@ overlay container and photographic or rendered imagery: locating a sensor on the
 machine is a maintenance task, and a render serves it better than a schematic. An
 **engineering** view is unrestricted, for commissioning and diagnosis.
 
-The class is declared by every view an author can put a picture on — the Overview and
-every custom view. The fixed views of PLC data are operating views and declare nothing.
-A view stored before it could declare a class takes **maintenance** if it carries an
-image and **operating** if it does not, so no stored layout becomes invalid and the
-class is still always shown.
+A custom view can declare its class. Card tabs are operating views. A view carries imagery if it has a background or contains an image control.
+A stored view without a class takes **maintenance** when it carries imagery and
+**operating** otherwise. The class is visible on authored views.
 
 The distinction follows the industrial-HMI practice the display hierarchy already
 reflects, where realism on a primary operating display adds visual noise without
@@ -292,25 +303,62 @@ definition and carries those rules whatever class its module's other views decla
 
 ## 8. Portable customization profile
 
-The HMI customization JSON is a complete portable backup of persistent
-administrator-owned presentation state. It contains module documents, section and tab
-access thresholds, tab/control definitions, tab icon choices, OPC UA binding lists,
-embedded control/Overview images and layout, guidance triggers, and the
-standard/project localization overrides, and bounded module-layout revision history.
-Customization schema `4` adds revision history, action confirmation, and responsive
-control widths while retaining schema 1â€“3 import compatibility. Import validates size, schema, duplicate IDs,
-enum values, binding cardinality, chart bounds, document signatures, image payloads,
-and catalog shape before merge. Imported IDs/keys update their matches; target-only tabs, documents,
-policies, and localization overrides are preserved.
+The HMI customization bundle is a portable backup of administrator-owned
+presentation state. It includes module documents, section and tab access
+thresholds, tab and control definitions, icon choices, canonical repository
+bindings, embedded control and custom-tab background images, guidance triggers,
+standard and project localization overrides, the panel's top-bar logo, and
+bounded layout revision history.
 
-Customization schema `5` adds the §7 material: the type scope a layout is authored
-against, container geometry and per-breakpoint variants, layer membership and z-order,
-property bindings with their transforms, the declared view class, the binding budget,
-and the station-tile slot assignments. A schema `4` profile imports unchanged and is
-read as a path-scoped layout in a grid container of one column, which is what a flow
-layout is; no authored content is discarded to obtain the new scope. Export is schema
-`5` once any §7 construct is present and remains `4` otherwise, so a profile that uses
-nothing new stays importable by an older HMI.
+The portable reader accepts customization schemas `1` through `5`. Schema `4`
+carries the §7 features, including type scopes, grid geometry and scale variants,
+layers and z-order, bound presentation, display classes, read budgets and
+station-tile slots. It also carries layout revision history, action confirmation
+and responsive control widths. A layout uses legacy defaults for settings absent
+from its bundle. Import preserves stored type scopes and geometry.
+
+Schema `5` adds typed input variants and their step and tick settings, readout
+format and unit settings, text alignment and role, indicator settings, and the
+optional Boolean feedback binding on a catalog action. It also carries control
+groups and authored card placements, level variants and settings, ellipse, triangle
+and line settings, and image fit, alignment and state selection. Chart settings
+can declare `seriesLabels` in binding order and an increasing pair of finite
+`yMinimum` and `yMaximum` values. A button or shape with the `navigate` action
+stores `navigateTarget` with a relative `path` and destination `tab` ID. Import and
+publish reject malformed target paths and incomplete or invalid fixed Y bounds.
+Trend samples and viewer settings are session-local. Export writes
+schema `4` with inline images when the active layouts, tiles and retained revisions use
+schema `4` features and the encoded bundle fits the 64 MiB import limit. Export
+uses schema `5` for the new settings or to deduplicate a larger inline bundle.
+The export operation reports an automatic upgrade for size.
+
+Schema `5` stores images once in the bundle's `assets` map. Its keys are
+`sha256-<lowercase hex SHA-256 of the decoded bytes>` and its values are base64
+strings. Image controls, their states and backgrounds refer to an asset by
+`imageRef`. An image state stores `equals` as an integer and uses the same
+per-control image limit as the base image. The bundle limits are 256 assets,
+48 MiB of decoded assets and 64 MiB encoded, with the original per-control
+and per-background image limits. The reader verifies hashes
+and resolves references before applying any changes. Format errors in control
+settings, schema version and asset references identify their JSON Pointer.
+
+The optional top-level `logo` object carries the panel's top-bar logo:
+`imageBase64` (schema `4`) or `imageRef` (schema `5`), and `imageName`. The image
+is a PNG, JPEG or WebP file, recognised by its signature rather than its name, of
+at most 1 MiB. Any schema may carry it; a reader that predates it ignores it. A
+bundle without `logo` leaves the target panel's logo unchanged, and an invalid
+one fails the whole import before anything changes.
+
+A schema `5`-capable build stores local content in `module_content.v5.json` on
+native panels and uses the `.v5` suffix on the Web content key. It reads the
+prior store when the new generation is unavailable and writes to the new
+generation. If an older build is reinstalled it opens the prior store. Export
+edits made in that older build before upgrading again if they need to be merged.
+
+Import validates bundle size, schema, duplicate IDs, enum values, binding
+cardinality, chart bounds, document signatures, image payloads and catalog shape
+before merging. Imported IDs and keys update matching items, and target-only
+tabs, documents, policies and localization overrides are preserved.
 
 Project structure drift is not file corruption. Import reconciles an old module path
 to the current live forest only when the match is deterministic: exact identity,

@@ -82,6 +82,9 @@ class _LoginDialogState extends State<_LoginDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+        // An on-screen keyboard can leave the dialog a strip of a landscape
+        // tablet: scroll rather than squeeze the fields out of view.
+        scrollable: true,
         title: const LText('std.login.title'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TouchTextField(

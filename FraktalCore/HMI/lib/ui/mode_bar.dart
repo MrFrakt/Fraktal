@@ -234,32 +234,74 @@ class ModeBar extends StatelessWidget {
     );
   }
 
-  Widget _playStop(BuildContext context, ModuleNode u, AccessSession s) {
+  Widget _playStop(BuildContext context, ModuleNode u, AccessSession s) =>
+      _PlayStop(app: app, unit: u, session: s);
+}
+
+/// The run/stop button. Green runs, red stops gracefully, amber inspects.
+///
+/// §7.8: a blocked Start stays pressable and reveals WHY (never silently
+/// no-ops). The amber "Not released" button only opens the release report: it
+/// never sends Start. A block that clears outside the HMI (a cabinet reset, or
+/// an operator reset the next snapshot has not shown yet) turns the button
+/// green on the next snapshot; the repository re-reads the Unit right after an
+/// operator reset so that wait is one snapshot, not one poll period.
+///
+/// One press at a time: a tap while the previous request is in flight is
+/// ignored, so a slow link cannot queue a second Start, or a Start behind a
+/// Stop.
+class _PlayStop extends StatefulWidget {
+  final AppState app;
+  final ModuleNode unit;
+  final AccessSession session;
+  const _PlayStop(
+      {required this.app, required this.unit, required this.session});
+
+  @override
+  State<_PlayStop> createState() => _PlayStopState();
+}
+
+class _PlayStopState extends State<_PlayStop> {
+  bool _busy = false;
+
+  Future<void> _onPress() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await _act();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _act() async {
+    final app = widget.app;
+    final u = widget.unit;
+    if (u.stopPending) return;
+    if (u.running) {
+      final ok = await app.repo.stop(u.path);
+      if (!ok) {
+        await app.showReleaseReportAction(
+            u.path, GatedAction.startStop, 'Stop blocked');
+      }
+      return;
+    }
+    if (!widget.session.permits(GatedAction.startStop) || u.blocking) {
+      await app.showReleaseReportStart(u.path);
+      return;
+    }
+    // The PLC re-checks every Start; a refusal opens the report with its reason.
+    final ok = await app.repo.start(u.path);
+    if (!ok) await app.showReleaseReportStart(u.path);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = widget.unit;
     final mm = ControlScaleScope.of(context);
     final running = u.running || u.stopPending;
-    final enabled = s.permits(GatedAction.startStop) && !(u.blocking);
-    // §7.8: a blocked Start stays pressable and reveals WHY (never silently no-ops)
-    final startBlocked = !running && !enabled;
-    void onPress() async {
-      if (u.stopPending) return;
-      if (running) {
-        final ok = await app.repo.stop(u.path);
-        if (!ok) {
-          await app.showReleaseReportAction(
-              u.path, GatedAction.startStop, 'Stop blocked');
-        }
-        return;
-      }
-      if (!enabled) {
-        app.showReleaseReportStart(u.path);
-        return;
-      }
-      final ok = await app.repo.start(u.path);
-      if (!ok)
-        app.showReleaseReportStart(
-            u.path); // released check failed at the PLC too
-    }
-
+    final permitted = widget.session.permits(GatedAction.startStop);
+    final startBlocked = !running && !(permitted && !u.blocking);
     final button = Tooltip(
       message: context.tr(u.stopPending
           ? 'Stopping — finishing sequence'
@@ -268,8 +310,8 @@ class ModeBar extends StatelessWidget {
               : (startBlocked ? 'Not released — tap to see why' : 'Run mode'))),
       child: IconButton.filled(
         iconSize: mm.primaryIconSize,
-        // §7.8: stay pressable unless mid-stop — onPress decides act vs. explain
-        onPressed: u.stopPending ? null : onPress,
+        // §7.8: stay pressable unless mid-stop — _act decides act vs. explain
+        onPressed: u.stopPending ? null : _onPress,
         icon: Icon(running ? Icons.stop : Icons.play_arrow),
         style: () {
           // The fill is a fixed status colour, so the glyph must be paired with

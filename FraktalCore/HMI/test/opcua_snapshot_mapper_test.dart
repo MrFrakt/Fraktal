@@ -71,6 +71,37 @@ void main() {
     }
   });
 
+  test('commissioning-gate events keep the description that names each gate',
+      () {
+    final gate = generatedReasonSymbolByCode.entries
+        .singleWhere((e) => e.value == 'COMMISSIONING_GATE_ACTIVE')
+        .key;
+    Map<String, Object> event(int slot, String key) => {
+          'Unit/AlarmLog/Active[$slot]/ReasonCode': gate,
+          'Unit/AlarmLog/Active[$slot]/Description': key,
+          'Unit/AlarmLog/Active[$slot]/SourcePath': 'Unit',
+          'Unit/AlarmLog/Active[$slot]/Severity': Severity.low.index,
+          'Unit/AlarmLog/Active[$slot]/State': AlarmState.active.index,
+          'Unit/AlarmLog/Active[$slot]/ResetClass': ResetClass.autoReset.index,
+          'Unit/AlarmLog/Active[$slot]/ComeAt': '2026-11-17T00:00:00.000Z',
+        };
+    final unit = OpcUaSnapshotMapper()
+        .map({
+          'values': {
+            'Unit/Status/Name': 'Unit',
+            'Unit/Status/ModuleType': ModuleType.unit.index,
+            ...event(1, 'std.engineering.simulation'),
+            ...event(2, 'std.engineering.outputForcing'),
+          },
+        })
+        .forest
+        .single;
+    expect(unit.activeEvents.map((e) => e.description), [
+      'std.engineering.simulation',
+      'std.engineering.outputForcing',
+    ]);
+  });
+
   test('discovers a generic Unit and nested CM from Status contract members',
       () {
     final projection = OpcUaSnapshotMapper().map({

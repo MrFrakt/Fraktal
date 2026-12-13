@@ -91,6 +91,8 @@ Cyclic := TRUE;]]></ST>
         <ST><![CDATA[_M_Close();
 _sessionUp := FALSE;
 _linked := FALSE;
+_hbBusy := FALSE;
+_tLoss(IN := FALSE);
 Disconnect := TRUE;]]></ST>
       </Implementation>
     </Method>
@@ -177,6 +179,9 @@ _diag.Category    := E_Category.SYSTEM;
 F_RationalizeDiagnostic(Diag := _diag);
 _linked := FALSE;
 _hbBusy := FALSE;
+// The loss timer is part of the session that just ended: left elapsed, its Q
+// would drop the next session on its first scan, so no reconnect could hold.
+_tLoss(IN := FALSE);
 _M_Close();
 _sessionUp := FALSE;]]></ST>
       </Implementation>
@@ -190,8 +195,18 @@ _sessionUp := FALSE;]]></ST>
     <Method Name="_M_TryOpen" Id="{1d4dadd0-0182-4f3e-88f3-62abb38f5919}">
       <Declaration><![CDATA[METHOD PROTECTED _M_TryOpen : BOOL]]></Declaration>
       <Implementation>
-        <ST><![CDATA[IF _M_Open() THEN
+        <ST><![CDATA[// Idempotent while a session is up: owners call Connect() every scan until
+// Linked (FB_RobotCM RECONNECT, the robot tests), and re-opening here reset
+// the heartbeat timer each scan, so the link never came up (review C1).
+IF _sessionUp THEN
+    _M_TryOpen := TRUE;
+    RETURN;
+END_IF
+IF _M_Open() THEN
     _sessionUp := TRUE;
+    _hbBusy := FALSE;
+    _tLoss(IN := FALSE);                           // a new session starts its own LinkTimeout
+    _tHb(IN := FALSE);
     _backoffMs := TIME_TO_DINT(BackoffMin);
     _M_TryOpen := TRUE;
 ELSE

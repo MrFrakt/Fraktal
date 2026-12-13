@@ -1,6 +1,7 @@
 library;
 
 import 'embedded_image.dart';
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'background_canvas.dart';
@@ -10,13 +11,21 @@ import 'package:flutter/material.dart';
 import 'theme_surfaces.dart';
 
 import '../content/module_content_controller.dart';
+import '../data/plc_repository.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
 import '../localization/localized_text.dart';
 import '../state/app_state.dart';
 import '../state/hmi_clock.dart';
+import 'authored_trend.dart';
 import 'app_theme.dart';
+import 'control_palette.dart';
+import 'control_graphics.dart';
 import 'facet_cards.dart';
+import 'held_manual_button.dart';
+import 'config_field_editor.dart';
+import 'control_inspection.dart';
+import 'control_readout.dart';
 import 'touch_text_field.dart';
 
 ModuleTabCapabilities moduleTabCapabilities(ModuleNode node) {
@@ -51,11 +60,94 @@ ModuleTabCapabilities moduleTabCapabilities(ModuleNode node) {
   );
 }
 
+/// The renderer and detail-demand owner must agree on what can be seen.
+bool customControlShown(
+  ModuleNode node,
+  ModuleTabDefinition tab,
+  ModuleControlDefinition control,
+  Set<String> hiddenLayers, {
+  required bool editing,
+  bool badQuality = false,
+  bool preview = false,
+}) {
+  if (editing) return true;
+
+  bool visible(ModuleControlDefinition item) {
+    if (hiddenLayers.contains(item.layer)) return false;
+    for (final condition in [tab.layerConditions[item.layer], item.visibleWhen]) {
+      if (condition == null || badQuality) continue;
+      final tag = node.tagAt(condition.binding);
+      // Unavailable data never hides an indicator.
+      if (tag != null && (preview || tag.usable) && !condition.matches(tag.value)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  final parentId = control.groupId;
+  final parent = tab.group(parentId);
+  return visible(control) && (parentId == null || (parent != null && visible(parent)));
+}
+
+Set<String> hiddenCustomLayers(
+  AppState app,
+  ModuleNode node,
+  ModuleTabDefinition tab,
+) => app.moduleView(node.path).hiddenFor<String>('custom-layers:${tab.id}');
+
+class CustomLayerBar extends StatelessWidget {
+  final Iterable<String> layers;
+  final Set<String> hidden;
+  final VoidCallback onChanged;
+
+  const CustomLayerBar({
+    super.key, required this.layers, required this.hidden, required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: kInlineItemGap,
+    runSpacing: kInlineItemGap,
+    children: [
+      for (final layer in layers)
+        PresetChip(child: FilterChip(
+          key: ValueKey('layer-$layer'),
+          label: LText(layer),
+          selected: !hidden.contains(layer),
+          onSelected: (show) {
+            if (show) {
+              hidden.remove(layer);
+            } else {
+              hidden.add(layer);
+            }
+            onChanged();
+          },
+        )),
+    ],
+  );
+}
+
+typedef AuthoredNavigation = String? Function(ModuleNavigateTarget target, {required bool open});
+
+Set<String> hiddenTrendSeries(
+  AppState app, ModuleNode node, ModuleTabDefinition tab, ModuleControlDefinition control,
+) => app.moduleView(node.path).hiddenFor<String>(('trend', tab.id, control.id));
+
 class CustomModuleTabView extends StatefulWidget {
   final AppState app;
   final ModuleNode node;
   final ModuleTabDefinition tab;
   final bool editing;
+  final TabController? tabController;
+  final int tabIndex;
+  final VoidCallback? onLayerVisibilityChanged;
+  final AuthoredNavigation? onNavigate;
+
+  /// When mounted as a card, render just this group without a scroll surface.
+  final String? groupId;
+  final AccessSession? previewSession;
+  final bool badQuality;
   final ValueChanged<ModuleControlDefinition>? onEditControl;
   final ValueChanged<String>? onRemoveControl;
   final ValueChanged<int>? onMoveControlUp;
@@ -79,6 +171,13 @@ class CustomModuleTabView extends StatefulWidget {
     required this.node,
     required this.tab,
     this.editing = false,
+    this.tabController,
+    this.tabIndex = 0,
+    this.onLayerVisibilityChanged,
+    this.onNavigate,
+    this.groupId,
+    this.previewSession,
+    this.badQuality = false,
     this.onEditControl,
     this.onRemoveControl,
     this.onMoveControlUp,
@@ -94,41 +193,30 @@ class CustomModuleTabView extends StatefulWidget {
 }
 
 class _CustomModuleTabViewState extends State<CustomModuleTabView> {
-  final Map<String, _ChartSeries> _series = {};
+  Set<String> get _hiddenLayers => widget.previewSession == null
+      ? hiddenCustomLayers(widget.app, widget.node, widget.tab)
+      : const {};
 
-  /// Layers this viewer has hidden. Per panel and per session: a show/hide
-  /// set is a way of looking, not a setting of the machine.
-  final Set<String> _hiddenLayers = {};
+  bool get _active =>
+      widget.tabController == null ||
+      widget.tabController!.index == widget.tabIndex;
 
-  /// Whether [control] is drawn right now. While editing, everything is, so
-  /// nothing can be lost from the editor behind a hidden layer.
-  bool _shown(ModuleControlDefinition control) {
-    if (widget.editing) return true;
-    if (control.layer.isNotEmpty && _hiddenLayers.contains(control.layer)) {
-      return false;
-    }
-    // A bound layer (§7.2): the whole set follows one tag. Unavailable data
-    // never hides it.
-    final layerCondition = widget.tab.layerConditions[control.layer];
-    if (layerCondition != null) {
-      final tag = widget.node.tagAt(layerCondition.binding);
-      if (tag?.usable == true && !layerCondition.matches(tag!.value)) {
-        return false;
-      }
-    }
-    final condition = control.visibleWhen;
-    if (condition == null) return true;
-    final tag = widget.node.tagAt(condition.binding);
-    // Unavailable data never hides an indicator.
-    return tag?.usable != true || condition.matches(tag!.value);
-  }
+  bool _shown(ModuleControlDefinition control) => customControlShown(
+    widget.node,
+    widget.tab,
+    control,
+    _hiddenLayers,
+    editing: widget.editing,
+    badQuality: widget.badQuality,
+    preview: widget.previewSession != null,
+  );
 
   /// Whether [control]'s bound opacity dims it now. Unavailable data never
   /// dims: a faded indicator reads as "not relevant", which unknown is not.
   bool _dimmed(ModuleControlDefinition control) {
     final condition = control.dimmedWhen;
     if (widget.editing || condition == null) return false;
-    final tag = widget.node.tagAt(condition.binding);
+    final tag = _tag(condition.binding);
     return tag?.usable == true && condition.matches(tag!.value);
   }
 
@@ -140,83 +228,97 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
 
   List<ModuleControlDefinition> get _controls => [
         for (final control in widget.tab.controls)
-          if (_shown(control)) control
+          if (control.groupId == null && _shown(control)) control
       ];
 
-  /// §7.4: on an operating view colour is reserved for the abnormal, so an OK
-  /// state draws neutral there; on maintenance/engineering views it is green.
-  Color _tokenColor(BuildContext context, ModuleStateToken token) =>
-      stateTokenColor(
-        context,
-        token == ModuleStateToken.ok &&
-                widget.tab.viewClass == ModuleViewClass.operating
-            ? ModuleStateToken.neutral
-            : token,
-      );
+  FraktalControlPalette _palette(BuildContext context) =>
+      FraktalControlPalette.of(context, widget.tab.viewClass);
 
   Widget? _layerBar(BuildContext context) {
     final layers = widget.tab.layers;
-    if (widget.editing || layers.isEmpty) return null;
-    return Wrap(spacing: kInlineItemGap, runSpacing: kInlineItemGap, children: [
-      for (final layer in layers)
-        PresetChip(
-          child: FilterChip(
-            key: ValueKey('layer-$layer'),
-            label: LText(layer),
-            selected: !_hiddenLayers.contains(layer),
-            onSelected: (show) => setState(
-              () =>
-                  show ? _hiddenLayers.remove(layer) : _hiddenLayers.add(layer),
-            ),
-          ),
-        ),
-    ]);
+    if (widget.editing || layers.isEmpty || widget.previewSession != null) return null;
+    return CustomLayerBar(
+      layers: layers,
+      hidden: _hiddenLayers,
+      onChanged: () {
+        setState(_sampleCharts);
+        widget.onLayerVisibilityChanged?.call();
+      },
+    );
   }
 
   @override
   void initState() {
     super.initState();
+    widget.tabController?.addListener(_selectionChanged);
     _sampleCharts();
   }
 
   @override
   void didUpdateWidget(covariant CustomModuleTabView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.tabController != widget.tabController) {
+      oldWidget.tabController?.removeListener(_selectionChanged);
+      widget.tabController?.addListener(_selectionChanged);
+    }
+    if (oldWidget.node.path != widget.node.path ||
+        oldWidget.tab.id != widget.tab.id || oldWidget.groupId != widget.groupId) {
+      _pauseCharts(oldWidget);
+    }
     _sampleCharts();
   }
 
-  void _sampleCharts() {
-    final now = hmiNow();
-    final chartSeriesKeys = <String>{};
-    for (final control in widget.tab.controls) {
-      if (control.kind != ModuleControlKind.chart) continue;
-      for (final binding in control.linkedBindings) {
-        final key = _chartSeriesKey(control.id, binding);
-        chartSeriesKeys.add(key);
-        final tag = widget.node.tagAt(binding);
-        final value = tag?.value;
-        if (tag?.usable != true || value is! num) continue;
-        final series = _series.putIfAbsent(
-          key,
-          () => _ChartSeries(binding, control.samplePeriodMs),
-        );
-        if (series.binding != binding ||
-            series.periodMs != control.samplePeriodMs) {
-          series.reset(binding, control.samplePeriodMs);
-        }
-        if (series.lastSample != null &&
-            now.difference(series.lastSample!).inMilliseconds <
-                control.samplePeriodMs) {
-          continue;
-        }
-        series.lastSample = now;
-        series.values.add(value.toDouble());
-        while (series.values.length > control.historyPoints) {
-          series.values.removeAt(0);
-        }
-      }
+  void _selectionChanged() => setState(_sampleCharts);
+
+  @override
+  void dispose() {
+    widget.tabController?.removeListener(_selectionChanged);
+    _pauseCharts(widget);
+    super.dispose();
+  }
+
+  Iterable<ModuleControlDefinition> _charts(CustomModuleTabView view) =>
+      view.tab.controls.where((control) => control.kind == ModuleControlKind.chart &&
+          (view.groupId == null || control.groupId == view.groupId));
+
+  void _pauseCharts(CustomModuleTabView view) {
+    if (view.previewSession != null) return;
+    for (final control in _charts(view)) {
+      view.app.trends.peek((view.node.path, view.tab.id, control.id))?.pause();
     }
-    _series.removeWhere((key, _) => !chartSeriesKeys.contains(key));
+  }
+
+  bool _readAllowed(String binding) {
+    final session = widget.previewSession ??
+        widget.app.rootOf(widget.node.path)?.access ?? const AccessSession();
+    return widget.node.configAt(binding)?.canReadIn(session) ?? true;
+  }
+
+  void _sampleCharts() {
+    if (widget.previewSession != null) return;
+    final app = widget.app;
+    final now = hmiNow();
+    for (final control in _charts(widget)) {
+      final key = (widget.node.path, widget.tab.id, control.id);
+      if (!_active || widget.editing || !_shown(control) ||
+          app.selectedPath != widget.node.path || app.showOverview ||
+          app.showFieldbus || app.link != LinkState.live) {
+        app.trends.peek(key)?.pause();
+        continue;
+      }
+      final hidden = hiddenTrendSeries(app, widget.node, widget.tab, control);
+      final denied = control.linkedBindings.where((binding) => !_readAllowed(binding));
+      final excluded = {...hidden, ...denied};
+      final buffer = app.trends.peek(key);
+      for (final binding in denied) {
+        buffer?.drop(binding);
+      }
+      if (control.linkedBindings.every(excluded.contains)) {
+        buffer?.pause();
+        continue;
+      }
+      app.trends.use(key, control).sample(now, excluded, _tag);
+    }
   }
 
   /// A custom tab with a picture is a canvas: placed controls sit on the
@@ -234,6 +336,12 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.groupId case final id?) {
+      final group = widget.tab.group(id);
+      return group == null
+          ? const SizedBox.shrink()
+          : _withOpacity(group, _renderGroup(context, group));
+    }
     if (_hasCanvas) return _canvasLayout(context);
     final grid = widget.tab.grid;
     if (grid != null) return _gridLayout(context, grid);
@@ -271,7 +379,7 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
             for (final control in _controls)
               SizedBox(
                 width: _responsiveControlWidth(available, control.width),
-                child: _renderControl(context, control),
+                child: _withOpacity(control, _renderControl(context, control)),
               ),
           ],
         ),
@@ -290,11 +398,11 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
     final shown = editing ? widget.tab.controls : _controls;
     final placed = [
       for (final control in shown)
-        if (layout?.cells[control.id] != null) control,
+        if (control.groupId == null && layout?.cells[control.id] != null) control,
     ];
     final unplaced = [
       for (final control in shown)
-        if (layout?.cells[control.id] == null) control,
+        if (control.groupId != null || layout?.cells[control.id] == null) control,
     ];
     final layerBar = _layerBar(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -353,12 +461,18 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
                         title: LText(control.label.isEmpty
                             ? control.kind.name
                             : control.label),
-                        trailing: TextButton.icon(
-                          onPressed: () =>
-                              _editCell(context, grid, layout, control),
-                          icon: const Icon(Icons.grid_on),
-                          label: const LText('std.module.grid.place'),
-                        ),
+                        trailing: control.groupId == null
+                            ? TextButton.icon(
+                                onPressed: () =>
+                                    _editCell(context, grid, layout, control),
+                                icon: const Icon(Icons.grid_on),
+                                label: const LText('std.module.grid.place'),
+                              )
+                            : IconButton(
+                                tooltip: context.tr('std.common.edit'),
+                                onPressed: () => widget.onEditControl?.call(control),
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
                       )
                     : Padding(
                         padding: const EdgeInsets.only(bottom: 10),
@@ -576,7 +690,10 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
             ]),
     );
     final Widget? side = widget.editing
-        ? _canvasEditPanel(context, flow)
+        ? _canvasEditPanel(context, [
+            for (final control in widget.tab.controls)
+              if (control.placement == null) control,
+          ])
         : flow.isEmpty
             ? null
             : ListView(padding: const EdgeInsets.all(12), children: [
@@ -654,34 +771,53 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
   Widget _overlayControl(
       BuildContext context, ModuleControlDefinition control) {
     final tags = [
-      for (final binding in control.linkedBindings) widget.node.tagAt(binding)
+      for (final binding in control.linkedBindings) _tag(binding)
     ];
     // Bad/Uncertain data renders unavailable, never as a state: a door drawn
     // green from a stale value is worse than a door drawn "unknown".
-    final usable = tags.isNotEmpty && tags.every((tag) => tag?.usable == true);
+    final usable =
+        (control.kind == ModuleControlKind.shape &&
+            control.action == ModuleActionKind.navigate && tags.isEmpty) ||
+        (tags.isNotEmpty && tags.every(controlValueUsable));
     final values = [for (final tag in tags) tag?.value];
     final token = usable ? control.resolveState(values) : null;
-    final color = token == null ? null : _tokenColor(context, token);
-    final label =
-        control.label.isEmpty ? control.primaryBinding : control.label;
-    final unit = control.unit.isEmpty ? '' : ' ${control.unit}';
+    final palette = _palette(context);
+    final color = token == null
+        ? null
+        : palette.tokenStroke(token, palette.surface);
+    final label = control.label.isEmpty
+        ? control.primaryBinding
+        : control.label;
+    final field = widget.node.configAt(control.primaryBinding);
+    final primaryTag = tags.firstOrNull;
+    final unitText = controlUnit(context, control, field, primaryTag);
+    final unit = unitText.isEmpty ? '' : ' $unitText';
     final Widget body = switch (control.kind) {
       ModuleControlKind.shape => _OverlayShape(
-          shape: control.shape,
-          color: color,
-          glyph: usable ? control.glyphFor(values) : ModuleGlyph.none,
-        ),
-      ModuleControlKind.level => _OverlayLevel(
-          control: control,
-          value: usable ? values.first : null,
-          color: color,
-        ),
-      ModuleControlKind.indicator =>
-        _OverlayLed(on: usable ? _asBool(values.first) : null),
+        shape: control.shape,
+        settings: control.settings,
+        palette: palette,
+        color: color,
+        glyph: usable ? control.glyphFor(values) : ModuleGlyph.none,
+      ),
+      ModuleControlKind.level => ModuleLevelGraphic(
+        control: control, tag: primaryTag, field: field, palette: palette,
+        overlay: true,
+      ),
+      ModuleControlKind.image => _ImageControl(
+        control: control, tag: primaryTag, overlay: true,
+      ),
+      ModuleControlKind.indicator => _OverlayLed(
+        on: usable ? _asBool(values.first) != control.settings.invert : null,
+        palette: palette,
+        onToken: control.settings.onToken,
+      ),
       ModuleControlKind.value => _OverlayChip(
-          text: usable ? '${_formatValue(values.first)}$unit' : '?',
-          unavailable: !usable,
-        ),
+        text: usable
+            ? '${formatBoundControlValue(context, control, primaryTag, field)}$unit'
+            : '?',
+        unavailable: !usable,
+      ),
       ModuleControlKind.text => _OverlayChip(
           text: context.tr(control.text.isEmpty ? label : control.text),
           unavailable: false,
@@ -693,12 +829,20 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
     final state = switch (control.kind) {
       ModuleControlKind.text => '',
       _ when tags.isEmpty => '',
-      _ when !usable => _tagQualityText(
-          tags.firstWhere((tag) => tag?.usable != true, orElse: () => null)),
+      _ when !usable => controlQualityText(
+        context,
+        tags.firstWhere((tag) => tag?.usable != true, orElse: () => null),
+      ),
       ModuleControlKind.shape ||
-      ModuleControlKind.level =>
-        context.tr(_stateTokenKey(token!)),
-      _ => '${_formatValue(values.first)}$unit',
+      ModuleControlKind.level => context.tr(_stateTokenKey(token!)),
+      ModuleControlKind.indicator => context.tr(
+          (_asBool(values.first) != control.settings.invert)
+              ? (control.text.isEmpty ? 'std.module.custom.on' : control.text)
+              : (control.settings.offText.isEmpty
+                  ? 'std.module.custom.off' : control.settings.offText)),
+      ModuleControlKind.value =>
+        '${formatBoundControlValue(context, control, primaryTag, field)}$unit',
+      _ => '${formatControlValue(context, values.first)}$unit',
     };
     final name = context.tr(label);
     final rotation = control.rotation;
@@ -710,7 +854,7 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
                 180,
             child: body,
           );
-    return Tooltip(
+    final painted = Tooltip(
       message: state.isEmpty ? name : '$name: $state',
       child: _withOpacity(
         control,
@@ -719,6 +863,11 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
             : turned,
       ),
     );
+    if (control.kind != ModuleControlKind.shape || widget.editing) return painted;
+    if (control.action == ModuleActionKind.navigate) {
+      return _withShapeNavigation(context, control, painted);
+    }
+    return IgnorePointer(child: painted);
   }
 
   /// [binding]'s value, or null while it is unavailable.
@@ -754,7 +903,8 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
                 child: Icon(Icons.drag_indicator),
               ),
             )
-          else
+          else if (control.groupId == null &&
+              kOverlayPaletteKinds.contains(control.kind))
             // Beside a picture the handle places the control ON the picture.
             OverlayDragSource(
               data: ExistingControlDrop(control),
@@ -804,46 +954,196 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
     );
   }
 
+  PublishedTagValue? _tag(String binding) {
+    final node = widget.node;
+    final session = widget.previewSession ??
+        widget.app.rootOf(node.path)?.access ?? const AccessSession();
+    if (node.config.where((field) => field.name == binding)
+        .any((field) => !field.canReadIn(session))) return null;
+    final tag = node.tagAt(binding);
+    if (tag != null && widget.previewSession != null) {
+      return tag.forPreview(badQuality: widget.badQuality);
+    }
+    return tag;
+  }
+
+  Widget _renderGroup(BuildContext context, ModuleControlDefinition group) {
+    return FraktalCard(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: LayoutBuilder(builder: (context, bounds) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (group.label.isNotEmpty)
+                LText(group.label, style: Theme.of(context).textTheme.titleMedium),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final child in widget.tab.childrenOf(group.id))
+                    if (_shown(child))
+                      SizedBox(
+                        key: ValueKey(child.id),
+                        width: _responsiveControlWidth(bounds.maxWidth, child.width),
+                        child: _withOpacity(child, _renderControl(context, child)),
+                      ),
+                ],
+              ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+
   Widget _renderControl(BuildContext context, ModuleControlDefinition control) {
-    final tag = widget.node.tagAt(control.primaryBinding);
+    final tag = _tag(control.primaryBinding);
     return switch (control.kind) {
       ModuleControlKind.text => _TextControl(control: control),
-      ModuleControlKind.value => _ValueControl(control: control, tag: tag),
-      ModuleControlKind.indicator =>
-        _IndicatorControl(control: control, tag: tag),
-      ModuleControlKind.chart => _ChartControl(
-          control: control,
-          series: {
-            for (final binding in control.linkedBindings)
-              binding: _series[_chartSeriesKey(control.id, binding)]?.values ??
-                  const [],
-          },
-          current: {
-            for (final binding in control.linkedBindings)
-              binding: widget.node.tagAt(binding),
-          },
+      ModuleControlKind.value => _ValueControl(
+        control: control, tag: tag,
+        path: widget.node.path,
+        field: tag == null ? null : widget.node.configAt(control.primaryBinding),
+        timeSynchronized: widget.app.rootOf(widget.node.path)?.systemHealth?.time.synchronized,
+      ),
+      ModuleControlKind.indicator => _IndicatorControl(
+        control: control,
+        tag: tag,
+        palette: _palette(context),
+      ),
+      ModuleControlKind.chart => AuthoredTrend(
+        control: control,
+        node: widget.node,
+        palette: _palette(context),
+        buffer: widget.previewSession == null && !widget.editing
+            ? widget.app.trends.peek((widget.node.path, widget.tab.id, control.id))
+            : null,
+        hidden: widget.previewSession != null || widget.editing ? const {}
+            : hiddenTrendSeries(widget.app, widget.node, widget.tab, control),
+        interactive: _active && widget.previewSession == null && !widget.editing,
+        onToggle: (binding) {
+          final hidden = hiddenTrendSeries(widget.app, widget.node, widget.tab, control);
+          setState(() {
+            if (!hidden.remove(binding)) hidden.add(binding);
+            widget.app.trends.peek((widget.node.path, widget.tab.id, control.id))?.hide(binding);
+            _sampleCharts();
+          });
+          widget.onLayerVisibilityChanged?.call();
+        },
+        current: {
+          for (final binding in control.linkedBindings)
+            if (_readAllowed(binding)) binding: _tag(binding),
+        },
+      ),
+      ModuleControlKind.button => control.action == ModuleActionKind.navigate
+          ? _navigationControl(context, control)
+          : _ActionControl(
+              app: widget.app,
+              node: widget.node,
+              control: control,
+              active: _active && !widget.editing && widget.previewSession == null,
+              palette: _palette(context),
+              feedback: tag,
+            ),
+      ModuleControlKind.textInput => FraktalCard(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: ConfigFieldEditor(
+            key: ValueKey(control.id),
+            app: widget.app,
+            nodePath: widget.node.path,
+            item: control.primaryBinding,
+            label: control.label,
+            settings: control.settings,
+            authored: true,
+            enabledWhen: control.enabledWhen,
+            previewSession: widget.previewSession,
+            badQuality: widget.badQuality,
+          ),
         ),
-      ModuleControlKind.button => _ActionControl(
-          app: widget.app,
-          node: widget.node,
-          control: control,
+      ),
+      ModuleControlKind.image => _ImageControl(control: control, tag: tag),
+      ModuleControlKind.group => _renderGroup(context, control),
+      ModuleControlKind.level => FraktalCard(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            LText(control.label.isEmpty ? control.primaryBinding : control.label,
+                style: Theme.of(context).textTheme.titleSmall),
+            SizedBox(
+              height: control.settings.levelVariant == ModuleLevelVariant.gauge
+                  ? 188
+                  : control.settings.orientation == ModuleLevelOrientation.vertical ? 148 : 74,
+              child: ModuleLevelGraphic(
+                control: control, tag: tag, palette: _palette(context),
+                field: widget.node.configAt(control.primaryBinding),
+              ),
+            ),
+          ]),
         ),
-      ModuleControlKind.textInput => _TextInputControl(
-          app: widget.app,
-          node: widget.node,
-          control: control,
-          tag: tag,
-        ),
-      ModuleControlKind.image => _ImageControl(control: control),
-      ModuleControlKind.shape || ModuleControlKind.level => _StateCard(
-          control: control,
-          tokenColor: _tokenColor,
-          tags: [
-            for (final binding in control.linkedBindings)
-              widget.node.tagAt(binding)
-          ],
-        ),
+      ),
+      ModuleControlKind.shape => _withShapeNavigation(context, control, _StateCard(
+        control: control,
+        palette: _palette(context),
+        tags: [
+          for (final binding in control.linkedBindings)
+            _tag(binding),
+        ],
+      )),
     };
+  }
+
+  Widget _withShapeNavigation(BuildContext context,
+      ModuleControlDefinition control, Widget painted) =>
+      control.action == ModuleActionKind.navigate
+          ? _navigationControl(context, control, shape: painted)
+          : painted;
+
+  Widget _navigationControl(BuildContext context, ModuleControlDefinition control,
+      {Widget? shape}) {
+    final target = control.settings.navigateTarget;
+    final navigate = widget.onNavigate;
+    final canInspect = _active && !widget.editing && widget.previewSession == null;
+    final label = control.label.isEmpty ? 'std.module.custom.action.navigate' : control.label;
+    String? reason({required bool open}) {
+      if (!canInspect || target == null || navigate == null) {
+        return 'std.module.custom.navigationUnavailable';
+      }
+      if (!_enabledByBinding(widget.node, control)) return 'std.module.custom.conditionBlocked';
+      return navigate(target, open: open);
+    }
+    void press() {
+      final blocked = reason(open: true);
+      if (blocked != null) {
+        widget.app.showLocalReleaseReason('std.module.custom.action.navigate', blocked);
+      }
+    }
+
+    final blocked = reason(open: false);
+    if (shape != null) {
+      return Semantics(
+        label: context.tr(label),
+        button: true,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: canInspect ? press : null,
+            child: shape,
+          ),
+        ),
+      );
+    }
+    return FraktalCard(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: OutlinedButton.icon(
+          onPressed: canInspect ? press : null,
+          icon: Icon(blocked == null ? Icons.open_in_new : Icons.info_outline),
+          label: LText(label),
+        ),
+      ),
+    );
   }
 }
 
@@ -1177,126 +1477,148 @@ class RfidModuleTab extends StatelessWidget {
   }
 }
 
+TextAlign _textAlignment(ModuleTextAlignment alignment) => switch (alignment) {
+      ModuleTextAlignment.start => TextAlign.start,
+      ModuleTextAlignment.center => TextAlign.center,
+      ModuleTextAlignment.end => TextAlign.end,
+    };
+
 class _TextControl extends StatelessWidget {
   final ModuleControlDefinition control;
   const _TextControl({required this.control});
 
   @override
-  Widget build(BuildContext context) => FraktalCard(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (control.label.isNotEmpty)
-              LText(control.label,
-                  style: Theme.of(context).textTheme.titleMedium),
-            if (control.label.isNotEmpty) const SizedBox(height: 8),
-            LText(control.text),
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final body = switch (control.settings.textRole) {
+      ModuleTextRole.body => theme.bodyMedium,
+      ModuleTextRole.title => theme.titleMedium,
+      ModuleTextRole.caption => theme.bodySmall,
+    };
+    return FraktalCard(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (control.label.isNotEmpty) ...[
+            LText(control.label, style: theme.titleMedium,
+                textAlign: _textAlignment(control.settings.alignment)),
+            const SizedBox(height: 8),
+          ],
+          LText(control.text, style: body,
+              textAlign: _textAlignment(control.settings.alignment)),
+        ]),
+      ),
+    );
+  }
 }
 
 class _ValueControl extends StatelessWidget {
   final ModuleControlDefinition control;
   final PublishedTagValue? tag;
-  const _ValueControl({required this.control, required this.tag});
+  final String path;
+  final CfgField? field;
+  final bool? timeSynchronized;
+  const _ValueControl({required this.control, required this.tag,
+    required this.path, this.field, this.timeSynchronized});
 
   @override
   Widget build(BuildContext context) {
-    if (tag?.usable == true) {
-      return _MetricCard(
-        label: control.label.isEmpty ? control.primaryBinding : control.label,
-        value: _formatValue(tag!.value),
-        unit: control.unit,
-        icon: Icons.data_object,
-      );
-    }
-    return _UnavailableTagCard(control: control, tag: tag);
+    final usable = controlValueUsable(tag);
+    final isInstant = control.settings.format.kind == ModuleValueFormat.instant;
+    final unit = controlUnit(context, control, field, tag);
+    final value = usable ? formatBoundControlValue(context, control, tag, field)
+        : controlQualityText(context, tag);
+    final warning = isInstant && timeSynchronized == false;
+    void inspect() => showControlInspection(context,
+        path: '$path/${control.primaryBinding}', tag: tag,
+        field: usable ? field : null,
+        synchronized: timeSynchronized);
+    return FraktalCard(child: GestureDetector(
+      onSecondaryTap: inspect,
+      child: ListTile(
+        onLongPress: inspect,
+        leading: Icon(usable ? Icons.data_object : Icons.warning_amber_rounded),
+        title: LText(control.label.isEmpty ? control.primaryBinding : control.label),
+        subtitle: Text(unit.isEmpty ? value : '$value $unit',
+            textAlign: _textAlignment(control.settings.alignment)),
+        trailing: IconButton(
+          tooltip: context.tr(warning ? 'std.module.custom.clockUnsynchronized'
+              : 'std.module.custom.inspect'),
+          icon: Icon(warning ? Icons.schedule_outlined : Icons.info_outline),
+          onPressed: inspect,
+        ),
+      ),
+    ));
   }
 }
 
 class _IndicatorControl extends StatelessWidget {
   final ModuleControlDefinition control;
   final PublishedTagValue? tag;
-  const _IndicatorControl({required this.control, required this.tag});
+  final FraktalControlPalette palette;
+  const _IndicatorControl({
+    required this.control,
+    required this.tag,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final usable = tag?.usable == true;
-    final active = usable && _asBool(tag?.value);
-    final colors = Theme.of(context).colorScheme;
+    final usable = controlValueUsable(tag);
+    final active = usable && (_asBool(tag?.value) != control.settings.invert);
     return FraktalCard(
       child: ListTile(
-        leading: Container(
-          width: 18,
-          height: 18,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: !usable
-                ? colors.errorContainer
-                : active
-                    ? colors.primary
-                    : colors.outlineVariant,
-            border: Border.all(color: colors.outline),
-          ),
+        leading: SizedBox.square(
+          dimension: 18,
+          child: _OverlayLed(on: usable ? active : null, palette: palette,
+              onToken: control.settings.onToken),
         ),
         title: LText(
-            control.label.isEmpty ? control.primaryBinding : control.label),
-        subtitle: Text(!usable
-            ? _tagQualityText(tag)
-            : active
-                ? (control.text.isEmpty ? 'ON' : control.text)
-                : 'OFF'),
+          control.label.isEmpty ? control.primaryBinding : control.label,
+        ),
+        subtitle: Text(
+          !usable
+              ? controlQualityText(context, tag)
+              : active
+              ? context.tr(
+                  control.text.isEmpty ? 'std.module.custom.on' : control.text,
+                )
+              : context.tr(control.settings.offText.isEmpty
+                  ? 'std.module.custom.off' : control.settings.offText),
+        ),
         trailing: usable ? null : const Icon(Icons.warning_amber_rounded),
       ),
     );
   }
 }
 
-/// A shape or level control away from a picture: its state as a card.
+/// The same semantic shape and glyph used in the canvas, shown in a card.
 class _StateCard extends StatelessWidget {
   final ModuleControlDefinition control;
   final List<PublishedTagValue?> tags;
-  final Color Function(BuildContext, ModuleStateToken) tokenColor;
-  const _StateCard(
-      {required this.control, required this.tags, required this.tokenColor});
+  final FraktalControlPalette palette;
+
+  const _StateCard({
+    required this.control, required this.tags, required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final unusable =
-        tags.where((tag) => tag?.usable != true).toList(growable: false);
-    if (tags.isEmpty || unusable.isNotEmpty) {
+    final unusable = tags.where((tag) => !controlValueUsable(tag)).toList();
+    if ((tags.isEmpty && control.action != ModuleActionKind.navigate) || unusable.isNotEmpty) {
       return _UnavailableTagCard(control: control, tag: unusable.firstOrNull);
     }
     final values = [for (final tag in tags) tag!.value];
     final token = control.resolveState(values);
-    final color = tokenColor(context, token);
-    final level = control.kind == ModuleControlKind.level;
     return FraktalCard(
       child: ListTile(
-        leading: SizedBox(
-          width: level ? 16 : 28,
-          height: 32,
-          child: level
-              ? _OverlayLevel(
-                  control: control,
-                  value: values.first,
-                  color: color,
-                  showValue: false,
-                )
-              : _OverlayShape(
-                  shape: control.shape,
-                  color: color,
-                  glyph: control.glyphFor(values),
-                ),
-        ),
-        title: LText(
-            control.label.isEmpty ? control.primaryBinding : control.label),
-        subtitle: level
-            ? Text('${_formatValue(values.first)}'
-                '${control.unit.isEmpty ? '' : ' ${control.unit}'}')
-            : LText(_stateTokenKey(token)),
+        leading: SizedBox(width: 28, height: 32, child: _OverlayShape(
+          shape: control.shape, settings: control.settings,
+          color: palette.tokenStroke(token, palette.surface), palette: palette,
+          glyph: control.glyphFor(values),
+        )),
+        title: LText(control.label.isEmpty ? control.primaryBinding : control.label),
+        subtitle: LText(_stateTokenKey(token)),
       ),
     );
   }
@@ -1331,50 +1653,62 @@ class _BlinkState extends State<_Blink> with SingleTickerProviderStateMixin {
       : FadeTransition(opacity: _pulse, child: widget.child);
 }
 
-/// A coloured outline over a picture: a door, a guard, an e-stop. The fill is
-/// translucent so the machine stays visible through it, and a state glows.
+/// A themed outline over a picture, with a translucent state fill.
 class _OverlayShape extends StatelessWidget {
   final ModuleShape shape;
+  final ModuleControlSettings settings;
+  final FraktalControlPalette palette;
 
   /// Null = the data is unavailable.
   final Color? color;
 
   /// The bound icon of the state in force, drawn in the state's colour.
   final ModuleGlyph glyph;
-  const _OverlayShape(
-      {required this.shape,
-      required this.color,
-      this.glyph = ModuleGlyph.none});
+  const _OverlayShape({
+    required this.shape,
+    required this.settings,
+    required this.palette,
+    required this.color,
+    this.glyph = ModuleGlyph.none,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final tint = color;
+    final unavailable = palette.unavailableOn(palette.surface);
+    final icon = tint == null ? Icons.help_outline : moduleGlyphIcon(glyph);
+    final face = icon == null ? null : Center(child: FittedBox(child: Padding(
+      padding: const EdgeInsets.all(4),
+      child: Icon(icon, key: tint == null ? null : ValueKey('glyph-${glyph.name}'),
+          color: tint ?? unavailable),
+    )));
+    if (shape == ModuleShape.ellipse || shape == ModuleShape.triangle ||
+        shape == ModuleShape.line) {
+      return CustomPaint(
+        painter: ModuleShapePainter(shape: shape, settings: settings,
+            stroke: tint ?? unavailable, available: tint != null),
+        child: face ?? const SizedBox.expand(),
+      );
+    }
     final box = DecoratedBox(
       decoration: BoxDecoration(
         color: tint == null
-            ? colors.surface.withValues(alpha: 0.35)
+            ? palette.surface.withValues(alpha: 0.35)
             : tint.withValues(alpha: 0.32),
-        shape:
-            shape == ModuleShape.circle ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius:
-            shape == ModuleShape.rounded ? BorderRadius.circular(12) : null,
-        border: Border.all(color: tint ?? colors.error, width: 2),
-        boxShadow: tint == null
-            ? null
-            : [
-                BoxShadow(
-                  color: tint.withValues(alpha: 0.55),
-                  blurRadius: 14,
-                  spreadRadius: 1,
-                ),
-              ],
+        shape: shape == ModuleShape.circle
+            ? BoxShape.circle
+            : BoxShape.rectangle,
+        borderRadius: shape == ModuleShape.rounded
+            ? palette.rounding(12)
+            : null,
+        border: Border.all(color: tint ?? unavailable, width: 2),
+        boxShadow: palette.glow(tint),
       ),
       child: tint == null
           ? FittedBox(
               child: Padding(
                 padding: const EdgeInsets.all(4),
-                child: Icon(Icons.help_outline, color: colors.error),
+                child: Icon(Icons.help_outline, color: unavailable),
               ),
             )
           : (moduleGlyphIcon(glyph) == null
@@ -1392,136 +1726,37 @@ class _OverlayShape extends StatelessWidget {
   }
 }
 
-/// A level bar over a picture - a tank's contents. Vertical when its box is
-/// taller than wide, so the author chooses the orientation by drawing it.
-class _OverlayLevel extends StatelessWidget {
-  final ModuleControlDefinition control;
-  final Object? value;
-
-  /// Null = the data is unavailable.
-  final Color? color;
-  final bool showValue;
-
-  const _OverlayLevel({
-    required this.control,
-    required this.value,
-    required this.color,
-    this.showValue = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final number = switch (value) {
-      num n => n.toDouble(),
-      String s => double.tryParse(s),
-      _ => null,
-    };
-    final span = control.maximum - control.minimum;
-    final fraction = number == null || span <= 0
-        ? 0.0
-        : ((number - control.minimum) / span).clamp(0.0, 1.0);
-    final fill = color ?? colors.outline;
-    return LayoutBuilder(builder: (context, constraints) {
-      final vertical = constraints.maxHeight >= constraints.maxWidth;
-      return Stack(fit: StackFit.expand, children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: color == null ? colors.error : colors.outline,
-              width: 1.5,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(3),
-          child: Align(
-            alignment: vertical ? Alignment.bottomCenter : Alignment.centerLeft,
-            child: FractionallySizedBox(
-              heightFactor: vertical ? fraction : 1,
-              widthFactor: vertical ? 1 : fraction,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(4),
-                  gradient: LinearGradient(
-                    begin: vertical
-                        ? Alignment.bottomCenter
-                        : Alignment.centerLeft,
-                    end: vertical ? Alignment.topCenter : Alignment.centerRight,
-                    colors: [fill.withValues(alpha: 0.7), fill],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: fill.withValues(alpha: 0.45),
-                      blurRadius: 8,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (showValue)
-          Center(
-            child: _OverlayChip(
-              text: number == null
-                  ? '?'
-                  : '${_formatValue(value)}'
-                      '${control.unit.isEmpty ? '' : ' ${control.unit}'}',
-              unavailable: color == null,
-              expand: false,
-            ),
-          ),
-      ]);
-    });
-  }
-}
-
-/// A lamp over a picture - a part-present sensor. Lit it glows; unlit it is
-/// dark; unavailable it is outlined in the error colour.
+/// The same state lamp appears on the canvas and in the indicator card.
 class _OverlayLed extends StatelessWidget {
   final bool? on;
-  const _OverlayLed({required this.on});
+  final FraktalControlPalette palette;
+  final ModuleStateToken onToken;
+  const _OverlayLed({required this.on, required this.palette,
+      this.onToken = ModuleStateToken.ok});
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final lit = on == true;
-    final base = on == null
-        ? colors.surface
+    final base = palette.surface;
+    final fill = palette.tokenStroke(onToken, base);
+    final edge = on == null
+        ? palette.unavailableOn(base)
         : lit
-            ? okColor(context)
-            : colors.outlineVariant;
+        ? fill
+        : palette.tokenStroke(ModuleStateToken.off, base);
     return Center(
       child: AspectRatio(
         aspectRatio: 1,
         child: DecoratedBox(
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            // The off-centre highlight is the lamp's reflection.
-            gradient: RadialGradient(
-              center: const Alignment(-0.35, -0.35),
-              colors: [
-                Color.lerp(base, Colors.white, lit ? 0.55 : 0.15)!,
-                base,
-              ],
-            ),
-            border: Border.all(
-              color: on == null ? colors.error : colors.outline,
-              width: 1.5,
-            ),
-            boxShadow: lit
-                ? [
-                    BoxShadow(
-                      color: base.withValues(alpha: 0.75),
-                      blurRadius: 12,
-                      spreadRadius: 2,
-                    ),
-                  ]
-                : null,
+            color: lit ? fill : base,
+            border: Border.all(color: edge, width: 1.5),
+            boxShadow: palette.glow(lit ? fill : null),
           ),
+          child: on == null
+              ? FittedBox(child: Icon(Icons.help_outline, color: edge))
+              : null,
         ),
       ),
     );
@@ -1533,24 +1768,28 @@ class _OverlayLed extends StatelessWidget {
 class _OverlayChip extends StatelessWidget {
   final String text;
   final bool unavailable;
-  final bool expand;
 
   const _OverlayChip({
     required this.text,
     required this.unavailable,
-    this.expand = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final palette = FraktalControlPalette.of(
+      context,
+      ModuleViewClass.operating,
+    );
+    final fill = palette.surface;
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: colors.surface.withValues(alpha: 0.82),
-        borderRadius: BorderRadius.circular(8),
+        color: fill,
+        borderRadius: palette.rounding(8),
         border: Border.all(
-          color: unavailable ? colors.error : colors.outlineVariant,
+          color: unavailable
+              ? palette.unavailableOn(fill)
+              : palette.outlineOn(fill),
         ),
       ),
       child: FittedBox(
@@ -1558,14 +1797,11 @@ class _OverlayChip extends StatelessWidget {
         child: Text(
           text,
           maxLines: 1,
-          style: TextStyle(
-            color: unavailable ? colors.error : colors.onSurface,
-            fontWeight: FontWeight.w600,
-          ),
+          style: palette.numberStyle(fill, unavailable: unavailable),
         ),
       ),
     );
-    return expand ? SizedBox.expand(child: Center(child: chip)) : chip;
+    return SizedBox.expand(child: Center(child: chip));
   }
 }
 
@@ -1577,101 +1813,34 @@ class _UnavailableTagCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FraktalCard(
-        child: ListTile(
-          leading: Icon(
-            Icons.warning_amber_rounded,
-            color: Theme.of(context).colorScheme.error,
-          ),
-          title: LText(
-              control.label.isEmpty ? control.primaryBinding : control.label),
-          subtitle: Text(_tagQualityText(tag)),
-          trailing: Text(tag?.typeName ?? '--'),
-        ),
-      );
-}
-
-class _ChartControl extends StatelessWidget {
-  final ModuleControlDefinition control;
-  final Map<String, List<double>> series;
-  final Map<String, PublishedTagValue?> current;
-  const _ChartControl({
-    required this.control,
-    required this.series,
-    required this.current,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final bindings = control.linkedBindings;
-    final colors = _chartLineColors(context, bindings.length);
-    final pointCount = series.values.fold<int>(
-      0,
-      (maximum, values) => math.max(maximum, values.length),
-    );
-    return FraktalCard(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          LText(
-            control.label.isEmpty ? 'std.module.custom.trend' : control.label,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: kInlineItemGap,
-            runSpacing: kInlineItemGap,
-            children: [
-              for (var index = 0; index < bindings.length; index++)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 18,
-                      height: 3,
-                      color: colors[index],
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${bindings[index]}: '
-                      '${current[bindings[index]]?.usable == true ? _formatValue(current[bindings[index]]!.value) : _tagQualityText(current[bindings[index]])}'
-                      '${control.unit.isEmpty ? '' : ' ${control.unit}'}',
-                    ),
-                  ],
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 150,
-            child: CustomPaint(
-              painter: _TrendPainter(
-                [for (final binding in bindings) series[binding] ?? const []],
-                colors,
-                Theme.of(context).colorScheme.outlineVariant,
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${control.samplePeriodMs} ms · '
-            '$pointCount/${control.historyPoints}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ]),
+    child: ListTile(
+      leading: Icon(
+        Icons.warning_amber_rounded,
+        color: Theme.of(context).colorScheme.error,
       ),
-    );
-  }
+      title: LText(
+        control.label.isEmpty ? control.primaryBinding : control.label,
+      ),
+      subtitle: Text(controlQualityText(context, tag)),
+      trailing: Text(tag?.typeName ?? '--'),
+    ),
+  );
 }
 
 class _ActionControl extends StatefulWidget {
   final AppState app;
   final ModuleNode node;
   final ModuleControlDefinition control;
+  final bool active;
+  final FraktalControlPalette palette;
+  final PublishedTagValue? feedback;
   const _ActionControl({
     required this.app,
     required this.node,
     required this.control,
+    required this.active,
+    required this.palette,
+    this.feedback,
   });
 
   @override
@@ -1680,268 +1849,360 @@ class _ActionControl extends StatefulWidget {
 
 class _ActionControlState extends State<_ActionControl> {
   bool _busy = false;
-
-  bool get _catalogAvailable {
-    final control = widget.control;
-    return switch (control.action) {
-      ModuleActionKind.none || ModuleActionKind.writeConfig => false,
-      ModuleActionKind.manualCommand => widget.node.commands
-          .any((command) => command.value == control.actionValue),
-      ModuleActionKind.decisionAnswer => () {
-          final decision = widget.app.rootOf(widget.node.path)?.decision;
-          return decision?.pending == true &&
-              control.actionValue >= 1 &&
-              control.actionValue <= decision!.options.length;
-        }(),
-      _ => true,
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final control = widget.control;
-    final available =
-        _catalogAvailable && _enabledByBinding(widget.node, control);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        FilledButton.tonalIcon(
-          onPressed: !available || _busy ? null : _invoke,
-          icon: _busy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.touch_app_outlined),
-          label: LText(
-              control.label.isEmpty ? control.action.name : control.label),
-        ),
-        if (!available)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: LText(
-              'std.module.custom.catalogUnavailable',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-      ]),
-    );
-  }
-
-  Future<void> _invoke() async {
-    final control = widget.control;
-    if (control.confirmation == ModuleActionConfirmation.confirm) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const LText('std.module.custom.confirmActionTitle'),
-          content: LText(
-            'std.module.custom.confirmActionBody',
-            args: {
-              'action': context.tr(
-                  control.label.isEmpty ? control.action.name : control.label),
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const LText('std.common.cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const LText('std.common.confirm'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-    }
-    setState(() => _busy = true);
-    var accepted = false;
-    try {
-      accepted = await _performAction(
-          context, widget.app, widget.node, widget.control);
-    } on Object {
-      accepted = false;
-    }
-    if (!mounted) return;
-    setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: LText(accepted
-          ? 'std.module.custom.actionAccepted'
-          : 'std.module.custom.actionRejected'),
-    ));
-  }
-}
-
-class _TextInputControl extends StatefulWidget {
-  final AppState app;
-  final ModuleNode node;
-  final ModuleControlDefinition control;
-  final PublishedTagValue? tag;
-  const _TextInputControl({
-    required this.app,
-    required this.node,
-    required this.control,
-    required this.tag,
-  });
-
-  @override
-  State<_TextInputControl> createState() => _TextInputControlState();
-}
-
-class _TextInputControlState extends State<_TextInputControl> {
-  late final TextEditingController _controller;
-  late final FocusNode _focusNode;
-  bool _dirty = false;
-  bool _writing = false;
+  bool _dispatching = false;
+  String? _result;
+  Timer? _resultTimer;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: '${widget.tag?.value ?? ''}');
-    _focusNode = FocusNode();
+    _app.addListener(_checkPendingLink);
   }
 
   @override
-  void didUpdateWidget(covariant _TextInputControl oldWidget) {
+  void didUpdateWidget(covariant _ActionControl oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_focusNode.hasFocus &&
-        !_dirty &&
-        oldWidget.tag?.value != widget.tag?.value) {
-      _controller.text = '${widget.tag?.value ?? ''}';
+    if (!identical(oldWidget.app, widget.app)) {
+      oldWidget.app.removeListener(_checkPendingLink);
+      _app.addListener(_checkPendingLink);
+    }
+    if (oldWidget.node.path != _path || !identical(oldWidget.control, _control)) {
+      _resultTimer?.cancel();
+      _result = null;
+      _dispatching = false;
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
+    _app.removeListener(_checkPendingLink);
+    _resultTimer?.cancel();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final capability = _capability;
-    final rootReady =
-        widget.app.rootOf(widget.node.path)?.state == ExecState.ready;
-    final available = widget.tag?.usable == true &&
-        _enabledByBinding(widget.node, widget.control) &&
-        capability != null &&
-        capability.hasWriteCapability &&
-        (!capability.requiresReady || rootReady);
-    return FraktalCard(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(children: [
-          Expanded(
-            child: TouchTextField(
-              controller: _controller,
-              focusNode: _focusNode,
-              enabled: available && !_writing,
-              onChanged: (_) => setState(() => _dirty = true),
-              decoration: InputDecoration(
-                labelText: widget.control.label.isEmpty
-                    ? widget.control.primaryBinding
-                    : widget.control.label,
-                suffixText: widget.control.unit,
-                helperText: capability == null
-                    ? 'No PLC write capability'
-                    : capability.requiresReady && !rootReady
-                        ? 'Unit must be READY'
-                        : widget.tag?.usable == true
-                            ? null
-                            : _tagQualityText(widget.tag),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          FilledButton(
-            onPressed: available && _dirty && !_writing
-                ? () => _writeConfig(context)
-                : null,
-            child: _writing
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const LText('std.common.apply'),
-          ),
-        ]),
-      ),
-    );
+  void _checkPendingLink() {
+    if (_dispatching && _app.link != LinkState.live && _result == null) {
+      setState(() => _result = 'std.module.custom.actionUnknown');
+    }
   }
 
-  CfgField? get _capability {
-    final binding = widget.control.primaryBinding;
-    for (final field in widget.node.config) {
-      if (field.name == binding) return field;
+  void _showResult(String key) {
+    _resultTimer?.cancel();
+    setState(() => _result = key);
+    if (key != 'std.module.custom.actionUnknown') {
+      _resultTimer = Timer(const Duration(seconds: 3),
+          () { if (mounted) setState(() => _result = null); });
+    }
+  }
+
+  AppState get _app => widget.app;
+  ModuleControlDefinition get _control => widget.control;
+  String get _path => widget.node.path;
+  ModuleNode? get _root =>
+      _app.visibleRoots.where((root) => root.find(_path) != null).firstOrNull;
+  ModuleNode? get _node => _root?.find(_path);
+
+  CommandInfo? get _command => _node?.commands
+      .where((command) => command.value == _control.actionValue)
+      .firstOrNull;
+
+  String get _label => _control.label.isEmpty
+      ? 'std.module.custom.action.${_control.action.name}'
+      : _control.label;
+
+  GatedAction get _gate => switch (_control.action) {
+    ModuleActionKind.manualCommand => GatedAction.manual,
+    ModuleActionKind.operatorReset => GatedAction.alarmReset,
+    _ => GatedAction.startStop,
+  };
+
+  String get _reportTitle => switch (_control.action) {
+    ModuleActionKind.manualCommand => 'std.release.manualBlocked',
+    ModuleActionKind.unitStart => 'std.release.startBlocked',
+    ModuleActionKind.unitStop => 'std.release.stopBlocked',
+    ModuleActionKind.operatorReset => 'std.release.resetBlocked',
+    _ => 'std.module.custom.actionBlocked',
+  };
+
+  bool get _catalogAvailable => switch (_control.action) {
+    ModuleActionKind.none || ModuleActionKind.writeConfig => false,
+    ModuleActionKind.manualCommand => _command != null,
+    ModuleActionKind.decisionAnswer => () {
+      final decision = _root?.decision;
+      return decision?.pending == true &&
+          _control.actionValue >= 1 &&
+          _control.actionValue <= decision!.options.length;
+    }(),
+    _ => true,
+  };
+
+  String? get _unavailableReason {
+    if (_root == null || !widget.active) {
+      return 'std.module.custom.targetUnavailable';
+    }
+    if (_app.link != LinkState.live) return 'std.release.transportUnavailable';
+    if (_app.repo.readOnly) return 'std.module.custom.readOnly';
+    if (!_catalogAvailable) return 'std.module.custom.catalogUnavailable';
+    if (!_enabledByBinding(_node!, _control)) {
+      return 'std.module.custom.conditionBlocked';
+    }
+    final session = _root!.access ?? const AccessSession();
+    if (session.permits(_gate) &&
+        !_app.permitsLocal(_gate, forSession: session)) {
+      return 'std.module.custom.panelAccessBlocked';
     }
     return null;
   }
 
-  Future<void> _writeConfig(BuildContext context) async {
-    final root = widget.app.rootOf(widget.node.path);
-    if (root == null) return;
-    if (!widget.app.permitsLocal(GatedAction.dataWrite)) {
-      widget.app.showReleaseReportAction(
-          root.path, GatedAction.dataWrite, 'std.release.configBlocked');
+  bool get _canAct {
+    final root = _root;
+    return _unavailableReason == null &&
+        root != null &&
+        _app.permitsLocal(
+          _gate,
+          forSession: root.access ?? const AccessSession(),
+        ) &&
+        (_control.action != ModuleActionKind.manualCommand ||
+            root.modeActive == UnitMode.manual);
+  }
+
+  Future<void> _explain() async {
+    final reason = _unavailableReason;
+    if (reason != null) {
+      _app.showLocalReleaseReason(_reportTitle, reason);
       return;
     }
-    final field = _capability;
-    if (field == null || !field.accepts(_controller.text)) return;
-    setState(() => _writing = true);
-    var accepted = false;
-    try {
-      accepted = await widget.app.repo
-          .writeConfig(widget.node.path, field, _controller.text);
-    } on Object {
-      accepted = false;
+    final root = _root!;
+    switch (_control.action) {
+      case ModuleActionKind.manualCommand:
+        await _app.showReleaseReportManual(
+          root.path,
+          _path,
+          _control.actionValue,
+        );
+      case ModuleActionKind.unitStart:
+        await _app.showReleaseReportStart(root.path);
+      default:
+        await _app.showReleaseReportAction(root.path, _gate, _reportTitle);
     }
-    if (mounted) {
-      setState(() {
-        _writing = false;
-        if (accepted) _dirty = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final held =
+        _control.action == ModuleActionKind.manualCommand &&
+        _command?.style == CommandStyle.held;
+    final reason = _unavailableReason;
+    final feedback = widget.feedback;
+    void inspect() => showControlInspection(context,
+        path: _path, command: _command,
+        reason: reason ?? _result);
+    final Widget action = held
+        ? HeldManualButton(
+            key: ValueKey((_path, _control.actionValue)),
+            app: _app, node: _path, command: _command!,
+            label: _label,
+            canHold: () => _canAct && _command?.style == CommandStyle.held,
+            explain: _explain,
+          )
+        : FilledButton.tonalIcon(
+            onPressed: _busy ? null : _invoke,
+            icon: _dispatching
+                ? const SizedBox.square(
+                    dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(switch (_result) {
+                    'std.module.custom.actionAccepted' => Icons.check,
+                    'std.module.custom.actionRejected' => Icons.close,
+                    _ => Icons.touch_app_outlined,
+                  }),
+            label: LText(_label),
+          );
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: kInlineItemGap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              action,
+              if (_control.primaryBinding.isNotEmpty)
+                Semantics(
+                  label: context.tr('std.module.custom.feedback'),
+                  value: feedback?.usable == true && feedback?.value is bool
+                      ? formatControlValue(context, feedback!.value)
+                      : context.tr('std.module.custom.unavailable'),
+                  child: SizedBox.square(
+                    dimension: 18,
+                    child: _OverlayLed(
+                      palette: widget.palette,
+                      on: feedback?.usable == true && feedback?.value is bool
+                          ? feedback!.value as bool : null,
+                    ),
+                  ),
+                ),
+              if (widget.active)
+                IconButton(
+                  tooltip: context.tr('std.module.custom.inspect'),
+                  onPressed: inspect,
+                  icon: const Icon(Icons.info_outline),
+                ),
+            ],
+          ),
+          if (_result != null)
+            Semantics(liveRegion: true, child: LText(_result!)),
+          if (reason != null && widget.active)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: LText(reason, style: Theme.of(context).textTheme.bodySmall),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _invoke() async {
+    if (_busy) return;
+    if (!_canAct) {
+      await _explain();
+      return;
+    }
+    final control = _control;
+    final path = _path;
+    _resultTimer?.cancel();
+    setState(() {
+      _busy = true;
+      _result = null;
+    });
+    try {
+      if (control.confirmation == ModuleActionConfirmation.confirm) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const LText('std.module.custom.confirmActionTitle'),
+            content: LText(
+              'std.module.custom.confirmActionBody',
+              args: {'action': context.tr(_label)},
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const LText('std.common.cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const LText('std.common.confirm'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true ||
+            !mounted ||
+            path != _path ||
+            !identical(control, _control)) {
+          return;
+        }
+      }
+      if (!_canAct ||
+          (control.action == ModuleActionKind.manualCommand &&
+              _command?.style != CommandStyle.oneShot)) {
+        await _explain();
+        return;
+      }
+      final rootPath = _root!.path;
+      setState(() => _dispatching = true);
+      final accepted = await _dispatch(rootPath);
+      if (!mounted || _path != path || !identical(control, _control) ||
+          _result == 'std.module.custom.actionUnknown') return;
+      if (_app.link != LinkState.live) {
+        _showResult('std.module.custom.actionUnknown');
+      } else {
+        _showResult(accepted ? 'std.module.custom.actionAccepted'
+            : 'std.module.custom.actionRejected');
+        if (!accepted) await _explain();
+      }
+    } on Object {
+      if (mounted && _path == path && identical(control, _control)) {
+        if (_app.link != LinkState.live || _result == 'std.module.custom.actionUnknown') {
+          _showResult('std.module.custom.actionUnknown');
+        } else {
+          _showResult('std.module.custom.actionRejected');
+          await _explain();
+        }
+      }
+    } finally {
+      if (mounted) setState(() {
+        _busy = false;
+        _dispatching = false;
       });
     }
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: LText(accepted
-          ? 'std.module.custom.writeAccepted'
-          : 'std.module.custom.writeRejected'),
-    ));
   }
+
+  Future<bool> _dispatch(String root) => switch (_control.action) {
+    ModuleActionKind.manualCommand => _app.repo.manualCommand(
+      root,
+      _path,
+      _control.actionValue,
+    ),
+    ModuleActionKind.unitStart => _app.repo.start(root),
+    ModuleActionKind.unitStop => _app.repo.stop(root),
+    ModuleActionKind.operatorReset => _app.repo.operatorReset(root),
+    ModuleActionKind.decisionAnswer => _app.repo.setDecisionAnswer(
+      root,
+      _control.actionValue,
+    ),
+    _ => Future.value(false),
+  };
 }
 
 class _ImageControl extends StatelessWidget {
   final ModuleControlDefinition control;
-  const _ImageControl({required this.control});
+  final PublishedTagValue? tag;
+  final bool overlay;
+  const _ImageControl({required this.control, this.tag, this.overlay = false});
 
   @override
   Widget build(BuildContext context) {
-    // Decoded once per image and reused: this widget rebuilds on every
-    // published snapshot (see embedded_image.dart).
-    final image = embeddedImage(control.imageBase64, maxWidth: 1600);
+    final settings = control.settings;
+    final bound = settings.states.isNotEmpty;
+    final state = tag?.usable == true
+        ? switch (tag!.value) {
+            bool value => value ? 1 : 0,
+            int value => value,
+            _ => null,
+          }
+        : null;
+    final String selected;
+    if (bound && state == null) {
+      selected = '';
+    } else {
+      selected = settings.states.where((entry) => entry.equals == state)
+          .firstOrNull?.imageBase64 ?? control.imageBase64;
+    }
+    final image = embeddedImage(selected, maxWidth: 1600);
+    final unavailable = Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(bound ? Icons.help_outline : Icons.broken_image_outlined),
+      if (bound) const LText('std.module.custom.unavailable'),
+    ]);
+    if (overlay) {
+      return image == null ? Center(child: FittedBox(child: unavailable))
+          : Image(image: image, fit: backgroundBoxFit(settings.fit),
+              alignment: backgroundAlignment(settings.position));
+    }
     return FraktalCard(
       clipBehavior: Clip.antiAlias,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (image == null)
-          const SizedBox(
-            height: 160,
-            child: Center(child: Icon(Icons.broken_image_outlined, size: 48)),
-          )
+          SizedBox(height: 120, child: Center(child: unavailable))
         else
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 460),
-            child: Center(
-                child: Image(
-                    image: image, fit: BoxFit.contain, gaplessPlayback: true)),
+            child: Image(image: image, fit: backgroundBoxFit(settings.fit),
+                alignment: backgroundAlignment(settings.position)),
           ),
         if (control.label.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: LText(control.label),
-          ),
+          Padding(padding: const EdgeInsets.all(12), child: LText(control.label)),
       ]),
     );
   }
@@ -2012,88 +2273,6 @@ class _StateChip extends StatelessWidget {
   }
 }
 
-class _ChartSeries {
-  String binding;
-  int periodMs;
-  DateTime? lastSample;
-  final List<double> values = [];
-  _ChartSeries(this.binding, this.periodMs);
-
-  void reset(String nextBinding, int nextPeriodMs) {
-    binding = nextBinding;
-    periodMs = nextPeriodMs;
-    lastSample = null;
-    values.clear();
-  }
-}
-
-class _TrendPainter extends CustomPainter {
-  final List<List<double>> series;
-  final List<Color> lineColors;
-  final Color gridColor;
-  const _TrendPainter(this.series, this.lineColors, this.gridColor);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final grid = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-    for (var row = 0; row <= 4; row++) {
-      final y = size.height * row / 4;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
-    final allValues = series.expand((values) => values).toList();
-    if (allValues.isEmpty) return;
-    var minimum = allValues.reduce(math.min);
-    var maximum = allValues.reduce(math.max);
-    if ((maximum - minimum).abs() < 0.000001) {
-      minimum -= 1;
-      maximum += 1;
-    }
-    for (var seriesIndex = 0; seriesIndex < series.length; seriesIndex++) {
-      final values = series[seriesIndex];
-      if (values.length < 2) continue;
-      final path = Path();
-      for (var index = 0; index < values.length; index++) {
-        final x = size.width * index / (values.length - 1);
-        final y = size.height -
-            ((values[index] - minimum) / (maximum - minimum)) * size.height;
-        if (index == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = lineColors[seriesIndex]
-          ..strokeWidth = 2
-          ..style = PaintingStyle.stroke,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _TrendPainter oldDelegate) {
-    if (oldDelegate.series.length != series.length ||
-        oldDelegate.lineColors.length != lineColors.length ||
-        oldDelegate.gridColor != gridColor) {
-      return true;
-    }
-    for (var index = 0; index < series.length; index++) {
-      final previous = oldDelegate.series[index];
-      final current = series[index];
-      if (previous.length != current.length ||
-          (current.isNotEmpty && previous.last != current.last) ||
-          oldDelegate.lineColors[index] != lineColors[index]) {
-        return true;
-      }
-    }
-    return false;
-  }
-}
-
 /// A button's or input's bound `enabled` (LOCALIZATION §7.3). An unavailable
 /// tag disables: Bad/Uncertain data never enables an input.
 bool _enabledByBinding(ModuleNode node, ModuleControlDefinition control) {
@@ -2108,9 +2287,6 @@ String _controlKindKey(ModuleControlKind kind) =>
 
 String _stateTokenKey(ModuleStateToken token) =>
     'std.module.state.${token.name}';
-
-String _chartSeriesKey(String controlId, String binding) =>
-    '$controlId\u0000$binding';
 
 double _responsiveControlWidth(double available, ModuleControlWidth width) {
   if (available <= 0 || available < 600) return available;
@@ -2134,17 +2310,6 @@ double _responsiveControlWidth(double available, ModuleControlWidth width) {
       .toDouble();
 }
 
-List<Color> _chartLineColors(BuildContext context, int count) {
-  final primary = HSLColor.fromColor(Theme.of(context).colorScheme.primary);
-  return [
-    for (var index = 0; index < count; index++)
-      primary
-          .withHue((primary.hue + index * 47) % 360)
-          .withSaturation(math.max(primary.saturation, 0.55))
-          .toColor(),
-  ];
-}
-
 IconData _controlIcon(ModuleControlKind kind) => switch (kind) {
       ModuleControlKind.text => Icons.notes,
       ModuleControlKind.value => Icons.data_object,
@@ -2155,6 +2320,7 @@ IconData _controlIcon(ModuleControlKind kind) => switch (kind) {
       ModuleControlKind.image => Icons.image_outlined,
       ModuleControlKind.shape => Icons.crop_square,
       ModuleControlKind.level => Icons.battery_5_bar,
+      ModuleControlKind.group => Icons.view_agenda_outlined,
     };
 
 Object? _firstValue(ModuleNode node, List<String> paths) {
@@ -2174,28 +2340,10 @@ bool _asBool(Object? value) => switch (value) {
 
 int _asInt(Object? value) => value is num ? value.toInt() : 0;
 
-/// How a bound value is shown anywhere a control shows one (tabs, tiles).
-String formatControlValue(Object? value) => _formatValue(value);
-
-String _formatValue(Object? value) => switch (value) {
-      null => '—',
-      double number => _formatNumber(number),
-      num number => '$number',
-      bool flag => flag ? 'ON' : 'OFF',
-      _ => '$value',
-    };
-
 String _formatNumber(double value) {
   if (value.abs() >= 1000) return value.toStringAsFixed(0);
   if (value.abs() >= 10) return value.toStringAsFixed(1);
   return value.toStringAsFixed(2);
-}
-
-String _tagQualityText(PublishedTagValue? tag) {
-  if (tag == null) return 'UNAVAILABLE';
-  final status =
-      tag.statusCode.toUnsigned(32).toRadixString(16).padLeft(8, '0');
-  return '${tag.quality.name.toUpperCase()} · 0x$status';
 }
 
 Future<void> _manualCommand(BuildContext context, AppState app, ModuleNode node,
@@ -2211,72 +2359,6 @@ Future<void> _manualCommand(BuildContext context, AppState app, ModuleNode node,
   if (!accepted) {
     await app.showReleaseReportManual(root.path, node.path, command.value);
   }
-}
-
-Future<bool> _performAction(BuildContext context, AppState app, ModuleNode node,
-    ModuleControlDefinition control) async {
-  final root = app.rootOf(node.path);
-  if (root == null) return false;
-  var accepted = false;
-  switch (control.action) {
-    case ModuleActionKind.none:
-    case ModuleActionKind.writeConfig:
-      return false;
-    case ModuleActionKind.manualCommand:
-      final cataloged =
-          node.commands.any((command) => command.value == control.actionValue);
-      if (!cataloged) return false;
-      if (!app.permitsLocal(GatedAction.manual)) {
-        await app.showReleaseReportManual(
-            root.path, node.path, control.actionValue);
-        return false;
-      }
-      accepted = await app.repo
-          .manualCommand(root.path, node.path, control.actionValue);
-      if (!accepted) {
-        await app.showReleaseReportManual(
-            root.path, node.path, control.actionValue);
-      }
-      break;
-    case ModuleActionKind.unitStart:
-      accepted = await app.repo.start(root.path);
-      if (!accepted) await app.showReleaseReportStart(root.path);
-      break;
-    case ModuleActionKind.unitStop:
-      accepted = await app.repo.stop(root.path);
-      if (!accepted) {
-        await app.showReleaseReportAction(
-            root.path, GatedAction.startStop, 'std.release.stopBlocked');
-      }
-      break;
-    case ModuleActionKind.operatorReset:
-      if (!app.permitsLocal(GatedAction.alarmReset)) {
-        await app.showReleaseReportAction(
-            root.path, GatedAction.alarmReset, 'std.release.resetBlocked');
-        return false;
-      }
-      accepted = await app.repo.operatorReset(root.path);
-      if (!accepted) {
-        await app.showReleaseReportAction(
-            root.path, GatedAction.alarmReset, 'std.release.resetBlocked');
-      }
-      break;
-    case ModuleActionKind.decisionAnswer:
-      final decision = root.decision;
-      if (decision?.pending != true ||
-          control.actionValue < 1 ||
-          control.actionValue > decision!.options.length) {
-        return false;
-      }
-      accepted =
-          await app.repo.setDecisionAnswer(root.path, control.actionValue);
-      if (!accepted) {
-        await app.showReleaseReportAction(
-            root.path, GatedAction.startStop, 'Decision answer blocked');
-      }
-      break;
-  }
-  return accepted;
 }
 
 /// The icon of a [ModuleGlyph]; null for [ModuleGlyph.none].

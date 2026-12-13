@@ -5,10 +5,14 @@
 //   * `project.module.press` rendering as a raw key
 //
 // Both are checked against the real theme and the real catalogue.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fraktal_hmi/localization/default_catalogs.dart';
+import 'package:fraktal_hmi/localization/localization_controller.dart';
+import 'package:fraktal_hmi/localization/localized_text.dart';
 import 'package:fraktal_hmi/ui/app_theme.dart';
 
 void main() {
@@ -108,6 +112,49 @@ void main() {
           if (e.value.trim().isEmpty) e.key,
       ];
       expect(blank, isEmpty);
+    });
+  });
+
+  group('the TIA starter has words', () {
+    test('every step and condition key in its sources resolves', () {
+      // Read from the shipped SCL and SimaticML, so a renamed or added step
+      // fails here instead of reaching the step chart as a raw key.
+      final keys = <String>{};
+      for (final file in Directory('../PLC/Siemens/Starter/src')
+          .listSync(recursive: true)
+          .whereType<File>()) {
+        if (!file.path.endsWith('.scl') && !file.path.endsWith('.xml')) {
+          continue;
+        }
+        keys.addAll(RegExp(r"'(project\.(?:step|condition)\.[A-Za-z0-9]+)'")
+            .allMatches(file.readAsStringSync())
+            .map((match) => match[1]!));
+      }
+      expect(keys, hasLength(8));
+      for (final key in keys) {
+        expect(projectEnglish[key], isNotNull, reason: '$key has no English');
+        expect(projectSpanish[key], isNotNull, reason: '$key has no Spanish');
+      }
+    });
+
+    testWidgets('an awaited condition key reads as text, a command path as is',
+        (tester) async {
+      // AUTO's N10 awaits project.condition.pusherRetracted; N20 awaits the
+      // literal command path Pusher.PUSH, which is not a catalog key.
+      final localization = LocalizationController(
+          enabledLanguages: {'en'}, activeLanguage: 'en');
+      addTearDown(localization.dispose);
+      late BuildContext captured;
+      await tester.pumpWidget(LocalizationScope(
+        controller: localization,
+        child: Builder(builder: (context) {
+          captured = context;
+          return const SizedBox.shrink();
+        }),
+      ));
+      expect(captured.trLabel('project.condition.pusherRetracted'),
+          'Pusher retracted');
+      expect(captured.trLabel('Pusher.PUSH'), 'Pusher.PUSH');
     });
   });
 }

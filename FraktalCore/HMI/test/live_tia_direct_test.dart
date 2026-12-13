@@ -151,11 +151,14 @@ void main() {
     }
   }, skip: live ? false : 'opt-in: FRAKTAL_TIA_DIRECT_LIVE=1', timeout: const Timeout(Duration(minutes: 6)));
 
-  // A commissioned PLC user (fraktal_tia_users.py): FRAKTAL_TIA_DIRECT_ADMIN_USER
+  // A commissioned PLC user (configured on the target): FRAKTAL_TIA_DIRECT_ADMIN_USER
   // and FRAKTAL_TIA_DIRECT_ADMIN_PIN. Logs in and out only; changes no data.
   final adminPin = environment['FRAKTAL_TIA_DIRECT_ADMIN_PIN'] ?? '';
   test('TIA direct: a commissioned PLC user logs in at its level', () async {
-    final root = environment['FRAKTAL_TIA_DIRECT_ROOT'] ?? 'PressDemo';
+    final root = environment['FRAKTAL_TIA_DIRECT_ROOT'];
+    if (root == null || root.isEmpty) {
+      throw StateError('FRAKTAL_TIA_DIRECT_ROOT is required for the login check.');
+    }
     final user = environment['FRAKTAL_TIA_DIRECT_ADMIN_USER'] ?? 'admin';
     final repository = await createExternalRepository(ConnectionSettings(
         transport: ConnectionTransport.gateway,

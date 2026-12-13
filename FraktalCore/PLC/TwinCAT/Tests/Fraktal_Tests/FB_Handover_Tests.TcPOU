@@ -18,7 +18,7 @@ VAR
     _record : ST_ConfigRecord;
     _json : FB_ConfigSetJson;
     _init : BOOL;
-    _done : ARRAY[1..18] OF BOOL;
+    _done : ARRAY[1..19] OF BOOL;
     _idx : INT;
     _start, _end : DT;
     _target : UDINT;
@@ -62,7 +62,8 @@ Target_edits_wait_for_boundary_and_history_is_immutable();
 Clock_jumps_close_once_without_negative_history();
 Manual_OEE_reset_aligns_factors_with_new_count_epoch();
 Busy_creation_and_full_catalog_preserve_existing_storage();
-Weekly_owner_builds_its_complete_image();]]></ST></Implementation>
+Weekly_owner_builds_its_complete_image();
+A_panel_heartbeat_does_not_drop_an_export_cursor();]]></ST></Implementation>
     <Method Name="Clone_is_inactive_and_preserves_ordinals" Id="{fd42758a-ac9a-4c2a-9acd-baf21802fbf3}">
       <Declaration><![CDATA[METHOD Clone_is_inactive_and_preserves_ordinals]]></Declaration>
       <Implementation><ST><![CDATA[TEST('Clone_is_inactive_and_preserves_ordinals');
@@ -401,6 +402,31 @@ FOR rowIndex := 1 TO _line.Image.Count DO
 END_FOR
 AssertTrue(Condition := fifthPresent, Message := 'fifth target is in the owner image');
     _done[18] := TRUE;
+END_IF
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_panel_heartbeat_does_not_drop_an_export_cursor" Id="{9191345e-ca37-457a-8fb4-e0b98648d54d}">
+      <Declaration><![CDATA[// HMI cluster §3.2, review of PR 37: a heartbeat from another panel shares this
+// root's mailbox but is not a step of this client's transfer, so it leaves an
+// open export cursor where it was.
+METHOD A_panel_heartbeat_does_not_drop_an_export_cursor]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_panel_heartbeat_does_not_drop_an_export_cursor');
+IF NOT _done[19] THEN
+AssertTrue(Condition := _unit.ExportCurrentConfig(SetName := 'current', Kind := E_ConfigKind.PAR_CFG,
+    ModelIndex := 0, Token := 'heartbeat'), Message := 'snapshot opened');
+_unit.HmiRequest.Kind := E_HmiRequestKind.PANEL_HEARTBEAT;
+_unit.HmiRequest.NameValue := '11111111-1111-4111-8111-111111111111';
+_unit.HmiRequest.TextValue := '10.0.0.9|'; _unit.HmiRequest.IntValue := 9443;
+_unit.HmiRequest.Sequence := _unit.HmiRequest.Sequence + 1; _unit();
+AssertEquals_STRING(Expected := 'std.error.panelRegistryAbsent', Actual := _unit.HmiResponse.Diagnostic,
+    Message := 'a heartbeat arrives in between (this root has no table)');
+_unit.HmiRequest.Kind := E_HmiRequestKind.EXPORT_CONFIG_SET;
+_unit.HmiRequest.NameValue := 'heartbeat'; _unit.HmiRequest.TextValue := 'current';
+_unit.HmiRequest.IntValue := 1; _unit.HmiRequest.Sequence := _unit.HmiRequest.Sequence + 1; _unit();
+AssertTrue(Condition := _unit.HmiResponse.Accepted, Message := 'the transfer continues where it was');
+AssertTrue(Condition := _json.M_ParseRecord(Line := _unit.ConfigSetDocument, Record := _record),
+    Message := 'with a complete line');
+    _done[19] := TRUE;
 END_IF
 TEST_FINISHED();]]></ST></Implementation>
     </Method>

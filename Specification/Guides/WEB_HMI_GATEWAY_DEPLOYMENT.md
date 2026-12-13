@@ -2,34 +2,20 @@
 
 This walkthrough takes a deployed, TF6100-published Fraktal PLC from OPC UA to
 a local or remote browser HMI. It covers the shipped Windows installer and the
-Linux systemd package. Follow `FIRST_PROJECT_AGENT_GUIDE.md` through Phase E
+Linux systemd package. Follow [the first-project guide](FIRST_PROJECT_GUIDE.md) through Section 7
 first; this document does not replace PLC, TF6100, or functional-safety
 commissioning.
 
 The gateway also supports native ADS (`ads://`), Siemens HTTPS (`s7web://`)
-and canonical Allen-Bradley CIP (`cip://`). For AB, use
-`--plc-endpoint "cip://<host>?slot=0&serial=<8 hex digits>"`; the serial is
-mandatory and no station declaration is loaded. A read-only instance has no
-write root. After the owner chooses a write-enabled station, add its exact
-`--write-root <published-root>` and retain the authenticated reverse proxy.
-Configuration browsing uses the PLC's read-only view, without mailbox queries.
-The OPC UA security profile does not apply to CIP; direct unsecured desktop
-CIP remains read-only. Echo S5 qualification passes all C1–C13 cases, including
-the fresh owner Chrome checklist, native commanding, exact configuration
-restoration and stable two-client detail reads. Genealogy and its five original
-documents are restored; an unchanged retry passes all 31 baseline cases after
-a recorded START refusal. Physical-controller and CIP Security acceptance
-remain separate. See the
-[runtime record](../AllenBradley/Evidence/AB_S5_GATEWAY_QUALIFICATION_2026-10-31.md).
-
-An Echo bench pair uses `echo` on port 8080 with `--write-root Press` and
-`echo-view` on port 8081 with no write root. Both use the same serial-pinned
-endpoint; each remote instance receives a separate authenticated origin.
+and canonical Allen-Bradley CIP (`cip://`); see
+[Other PLC transports](#other-plc-transports).
 
 ## 1. Resulting topology
 
-The gateway is the only component that talks OPC UA to the PLC. It also serves
-the compiled Flutter Web HMI, so a separate static web server is not required.
+The gateway is the only component that talks to the PLC: licence-free TwinCAT
+ADS by default on a Windows TwinCAT host, or OPC UA (TF6100 / multi-brand, the
+secured path drawn below). It also serves the compiled Flutter Web HMI, so a
+separate static web server is not required.
 
 ```text
 same-host browser
@@ -107,6 +93,32 @@ Production shall use a trusted OPC UA client certificate, `SignAndEncrypt`, and
 a dedicated TF6100 user. Anonymous/None is limited to bounded commissioning or
 a documented physically isolated exception.
 
+### Other PLC transports
+
+Besides OPC UA, the same package reaches a PLC over native ADS (`ads://`),
+Siemens HTTPS (`s7web://`) and canonical Allen-Bradley CIP (`cip://`).
+
+For Allen-Bradley, use
+`--plc-endpoint "cip://<host>?slot=0&serial=<8 hex digits>"`; the serial is
+mandatory and no station declaration is loaded. A read-only instance has no
+write root. After the owner chooses a write-enabled station, add its exact
+`--write-root <published-root>` and retain the authenticated reverse proxy.
+Configuration browsing uses the PLC's read-only view, without mailbox queries.
+The OPC UA security profile does not apply to CIP; direct unsecured desktop
+CIP remains read-only.
+
+Echo S5 qualification passes all C1–C13 cases, including
+the fresh owner Chrome checklist, native commanding, exact configuration
+restoration and stable two-client detail reads. Genealogy and its five original
+documents are restored; an unchanged retry passes all 31 baseline cases after
+a recorded START refusal. Physical-controller and CIP Security acceptance
+remain separate. See the
+[transport contract](../OPCUA_TRANSPORT.md).
+
+An Echo bench pair uses `echo` on port 8080 with `--write-root Press` and
+`echo-view` on port 8081 with no write root. Both use the same serial-pinned
+endpoint; each remote instance receives a separate authenticated origin.
+
 ## 4. Build one gateway + Web HMI package
 
 The packaging command builds the Flutter Web release first, then the native
@@ -141,6 +153,10 @@ Linux outputs the equivalent `linux-x64` package with `fraktal_gateway`,
 `libfraktal_opcua.so`, `web/`, the single-PLC systemd unit, the templated
 `fraktal-gateway@.service` for a multi-PLC host, and both environment examples.
 Build on the target operating system; the native gateway is not cross-compiled.
+Windows needs Visual Studio C++ Build Tools and CMake; Linux needs a C/C++
+toolchain, CMake and the Dart SDK. The pinned open62541 and Mbed TLS sources are
+built locally; the gateway does not need the Flutter engine. The option and
+endpoint reference is [`gateway/DEPLOYMENT.md`](../../FraktalCore/HMI/gateway/DEPLOYMENT.md).
 
 Sign the Windows installer and binaries with the organization's Authenticode
 certificate before production distribution. Record release hashes with the
@@ -185,12 +201,13 @@ PLC/TMC and configuration exports.
    `instances\<name>\plc_login.json`, and the installer adds `--plc-login-file`.
    The password never reaches the instance list, `gateway.args` or the log, and
    the browser never sees it. Blank fields on an upgrade keep the stored login.
-6. For remote browsers, leave **secure remote Web HMI** selected and enter one
-   proxy account/password for the host; every instance that has an origin is
-   published as its own HTTPS site under that account. Allow the local-subnet
-   Windows Firewall rule, which covers every published port. For same-host-only
-   use, clear that option (or leave an instance's origin blank to keep just that
-   PLC local).
+6. For remote browsers, tick **Enable secure remote Web HMI** (optional and
+   cleared on a fresh install for local loopback use; checked and preserved when
+   upgrading an existing HTTPS proxy) and enter one proxy account/password for
+   the host; every instance that has an origin is published as its own HTTPS site
+   under that account. Allow the local-subnet Windows Firewall rule, which covers
+   every published port. For same-host-only use, leave that option cleared (or
+   leave an instance's origin blank to keep just that PLC local).
 7. The installer writes program files to
    `%LOCALAPPDATA%\Programs\Fraktal Gateway` and one arguments file per instance
    under `%LOCALAPPDATA%\Fraktal\Gateway\instances\<name>\gateway.args`, each
@@ -242,7 +259,7 @@ The installed production template already includes the Web root:
 --instance-name
 press
 --plc-endpoint
-opc.tcp://127.0.0.1:4840
+ads://192.168.1.6.1.1:851
 --port
 8080
 --path
@@ -461,7 +478,7 @@ process environment; it is consumed and cleared after hashing:
 $env:FRAKTAL_PROXY_PASSWORD = '<from protected deployment secret>'
 .\install_fraktal.cmd `
   -Components Gateway `
-  -GatewayEndpoint opc.tcp://127.0.0.1:4840 `
+  -GatewayEndpoint ads://192.168.1.6.1.1:851 `
   -EnableRemoteAccess `
   -PublicOrigin https://192.168.100.126 `
   -ProxyUsername fraktal `
@@ -553,4 +570,4 @@ protocol versions.
 | A configured instance never starts | Its folder must contain `gateway.args` and a name of 1–32 letters/digits/`.`/`_`/`-`; then **Reload instances** |
 
 For deeper PLC/TF6100 diagnosis, return to the layered table in
-`FIRST_PROJECT_AGENT_GUIDE.md` Section 9.
+`FIRST_PROJECT_GUIDE.md` Section 9.

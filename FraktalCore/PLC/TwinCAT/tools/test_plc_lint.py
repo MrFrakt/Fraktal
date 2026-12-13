@@ -577,6 +577,80 @@ Reason : DINT; END_STRUCT END_TYPE]]></Declaration></DUT></TcPlcObject>''')
             "Status.Text := CONCAT(Status.line, name);"))
         self.assertNotIn("C9", self._file_rules(short))
 
+    def test_c5_a_nested_if_else_is_not_the_case_else(self):
+        root = self._root()
+        declaration = "FUNCTION_BLOCK FB_Bad EXTENDS FB_ControlModuleBase\n" + _contract()
+        self._write(root, "Framework/FB_Bad.TcPOU", _pou(
+            "FB_Bad", declaration, "Cyclic();",
+            _method("M_Check",
+                    "CASE OutCmd OF\n 0: IF ParCmd > 0 THEN OutImm := 1;\n"
+                    "    ELSE OutImm := 2; END_IF\nEND_CASE")))
+        self.assertIn("C5", self._rules(root))
+
+    def test_c5_sees_a_case_nested_in_a_case(self):
+        # A lazy END_CASE match closed the outer block at the inner END_CASE:
+        # the outer ELSE was missed and the inner CASE was never checked.
+        root = self._root()
+        declaration = "FUNCTION_BLOCK FB_Bad EXTENDS FB_ControlModuleBase\n" + _contract()
+        self._write(root, "Framework/FB_Bad.TcPOU", _pou(
+            "FB_Bad", declaration, "Cyclic();",
+            _method("M_Check",
+                    "CASE OutCmd OF\n 0: CASE ParCmd OF 1: OutImm := 1; END_CASE\n"
+                    "ELSE\n OutImm := 0;\nEND_CASE")))
+        self.assertIn("C5", self._rules(root))
+        ok = self._root()
+        self._write(ok, "Framework/FB_Ok.TcPOU", _pou(
+            "FB_Ok", declaration.replace("FB_Bad", "FB_Ok"), "Cyclic();",
+            _method("M_Check",
+                    "CASE OutCmd OF\n 0: CASE ParCmd OF 1: OutImm := 1;\n"
+                    "  ELSE OutImm := 2; END_CASE\nELSE\n OutImm := 0;\nEND_CASE")))
+        self.assertNotIn("C5", self._rules(ok))
+
+    def test_comment_stripping_keeps_a_url_literal(self):
+        from plc_lint import _without_comments
+        code = "url := 'http://host/x'; (* a\nb *) n := 1; // tail\nm := 2;"
+        self.assertEqual(_without_comments(code),
+                         "url := 'http://host/x'; \n n := 1; \nm := 2;")
+
+    def test_s1_does_not_count_a_token_named_in_a_comment(self):
+        root = self._root()
+        body = ("// M_Advance( and CASE _step OF are only mentioned here\n"
+                "_step := 0; _retVal := 1; M_Step();")
+        self._write(root, "Framework/FB_Seq.TcPOU", _pou(
+            "FB_Seq", "FUNCTION_BLOCK FB_Seq EXTENDS FB_SequenceBase",
+            "", _method("M_Run", body)))
+        self.assertIn("S1", self._rules(root))
+
+    def test_starter_is_linted_as_shipping_code(self):
+        root = self._root()
+        self._write(root, "Starter/Fraktal_Starter/FB_Bad.TcPOU", _pou(
+            "FB_Bad", "FUNCTION_BLOCK FB_Bad EXTENDS FB_ControlModuleBase",
+            "Cyclic();"))
+        self.assertIn("D1", self._rules(root))
+
+    def test_c9_covers_actions_properties_wstring_and_arrays(self):
+        root = self._root()
+        action = self._write(root, "Framework/Fraktal_Core/FB_Act.TcPOU", _pou(
+            "FB_Act", "FUNCTION_BLOCK FB_Act\nVAR\n    _w : WSTRING(400);\nEND_VAR", "",
+            '<Action Name="A_Measure" Id="{40000000-0000-0000-0000-000000000001}">\n'
+            "<Implementation><ST><![CDATA[n := WLEN(_w);]]></ST></Implementation>"
+            "</Action>"))
+        self.assertIn("C9", self._file_rules(action), "WLEN on a WSTRING(400) in an action")
+        lines = self._write(root, "Framework/Fraktal_Core/FB_Arr.TcPOU", _pou(
+            "FB_Arr",
+            "FUNCTION_BLOCK FB_Arr\nVAR\n    _a, _lines : ARRAY[0..3] OF STRING(300);\nEND_VAR",
+            "n := LEN(_lines[0]);"))
+        self.assertIn("C9", self._file_rules(lines), "an array of wide strings")
+        prop = self._write(root, "Framework/Fraktal_Core/FB_Prop.TcPOU", _pou(
+            "FB_Prop", "FUNCTION_BLOCK FB_Prop", "",
+            '<Property Name="Text" Id="{50000000-0000-0000-0000-000000000001}">\n'
+            "<Declaration><![CDATA[PROPERTY Text : STRING(500)]]></Declaration>\n"
+            '<Get Name="Get" Id="{50000000-0000-0000-0000-000000000002}">\n'
+            "<Declaration><![CDATA[VAR\nEND_VAR]]></Declaration>\n"
+            "<Implementation><ST><![CDATA[Text := CONCAT('a', 'b');]]></ST>"
+            "</Implementation></Get></Property>"))
+        self.assertIn("C9", self._file_rules(prop), "a wide property getter")
+
     def test_d2_rejects_a_second_published_diagnostic(self):
         '''The copy every module type used to write (audit P15).'''
         root = self._root()

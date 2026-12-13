@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_AutoTickEM" Id="{2c30fb4a-dfc9-4608-a15c-ff7e2c3d418f}" SpecialFunc="None">
+    <Declaration><![CDATA[// No OnCyclic override: registration alone must keep the child live.
+FUNCTION_BLOCK FB_AutoTickEM EXTENDS FB_EquipmentModuleBase
+VAR_OUTPUT
+    Child : FB_ProbeCM;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
+    <Method Name="Setup" Id="{db3b8cff-0da7-434d-a486-4015a246b792}">
+      <Declaration><![CDATA[METHOD Setup : BOOL]]></Declaration>
+      <Implementation><ST><![CDATA[_M_SetName('AutoTick');
+Child.Setup('AutoTick.Child');
+Setup := _M_Register(Child := Child);]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{059dd82e-9186-4624-b18d-46677b4aecef}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
+      <Implementation><ST><![CDATA[Child.Execute := TRUE;]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

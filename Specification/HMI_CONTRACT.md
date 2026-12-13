@@ -52,6 +52,9 @@ repository hierarchy from stable module/parent IDs (§4.8).
 
 ## Tabbed module detail and administrator customization
 
+For the administrator workflow and control selection, see
+[HMI form authoring](Guides/HMI_FORM_AUTHORING.md).
+
 Every module detail offers the built-in **card tabs**: **Overview**, **Hardware**
 (safety, system health, control power, device link, motion, nameplate), **Statistics**
 (counters, OEE, shift, cycle analysis; Units only), **Events** (active events, event
@@ -85,9 +88,10 @@ contains the selected module resets selection to the overview as usual.
 
 The selected tab ID and each view's time/severity filter choices are HMI-local
 presentation state. They survive a painted connection screen and the resulting
-detail-widget remount. No module samples, permissions or commands are retained
-with these choices: recovery renders newly accepted data, and STALE/DOWN still
-withdraws the interactive shell. A removed module discards its presentation state.
+detail-widget remount. Authored trends retain bounded display history, as
+specified below. Recovery renders newly accepted data and permissions, and
+STALE/DOWN withdraws the interactive shell. A removed module discards its
+presentation state and display history.
 
 Filter selection changes geometry immediately. Controls and cards isolate their
 repainting so selection/ink animation does not redraw neighbouring charts on every
@@ -126,8 +130,26 @@ TC3 value from custom binding just as it removes it from every OPC UA client;
 other bindings enforce the same exclusion through their manifest/access gate. Value, LED,
 and configuration-input controls link one compatible value; a chart links up to eight
 numeric values and renders them as distinct series. Chart periods are clamped to
-250–60000 ms and histories to 20–600 points; these are volatile display samples, not
-a historian or a control-time source. A temporarily unavailable imported link is
+250–60000 ms and histories to 20–600 entries per series. While the module, tab,
+control and series are shown, the HMI takes finite Good samples at the authored
+period. Each entry carries panel receipt time and the source timestamp when
+published. A quality loss adds a gap entry and breaks the line. Hiding a series,
+control or tab pauses its sampling and withdraws its value demand while retaining
+visibility dependencies. If the pause exceeds one period, sampling resumes after
+a gap. Chart history survives tab and module switches and detail remounts up to
+32 charts per session, with least recently used eviction. Changing the bindings,
+sampling period or history size clears the affected chart. Removing a module
+clears its history, and changing the assigned root scope clears all chart history.
+
+The receipt-time axis formats labels in the panel locale and time zone.
+The legend lists each series' label, live value, unit and quality. A label comes
+from the authored override, the published field label key or the final binding
+segment. The viewer can toggle series and inspect the nearest sample with the
+cursor. Freeze anchors the time window while incoming samples continue. The
+viewer can pan a quarter or a full window, choose 25, 50 or 100 percent, and jump
+to live. The Y axis is fixed when both finite bounds are authored. It otherwise
+uses the visible samples with five percent padding, or one unit on either side
+of a constant value. A temporarily unavailable imported link is
 shown as unavailable and retained for reconnect/change-resistant import rather than
 silently discarded.
 
@@ -136,8 +158,8 @@ source/server timestamp, synchronization flag, and logical runtime type. A TC3
 OPC UA adapter maps its `DataValue` into that envelope; an AB adapter maps the
 CIP sample and gateway receipt state into the same fields. Only Good-severity values are usable. Bad or Uncertain values are
 shown with an explicit quality/status indication; LEDs do not imply an ON/OFF state,
-charts do not append a sample, and configuration inputs are disabled until Good data
-returns. The flat snapshot value map remains a Good-only compatibility surface.
+charts break the line at a quality gap, and configuration inputs are disabled until
+Good data returns. The flat snapshot value map remains a Good-only compatibility surface.
 
 Controls have portable responsive width presets (quarter, third, half, two-thirds,
 full). Narrow displays collapse them to safe full/half-width rows; wide displays use
@@ -152,14 +174,59 @@ same fit/alignment/margin arithmetic that draws the image, so a lamp placed on a
 sensor stays on it on every panel size and fit. Unplaced controls stay in a flow
 list beside the picture, never over it. An ADMIN drags a control from a palette onto
 the picture, drags a placed control to move it and its corner to resize it; each
-completed gesture is one draft step. Two kinds exist for pictures: a state shape
-(rectangle, rounded rectangle, circle) and a level bar (vertical when drawn taller
-than wide, over a declared minimum/maximum). Their colour comes from at most four
-ordered rules - binding, comparison (is TRUE, is FALSE, =, ≠, >, <) against a
-constant, semantic state token - and a default token (§7.3): the first match
-wins, a non-numeric value never matches, and any Bad/Uncertain or missing binding
-renders the control unavailable instead of a state. A stored rule that names a
-binding the control no longer has rejects the control rather than dropping the rule.
+completed gesture is one draft step. The palette offers compact controls, including
+shapes, levels and images. Previously saved chart and input placements still render.
+Groups and their children do not have individual overlay placements.
+
+A state shape can be a rectangle, rounded rectangle, circle, ellipse, triangle or
+line. Triangle direction, line direction and arrowheads are declared settings.
+Decorative shapes pass touches to any underlying control. The level control renders
+as a bar or a 270° gauge. Both can show labelled ticks and a reference mark. The bar
+can show the value and use horizontal, vertical or automatic orientation. Automatic
+orientation follows the overlay box and uses horizontal in flow layouts. The gauge
+always shows a value and removes the needle and displays `?` when the value is
+unavailable. A requested PLC range uses a finite increasing range from the bound
+field, with the stored range as fallback. The editor identifies that fallback.
+
+Shape colour and the level fill come from up to four ordered state rules
+(LOCALIZATION_AND_MODULE_CONTENT.md §7.3). The first matching rule supplies the token.
+Numeric above/below rules on the level's primary binding also supply the band
+thresholds. Bad or Uncertain data cannot supply a state. A rule whose binding is
+missing from the control's definition rejects the control.
+
+An image control can select from up to eight embedded images by comparing one Good
+Boolean or integer value with distinct integer states. False and true map to 0 and 1.
+The base image is the fallback for an unmatched state. An unavailable or incompatible
+selector shows an unavailable indication. Each image control supports fit and nine
+alignment positions.
+
+A control group is one themed card with a title and a responsive flow of children.
+Members name a group in the same tab. Membership is one level deep with up to 16
+children per group and 64 controls per tab, including groups. Children use the
+interior of their group for width presets and follow its layer and visibility.
+Hiding a group stops its children's sampling and releases value demand while
+retaining the visibility conditions needed to reveal it again.
+
+An authored card places one group on a card tab using the existing shortest-column
+flow. Up to eight authored cards can share a card tab with built-in cards. A group
+whose children are all hidden occupies no column space. The tab's and placement's
+minimum access levels both apply, and each child keeps its own field and action
+permissions. The built-in per-section visibility policy applies to built-in cards.
+The card tab is an operating view, including the neutral OK token, imagery restriction
+and read budget. Built-in card identities remain their kind names, and authored cards
+use `authored:<groupId>`.
+
+An authored button or shape may open a tab on the current module or on a
+descendant. The target stores a dotted relative module path, empty for the current
+module, and a tab ID. The HMI resolves it for each instance within the assigned
+root scope and applies the destination tab's access and visibility rules. Pressing
+an unavailable navigation control explains the reason. A navigable overlay shape
+retains a visible outline and supports focus and activation. Navigation is local
+to the HMI and issues no PLC command.
+
+The administrator can preview draft authored content at 400 or 1280 dp using Good
+or Bad quality and the current session level or OPERATOR. Preview is for inspection.
+It uses the selected module's snapshot and issues no PLC writes.
 
 A layout is authored against a module **type** (`Status/TypeKey`,
 `LOCALIZATION_AND_MODULE_CONTENT.md` §7.1), and a module's own layout is the
@@ -172,8 +239,9 @@ module path on import. A module that publishes no type key keeps per-path layout
 
 Every custom view declares a display class (§7.4) - operating, maintenance or
 engineering - shown as a badge on the view and recorded in the export.
-An operating view is refused a picture at publish; a view stored without a class takes
-maintenance if it carries a picture and operating otherwise. Every view is also
+Publish refuses backgrounds and image controls on an operating view. A view stored
+without a class takes maintenance when it carries either kind of imagery and
+operating otherwise. Every view is also
 refused at publish above its read budget (§7.3): the standard 200 bound reads, or a lower
 `readBudget` the view declares (a declaration above 200 reads as the standard). On an
 operating view an `ok` state token draws neutral: colour is reserved for the abnormal.
@@ -211,14 +279,39 @@ measured at 3:1 on a card in every theme (`theme_contrast_test.dart`), which is 
 "contrast enforced at publish" (§7.4) reduces to when authored colour can only be a
 token.
 
-**Configuration values are edited in the control their type calls for.** A
-`BOOLEAN` value is a checkbox; a value with an `EnumDomain` is a dropdown whose labels
-come from the catalogs as `<EnumLabelKey>.<value>` (the raw value when the entry names
-no prefix or the catalog has no entry); anything else is a text field. The unit is a
-code, `UnitCode` (`E_EngUnit`, ordinals mirrored by the HMI's `EngUnit` and checked by
-lint E1): the HMI shows its own translated symbol (`std.unit.<name>`) after the value,
-in the reading direction, and shows nothing for `NONE`. A controller that publishes no
-`UnitCode` keeps its legacy `Unit` text, which a current PLC derives from the code.
+**Configuration cards and authored configuration inputs share the same field
+editor.** The automatic editor uses the weekday selector for the published
+weekday mask, a checkbox for a Boolean, a dropdown for a published enum domain,
+and a text field for other scalars. The authored variant can select a switch,
+a radio group for up to eight enum values, a numeric stepper, or a slider when
+the PLC publishes finite minimum and maximum values. Incompatible variants use
+the automatic editor. Enum labels resolve through `<EnumLabelKey>.<value>`.
+Where the PLC supplies a `UnitCode`, the editor shows its translated symbol.
+Older fields display the published legacy unit text.
+
+Each editor stages and validates a candidate locally. **Apply** submits one
+acknowledged write, and the editor shows the PLC readback on acceptance. A
+second press while the request is pending sends no additional write. Discard
+restores the current PLC value. A changed PLC value is shown while a candidate
+is pending operator review. Field identity, model selection, access loss and
+connection loss invalidate the affected draft. A lost result is reported as
+unknown and is never replayed. The model card continues to edit the selected
+model. An authored input edits the running model.
+
+A missing write capability, read-only connection, unavailable bound tag,
+insufficient access or unmet READY requirement leaves an explanation and
+prevents Apply. An unauthorized reader sees the field label and reason.
+An inspection dialog shows the available metadata and value from the current
+snapshot. Opening it issues no additional PLC reads.
+
+**Authored readouts** can display a number, duration, typed timestamp or enum
+label. Formatting changes the representation of the published scalar. The
+enum formatter uses its configured catalog prefix or the field's published
+prefix, and an unknown label displays the raw code. An instant formatter
+requires a timestamp type. A published unsynchronized source is indicated.
+Text and readout alignment, text roles and indicator polarity are portable
+settings resolved through the active theme. Unavailable data is handled before
+applying indicator polarity.
 
 The **station tile** (§7.5) keeps its fixed geometry - identity, state, the built-in
 chips, the message line - and adds authored slot contents: up to three metrics (value
@@ -240,12 +333,18 @@ Layout editing cannot create an arbitrary write path. Buttons map only to the ex
 manual-command catalog, Unit start/stop/reset, or `DecisionAnswer`; inputs use the
 existing acknowledged configuration mailbox. The PLC remains authoritative for
 publication, type/range validation, access, releases, interlocks, audit, and acceptance.
-Rejected actions follow act-or-explain and no write is queued across reconnect.
-Manual-command and decision buttons store only a value selected from the current PLC
-catalog and execute against their current canonical module/root; an older imported
-free-form target path is ignored. State-changing buttons may require an operator
-confirmation and disable while one acknowledged request is in flight. A missing
-catalog entry disables the button rather than guessing or sending an obsolete value.
+Pressing a blocked button opens a release explanation. Missing catalog entries,
+read-only connections and unavailable layout conditions explain locally without
+dispatching a mutation. No writes are queued across reconnect. Manual-command and
+decision buttons store a value from the current PLC catalog and execute against
+their canonical module/root. Any legacy free-form target path is ignored.
+`CommandInfo.Style` determines whether a manual command is one-shot or held.
+One-shot actions can require confirmation and disable during the acknowledged
+request. The result is shown inline and an unconfirmed result after connection
+loss is shown as unknown. An optional Boolean feedback binding displays the
+published state independently of the command result. Held manual actions share
+the manual card gesture and refresh cadence, and end on pointer release,
+cancellation, navigation or loss of availability.
 
 ### Configuration write capabilities
 
@@ -302,12 +401,16 @@ press-specific HMI page or PLC-authored prose.
 
 ## Portable HMI customization bundle
 
+The bundle format and version compatibility are defined in
+[LOCALIZATION_AND_MODULE_CONTENT.md §8](LOCALIZATION_AND_MODULE_CONTENT.md#8-portable-customization-profile).
+
 An `ADMIN` can export/import one versioned UTF-8 JSON customization bundle. It includes
 all persistent administrator-owned presentation state: module tabs and controls,
 per-tab and per-section access policy, tab icon choices, guidance triggers, embedded
 control and tab background images with layout settings, module PDF
 documents/metadata, canonical repository control bindings (including their
-binding-specific transport locator where required), and both standard/project localization
+binding-specific transport locator where required), the panel's top-bar logo, and both
+standard/project localization
 overrides for every language. Import validates the complete bundle and explicitly
 confirms a merge:
 imported IDs/keys update matching items while target-only customization is preserved.
@@ -397,19 +500,27 @@ While a station's engineering-gate register is non-empty the PLC raises one
 **shall** render a **permanent, non-dismissible** indication for as long as any
 such event is active, listing each gate's localized description.
 
-It is deliberately a **separate strip from the global alarm banner**. That banner
-shows the single worst active event, and this is the lowest-priority event the
-framework raises — so during commissioning, the phase that produces the most
-process alarms, a severity-ordered banner would bury the one message that says
-the machine is not running its production software. For the same reason the strip
-is warning-tinted rather than error-tinted: the station is not faulted, and
-dressing a build statement as a fault trains operators to ignore real ones.
+It is deliberately a **separate indication from the lead of the message bar**.
+The bar leads with the single worst active event, and this is the lowest-priority
+event the framework raises — so during commissioning, the phase that produces the
+most process alarms, a severity-ordered lead would bury the one message that says
+the machine is not running its production software. The reference client
+therefore gives the gate its own permanent segment in the same bar, beside the
+lead, naming every gate in its tooltip and in the bar's message list; with no
+process event active the bar is the gate annunciation alone. For the same reason
+the indication is warning-tinted rather than error-tinted: the station is not
+faulted, and dressing a build statement as a fault trains operators to ignore
+real ones.
+
+The bar's `+N` control opens every active message, worst first — §8.10 shelved
+process events excepted, gates never excepted. Choosing one opens its module on
+the Events tab, which is also where tapping the lead goes.
 
 Three things the client shall **not** do: offer a close/dismiss control (no
 operator action closes the underlying event, so a dismissible banner would give
 that capability back); filter the event by `Shelved` (the reason is not
 shelvable, and honouring a shelf would defeat the clause); or infer the gate set
-from anything but these events. The strip disappears when the PLC stops reporting
+from anything but these events. The indication disappears when the PLC stops reporting
 gates, which — gates being build constants — means a new download.
 
 ## Fieldbus and I/O identity
@@ -430,7 +541,7 @@ While that card is visible, the repository demands the selected channels'
 quality/diagnostic fields and their bus ancestors' health. Hidden or access-gated
 cards and other tabs withdraw that demand. The full bus view independently owns
 its broader demand; closing either consumer shall not stop the other. An HMI
-root assignment also bounds module I/O demand. The Like a Bosch theme draws
+root assignment also bounds module I/O demand. The Industrial Strip theme draws
 circular white down/up arrows for inputs/outputs, light green/red active fills
 and gray inactive fills. Unavailable quality has a distinct neutral mark.
 

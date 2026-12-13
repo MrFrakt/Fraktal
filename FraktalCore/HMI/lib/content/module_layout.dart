@@ -104,7 +104,8 @@ enum ModuleCardKind {
   modelData,
   stationData,
   lineData,
-  operatorGuidance;
+  operatorGuidance,
+  authored;
 
   /// Large contract tables consumed by this card. Live values need no demand.
   Set<String> get detailContainers => switch (this) {
@@ -135,7 +136,7 @@ enum ModuleCardKind {
   /// The cards a tab of [kind] shows until an administrator arranges it.
   /// The Overview shows every card; the others their own subject.
   static List<ModuleCardKind> defaultsFor(ModuleTabKind kind) => switch (kind) {
-        ModuleTabKind.overview => values,
+        ModuleTabKind.overview => values.where((kind) => kind != authored).toList(),
         ModuleTabKind.hardware => const [
             link,
             safety,
@@ -163,19 +164,27 @@ class ModuleCardPlacement {
   final ModuleCardKind kind;
   final bool hidden;
   final AccessLevel requiredLevel;
+  final String? groupId;
+
+  /// Built-in cards occur once. Authored cards are unique by group.
+  String get key => kind == ModuleCardKind.authored ? 'authored:$groupId' : kind.name;
+
   const ModuleCardPlacement(
     this.kind, {
+    this.groupId,
     this.hidden = false,
     this.requiredLevel = AccessLevel.none,
   });
 
   ModuleCardPlacement copyWith({bool? hidden, AccessLevel? requiredLevel}) =>
       ModuleCardPlacement(kind,
+          groupId: groupId,
           hidden: hidden ?? this.hidden,
           requiredLevel: requiredLevel ?? this.requiredLevel);
 
   Map<String, Object?> toJson() => {
         'kind': kind.name,
+        if (groupId != null) 'groupId': groupId,
         if (hidden) 'hidden': true,
         if (requiredLevel != AccessLevel.none)
           'requiredLevel': requiredLevel.name,
@@ -215,7 +224,11 @@ class ModuleCardPlacement {
         .where((value) => value.name == source['kind'])
         .firstOrNull;
     if (kind == null) return null;
+    final groupId = source['groupId'];
+    if (kind == ModuleCardKind.authored &&
+        (groupId is! String || groupId.trim().isEmpty || groupId.length > 120)) return null;
     return ModuleCardPlacement(kind,
+        groupId: kind == ModuleCardKind.authored ? groupId as String : null,
         hidden: source['hidden'] == true,
         requiredLevel: _level(source['requiredLevel']));
   }
@@ -237,6 +250,7 @@ enum ModuleControlKind {
   // picture - a door or e-stop drawn as a coloured shape, a tank level bar.
   shape,
   level,
+  group,
 }
 
 /// A station tile's authored slots (LOCALIZATION §7.5). The tile's GEOMETRY is
@@ -259,9 +273,13 @@ class ModuleTileProfile {
       metrics.length <= maxMetrics &&
       badges.length <= maxBadges &&
       metrics.every((slot) =>
-          slot.kind == ModuleControlKind.value && slot.bindingsAreValid) &&
+          slot.kind == ModuleControlKind.value &&
+          slot.bindingsAreValid &&
+          slot.invalidSetting == null) &&
       badges.every((slot) =>
-          slot.kind == ModuleControlKind.shape && slot.bindingsAreValid);
+          slot.kind == ModuleControlKind.shape &&
+          slot.bindingsAreValid &&
+          slot.invalidSetting == null);
 
   /// The reads one tile makes; the overview renders every station at once.
   int get boundReads =>
@@ -303,7 +321,25 @@ class ModuleTileProfile {
 enum ModuleViewClass { operating, maintenance, engineering }
 
 /// The outline of a [ModuleControlKind.shape].
-enum ModuleShape { rectangle, rounded, circle }
+enum ModuleShape { rectangle, rounded, circle, ellipse, triangle, line }
+
+enum ModulePointing { up, right, down, left }
+
+enum ModuleLineDirection { horizontal, vertical, diagonalDown, diagonalUp }
+
+enum ModuleArrowheads { none, start, end, both }
+
+enum ModuleLevelVariant { bar, gauge }
+
+enum ModuleLevelOrientation { auto, horizontal, vertical }
+
+class ModuleImageState {
+  final int equals;
+  final String imageBase64;
+  const ModuleImageState({required this.equals, required this.imageBase64});
+
+  Map<String, Object?> toJson() => {'equals': equals, 'imageBase64': imageBase64};
+}
 
 /// The semantic state an overlay control shows. A TOKEN, never a literal
 /// colour: every theme is measured against these (theme_contrast_test), and a
@@ -861,9 +897,8 @@ enum ModuleTabIcon {
   events,
 }
 
-/// Custom buttons deliberately map only to the existing PLC-owned write
-/// surfaces. The HMI layout can choose and label an action; it cannot invent a
-/// writable OPC UA path or bypass the Unit mailbox/release checks.
+/// Authored actions select a PLC catalog action or an HMI-local navigation
+/// target. PLC actions stay behind the Unit mailbox and release checks.
 enum ModuleActionKind {
   none,
   manualCommand,
@@ -872,6 +907,24 @@ enum ModuleActionKind {
   operatorReset,
   decisionAnswer,
   writeConfig,
+  navigate,
+}
+
+/// A local module path and a tab id. Empty path targets the current module.
+class ModuleNavigateTarget {
+  final String path;
+  final String tab;
+  const ModuleNavigateTarget({this.path = '', required this.tab});
+
+  static bool validPath(String path) => path.length <= 512 &&
+      (path.isEmpty || path.split('.').every((segment) =>
+          segment.trim() == segment && segment.isNotEmpty &&
+          !RegExp(r'[/\\\x00-\x1f]').hasMatch(segment)));
+
+  static bool validTab(String tab) =>
+      tab.isNotEmpty && tab.trim() == tab && tab.length <= 120;
+
+  Map<String, Object?> toJson() => {'path': path, 'tab': tab};
 }
 
 enum ModuleActionConfirmation { none, confirm }
@@ -976,6 +1029,354 @@ class ModuleTabBackground {
   }
 }
 
+enum ModuleInputVariant { auto, checkbox, toggle, dropdown, radio, field, stepper, slider }
+
+enum ModuleValueFormat { auto, number, duration, instant, enumLabel }
+
+enum ModuleInstantStyle { date, time, dateTime, dateTimeSeconds }
+
+enum ModuleInstantZone { panel, utc }
+
+enum ModuleTextAlignment { start, center, end }
+
+enum ModuleTextRole { body, title, caption }
+
+/// One definition of the scalar surface each kind exposes.
+class ModuleControlDescriptor {
+  final int maxBindings;
+  final bool requiresBinding;
+  final Set<String> settings;
+
+  const ModuleControlDescriptor(this.maxBindings,
+      {this.requiresBinding = true, this.settings = const {}});
+
+  static const kinds = {
+    ModuleControlKind.text: ModuleControlDescriptor(0, settings: {'alignment', 'textRole'}),
+    ModuleControlKind.value: ModuleControlDescriptor(1,
+        settings: {'format', 'unitCode', 'alignment'}),
+    ModuleControlKind.indicator: ModuleControlDescriptor(1,
+        settings: {'invert', 'offText', 'onToken'}),
+    ModuleControlKind.chart: ModuleControlDescriptor(
+        ModuleControlDefinition.maxChartBindings,
+        settings: {'format', 'unitCode', 'seriesLabels', 'yMinimum', 'yMaximum'}),
+    ModuleControlKind.button: ModuleControlDescriptor(1, requiresBinding: false, settings: {'navigateTarget'}),
+    ModuleControlKind.textInput: ModuleControlDescriptor(1,
+        settings: {'variant', 'step', 'ticks', 'format'}),
+    ModuleControlKind.image: ModuleControlDescriptor(1, requiresBinding: false,
+        settings: {'states', 'fit', 'position'}),
+    ModuleControlKind.shape: ModuleControlDescriptor(ModuleControlDefinition.maxShapeBindings,
+        settings: {'pointing', 'lineDirection', 'arrowheads', 'navigateTarget'}),
+    ModuleControlKind.level: ModuleControlDescriptor(1,
+        settings: {'format', 'unitCode', 'variant', 'ticks', 'orientation',
+          'reference', 'showValue', 'rangeFromPlc'}),
+    ModuleControlKind.group: ModuleControlDescriptor(0),
+  };
+
+  static ModuleControlDescriptor of(ModuleControlKind kind) => kinds[kind]!;
+
+  int get minimumBindings => requiresBinding && maxBindings > 0 ? 1 : 0;
+}
+
+class ModuleControlFormat {
+  final ModuleValueFormat kind;
+  final int? decimals;
+  final String labelKeyPrefix;
+  final ModuleInstantStyle instantStyle;
+  final ModuleInstantZone zone;
+
+  const ModuleControlFormat({
+    this.kind = ModuleValueFormat.auto,
+    this.decimals,
+    this.labelKeyPrefix = '',
+    this.instantStyle = ModuleInstantStyle.dateTimeSeconds,
+    this.zone = ModuleInstantZone.panel,
+  });
+
+  Map<String, Object?> toJson() => {
+        if (kind != ModuleValueFormat.auto) 'kind': kind.name,
+        if (decimals != null) 'decimals': decimals,
+        if (labelKeyPrefix.isNotEmpty) 'labelKeyPrefix': labelKeyPrefix,
+        if (instantStyle != ModuleInstantStyle.dateTimeSeconds)
+          'instantStyle': instantStyle.name,
+        if (zone != ModuleInstantZone.panel) 'zone': zone.name,
+      };
+}
+
+/// Optional settings introduced by customization schema 5. Defaults are
+/// omitted so a legacy layout can still be exported in its original schema.
+class ModuleControlSettings {
+  final ModuleInputVariant variant;
+  final double? step;
+  final int ticks;
+  final ModuleControlFormat format;
+  final EngUnit? unitCode;
+  final ModuleTextAlignment alignment;
+  final ModuleTextRole textRole;
+  final bool invert;
+  final String offText;
+  final ModuleStateToken onToken;
+  final List<String> seriesLabels;
+  final double? yMinimum;
+  final double? yMaximum;
+  final ModuleNavigateTarget? navigateTarget;
+  final ModuleLevelVariant levelVariant;
+  final ModuleLevelOrientation orientation;
+  final double? reference;
+  final bool showValue;
+  final bool rangeFromPlc;
+  final ModulePointing pointing;
+  final ModuleLineDirection lineDirection;
+  final ModuleArrowheads arrowheads;
+  final List<ModuleImageState> states;
+  final ModuleBackgroundFit fit;
+  final ModuleBackgroundPosition position;
+
+  const ModuleControlSettings({
+    this.variant = ModuleInputVariant.auto,
+    this.step,
+    this.ticks = 0,
+    this.format = const ModuleControlFormat(),
+    this.unitCode,
+    this.alignment = ModuleTextAlignment.start,
+    this.textRole = ModuleTextRole.body,
+    this.invert = false,
+    this.offText = '',
+    this.onToken = ModuleStateToken.ok,
+    this.seriesLabels = const [],
+    this.yMinimum,
+    this.yMaximum,
+    this.navigateTarget,
+    this.levelVariant = ModuleLevelVariant.bar,
+    this.orientation = ModuleLevelOrientation.auto,
+    this.reference,
+    this.showValue = true,
+    this.rangeFromPlc = false,
+    this.pointing = ModulePointing.up,
+    this.lineDirection = ModuleLineDirection.horizontal,
+    this.arrowheads = ModuleArrowheads.none,
+    this.states = const [],
+    this.fit = ModuleBackgroundFit.contain,
+    this.position = ModuleBackgroundPosition.center,
+  });
+
+  static final keys = {
+    for (final descriptor in ModuleControlDescriptor.kinds.values)
+      ...descriptor.settings,
+  };
+
+  Map<String, Object?> toJson() {
+    final formatted = format.toJson();
+    return {
+      if (seriesLabels.isNotEmpty) 'seriesLabels': seriesLabels,
+      if (yMinimum != null) 'yMinimum': yMinimum,
+      if (yMaximum != null) 'yMaximum': yMaximum,
+      if (navigateTarget != null) 'navigateTarget': navigateTarget!.toJson(),
+      if (variant != ModuleInputVariant.auto) 'variant': variant.name,
+      if (levelVariant != ModuleLevelVariant.bar) 'variant': levelVariant.name,
+      if (step != null) 'step': step,
+      if (ticks != 0) 'ticks': ticks,
+      if (formatted.isNotEmpty) 'format': formatted,
+      if (unitCode != null) 'unitCode': unitCode!.name,
+      if (alignment != ModuleTextAlignment.start) 'alignment': alignment.name,
+      if (textRole != ModuleTextRole.body) 'textRole': textRole.name,
+      if (invert) 'invert': true,
+      if (offText.isNotEmpty) 'offText': offText,
+      if (onToken != ModuleStateToken.ok) 'onToken': onToken.name,
+      if (orientation != ModuleLevelOrientation.auto) 'orientation': orientation.name,
+      if (reference != null) 'reference': reference,
+      if (!showValue) 'showValue': false,
+      if (rangeFromPlc) 'rangeFromPlc': true,
+      if (pointing != ModulePointing.up) 'pointing': pointing.name,
+      if (lineDirection != ModuleLineDirection.horizontal) 'lineDirection': lineDirection.name,
+      if (arrowheads != ModuleArrowheads.none) 'arrowheads': arrowheads.name,
+      if (states.isNotEmpty) 'states': [for (final state in states) state.toJson()],
+      if (fit != ModuleBackgroundFit.contain) 'fit': fit.name,
+      if (position != ModuleBackgroundPosition.center) 'position': position.name,
+    };
+  }
+
+  /// The first invalid setting, with nested keys expressed as a JSON pointer.
+  static String? invalidSetting(ModuleControlKind kind, Map source) {
+    final supported = ModuleControlDescriptor.of(kind).settings;
+    for (final key in keys) {
+      if (source.containsKey(key) && !supported.contains(key)) return '/$key';
+    }
+    bool validEnum(String key, Iterable<Enum> values) =>
+        !source.containsKey(key) || values.any((item) => item.name == source[key]);
+    if (!validEnum('variant', kind == ModuleControlKind.level
+        ? ModuleLevelVariant.values : ModuleInputVariant.values)) return '/variant';
+    final target = source['navigateTarget'];
+    if (source['action'] == ModuleActionKind.navigate.name || target != null) {
+      if (source['action'] != ModuleActionKind.navigate.name || target is! Map ||
+          !supported.contains('navigateTarget')) return '/navigateTarget';
+      final path = target['path'];
+      final tab = target['tab'];
+      if (path is! String || !ModuleNavigateTarget.validPath(path)) return '/navigateTarget/path';
+      if (tab is! String || !ModuleNavigateTarget.validTab(tab)) return '/navigateTarget/tab';
+    }
+    final minY = source['yMinimum'];
+    final maxY = source['yMaximum'];
+    if (source.containsKey('yMinimum') || source.containsKey('yMaximum')) {
+      if (minY is! num || !minY.isFinite) return '/yMinimum';
+      if (maxY is! num || !maxY.isFinite || maxY <= minY) return '/yMaximum';
+    }
+    if (source.containsKey('seriesLabels')) {
+      final labels = source['seriesLabels'];
+      final bindings = source['bindings'];
+      final count = bindings is List && bindings.isNotEmpty
+          ? bindings.length : (source['binding'] is String && source['binding'] != '' ? 1 : 0);
+      if (labels is! List || labels.length > ModuleControlDefinition.maxChartBindings ||
+          (labels.isNotEmpty && labels.length != count)) return '/seriesLabels';
+      for (final (index, label) in labels.indexed) {
+        if (label is! String || label.length > 160) return '/seriesLabels/$index';
+      }
+    }
+    if (!validEnum('orientation', ModuleLevelOrientation.values)) return '/orientation';
+    if (!validEnum('pointing', ModulePointing.values)) return '/pointing';
+    if (!validEnum('lineDirection', ModuleLineDirection.values)) return '/lineDirection';
+    if (!validEnum('arrowheads', ModuleArrowheads.values)) return '/arrowheads';
+    if (!validEnum('fit', ModuleBackgroundFit.values)) return '/fit';
+    if (!validEnum('position', ModuleBackgroundPosition.values)) return '/position';
+    for (final name in ['showValue', 'rangeFromPlc']) {
+      if (source.containsKey(name) && source[name] is! bool) return '/$name';
+    }
+    if (source.containsKey('reference')) {
+      final reference = source['reference'];
+      final min = source['minimum'] ?? 0;
+      final max = source['maximum'] ?? 100;
+      if (reference is! num || !reference.isFinite ||
+          min is! num || max is! num || reference < min || reference > max) {
+        return '/reference';
+      }
+    }
+    if (source.containsKey('pointing') && source['shape'] != 'triangle') return '/pointing';
+    for (final name in ['lineDirection', 'arrowheads']) {
+      if (source.containsKey(name) && source['shape'] != 'line') return '/$name';
+    }
+    if (source.containsKey('states')) {
+      final states = source['states'];
+      if (states is! List || states.length > ModuleControlDefinition.maxImageStates) {
+        return '/states';
+      }
+      final values = <int>{};
+      for (final (index, state) in states.indexed) {
+        final at = '/states/$index';
+        if (state is! Map) return at;
+        final equals = state['equals'];
+        if (equals is! int || !values.add(equals)) return '$at/equals';
+        final image = state['imageBase64'];
+        if (image is! String || image.isEmpty ||
+            image.length > ((ModuleControlDefinition.maxImageBytes * 4 / 3).ceil() + 16)) {
+          return '$at/imageBase64';
+        }
+        try {
+          if (base64Decode(image).length > ModuleControlDefinition.maxImageBytes) {
+            return '$at/imageBase64';
+          }
+        } on FormatException {
+          return '$at/imageBase64';
+        }
+      }
+    }
+    if (!validEnum('unitCode', EngUnit.values)) return '/unitCode';
+    if (!validEnum('alignment', ModuleTextAlignment.values)) return '/alignment';
+    if (!validEnum('textRole', ModuleTextRole.values)) return '/textRole';
+    if (!validEnum('onToken',
+        ModuleStateToken.values.where((token) => token != ModuleStateToken.off))) {
+      return '/onToken';
+    }
+    if (source.containsKey('invert') && source['invert'] is! bool) return '/invert';
+    final off = source['offText'];
+    if (source.containsKey('offText') && (off is! String || off.length > 160)) {
+      return '/offText';
+    }
+    final variant = source['variant'];
+    final step = source['step'];
+    if (source.containsKey('step') &&
+        (step is! num || !step.isFinite || step <= 0 ||
+            (variant != 'stepper' && variant != 'slider'))) return '/step';
+    final ticks = source['ticks'];
+    if (source.containsKey('ticks') &&
+        (ticks is! int || (ticks != 0 && (ticks < 2 || ticks > 11 ||
+            (kind != ModuleControlKind.level && variant != 'slider'))))) {
+      return '/ticks';
+    }
+    if (!source.containsKey('format')) return null;
+    final format = source['format'];
+    if (format is! Map) return '/format';
+    for (final key in format.keys) {
+      if (key == 'decimals') {
+        final decimals = format[key];
+        if (decimals is! int || decimals < 0 || decimals > 6) return '/format/decimals';
+        continue;
+      }
+      if (kind != ModuleControlKind.value) return '/format/$key';
+      final value = format[key];
+      final valid = switch (key) {
+        'kind' => ModuleValueFormat.values.any((item) => item.name == value),
+        'labelKeyPrefix' => format['kind'] == 'enumLabel' &&
+            value is String && value.length <= 120 &&
+            (value.startsWith('std.') || value.startsWith('project.')),
+        'instantStyle' => format['kind'] == 'instant' &&
+            ModuleInstantStyle.values.any((item) => item.name == value),
+        'zone' => format['kind'] == 'instant' &&
+            ModuleInstantZone.values.any((item) => item.name == value),
+        _ => false,
+      };
+      if (!valid) return '/format/$key';
+    }
+    return null;
+  }
+
+  static ModuleControlSettings fromJson(Map source) {
+    final format = source['format'] is Map ? source['format'] as Map : const {};
+    final target = source['navigateTarget'];
+    return ModuleControlSettings(
+      seriesLabels: source['seriesLabels'] is List
+          ? List<String>.unmodifiable(source['seriesLabels'] as List) : const [],
+      yMinimum: (source['yMinimum'] as num?)?.toDouble(),
+      yMaximum: (source['yMaximum'] as num?)?.toDouble(),
+      navigateTarget: target is Map
+          ? ModuleNavigateTarget(path: target['path'] as String, tab: target['tab'] as String)
+          : null,
+      variant: _enumByName(ModuleInputVariant.values, source['variant']) ?? ModuleInputVariant.auto,
+      step: (source['step'] as num?)?.toDouble(),
+      ticks: source['ticks'] as int? ?? 0,
+      format: ModuleControlFormat(
+        kind: _enumByName(ModuleValueFormat.values, format['kind']) ?? ModuleValueFormat.auto,
+        decimals: format['decimals'] as int?,
+        labelKeyPrefix: format['labelKeyPrefix'] as String? ?? '',
+        instantStyle: _enumByName(ModuleInstantStyle.values, format['instantStyle']) ??
+            ModuleInstantStyle.dateTimeSeconds,
+        zone: _enumByName(ModuleInstantZone.values, format['zone']) ?? ModuleInstantZone.panel,
+      ),
+      unitCode: _enumByName(EngUnit.values, source['unitCode']),
+      alignment: _enumByName(ModuleTextAlignment.values, source['alignment']) ?? ModuleTextAlignment.start,
+      textRole: _enumByName(ModuleTextRole.values, source['textRole']) ?? ModuleTextRole.body,
+      invert: source['invert'] == true,
+      offText: source['offText'] as String? ?? '',
+      onToken: _enumByName(ModuleStateToken.values, source['onToken']) ?? ModuleStateToken.ok,
+      levelVariant: _enumByName(ModuleLevelVariant.values, source['variant']) ?? ModuleLevelVariant.bar,
+      orientation: _enumByName(ModuleLevelOrientation.values, source['orientation']) ?? ModuleLevelOrientation.auto,
+      reference: (source['reference'] as num?)?.toDouble(),
+      showValue: source['showValue'] != false,
+      rangeFromPlc: source['rangeFromPlc'] == true,
+      pointing: _enumByName(ModulePointing.values, source['pointing']) ?? ModulePointing.up,
+      lineDirection: _enumByName(ModuleLineDirection.values, source['lineDirection']) ?? ModuleLineDirection.horizontal,
+      arrowheads: _enumByName(ModuleArrowheads.values, source['arrowheads']) ?? ModuleArrowheads.none,
+      states: [
+        for (final Map item in (source['states'] as List? ?? const []))
+          ModuleImageState(equals: item['equals'] as int, imageBase64: item['imageBase64'] as String),
+      ],
+      fit: _enumByName(ModuleBackgroundFit.values, source['fit']) ?? ModuleBackgroundFit.contain,
+      position: _enumByName(ModuleBackgroundPosition.values, source['position']) ?? ModuleBackgroundPosition.center,
+    );
+  }
+
+  static T? _enumByName<T extends Enum>(List<T> values, Object? name) =>
+      values.where((value) => value.name == name).firstOrNull;
+}
+
 class ModuleControlDefinition {
   static const minSamplePeriodMs = 250;
   static const maxSamplePeriodMs = 60000;
@@ -983,33 +1384,22 @@ class ModuleControlDefinition {
   static const maxHistoryPoints = 600;
   static const maxImageBytes = 5 * 1024 * 1024;
   static const maxChartBindings = 8;
+  static const maxImageStates = 8;
 
   /// A shape may read several signals (door closed + door faulted).
   static const maxShapeBindings = ModuleStateRule.maxRules;
 
-  static bool usesBindings(ModuleControlKind kind) => const {
-        ModuleControlKind.value,
-        ModuleControlKind.indicator,
-        ModuleControlKind.chart,
-        ModuleControlKind.textInput,
-        ModuleControlKind.shape,
-        ModuleControlKind.level,
-      }.contains(kind);
+  static bool usesBindings(ModuleControlKind kind) => maximumBindingsFor(kind) > 0;
 
   /// The kinds whose colour comes from [rules] and [defaultToken].
   static bool usesRules(ModuleControlKind kind) =>
       kind == ModuleControlKind.shape || kind == ModuleControlKind.level;
 
-  static int maximumBindingsFor(ModuleControlKind kind) => switch (kind) {
-        ModuleControlKind.chart => maxChartBindings,
-        ModuleControlKind.shape => maxShapeBindings,
-        ModuleControlKind.value ||
-        ModuleControlKind.indicator ||
-        ModuleControlKind.textInput ||
-        ModuleControlKind.level =>
-          1,
-        _ => 0,
-      };
+  static int maximumBindingsFor(ModuleControlKind kind) =>
+      ModuleControlDescriptor.of(kind).maxBindings;
+
+  final ModuleControlSettings settings;
+  final String? groupId;
 
   final String id;
   final ModuleControlKind kind;
@@ -1071,6 +1461,8 @@ class ModuleControlDefinition {
   const ModuleControlDefinition({
     required this.id,
     required this.kind,
+    this.settings = const ModuleControlSettings(),
+    this.groupId,
     this.label = '',
     this.text = '',
     this.binding = '',
@@ -1133,6 +1525,8 @@ class ModuleControlDefinition {
       ModuleControlDefinition(
         id: id,
         kind: kind,
+        settings: settings,
+        groupId: groupId,
         label: label,
         text: text,
         binding: binding,
@@ -1172,6 +1566,27 @@ class ModuleControlDefinition {
 
   String get primaryBinding => linkedBindings.firstOrNull ?? '';
 
+  bool get requiresSchema5 =>
+      kind == ModuleControlKind.group || groupId != null ||
+      settings.toJson().isNotEmpty ||
+      const {ModuleShape.ellipse, ModuleShape.triangle, ModuleShape.line}.contains(shape) ||
+      ((kind == ModuleControlKind.button || kind == ModuleControlKind.image) &&
+          linkedBindings.isNotEmpty);
+
+  String? get invalidSetting {
+    if (kind == ModuleControlKind.level &&
+        (maximum <= minimum || !(maximum - minimum).isFinite)) {
+      return '/maximum';
+    }
+    if (kind == ModuleControlKind.image &&
+        (settings.states.isNotEmpty != linkedBindings.isNotEmpty)) return '/states';
+    return ModuleControlSettings.invalidSetting(kind, {
+      ...settings.toJson(),
+      'action': action.name, 'bindings': linkedBindings,
+      'shape': shape.name, 'minimum': minimum, 'maximum': maximum,
+    });
+  }
+
   bool get bindingsAreValid {
     final linked = linkedBindings;
     return linked.length <= maximumBindingsFor(kind) &&
@@ -1182,6 +1597,9 @@ class ModuleControlDefinition {
   ModuleControlDefinition copyWith({
     String? id,
     ModuleControlKind? kind,
+    ModuleControlSettings? settings,
+    String? groupId,
+    bool detachFromGroup = false,
     String? label,
     String? text,
     String? binding,
@@ -1205,6 +1623,8 @@ class ModuleControlDefinition {
       ModuleControlDefinition(
         id: id ?? this.id,
         kind: kind ?? this.kind,
+        settings: settings ?? this.settings,
+        groupId: detachFromGroup ? null : groupId ?? this.groupId,
         label: label ?? this.label,
         text: text ?? this.text,
         binding: binding ?? this.binding,
@@ -1266,6 +1686,8 @@ class ModuleControlDefinition {
         if (defaultGlyph != ModuleGlyph.none) 'defaultGlyph': defaultGlyph.name,
         if (rotation != null) 'rotation': rotation!.toJson(),
         if (dimmedWhen != null) 'dimmedWhen': dimmedWhen!.toJson(),
+        ...settings.toJson(),
+        if (groupId != null) 'groupId': groupId,
       };
 
   static ModuleControlDefinition? fromJson(Object? source) {
@@ -1278,7 +1700,12 @@ class ModuleControlDefinition {
     final kind = ModuleControlKind.values
         .where((value) => value.name == kindName)
         .firstOrNull;
-    if (kind == null) return null;
+    if (kind == null || ModuleControlSettings.invalidSetting(kind, source) != null) {
+      return null;
+    }
+    final groupId = source['groupId'];
+    if (groupId != null &&
+        (groupId is! String || groupId.trim().isEmpty || groupId.length > 120)) return null;
     final actionName = source['action'];
     final action = ModuleActionKind.values
             .where((value) => value.name == actionName)
@@ -1343,7 +1770,7 @@ class ModuleControlDefinition {
 
     var minimum = real('minimum', 0);
     var maximum = real('maximum', 100);
-    if (!(minimum < maximum)) {
+    if (!(minimum < maximum) || !(maximum - minimum).isFinite) {
       minimum = 0;
       maximum = 100;
     }
@@ -1351,6 +1778,8 @@ class ModuleControlDefinition {
     return ModuleControlDefinition(
       id: id,
       kind: kind,
+      settings: ModuleControlSettings.fromJson(source),
+      groupId: groupId as String?,
       label: field('label', 160),
       text: field('text', 4000),
       binding: bindings.firstOrNull ?? '',
@@ -1456,6 +1885,9 @@ class ModuleTabDefinition {
 
   static const maxColumns = 4;
   static const maxCards = 48;
+  static const maxAuthoredCards = 8;
+  static const maxControls = 64;
+  static const maxGroupChildren = 16;
   static const maxLayerConditions = 16;
 
   /// A view's reads are bounded (LOCALIZATION §7.3): every bound tag is a
@@ -1504,14 +1936,59 @@ class ModuleTabDefinition {
       ? columns.clamp(1, maxColumns).toInt()
       : (kind == ModuleTabKind.overview ? 2 : 1);
 
-  /// The class in force. An undeclared view with a picture is a maintenance
-  /// view and one without is an operating view, so no layout saved before
-  /// §7.4 becomes invalid - and the class is still always visible.
-  ModuleViewClass get viewClass =>
-      declaredClass ??
-      (background == null
-          ? ModuleViewClass.operating
-          : ModuleViewClass.maintenance);
+  bool get hasImagery =>
+      (kind.acceptsBackground && background != null) ||
+      controls.any((control) => control.kind == ModuleControlKind.image);
+
+  /// Card tabs are operating views. Legacy authored views infer a class.
+  ModuleViewClass get viewClass => kind.hostsCards
+      ? ModuleViewClass.operating
+      : declaredClass ??
+          (hasImagery ? ModuleViewClass.maintenance : ModuleViewClass.operating);
+
+  ModuleControlDefinition? group(String? id) => id == null ? null : controls
+      .where((control) => control.id == id && control.kind == ModuleControlKind.group)
+      .firstOrNull;
+
+  Iterable<ModuleControlDefinition> childrenOf(String id) =>
+      controls.where((control) => control.groupId == id);
+
+  bool get requiresSchema5 => controls.any((control) => control.requiresSchema5) ||
+      cards.any((card) => card.kind == ModuleCardKind.authored);
+
+  /// First invalid composition location relative to this tab.
+  String? get invalidComposition {
+    final ids = <String>{};
+    final childCounts = <String, int>{};
+    for (final (index, control) in controls.indexed) {
+      final at = '/controls/$index';
+      if (!ids.add(control.id)) return '$at/id';
+      final parent = control.groupId;
+      if (parent != null) {
+        if (control.kind == ModuleControlKind.group || group(parent) == null ||
+            control.placement != null) {
+          return '$at/groupId';
+        }
+        final count = childCounts.update(parent, (n) => n + 1, ifAbsent: () => 1);
+        if (count > maxGroupChildren) return '$at/groupId';
+      } else if (kind.hostsCards && control.kind != ModuleControlKind.group) {
+        return '$at/groupId';
+      }
+      if (control.kind == ModuleControlKind.group && control.placement != null) {
+        return '$at/placement';
+      }
+    }
+    final authored = cards.where((card) => card.kind == ModuleCardKind.authored);
+    if (authored.length > maxAuthoredCards) return '/cards';
+    final cardKeys = <String>{};
+    for (final (index, card) in cards.indexed) {
+      if (card.kind == ModuleCardKind.authored &&
+          (!kind.hostsCards || group(card.groupId) == null || !cardKeys.add(card.key))) {
+        return '/cards/$index/groupId';
+      }
+    }
+    return null;
+  }
 
   /// The tag reads this view makes each refresh.
   int get boundReads =>
@@ -1694,7 +2171,7 @@ class ModuleTabDefinition {
     final controls = <ModuleControlDefinition>[];
     final rawControls = source['controls'];
     if (rawControls is List) {
-      if (rawControls.length > 64) return null;
+      if (rawControls.length > maxControls) return null;
       for (final item in rawControls) {
         final control = ModuleControlDefinition.fromJson(item);
         if (control == null) return null;
@@ -1729,7 +2206,7 @@ class ModuleTabDefinition {
         // A card kind this build does not know is skipped, never fatal: a
         // profile from a newer HMI still loads.
         for (final card in ModuleCardPlacement.allFromJson(item)) {
-          if (!cards.any((c) => c.kind == card.kind)) cards.add(card);
+          if (!cards.any((c) => c.key == card.key)) cards.add(card);
         }
       }
     }

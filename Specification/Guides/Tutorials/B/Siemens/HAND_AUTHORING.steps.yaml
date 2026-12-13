@@ -1,0 +1,751 @@
+{
+  "schema_version": 1,
+  "tutorial_id": "tia-hand-authoring",
+  "title": "Add a module and rename the root by hand in TIA Portal",
+  "track": "B",
+  "brand": "tia",
+  "profile": "tia-v20-plcsim-advanced",
+  "guide": "Specification/Guides/Tutorials/B/Siemens/HAND_AUTHORING.md",
+  "slug": "tutorials/tia-hand-authoring",
+  "status": "draft",
+  "fraktal_revision": "f422e8f8b04861d85f953029e28043b7887931b5",
+  "versions": {
+    "starter": "starter-tia-v0.2.1",
+    "ide": "TIA Portal V20",
+    "runtime": "S7-PLCSIM Advanced, CPU 1516-3 PN/DP V3.0",
+    "hmi": "not used in this chapter",
+    "target_class": "isolated S7-PLCSIM Advanced instance (Softbus); simulation; no physical I/O",
+    "libraries": {
+      "Fraktal/TIA runtime": "0.2.0 source library (Library/RuntimeCandidate, 116 sources)"
+    }
+  },
+  "environment": {
+    "profile_id": "tia-capture-clean-v1",
+    "capture_language": "en-US",
+    "window_pixels": [
+      1600,
+      900
+    ],
+    "scale_factor": 1,
+    "theme": "vendor-default",
+    "synthetic_values": [
+      "SN-0001",
+      "192.168.252.1",
+      "255.255.255.0"
+    ],
+    "forbidden_text": []
+  },
+  "introduction": "This chapter changes a copy of the TIA starter by hand, as [Add PartPresent and rename the TIA starter root](../../../../../FraktalCore/PLC/Siemens/Starter/HAND_AUTHORING.md) describes: it adds a passive digital input, PartPresent, from the runtime library and renames the root Unit from Cell to Line. Every edit is made in TIA Portal's editors; nothing is generated. Start from the starter built as in the [starter chapter](STARTER.md), saved under a new project folder.\n\nThe screenshots were taken with starter 0.2.1 on the qualified capture machine and are drafts pending human review.",
+  "troubleshooting": {
+    "label": "TIA starter README",
+    "path": "../../../../../FraktalCore/PLC/Siemens/Starter/README.md"
+  },
+  "source_inputs": {
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_000_ST_CellParCfg.udt": "28194e31df9762d187d0319f56a49e3de6f873bfd7f3e43023656334aa7c62aa",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_001_ST_CellParCmd.udt": "d297f60c2451d528029d9e9f1ef038216a1a9ad6ef43a891bdf69a49d7c11bb6",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_002_ST_CellOutCmd.udt": "cda25cfad2f1b9010f32b2608e862bccfe98788ee97f471471c32f34615059cf",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_003_ST_CellOutImm.udt": "102f75086d4d2072f688e67dcca7ae962da3654bcacf08f65181ccac0966934e",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_10_FB_GRAPH_CellAuto.xml": "00091b85fa92eff397b1cc9f106554ffb6af19833d9ff0a24ec7905dc7f4baee",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_20_FB_CellAutoGraph.scl": "43c06e675c68c6a67c4fbaa7ef0b9178cab4bc54b5b645fa6f1103820c00a3c5",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_30_FB_LD_CellAuto.xml": "94123afada3b4cf9bf6cd49793550b6a85d48e21aab099b1dd5a5d69d0a63761",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_CellChains.scl": "42550eedbec739567da0cf26b2032544a6085eb62fade94769d18167919ed893",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/29_FB_CellUnit.scl": "aad70047cc94f2ca0acd267be3580843006699423cedc752432fa777751e9a53",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_000_ST_PusherParCfg.udt": "904dbc7e8bc115b410ae99781098f1b3d93accfc79e191e3239b765edc24fabc",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_001_ST_PusherParCmd.udt": "c50e6c56a25e0b5a92f89f7321ccab02991a3ada1267656e497f7acbb13532cf",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_002_ST_PusherOutCmd.udt": "ffc6333de2d23d1b53b58e1a5c713d61c91ab6fb48134987bd6cc44d74ef701e",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_003_ST_PusherOutImm.udt": "d0feb6282f6039198cdaafa003e0ddf2607f16a21f68f01dad7a852b578dd813",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/27_FB_PusherEM.scl": "95b3062bb98a1edbe1b003e56576205555583c2f01f32f539bacf1dccf413070",
+    "FraktalCore/PLC/Siemens/Starter/src/System/25_F_StarterIo.scl": "a8b8eeba149517c4b05a2047f9effd860c1616b535550f7f552e1ad98e11f13a",
+    "FraktalCore/PLC/Siemens/Starter/src/System/26_FB_CylinderSim.scl": "aac5e51ba9e2a67e52f0e39d55821b5ee1b983150e0860da13e48bf7cbfd0e4f",
+    "FraktalCore/PLC/Siemens/Starter/src/System/30_CellAutoChart.db": "c6982b5000b788e61c69c70cc779f01fbbe292b88e78c0dfa2086f015955ea24",
+    "FraktalCore/PLC/Siemens/Starter/src/System/30_Station.db": "7a10562c56cb2b20c3ec28dd620932e209614e04f8565e2acb876a71b772a3b5",
+    "FraktalCore/PLC/Siemens/Starter/src/System/31_Cell.db": "33138ee53c70d0e11e17cc1443154086562e716149d6dce5233476eb4921c6fd",
+    "FraktalCore/PLC/Siemens/Starter/src/System/32_Sim.db": "70f6d8a806c233ba92571d3ebee9848b4aabd9f81c0ad2b6015703babf9b59af",
+    "FraktalCore/PLC/Siemens/Starter/src/System/40_Main.scl": "b31fdf86797b21fc26e3ad1fbcfeab85761646926a244288112636eb2b112d32",
+    "FraktalCore/PLC/Siemens/Starter/src/System/StarterIO.xml": "7aac9256116f467b250812190667053d126702b249c022df7fd58c1bedf5d350",
+    "FraktalCore/PLC/Siemens/Starter/HAND_AUTHORING.md": "a9fa50a5383ba1c90ba6122b8c8694d3ee66edebba3f69f418ee31f2fd09d094"
+  },
+  "steps": [
+    {
+      "step_id": "tia-hand-authoring-001",
+      "page_anchor": "tia-hand-authoring-001",
+      "action": "Open your copy of the TIA starter project in TIA Portal; keep the original untouched.",
+      "starting_state": "The TIA starter 0.2.1 built as in the starter chapter, copied to a new project folder",
+      "input_values": {},
+      "expected_result": "Portal reports that the project Starter was opened successfully.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open your copy of the TIA starter project in TIA Portal; keep the original untouched."
+      },
+      "expect_text": [
+        "First steps",
+        "opened successfully"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open your copy of the starter",
+      "alt_text": "Open your copy of the starter: Portal reports that the project Starter was opened successfully.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            540,
+            136,
+            560,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-002",
+      "page_anchor": "tia-hand-authoring-002",
+      "action": "Click Project view. Under PLC_1 > Program blocks double-click Station [DB25].",
+      "starting_state": "Expected result of tia-hand-authoring-001",
+      "input_values": {},
+      "expected_result": "The Station data block opens: CylinderHal, SimHoldCylinder, SimFeedbackBlocked and Abort.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Project view. Under PLC_1 > Program blocks double-click Station [DB25]."
+      },
+      "expect_text": [
+        "Station",
+        "SimHoldCylinder"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the Station data block",
+      "alt_text": "Open the Station data block: The Station data block opens: CylinderHal, SimHoldCylinder, SimFeedbackBlocked and Abort.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            112,
+            424,
+            124,
+            20
+          ]
+        },
+        {
+          "box": [
+            598,
+            214,
+            268,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-003",
+      "page_anchor": "tia-hand-authoring-003",
+      "action": "Right-click the row below CylinderHal and click Insert row.",
+      "starting_state": "Expected result of tia-hand-authoring-002",
+      "input_values": {},
+      "expected_result": "The context menu offers Insert row, which inserts above the clicked row.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click the row below CylinderHal and click Insert row."
+      },
+      "expect_text": [
+        "Insert row"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Insert a row",
+      "alt_text": "Insert a row: The context menu offers Insert row, which inserts above the clicked row.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            664,
+            246,
+            240,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-004",
+      "page_anchor": "tia-hand-authoring-004",
+      "action": "Type the name, press Tab, type the data type and press Enter.",
+      "starting_state": "Expected result of tia-hand-authoring-003",
+      "input_values": {
+        "Name": "PartPresentHal",
+        "Data type": "\"ST_DigitalInputHal\""
+      },
+      "expected_result": "Row 3 holds PartPresentHal of type \"ST_DigitalInputHal\" from the runtime library.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Type the name, press Tab, type the data type and press Enter."
+      },
+      "expect_text": [
+        "PartPresentHal"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Declare the PartPresent HAL",
+      "alt_text": "Declare the PartPresent HAL: Row 3 holds PartPresentHal of type \"ST_DigitalInputHal\" from the runtime library.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            580,
+            234,
+            400,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-005",
+      "page_anchor": "tia-hand-authoring-005",
+      "action": "Untick Accessible from HMI/OPC UA/Web API, Writable from HMI/OPC UA/Web API and Visible in HMI engineering for PartPresentHal.",
+      "starting_state": "Expected result of tia-hand-authoring-004",
+      "input_values": {},
+      "expected_result": "PartPresentHal has the same external access as CylinderHal: the HAL is not published to the HMI.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Untick Accessible from HMI/OPC UA/Web API, Writable from HMI/OPC UA/Web API and Visible in HMI engineering for PartPresentHal."
+      },
+      "expect_text": [
+        "PartPresentHal",
+        "CylinderHal"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Match the cylinder HAL's access",
+      "alt_text": "Match the cylinder HAL's access: PartPresentHal has the same external access as CylinderHal: the HAL is not published to the HMI.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            1064,
+            234,
+            162,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-006",
+      "page_anchor": "tia-hand-authoring-006",
+      "action": "Double-click FB_CellUnit [FB9]. In the interface collapse Input and Output so InOut shows.",
+      "starting_state": "Expected result of tia-hand-authoring-005",
+      "input_values": {},
+      "expected_result": "InOut holds CylinderHal and AutoChart.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Double-click FB_CellUnit [FB9]. In the interface collapse Input and Output so InOut shows."
+      },
+      "expect_text": [
+        "InOut",
+        "CylinderHal",
+        "AutoChart"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open FB_CellUnit's interface",
+      "alt_text": "Open FB_CellUnit's interface: InOut holds CylinderHal and AutoChart.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            600,
+            234,
+            320,
+            58
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-007",
+      "page_anchor": "tia-hand-authoring-007",
+      "action": "Right-click AutoChart, click Add row, type PartPresentHal, press Tab, type \"ST_DigitalInputHal\" and press Enter.",
+      "starting_state": "Expected result of tia-hand-authoring-006",
+      "input_values": {
+        "Name": "PartPresentHal",
+        "Data type": "\"ST_DigitalInputHal\""
+      },
+      "expected_result": "InOut now also holds PartPresentHal.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click AutoChart, click Add row, type PartPresentHal, press Tab, type \"ST_DigitalInputHal\" and press Enter."
+      },
+      "expect_text": [
+        "PartPresentHal"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add the HAL parameter",
+      "alt_text": "Add the HAL parameter: InOut now also holds PartPresentHal.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            580,
+            290,
+            420,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-008",
+      "page_anchor": "tia-hand-authoring-008",
+      "action": "Scroll to Pusher in Static, right-click it, click Add row, type PartPresent, press Tab, type \"FB_DigitalInputCM\" and press Enter.",
+      "starting_state": "Expected result of tia-hand-authoring-007",
+      "input_values": {
+        "Name": "PartPresent",
+        "Data type": "\"FB_DigitalInputCM\""
+      },
+      "expected_result": "Static holds PartPresent of type \"FB_DigitalInputCM\", the library's digital input control module, right after Pusher.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Scroll to Pusher in Static, right-click it, click Add row, type PartPresent, press Tab, type \"FB_DigitalInputCM\" and press Enter."
+      },
+      "expect_text": [
+        "PartPresent",
+        "Pusher"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add the PartPresent module",
+      "alt_text": "Add the PartPresent module: Static holds PartPresent of type \"FB_DigitalInputCM\", the library's digital input control module, right after Pusher.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            580,
+            253,
+            420,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-009",
+      "page_anchor": "tia-hand-authoring-009",
+      "action": "In the code press Ctrl+F, search for #Pusher(ParentIndex and click Find.",
+      "starting_state": "Expected result of tia-hand-authoring-008",
+      "input_values": {},
+      "expected_result": "The editor jumps to the Pusher call in section 4: apply the release, then scan the child.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In the code press Ctrl+F, search for #Pusher(ParentIndex and click Find."
+      },
+      "expect_text": [
+        "Pusher",
+        "Parent"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find the Pusher call",
+      "alt_text": "Find the Pusher call: The editor jumps to the Pusher call in section 4: apply the release, then scan the child.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            740,
+            427,
+            300,
+            52
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-010",
+      "page_anchor": "tia-hand-authoring-010",
+      "action": "Place the cursor at the end of the Pusher call, press Enter and type the two lines below.",
+      "starting_state": "Expected result of tia-hand-authoring-009",
+      "input_values": {
+        "Code": "\"FRK_ChildRelease\"(Core := #PartPresent.Core, Execute := #PartPresent.Execute);\n#PartPresent(ParentIndex := #Core.RegIndex, Startup := #Startup, Hal := #PartPresentHal);"
+      },
+      "expected_result": "The release and the call of PartPresent follow the Pusher's, so the Unit scans the new child once per cycle.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Place the cursor at the end of the Pusher call, press Enter and type the two lines below."
+      },
+      "expect_text": [
+        "PartPresent"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Scan the new child",
+      "alt_text": "Scan the new child: The release and the call of PartPresent follow the Pusher's, so the Unit scans the new child once per cycle.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            744,
+            475,
+            396,
+            94
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-011",
+      "page_anchor": "tia-hand-authoring-011",
+      "action": "Open Main [OB1]. Before the Cell call set the simulated input's value and quality; add the PartPresentHal argument to the call.",
+      "starting_state": "Expected result of tia-hand-authoring-010",
+      "input_values": {
+        "Before the call": "\"Station\".PartPresentHal.Value := TRUE;\n\"Station\".PartPresentHal.Quality := TRUE;",
+        "In the call": "PartPresentHal := \"Station\".PartPresentHal,"
+      },
+      "expected_result": "Main feeds the new HAL. The call is underlined until FB_CellUnit is compiled.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Main [OB1]. Before the Cell call set the simulated input's value and quality; add the PartPresentHal argument to the call."
+      },
+      "expect_text": [
+        "PartPresentHal"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Wire Main",
+      "alt_text": "Wire Main: Main feeds the new HAL. The call is underlined until FB_CellUnit is compiled.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            748,
+            645,
+            300,
+            36
+          ]
+        },
+        {
+          "box": [
+            796,
+            747,
+            306,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-012",
+      "page_anchor": "tia-hand-authoring-012",
+      "action": "Right-click PLC_1 and click Compile > Software (rebuild all).",
+      "starting_state": "Expected result of tia-hand-authoring-011",
+      "input_values": {},
+      "expected_result": "Compiling finished (errors: 0; warnings: 0).",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click PLC_1 and click Compile > Software (rebuild all)."
+      },
+      "expect_text": [
+        "Compiling finished"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Compile the software",
+      "alt_text": "Compile the software: Compiling finished (errors: 0; warnings: 0).",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            550,
+            603,
+            300,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-013",
+      "page_anchor": "tia-hand-authoring-013",
+      "action": "In Program blocks right-click Cell [DB26] and click Rename.",
+      "starting_state": "Expected result of tia-hand-authoring-012",
+      "input_values": {},
+      "expected_result": "The context menu offers Rename (F2).",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In Program blocks right-click Cell [DB26] and click Rename."
+      },
+      "expect_text": [
+        "Rename"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Rename the root",
+      "alt_text": "Rename the root: The context menu offers Rename (F2).",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            170,
+            678,
+            226,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-014",
+      "page_anchor": "tia-hand-authoring-014",
+      "action": "Type Line.",
+      "starting_state": "Expected result of tia-hand-authoring-013",
+      "input_values": {
+        "Name": "Line"
+      },
+      "expected_result": "The data block is called Line; its number stays DB26.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Type Line."
+      },
+      "expect_text": [
+        "Line"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Type the new name",
+      "alt_text": "Type the new name: The data block is called Line; its number stays DB26.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            98,
+            537,
+            300,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-015",
+      "page_anchor": "tia-hand-authoring-015",
+      "action": "Press Enter and look at Main.",
+      "starting_state": "Expected result of tia-hand-authoring-014",
+      "input_values": {},
+      "expected_result": "Portal renamed the call too: Main now calls \"Line\", with the PartPresent argument and AutoChart unchanged.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Press Enter and look at Main."
+      },
+      "expect_text": [
+        "Line",
+        "PartPresentHal"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check Main",
+      "alt_text": "Check Main: Portal renamed the call too: Main now calls \"Line\", with the PartPresent argument and AutoChart unchanged.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            738,
+            330,
+            194,
+            22
+          ]
+        },
+        {
+          "box": [
+            788,
+            396,
+            324,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-016",
+      "page_anchor": "tia-hand-authoring-016",
+      "action": "Right-click PLC_1 and click Compile > Software (rebuild all).",
+      "starting_state": "Expected result of tia-hand-authoring-015",
+      "input_values": {},
+      "expected_result": "Compiling finished (errors: 0; warnings: 0); Line (DB26) is among the compiled blocks.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click PLC_1 and click Compile > Software (rebuild all)."
+      },
+      "expect_text": [
+        "Compiling finished",
+        "Line"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Compile again",
+      "alt_text": "Compile again: Compiling finished (errors: 0; warnings: 0); Line (DB26) is among the compiled blocks.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            544,
+            600,
+            254,
+            22
+          ]
+        },
+        {
+          "box": [
+            616,
+            829,
+            156,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-017",
+      "page_anchor": "tia-hand-authoring-017",
+      "action": "Download to device > Hardware and software (only changes) to your identified PLCSIM instance, as in the starter chapter; in the results choose Start module.",
+      "starting_state": "Expected result of tia-hand-authoring-016",
+      "input_values": {},
+      "expected_result": "Downloading to device completed without error; Start modules is set to Start module.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Download to device > Hardware and software (only changes) to your identified PLCSIM instance, as in the starter chapter; in the results choose Start module."
+      },
+      "expect_text": [
+        "completed without error",
+        "Start module"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Download to the simulated CPU",
+      "alt_text": "Download to the simulated CPU: Downloading to device completed without error; Start modules is set to Start module.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            1020,
+            472,
+            290,
+            24
+          ]
+        },
+        {
+          "box": [
+            1394,
+            512,
+            150,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-hand-authoring-018",
+      "page_anchor": "tia-hand-authoring-018",
+      "action": "Add a watch table with the rows below and click Monitor all.",
+      "starting_state": "Expected result of tia-hand-authoring-017",
+      "input_values": {
+        "Rows": "\"Line\".Status.Name, \"Line\".PartPresent.Status.Name, \"Line\".PartPresent.OutImm.Value, \"Line\".PartPresent.OutImm.Quality, \"Line\".Pusher.Status.Name, \"Line\".Pusher.Cylinder.Status.Name"
+      },
+      "expected_result": "The root is Line, the new module is Line.PartPresent with Value and Quality TRUE, and the Pusher and Cylinder sit under Line.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Add a watch table with the rows below and click Monitor all."
+      },
+      "expect_text": [
+        "Line.PartPresent",
+        "Line.Pusher"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the renamed station online",
+      "alt_text": "Check the renamed station online: The root is Line, the new module is Line.PartPresent with Value and Quality TRUE, and the Pusher and Cylinder sit under Line.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            1150,
+            176,
+            110,
+            112
+          ]
+        }
+      ]
+    }
+  ]
+}

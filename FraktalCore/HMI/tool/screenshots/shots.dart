@@ -17,6 +17,8 @@ import 'package:fraktal_hmi/domain/types.dart';
 import 'package:fraktal_hmi/ui/app_theme.dart';
 
 import 'demo_content.dart';
+import 'field_notes_content.dart';
+import 'form_release_content.dart';
 import 'hmi_driver.dart';
 
 class Shot {
@@ -43,6 +45,7 @@ const groups = {
   'authoring': 'Authored views',
   'access': 'Access and settings',
   'setup': 'First run and connection',
+  'notes': 'Field notes',
   'look': 'Themes, languages and panel sizes',
 };
 
@@ -75,6 +78,12 @@ Future<void> toJam(HmiDriver d, {Duration after = Duration.zero}) async {
   await d.until('cylinder B jammed', () => d.node('StationA').faultActive,
       within: const Duration(seconds: 160));
   if (after > Duration.zero) await d.advance(after);
+}
+
+Future<void> _forms(HmiDriver driver, String tab) async {
+  await station(driver, content: false);
+  await seedFormReleaseContent(driver);
+  await driver.open('StationA', tab: tab);
 }
 
 bool _atStep(HmiDriver d, String path, int step) =>
@@ -516,6 +525,63 @@ final List<Shot> shots = [
   }),
 
   // ==== authoring ====
+  Shot('forms-authored-card', 'authoring', 'Authored operating card',
+      'A type-scoped group on the Overview with a gauge, vertical level, '
+      'inverted indicator and an HMI navigation button.',
+      ['HMI_CONTRACT', 'LOC §7'], (d) async {
+    await _forms(d, 'overview');
+    await d.advance(const Duration(seconds: 17));
+  }),
+  Shot('forms-readouts', 'authoring', 'Typed scalar readouts',
+      'Text roles and alignment alongside an engineering value, duration, '
+      'enum label and UTC first-out time. The catalog action shows feedback.',
+      ['HMI_CONTRACT', 'LOC §7.3'], (d) async {
+    await station(d, content: false);
+    await seedFormReleaseContent(d);
+    await toJam(d);
+    await d.open('StationA', tab: 'form-readouts');
+  }),
+  Shot('forms-choices', 'authoring', 'Boolean and enum configuration',
+      'The shared configuration editor renders a checkbox, toggle, dropdown '
+      'and radio group using the field domain published by the simulator.',
+      ['§3.8d', 'HMI_CONTRACT'], (d) async {
+    await _forms(d, 'form-choices');
+  }),
+  Shot('forms-setpoints', 'authoring', 'Text and numeric configuration',
+      'A field, stepper and slider use the same capability, bounds and '
+      'explicit Apply workflow as the Configuration cards.',
+      ['§3.8d', 'HMI_CONTRACT'], (d) async {
+    await _forms(d, 'form-numbers');
+  }),
+  Shot('forms-graphics', 'authoring', 'State images and overlay shapes',
+      'The maintenance view shows a state image, ellipse, arrow and outlined '
+      'triangle leading to the clamp module’s configuration tab.',
+      ['LOC §7.2', 'LOC §7.4'], (d) async {
+    await _forms(d, 'form-graphics');
+  }),
+  Shot('forms-trend', 'authoring', 'Authored trend and sample cursor',
+      'A fixed Y-axis, time labels, series legend and frozen cursor. '
+      'Time navigation keeps sampling active while the window is anchored.',
+      ['HMI_CONTRACT', 'LOC §7.3'], (d) async {
+    await _forms(d, 'overview');
+    await d.tapText('Open pressure trend');
+    await d.advance(const Duration(seconds: 17));
+    await d.tapTooltip('Freeze trend');
+    final plot = find.byKey(const ValueKey(('trend-plot', 'trend')));
+    await d.scrollTo(plot);
+    await d.tester.tap(plot);
+    await d.settle();
+  }),
+  Shot('forms-preview', 'authoring', 'Narrow-panel preview with Bad quality',
+      'The draft at 400 dp in the operator view. The gauge has no needle '
+      'and the area is for inspection.',
+      ['HMI_CONTRACT', 'LOC §7.4'], (d) async {
+    await _forms(d, 'overview');
+    await d.tapKey('module-layout-edit-toggle');
+    await d.tapTooltip('Preview authored controls');
+    await d.tapKey('preview-bad-quality');
+    await d.tapKey('preview-operator');
+  }),
   Shot(
       'custom-view',
       'authoring',
@@ -565,6 +631,84 @@ final List<Shot> shots = [
       ['LOC §5'], (d) async {
     await station(d);
     await d.open('StationA', tab: 'description');
+  }),
+
+  // ==== notes ====
+  Shot(
+      'fault-notes',
+      'notes',
+      'Notes on an alarm',
+      'What the last technician found, on the alarm itself: a note badge on '
+          'the active event opens the notes for this module and for every '
+          'module of its type, with a marked-up photo. Notes live on the '
+          'panel; the PLC is not involved.',
+      ['CLUSTER §6', '§8.2'], (d) async {
+    await station(d, user: 'tech1');
+    await toJam(d, after: const Duration(seconds: 2));
+    await seedJamNotes(d);
+    await d.open('StationA', tab: 'events');
+    await d.tapKey('notes.badge');
+  }),
+  Shot(
+      'note-composer',
+      'notes',
+      'Adding a fault note',
+      'A technician adds a note to the jam: this module or every module of '
+          'its type, text, and a photo taken on the panel camera or picked '
+          'from a file - redacted in the editor before it is stored.',
+      ['CLUSTER §6.1', 'CLUSTER §6.2'], (d) async {
+    await station(d, user: 'tech1');
+    await toJam(d, after: const Duration(seconds: 2));
+    // The panel's ADMIN switched capture on when the panel was set up.
+    d.app.notes.captureEnabled = true;
+    await d.open('StationA', tab: 'events');
+    await d.tapKey('notes.addOnFault');
+    await d.tester.enterText(find.byKey(const Key('notes.text')),
+        'Valve B sticks when the air is cold. Cycled it by hand twice.');
+    await d.settle();
+  }),
+  Shot(
+      'alarm-banner-notes',
+      'notes',
+      'Note badge on the alarm banner',
+      'The global alarm banner says there is field knowledge about the '
+          'first-out alarm before anyone opens the station.',
+      ['CLUSTER §6', '§8.1'], (d) async {
+    await station(d, user: 'tech1');
+    await toJam(d, after: const Duration(seconds: 2));
+    await seedJamNotes(d);
+    await d.overview();
+  }),
+  Shot(
+      'photo-editor',
+      'notes',
+      'Photo editor',
+      'Mark up a photo with pen, arrow, shapes and text, crop and turn it, '
+          'and blur or pixelate what must not be stored. Redaction is '
+          'destructive: the hidden pixels are gone from the saved file, not '
+          'covered by a layer. The picture is a drawn test scene.',
+      ['CLUSTER §5'], (d) async {
+    await station(d, user: 'tech1');
+    await d.open('StationA', tab: 'events');
+    await openEditorOnScene(d);
+  }),
+  Shot(
+      'guidance-notes',
+      'notes',
+      'Notes on a guidance step',
+      'The full-screen guidance ends with the notes left on the step the '
+          'chain is waiting on: field additions keyed by station and step, '
+          'never an edit of the authored guidance and no layout revision.',
+      ['CLUSTER §7', 'LOC §7'], (d) async {
+    await station(d, user: 'tech1');
+    await d.sim.setMode('StationA', UnitMode.changeover);
+    await d.sim.setModel('StationA', 'A200');
+    await seedGuidanceNote(d, 'StationA', 30);
+    await d.open('StationA', tab: 'overview');
+    await d.sim.start('StationA');
+    await d.until('waiting for the operator', () => _atStep(d, 'StationA', 30));
+    await d.advance(const Duration(seconds: 1));
+    await d.scrollTo(find.byKey(const Key('guidance.notes')));
   }),
 
   // ==== access ====
@@ -697,7 +841,7 @@ final List<Shot> shots = [
   // ==== look ====
   for (final (theme, label) in const [
     ('processGreyDark', 'Process Grey Dark'),
-    ('likeABosch', 'Like a Bosch'),
+    ('industrialStrip', 'Industrial Strip'),
     ('midnightConsole', 'Midnight Console'),
     ('neonCyan', 'Neon Cyan'),
     ('glassMidnight', 'Midnight Glass'),

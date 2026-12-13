@@ -197,6 +197,20 @@ void main() {
     expect(plan.snapshot()['values'], (fixture['expected'] as Map)['values']);
     expect(wire.ordinary, greaterThan(0));
   });
+  test('an unsupported batch service is not asked again (M-29)', () async {
+    final fixture = golden.fixtures().last, capture = fixture['capture'] as Map;
+    final wire = BatchCapture(capture)..unsupported = true;
+    final plan = CipReadPlan(golden.publication(capture), wire,
+        clockUs: () => 0, guard: CipReadCoherenceGuard(clockUs: () => 0));
+    await plan.acquire();
+    final refused = wire.batches;
+    expect(refused, greaterThan(0));
+    await plan.acquire();
+    expect(wire.batches, refused,
+        reason: 'status 8 is the controller saying it never serves the '
+            'service; every later row went on asking for it');
+    expect(plan.snapshot()['values'], (fixture['expected'] as Map)['values']);
+  });
   test('partial embedded fragment uses the original fragmented reader',
       () async {
     final fixture = golden.fixtures().last, capture = fixture['capture'] as Map;
