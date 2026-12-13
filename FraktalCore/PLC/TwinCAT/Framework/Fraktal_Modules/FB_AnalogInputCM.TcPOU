@@ -41,6 +41,7 @@ VAR CONSTANT
     AI_FILTER_MAX : TIME := T#10S;
     AI_GAIN_MIN   : LREAL := 0.5;    // adjustment gain vs nominal, plausible band
     AI_GAIN_MAX   : LREAL := 2.0;
+    AI_RAW_FINITE : LREAL := 1.0E300;   // any real raw value is far inside; NaN and infinity are not
 END_VAR]]></Declaration>
     <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
     <Method Name="Setup" Id="{28c9cbee-ac40-4abb-8d6c-6a0add54806f}">
@@ -148,7 +149,10 @@ IF active THEN
 END_IF
 valid := FALSE;
 IF __ISVALIDREF(_hal) THEN
-    IF _hal.Quality THEN
+    // A raw value that is not a finite number (NaN, infinity) is bad data
+    // whatever the quality bit says: it would poison the filter state for good
+    // and compare FALSE against every range limit. ABS(NaN) <= x is FALSE.
+    IF _hal.Quality AND (ABS(_hal.Raw) <= AI_RAW_FINITE) THEN
         valid := cfgOk AND plausible;
     END_IF
 END_IF
@@ -212,7 +216,19 @@ OutImm.IoTag := _identity.Tag;]]></ST></Implementation>
 VAR
     implausible : BOOL;
 END_VAR]]></Declaration>
-      <Implementation><ST><![CDATA[IF Command <> E_AnalogInputCommand.MEASURE THEN
+      <Implementation><ST><![CDATA[// S7.6.1 - the published MEASURE arrives through the catalog. Unconsumed, the
+// manual request ran on whatever Command held, and a manual MEASURE always
+// faulted UNSUPPORTED_COMMAND.
+IF _manualReq THEN
+    _manualReq := FALSE;
+    IF _manualCmd = TO_DINT(E_AnalogInputCommand.MEASURE) THEN
+        Command := _manualCmd;
+    ELSE
+        _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedAnalogInputCommand');
+        RETURN;
+    END_IF
+END_IF
+IF Command <> E_AnalogInputCommand.MEASURE THEN
     _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedAnalogInputCommand');
     RETURN;
 END_IF
@@ -223,8 +239,11 @@ CASE _step OF
         // plausibility call is guarded by its own IF: IEC AND does not
         // short-circuit, and evaluating it on an INACTIVE pair divides 0/0
         // (FPU invalid operation, a task-halting exception).
+        // An invalid ParCfg is reported as an invalid signal below (Valid is
+        // FALSE), not blamed on the adjustment.
         implausible := FALSE;
-        IF (StationCfg.Ref1 <> StationCfg.Ref2) AND (StationCfg.Meas1 <> StationCfg.Meas2) THEN
+        IF (StationCfg.Ref1 <> StationCfg.Ref2) AND (StationCfg.Meas1 <> StationCfg.Meas2)
+            AND _M_ParCfgValid() THEN
             implausible := NOT _M_AdjustmentPlausible(Ref1 := StationCfg.Ref1, Ref2 := StationCfg.Ref2,
                 Meas1 := StationCfg.Meas1, Meas2 := StationCfg.Meas2);
         END_IF
@@ -311,7 +330,11 @@ METHOD PRIVATE _M_ParCfgValid : BOOL
 VAR
     compiled : ST_AnalogInputParCfg;
 END_VAR]]></Declaration>
-      <Implementation><ST><![CDATA[_M_ParCfgValid := (ParCfg.SchemaVersion = compiled.SchemaVersion)
+      <Implementation><ST><![CDATA[// Review M3: the scaling ends must be finite numbers. NaN <> NaN is TRUE, so the
+// inequality alone let a NaN end through, and every reading divided by it.
+_M_ParCfgValid := (ParCfg.SchemaVersion = compiled.SchemaVersion)
+    AND (ABS(ParCfg.RawMin) <= AI_RAW_FINITE) AND (ABS(ParCfg.RawMax) <= AI_RAW_FINITE)
+    AND (ABS(ParCfg.EngMin) <= AI_RAW_FINITE) AND (ABS(ParCfg.EngMax) <= AI_RAW_FINITE)
     AND (ParCfg.RawMin <> ParCfg.RawMax)
     AND (ParCfg.EngMin <> ParCfg.EngMax)
     AND (ParCfg.UnderRange < ParCfg.OverRange)
@@ -336,7 +359,16 @@ VAR
     adjusted  : LREAL;
     ratio     : LREAL;
 END_VAR]]></Declaration>
-      <Implementation><ST><![CDATA[nominal := (ParCfg.EngMax - ParCfg.EngMin) / (ParCfg.RawMax - ParCfg.RawMin);
+      <Implementation><ST><![CDATA[// Every caller divides through this method, so the guard is HERE, once: with
+// an invalid ParCfg (RawMax = RawMin or EngMax = EngMin) the nominal gain is a
+// division by zero, an FPU exception that halts the task. OnCyclic called it
+// for an active retained pair whatever the configuration. An adjustment is not
+// plausible against a scaling that is not one.
+IF NOT _M_ParCfgValid() THEN
+    _M_AdjustmentPlausible := FALSE;
+    RETURN;
+END_IF
+nominal := (ParCfg.EngMax - ParCfg.EngMin) / (ParCfg.RawMax - ParCfg.RawMin);
 adjusted := (Ref2 - Ref1) / (Meas2 - Meas1);
 ratio := adjusted / nominal;
 _M_AdjustmentPlausible := (ratio >= AI_GAIN_MIN) AND (ratio <= AI_GAIN_MAX);]]></ST></Implementation>

@@ -1,0 +1,819 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_PanelRegistry" Id="{d42e7a64-19c7-4881-9707-d90256831ef6}" SpecialFunc="None">
+    <Declaration><![CDATA[// HMI cluster SPEC §3 - the PLC panel registry: one row per CLUSTER panel (Q15),
+// bounded by PL_Fraktal.MAX_HMI_PANELS, retained across power cycles.
+//
+// One table per PLC, declared in the composition root beside the roots like
+// FB_LineData, never a child module and never inside a Unit (§3.4). The roots
+// reference it with SetPanelRegistry; exactly one of them owns it. The owner's
+// mailbox is the only write path (no new one, Core §14): REGISTER_PANEL,
+// REMOVE_PANEL and PANEL_HEARTBEAT, with fixed-order '|'-separated ASCII
+// arguments parsed by the byte loop below - never JSON (review C3). A field
+// that is too long, a non-hex key or hash, a port outside 1-65535 or an
+// unknown flag is refused with a defined key, never truncated.
+//
+// The trust decision is the gated part: adding a panel, changing its key, name
+// or gated bits, and removing it need the owner's ACCESS_POLICY level, decided
+// by the caller and passed in as LevelOk (review C4: no gated action is added).
+// A heartbeat may only touch the advisory fields of a non-static row, so a
+// forger can redirect a row but never make a peer trust it (§3.2, §4.3).
+//
+// Retained as one CRC-protected image document on an I_PersistMedium, the
+// pattern of FB_LocalAccessProvider (IMPLEMENTATION_NOTES §160, §163): the
+// project's medium (M_UseMedium), else its own file medium in the TwinCAT Boot
+// directory. The owning root services it every scan; a project calls nothing.
+{attribute 'reflection'}
+FUNCTION_BLOCK FB_PanelRegistry
+VAR_OUTPUT
+    Restored     : BOOL;    // the retained table has been read (or there was none)
+    Durable      : BOOL;    // every change so far is in a written image
+    StorageError : UDINT;   // last medium error (0 = none)
+    Table        : ST_HmiPanels; // what every attached root publishes as Panels
+END_VAR
+VAR
+    {attribute 'instance-path'}
+    {attribute 'noinit'}
+    _instancePath : STRING(255);
+    _key         : STRING(80);
+    _keyChosen   : BOOL;
+    {attribute 'OPC.UA.DA' := '0'}
+    _medium      : I_PersistMedium;
+    {attribute 'OPC.UA.DA' := '0'}
+    _ownMedium   : FB_FilePersistMedium;
+    _image       : ST_HmiPanelImageV1;
+    _ticket      : UDINT;
+    _result      : ST_PersistResult;
+    _phase       : INT;
+    _generation  : UDINT;           // generation of the newest image written or read
+    _restoreLost : BOOL;
+    _lossTaken   : BOOL;
+    _dirty       : BOOL;
+    _changeSeq   : UDINT;
+    _writeSeq    : UDINT;
+    _saveFailed  : BOOL;
+    _readFailed  : BOOL;
+    _retry       : TON;
+    _writtenAt   : DT;              // clock of the last image written
+    _owners      : INT;             // distinct roots that asked to own the table
+    _ownerHost   : PVOID;           // the root whose claim won
+    // parsed request fields
+    _id      : STRING(64);
+    _name    : STRING(64);
+    _address : STRING(64);
+    _peerKey : STRING(64);
+    _hash    : STRING(64);
+    // the fields of the argument split last (_M_Split); a longer one is refused
+    _part     : ARRAY[1..3] OF STRING(64);
+    _partLong : ARRAY[1..3] OF BOOL;
+END_VAR
+VAR CONSTANT
+    IMAGE_MAGIC    : DWORD := DWORD#16#504B5246;   // 'FRKP', little endian
+    RETRY_INTERVAL : TIME := T#10S;
+    // §3.1 Flags. bit0 was ClusterUpdate and is reserved.
+    FLAG_PEER_SERVICE_UP : DWORD := DWORD#16#2;    // advisory
+    FLAG_VIA_GATEWAY     : DWORD := DWORD#16#4;    // gated
+    FLAG_STATIC_ENTRY    : DWORD := DWORD#16#8;    // gated
+    FLAGS_GATED          : DWORD := DWORD#16#C;
+    FLAGS_KNOWN          : DWORD := DWORD#16#E;
+    // A heartbeat that changes nothing but LastSeen is written at most once a
+    // day: a 60 s heartbeat per panel must not become a file write per minute.
+    SEEN_WRITE_INTERVAL_S : UDINT := 86400;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// no cyclic body: the owning root calls M_Service every scan]]></ST>
+    </Implementation>
+    <Method Name="M_UseMedium" Id="{f4a9c8aa-ffb6-42de-a722-42268a2acd7f}">
+      <Declaration><![CDATA[// Keep the table on the project's medium - the instance the project gives its
+// roots - instead of the Boot directory. The table holds no secret (keys are
+// PUBLIC keys), so any medium is accepted. Refused once the restore began.
+METHOD M_UseMedium : BOOL
+VAR_INPUT
+    Medium : I_PersistMedium;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[M_UseMedium := FALSE;
+IF (_phase <> 0) OR (Medium = 0) THEN
+    RETURN;
+END_IF
+_medium := Medium;
+M_UseMedium := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_UseKey" Id="{0fe2d488-e9f7-4d87-8bd9-333ba96b28dc}">
+      <Declaration><![CDATA[// The table's document key. Without a call it is 'FraktalPanels_' and the CRC
+// of this instance's path. '' keeps the table volatile (a test fixture). Refused
+// once the restore has started: retargeting a live store would split one table.
+METHOD M_UseKey : BOOL
+VAR_INPUT
+    Key : STRING(80);
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[M_UseKey := FALSE;
+IF _phase <> 0 THEN
+    RETURN;
+END_IF
+IF (Key <> '') AND NOT F_ValidPersistKey(Key := Key) THEN
+    RETURN;
+END_IF
+_key := Key;
+_keyChosen := TRUE;
+M_UseKey := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_ClaimOwner" Id="{91386cf3-765e-45f9-972c-2c3b6a081e85}">
+      <Declaration><![CDATA[// §3.4 - exactly one write owner, claimed by SetPanelRegistry(Owner := TRUE).
+// The first claim wins; a claim from another root is refused and counted, so
+// the conflict stands as a configuration error (M_OwnerConflict) on every
+// root. The winning root claiming again (setup re-run) is the same owner and
+// changes nothing, like FB_LineData.M_BindHost.
+// The owner's path is published by M_Service, once the root knows its name.
+METHOD M_ClaimOwner : BOOL
+VAR_INPUT
+    pOwner : PVOID;   // the claiming root (THIS)
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF (pOwner <> 0) AND (pOwner = _ownerHost) THEN
+    M_ClaimOwner := _owners = 1;
+    RETURN;
+END_IF
+_owners := _owners + 1;
+IF _owners = 1 THEN
+    _ownerHost := pOwner;
+END_IF
+M_ClaimOwner := _owners = 1;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_OwnerConflict" Id="{5052dad5-9b68-4b83-968e-1a83edee1c35}">
+      <Declaration><![CDATA[// TRUE while the table has no owner, or more than one root asked to own it.
+METHOD M_OwnerConflict : BOOL]]></Declaration>
+      <Implementation><ST><![CDATA[M_OwnerConflict := _owners <> 1;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Service" Id="{368077be-b6a6-4545-aeff-cafcc7f1928f}">
+      <Declaration><![CDATA[// Read the table's image once, then keep the written image current. Called by
+// the owning root every scan, with its own path for OwnerPath.
+METHOD M_Service : BOOL
+VAR_INPUT
+    OwnerPath : STRING(80);
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF Table.OwnerPath <> OwnerPath THEN
+    Table.OwnerPath := OwnerPath;
+    Table.Generation := Table.Generation + 1;
+END_IF
+CASE _phase OF
+    0:
+        IF NOT _keyChosen THEN
+            _key := _M_DefaultKey();
+            _keyChosen := TRUE;
+        END_IF
+        IF _key = '' THEN
+            Restored := TRUE;       // volatile by choice
+            Durable := FALSE;
+            _phase := 90;
+        ELSE
+            IF _medium = 0 THEN
+                _ownMedium.Setup(Folder := '', Where := Tc2_System.PATH_BOOTPATH);
+                _medium := _ownMedium;
+            END_IF
+            _phase := 10;
+        END_IF
+    10:
+        MEMSET(destAddr := ADR(_image), fillByte := 0, n := SIZEOF(_image));
+        _ticket := _medium.M_StartRead(Key := _key, pData := ADR(_image),
+            Size := SIZEOF(_image));
+        IF _ticket <> 0 THEN
+            _phase := 11;
+        END_IF
+    11:
+        IF _medium.M_Poll(Ticket := _ticket, Result := _result) THEN
+            IF _result.Ok THEN
+                _readFailed := FALSE;
+                _M_FinishRestore();
+                _phase := 30;
+            ELSE
+                // The medium could not answer: asked again, nothing concluded.
+                _readFailed := TRUE;
+                StorageError := _result.ErrorId;
+                _retry(IN := FALSE, PT := RETRY_INTERVAL);
+                _phase := 12;
+            END_IF
+        END_IF
+    12:
+        _retry(IN := TRUE, PT := RETRY_INTERVAL);
+        IF _retry.Q THEN
+            _retry(IN := FALSE, PT := RETRY_INTERVAL);
+            _phase := 10;
+        END_IF
+    30:
+        _retry(IN := _saveFailed, PT := RETRY_INTERVAL);
+        IF _dirty AND (NOT _saveFailed OR _retry.Q) THEN
+            _retry(IN := FALSE, PT := RETRY_INTERVAL);
+            _M_BuildImage();
+            _phase := 40;
+        END_IF
+    40:
+        _ticket := _medium.M_StartWrite(Key := _key, pData := ADR(_image),
+            Size := SIZEOF(_image));
+        IF _ticket <> 0 THEN
+            _phase := 41;
+        END_IF
+    41:
+        IF _medium.M_Poll(Ticket := _ticket, Result := _result) THEN
+            _M_SaveDone(Ok := _result.Ok);
+            _phase := 30;
+        END_IF
+    90:
+        ;   // volatile: the table lives for this run only
+ELSE
+    _phase := 30;
+END_CASE
+M_Service := Restored;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_TakeRestoreLoss" Id="{be493334-cce4-4e23-bd0b-ea5b30d60861}">
+      <Declaration><![CDATA[// TRUE exactly once per loss, for the owning root's §3.8b annunciation.
+METHOD M_TakeRestoreLoss : BOOL]]></Declaration>
+      <Implementation><ST><![CDATA[M_TakeRestoreLoss := _restoreLost AND NOT _lossTaken;
+IF M_TakeRestoreLoss THEN
+    _lossTaken := TRUE;
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="M_SaveFailed" Id="{e9e3780d-0dfc-4c49-916e-41ea15894215}">
+      <Declaration><![CDATA[METHOD M_SaveFailed : BOOL]]></Declaration>
+      <Implementation><ST><![CDATA[M_SaveFailed := _saveFailed OR _readFailed;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Register" Id="{d13b4e0c-3615-40d6-9094-813ea7240277}">
+      <Declaration><![CDATA[// REGISTER_PANEL (§3.2): Ident = 'PanelId|Name', Endpoint =
+// 'Address|PeerKey|ContentHash'. A new panel, or a different key, name or gated
+// bit, needs the level; an identical registration of a non-static row is a
+// heartbeat. Returns '' when accepted, else the refusal's localization key.
+// Changed: a row was added or rewritten (audited); NeedsLevel: the request
+// needed ACCESS_POLICY (a refusal for that reason is audited as denied).
+METHOD M_Register : STRING(80)
+VAR_INPUT
+    Ident    : STRING(160);
+    Endpoint : STRING(255);
+    Port     : DINT;
+    Flags    : UDINT;
+    LevelOk  : BOOL;
+    Now      : DT;
+    Synced   : BOOL;
+END_VAR
+VAR_OUTPUT
+    Changed    : BOOL;
+    NeedsLevel : BOOL;
+END_VAR
+VAR
+    slot     : INT;
+    flagWord : DWORD;
+    isStatic : BOOL;
+    gated    : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[Changed := FALSE;
+NeedsLevel := FALSE;
+M_Register := 'std.error.panelRegistryRestoring';
+IF NOT Restored THEN
+    RETURN;
+END_IF
+M_Register := 'std.error.panelArgumentInvalid';
+IF _M_Split(Src := Ident) <> 2 THEN
+    RETURN;
+END_IF
+IF NOT _M_Take(Index := 1, MaxLen := 36, Value => _id)
+OR NOT _M_Take(Index := 2, MaxLen := 32, Value => _name) THEN
+    RETURN;
+END_IF
+IF _M_Split(Src := Endpoint) <> 3 THEN
+    RETURN;
+END_IF
+IF NOT _M_Take(Index := 1, MaxLen := 64, Value => _address)
+OR NOT _M_Take(Index := 2, MaxLen := 64, Value => _peerKey)
+OR NOT _M_Take(Index := 3, MaxLen := 64, Value => _hash) THEN
+    RETURN;
+END_IF
+flagWord := UDINT_TO_DWORD(Flags);
+IF NOT _M_IsUuid(Text := _id) OR NOT _M_IsName(Text := _name)
+OR NOT _M_IsAddress(Text := _address) OR NOT _M_IsHex64(Text := _peerKey, AllowEmpty := FALSE)
+OR NOT _M_IsHex64(Text := _hash, AllowEmpty := TRUE)
+OR (Port < 1) OR (Port > 65535) OR ((flagWord AND NOT FLAGS_KNOWN) <> 0) THEN
+    RETURN;
+END_IF
+slot := _M_Find(PanelId := _id);
+IF slot = 0 THEN
+    NeedsLevel := TRUE;
+    IF NOT LevelOk THEN
+        M_Register := 'std.error.panelLevelRequired';
+        RETURN;
+    END_IF
+    IF Table.Count >= PL_Fraktal.MAX_HMI_PANELS THEN
+        M_Register := 'std.error.panelRegistryFull';
+        RETURN;
+    END_IF
+    Table.Count := Table.Count + 1;
+    slot := Table.Count;
+    MEMSET(destAddr := ADR(Table.Rows[slot]), fillByte := 0, n := SIZEOF(Table.Rows[slot]));
+    Table.Rows[slot].PanelId := _id;
+    Table.Rows[slot].KeyChanged := Now;
+ELSE
+    isStatic := (Table.Rows[slot].Flags AND FLAG_STATIC_ENTRY) <> 0;
+    gated := (Table.Rows[slot].PeerKey <> _peerKey) OR (Table.Rows[slot].Name <> _name)
+        OR ((Table.Rows[slot].Flags AND FLAGS_GATED) <> (flagWord AND FLAGS_GATED));
+    IF NOT gated AND NOT isStatic THEN
+        M_Register := _M_Advisory(Slot := slot, Port := Port, Flags := flagWord,
+            Now := Now, Synced := Synced);
+        RETURN;
+    END_IF
+    NeedsLevel := TRUE;
+    IF NOT LevelOk THEN
+        IF Table.Rows[slot].PeerKey <> _peerKey THEN
+            M_Register := 'std.error.panelKeyChangeRefused';
+        ELSIF isStatic THEN
+            M_Register := 'std.error.panelStaticRow';
+        ELSE
+            M_Register := 'std.error.panelLevelRequired';
+        END_IF
+        RETURN;
+    END_IF
+    IF Table.Rows[slot].PeerKey <> _peerKey THEN
+        Table.Rows[slot].KeyChanged := Now;
+    END_IF
+END_IF
+Table.Rows[slot].Name := _name;
+Table.Rows[slot].Address := _address;
+Table.Rows[slot].Port := DINT_TO_UINT(Port);
+Table.Rows[slot].PeerKey := _peerKey;
+Table.Rows[slot].ContentHash := _hash;
+Table.Rows[slot].Flags := flagWord;
+Table.Rows[slot].LastSeen := Now;
+Table.Rows[slot].TimeSynchronized := Synced;
+Changed := TRUE;
+_M_Changed(Now := Now);
+M_Register := '';]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Heartbeat" Id="{b1b827e0-8baf-407b-88d8-5d22e9d1b25c}">
+      <Declaration><![CDATA[// PANEL_HEARTBEAT (§3.2): Ident = 'PanelId', Endpoint = 'Address|ContentHash'.
+// Needs no level and may change only Address, Port, the advisory PeerServiceUp
+// bit, ContentHash and LastSeen of an existing non-static row; the gated bits
+// are taken from the row, never from the request.
+METHOD M_Heartbeat : STRING(80)
+VAR_INPUT
+    Ident    : STRING(160);
+    Endpoint : STRING(255);
+    Port     : DINT;
+    Flags    : UDINT;
+    Now      : DT;
+    Synced   : BOOL;
+END_VAR
+VAR
+    slot     : INT;
+    flagWord : DWORD;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[M_Heartbeat := 'std.error.panelRegistryRestoring';
+IF NOT Restored THEN
+    RETURN;
+END_IF
+M_Heartbeat := 'std.error.panelArgumentInvalid';
+IF _M_Split(Src := Ident) <> 1 THEN
+    RETURN;
+END_IF
+IF NOT _M_Take(Index := 1, MaxLen := 36, Value => _id) THEN
+    RETURN;
+END_IF
+IF _M_Split(Src := Endpoint) <> 2 THEN
+    RETURN;
+END_IF
+IF NOT _M_Take(Index := 1, MaxLen := 64, Value => _address)
+OR NOT _M_Take(Index := 2, MaxLen := 64, Value => _hash) THEN
+    RETURN;
+END_IF
+flagWord := UDINT_TO_DWORD(Flags);
+IF NOT _M_IsUuid(Text := _id) OR NOT _M_IsAddress(Text := _address)
+OR NOT _M_IsHex64(Text := _hash, AllowEmpty := TRUE)
+OR (Port < 1) OR (Port > 65535) OR ((flagWord AND NOT FLAGS_KNOWN) <> 0) THEN
+    RETURN;
+END_IF
+slot := _M_Find(PanelId := _id);
+IF slot = 0 THEN
+    M_Heartbeat := 'std.error.panelUnknown';
+    RETURN;
+END_IF
+IF (Table.Rows[slot].Flags AND FLAG_STATIC_ENTRY) <> 0 THEN
+    M_Heartbeat := 'std.error.panelStaticRow';
+    RETURN;
+END_IF
+M_Heartbeat := _M_Advisory(Slot := slot, Port := Port, Flags := flagWord,
+    Now := Now, Synced := Synced);]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Remove" Id="{ad94fc03-bc03-4e8b-98da-0cb3831c752d}">
+      <Declaration><![CDATA[// REMOVE_PANEL (§3.2): Ident = 'PanelId'. Always needs the level, a static row
+// included; the rows after it move up, so Rows[1..Count] stays dense.
+METHOD M_Remove : STRING(80)
+VAR_INPUT
+    Ident   : STRING(160);
+    LevelOk : BOOL;
+    Now     : DT;
+END_VAR
+VAR_OUTPUT
+    Changed    : BOOL;
+    NeedsLevel : BOOL;
+END_VAR
+VAR
+    slot : INT;
+    i    : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[Changed := FALSE;
+NeedsLevel := FALSE;
+M_Remove := 'std.error.panelRegistryRestoring';
+IF NOT Restored THEN
+    RETURN;
+END_IF
+M_Remove := 'std.error.panelArgumentInvalid';
+IF _M_Split(Src := Ident) <> 1 THEN
+    RETURN;
+END_IF
+IF NOT _M_Take(Index := 1, MaxLen := 36, Value => _id) THEN
+    RETURN;
+END_IF
+IF NOT _M_IsUuid(Text := _id) THEN
+    RETURN;
+END_IF
+slot := _M_Find(PanelId := _id);
+IF slot = 0 THEN
+    M_Remove := 'std.error.panelUnknown';
+    RETURN;
+END_IF
+NeedsLevel := TRUE;
+IF NOT LevelOk THEN
+    M_Remove := 'std.error.panelLevelRequired';
+    RETURN;
+END_IF
+FOR i := slot TO Table.Count - 1 DO
+    Table.Rows[i] := Table.Rows[i + 1];
+END_FOR
+MEMSET(destAddr := ADR(Table.Rows[Table.Count]), fillByte := 0,
+    n := SIZEOF(Table.Rows[Table.Count]));
+Table.Count := Table.Count - 1;
+Changed := TRUE;
+_M_Changed(Now := Now);
+M_Remove := '';]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Advisory" Id="{133d8ebb-64e3-45e0-8928-0cd34efffaf8}">
+      <Declaration><![CDATA[// The heartbeat's fields into one row: _address and _hash were parsed by the
+// caller. Written to the medium only when an advisory value moved, or once a
+// day for LastSeen alone; the published table changes either way.
+METHOD PRIVATE _M_Advisory : STRING(80)
+VAR_INPUT
+    Slot   : INT;
+    Port   : DINT;
+    Flags  : DWORD;
+    Now    : DT;
+    Synced : BOOL;
+END_VAR
+VAR
+    moved : BOOL;
+    upBit : DWORD;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_Advisory := 'std.error.panelArgumentInvalid';
+IF (Slot < 1) OR (Slot > Table.Count) THEN
+    RETURN;
+END_IF
+upBit := Flags AND FLAG_PEER_SERVICE_UP;
+moved := (Table.Rows[Slot].Address <> _address) OR (Table.Rows[Slot].Port <> DINT_TO_UINT(Port))
+    OR (Table.Rows[Slot].ContentHash <> _hash)
+    OR ((Table.Rows[Slot].Flags AND FLAG_PEER_SERVICE_UP) <> upBit);
+Table.Rows[Slot].Address := _address;
+Table.Rows[Slot].Port := DINT_TO_UINT(Port);
+Table.Rows[Slot].ContentHash := _hash;
+Table.Rows[Slot].Flags := (Table.Rows[Slot].Flags AND NOT FLAG_PEER_SERVICE_UP) OR upBit;
+Table.Rows[Slot].LastSeen := Now;
+Table.Rows[Slot].TimeSynchronized := Synced;
+Table.Generation := Table.Generation + 1;
+IF moved OR (DT_TO_UDINT(Now) >= DT_TO_UDINT(_writtenAt) + SEEN_WRITE_INTERVAL_S) THEN
+    _M_Changed(Now := Now);
+END_IF
+_M_Advisory := '';]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Find" Id="{ba1bd939-4c3f-4d84-95d3-9281b741beba}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Find : INT
+VAR_INPUT
+    PanelId : STRING(64);
+END_VAR
+VAR
+    i : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_Find := 0;
+FOR i := 1 TO Table.Count DO
+    IF Table.Rows[i].PanelId = PanelId THEN
+        _M_Find := i;
+        RETURN;
+    END_IF
+END_FOR]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Split" Id="{4d25ff09-ed22-4a80-995b-4a7c03f92091}">
+      <Declaration><![CDATA[// Split a '|'-separated argument into _part by a byte loop every brand can
+// write (§3.2, review C3). Returns the number of fields; a field longer than 64
+// is flagged in _partLong, never cut, and a fourth field and later are counted
+// only (any count but the expected one refuses the request).
+METHOD PRIVATE _M_Split : INT
+VAR_INPUT
+    Src : STRING(255);
+END_VAR
+VAR
+    pIn   : POINTER TO BYTE;
+    pOut  : POINTER TO BYTE;
+    i     : INT;
+    field : INT;
+    used  : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[FOR i := 1 TO 3 DO
+    _part[i] := '';
+    _partLong[i] := FALSE;
+END_FOR
+pIn := ADR(Src);
+pOut := ADR(_part[1]);
+field := 1;
+used := 0;
+FOR i := 0 TO 254 DO
+    IF pIn[i] = 0 THEN
+        EXIT;
+    END_IF
+    IF pIn[i] = 16#7C THEN
+        IF field <= 3 THEN
+            pOut[used] := 0;
+        END_IF
+        field := field + 1;
+        used := 0;
+        IF field <= 3 THEN
+            pOut := ADR(_part[field]);
+        END_IF
+    ELSIF field <= 3 THEN
+        IF used < 64 THEN
+            pOut[used] := pIn[i];
+            used := used + 1;
+        ELSE
+            _partLong[field] := TRUE;
+        END_IF
+    END_IF
+END_FOR
+IF field <= 3 THEN
+    pOut[used] := 0;
+END_IF
+_M_Split := field;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Take" Id="{bdb4d3e2-0e60-40b7-9fb1-2f4fd0939176}">
+      <Declaration><![CDATA[// Field Index of the last split, if it is no longer than MaxLen.
+METHOD PRIVATE _M_Take : BOOL
+VAR_INPUT
+    Index  : INT;
+    MaxLen : INT;
+END_VAR
+VAR_OUTPUT
+    Value : STRING(64);
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[Value := '';
+_M_Take := FALSE;
+IF (Index < 1) OR (Index > 3) THEN
+    RETURN;
+END_IF
+IF _partLong[Index] OR (LEN(_part[Index]) > MaxLen) THEN
+    RETURN;
+END_IF
+Value := _part[Index];
+_M_Take := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_IsUuid" Id="{7c669433-a97d-412f-ae8f-097f17e8ced1}">
+      <Declaration><![CDATA[// 36 characters, lowercase hex with '-' at 9, 14, 19 and 24.
+METHOD PRIVATE _M_IsUuid : BOOL
+VAR_INPUT
+    Text : STRING(64);
+END_VAR
+VAR
+    p : POINTER TO BYTE;
+    i : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_IsUuid := FALSE;
+IF LEN(Text) <> 36 THEN
+    RETURN;
+END_IF
+p := ADR(Text);
+FOR i := 0 TO 35 DO
+    IF (i = 8) OR (i = 13) OR (i = 18) OR (i = 23) THEN
+        IF p[i] <> 16#2D THEN
+            RETURN;
+        END_IF
+    ELSIF NOT _M_IsHexByte(Value := p[i]) THEN
+        RETURN;
+    END_IF
+END_FOR
+_M_IsUuid := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_IsHex64" Id="{d5c92ee3-14f6-4cac-b475-a6c722fd06ec}">
+      <Declaration><![CDATA[// Exactly 64 lowercase hex characters (a 32-byte key or hash), or '' if allowed.
+METHOD PRIVATE _M_IsHex64 : BOOL
+VAR_INPUT
+    Text       : STRING(64);
+    AllowEmpty : BOOL;
+END_VAR
+VAR
+    p : POINTER TO BYTE;
+    i : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_IsHex64 := FALSE;
+IF Text = '' THEN
+    _M_IsHex64 := AllowEmpty;
+    RETURN;
+END_IF
+IF LEN(Text) <> 64 THEN
+    RETURN;
+END_IF
+p := ADR(Text);
+FOR i := 0 TO 63 DO
+    IF NOT _M_IsHexByte(Value := p[i]) THEN
+        RETURN;
+    END_IF
+END_FOR
+_M_IsHex64 := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_IsHexByte" Id="{3b28566e-8502-455b-9f58-b6b4580531c2}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_IsHexByte : BOOL
+VAR_INPUT
+    Value : BYTE;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_IsHexByte := ((Value >= 16#30) AND (Value <= 16#39))
+    OR ((Value >= 16#61) AND (Value <= 16#66));]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_IsName" Id="{71151cc0-b3b0-4b7d-93c6-21c8ccba2108}">
+      <Declaration><![CDATA[// 1-32 printable ASCII characters; '|' cannot occur (it separates fields).
+METHOD PRIVATE _M_IsName : BOOL
+VAR_INPUT
+    Text : STRING(64);
+END_VAR
+VAR
+    p : POINTER TO BYTE;
+    i : INT;
+    n : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_IsName := FALSE;
+n := LEN(Text);
+IF (n < 1) OR (n > 32) THEN
+    RETURN;
+END_IF
+p := ADR(Text);
+FOR i := 0 TO n - 1 DO
+    IF (p[i] < 16#20) OR (p[i] > 16#7E) THEN
+        RETURN;
+    END_IF
+END_FOR
+_M_IsName := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_IsAddress" Id="{6ea07056-1e55-40ff-b5fd-7bdda059d99e}">
+      <Declaration><![CDATA[// Q11: an IPv4 or IPv6 literal or a DNS host name - 1-64 ASCII letters,
+// digits, '.', '-' and ':'. Anything else (a space, a scheme, a path) is refused.
+METHOD PRIVATE _M_IsAddress : BOOL
+VAR_INPUT
+    Text : STRING(64);
+END_VAR
+VAR
+    p : POINTER TO BYTE;
+    i : INT;
+    n : INT;
+    c : BYTE;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_IsAddress := FALSE;
+n := LEN(Text);
+IF (n < 1) OR (n > 64) THEN
+    RETURN;
+END_IF
+p := ADR(Text);
+FOR i := 0 TO n - 1 DO
+    c := p[i];
+    IF NOT (((c >= 16#30) AND (c <= 16#39)) OR ((c >= 16#41) AND (c <= 16#5A))
+        OR ((c >= 16#61) AND (c <= 16#7A)) OR (c = 16#2E) OR (c = 16#2D)
+        OR (c = 16#3A)) THEN
+        RETURN;
+    END_IF
+END_FOR
+_M_IsAddress := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Changed" Id="{2c69a484-5527-404c-9472-7062e3be3828}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Changed
+VAR_INPUT
+    Now : DT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_dirty := TRUE;
+_changeSeq := _changeSeq + 1;
+_writtenAt := Now;          // the image now being built carries this LastSeen
+Table.Generation := Table.Generation + 1;
+Durable := FALSE;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_FinishRestore" Id="{2b61a3d0-61de-4603-947e-a511d99c6f9d}">
+      <Declaration><![CDATA[// Whole or nothing. A row registered in this run before the restore finished is
+// newer and stands; retained rows fill the rest. Losing a row that no longer
+// fits counts as a loss, announced once.
+METHOD PRIVATE _M_FinishRestore
+VAR
+    i : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[StorageError := _result.ErrorId;
+_restoreLost := _result.Lost;
+IF _result.Found THEN
+    IF (_result.Length = SIZEOF(_image)) AND _M_ValidImage() THEN
+        _generation := _image.Generation;
+        FOR i := 1 TO _image.Count DO
+            IF _M_Find(PanelId := _image.Rows[i].PanelId) = 0 THEN
+                IF Table.Count < PL_Fraktal.MAX_HMI_PANELS THEN
+                    Table.Count := Table.Count + 1;
+                    Table.Rows[Table.Count] := _image.Rows[i];
+                ELSE
+                    _restoreLost := TRUE;
+                END_IF
+            END_IF
+        END_FOR
+        Table.Generation := Table.Generation + 1;
+    ELSE
+        _restoreLost := TRUE;
+    END_IF
+END_IF
+MEMSET(destAddr := ADR(_image), fillByte := 0, n := SIZEOF(_image));
+IF _restoreLost THEN
+    _M_Changed(Now := F_Now());     // what survived becomes the new baseline
+END_IF
+Restored := TRUE;
+Durable := NOT _dirty;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_ValidImage" Id="{2edf9db9-2010-43b1-a25b-79220505d2ef}">
+      <Declaration><![CDATA[// Format, checksum, then every row by the same rules a request is held to.
+METHOD PRIVATE _M_ValidImage : BOOL
+VAR
+    i : INT;
+    k : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_ValidImage := FALSE;
+IF (_image.SchemaVersion <> 1) OR (_image.ByteCount <> SIZEOF(_image))
+OR (_image.Magic <> IMAGE_MAGIC) OR (_image.Reserved <> 0)
+OR (_image.Count < 0) OR (_image.Count > PL_Fraktal.MAX_HMI_PANELS) THEN
+    RETURN;
+END_IF
+IF _image.Crc <> F_Crc32(pData := ADR(_image), Size := SIZEOF(_image) - SIZEOF(_image.Crc)) THEN
+    RETURN;
+END_IF
+FOR i := 1 TO _image.Count DO
+    IF NOT _M_IsUuid(Text := _image.Rows[i].PanelId) OR NOT _M_IsName(Text := _image.Rows[i].Name)
+    OR NOT _M_IsHex64(Text := _image.Rows[i].PeerKey, AllowEmpty := FALSE)
+    OR NOT _M_IsHex64(Text := _image.Rows[i].ContentHash, AllowEmpty := TRUE)
+    OR NOT _M_IsAddress(Text := _image.Rows[i].Address) OR (_image.Rows[i].Port = 0)
+    OR ((_image.Rows[i].Flags AND NOT FLAGS_KNOWN) <> 0) THEN
+        RETURN;
+    END_IF
+    FOR k := 1 TO i - 1 DO
+        IF _image.Rows[k].PanelId = _image.Rows[i].PanelId THEN
+            RETURN;
+        END_IF
+    END_FOR
+END_FOR
+_M_ValidImage := TRUE;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_BuildImage" Id="{0d201498-62d4-4529-892b-24292bbe97ac}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_BuildImage
+VAR
+    i : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[MEMSET(destAddr := ADR(_image), fillByte := 0, n := SIZEOF(_image));
+_image.SchemaVersion := 1;
+_image.ByteCount := TO_UINT(SIZEOF(_image));
+_image.Magic := IMAGE_MAGIC;
+_image.Generation := _generation + 1;
+_image.Count := Table.Count;
+FOR i := 1 TO Table.Count DO
+    _image.Rows[i] := Table.Rows[i];
+END_FOR
+_image.Crc := F_Crc32(pData := ADR(_image), Size := SIZEOF(_image) - SIZEOF(_image.Crc));
+_writeSeq := _changeSeq;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_SaveDone" Id="{e98ef4b1-d5c8-499a-83c4-ad60bdd011dd}">
+      <Declaration><![CDATA[// A change made while the image was being written is newer than that image, so
+// the table stays dirty and is written again.
+METHOD PRIVATE _M_SaveDone
+VAR_INPUT
+    Ok : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF Ok THEN
+    _generation := _image.Generation;
+    _saveFailed := FALSE;
+    StorageError := 0;
+    IF _changeSeq = _writeSeq THEN
+        _dirty := FALSE;
+    END_IF
+ELSE
+    _saveFailed := TRUE;
+    StorageError := _result.ErrorId;
+END_IF
+MEMSET(destAddr := ADR(_image), fillByte := 0, n := SIZEOF(_image));
+Durable := NOT _dirty AND NOT _saveFailed;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_DefaultKey" Id="{fdf3d05c-8538-4fc1-a3b7-a85b250ae9ea}">
+      <Declaration><![CDATA[// 'FraktalPanels_' + the CRC-32 of this instance's path, in hexadecimal.
+METHOD PRIVATE _M_DefaultKey : STRING(80)
+VAR
+    pathLength : UDINT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[pathLength := INT_TO_UDINT(LEN(_instancePath));
+_M_DefaultKey := CONCAT('FraktalPanels_', Tc2_Utilities.DWORD_TO_HEXSTR(
+    in := F_Crc32(pData := ADR(_instancePath), Size := pathLength),
+    iPrecision := 8, bLoCase := FALSE));]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

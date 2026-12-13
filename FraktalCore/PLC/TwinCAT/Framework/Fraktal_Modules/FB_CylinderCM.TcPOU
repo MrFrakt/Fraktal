@@ -31,10 +31,15 @@ VAR
     // The level the commanded coil keeps outside a move: FALSE only after a Done
     // under ResetOnEndPos or a timeout under ResetOnTimeout (v1: always held).
     _holdCoil : BOOL := TRUE;
+    // RestoreOutputs re-drives only a move that started and was not ended by an
+    // abort or a fault (review 3B): restoring after either re-energized a coil the
+    // module had deliberately dropped.
+    _restorable : BOOL;
     _areaSafe : BOOL := TRUE;           // §7.2 application-supplied area/process interlock
     _areaSafeKey : STRING(255);
     _parCfgStaged : ST_CylinderParCfg;
     _recipePrepared : BOOL;
+    _moveTimeoutOverride : TIME;
     _directionPermitsConfigured : BOOL;
     _extendPermit, _retractPermit : BOOL := TRUE;
     _extendPermitKey, _retractPermitKey : STRING(255);
@@ -65,6 +70,15 @@ Intlk();
 IF __ISVALIDREF(_hal) THEN              // defensive (§5.6) [TC3]
     OutImm.Extended  := _hal.ExtendedFb;
     OutImm.Retracted := _hal.RetractedFb;
+END_IF
+// Review 3B: a coil held after DONE stayed energized when its interlock dropped,
+// because dispatch (which withdraws it during a move) no longer runs. Outside a
+// move a lost interlock now withdraws both coils, as the HELD path does in one;
+// RestoreOutputs or the next move re-drives them once the interlock is back.
+IF (_exec <> E_ExecState.BUSY) AND NOT Intlk.AllOk AND __ISVALIDREF(_hal) THEN
+    _withdrawn := TRUE;
+    _hal.ExtendOut := FALSE;
+    _hal.RetractOut := FALSE;
 END_IF
 OutImm.ExtendedSensorTag := _extendedSensorTag;
 OutImm.RetractedSensorTag := _retractedSensorTag;
@@ -124,8 +138,8 @@ ELSIF Command = E_CylinderCommand.RETRACT THEN
 ELSE
     permitted := FALSE;                 // no direction commanded: nothing to restore (§5.6)
 END_IF
-IF NOT permitted OR NOT Intlk.AllOk THEN
-    RETURN;
+IF NOT permitted OR NOT Intlk.AllOk OR NOT _restorable THEN
+    RETURN;                             // never undo an abort or a fault (review 3B)
 END_IF
 // Back to what the module itself would drive: a coil reset at the end of its move
 // (ResetOnEndPos/ResetOnTimeout) stays off. A pulsed move in progress takes over
@@ -138,6 +152,7 @@ _hal.RetractOut := (Command = E_CylinderCommand.RETRACT) AND _holdCoil;]]></ST><
       <Declaration><![CDATA[METHOD PROTECTED OnAbort : DINT]]></Declaration>
       <Implementation>
         <ST><![CDATA[OnAbort := SUPER^.OnAbort();            // base first (§3.14.2)
+_restorable := FALSE;
 IF __ISVALIDREF(_hal) THEN
     _hal.ExtendOut := FALSE;
     _hal.RetractOut := FALSE;
@@ -160,6 +175,10 @@ ELSIF NOT _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'CylinderCM', 
     _recipePrepared := FALSE;
     PrepareRecipe := FALSE;
     RETURN;
+END_IF
+// A station edit applies to this cylinder across model changes.
+IF _moveTimeoutOverride <> T#0MS THEN
+    _parCfgStaged.MoveTimeout := _moveTimeoutOverride;
 END_IF
 // §5.6 - a timing combination the type cannot honour is refused here, so it never
 // reaches the scan as behaviour (a move that could never complete, a pulse that
@@ -207,7 +226,11 @@ Intlk.Define(Index := 1, Description := 'std.interlock.areaSafe', Reason := E_Re
 Intlk.Define(Index := 2, Description := 'std.interlock.directionPermitted', Reason := E_Reason.INTERLOCK_DROPPED, Bypassable := FALSE);
 _M_PublishCommand(Value := TO_DINT(E_CylinderCommand.EXTEND), Label := 'std.command.extend');
 _M_PublishCommand(Value := TO_DINT(E_CylinderCommand.RETRACT), Label := 'std.command.retract');
-Setup := PrepareRecipe(Model := InitialModel);
+Setup := M_RegisterConfigDuration(Key := 'cylinder.moveTimeout', Item := 'ParCfg/MoveTimeout',
+    LabelKey := 'std.config.cylinder.moveTimeout', Kind := E_ConfigKind.PAR_CFG,
+    pTarget := ADR(ParCfg.MoveTimeout), MinimumMs := 500, MaximumMs := 10000,
+    RequiresReady := TRUE);
+Setup := PrepareRecipe(Model := InitialModel) AND Setup;
 IF Setup THEN CommitRecipe(); END_IF]]></ST>
       </Implementation>
     </Method>
@@ -301,6 +324,13 @@ IF NOT Intlk.AllOk THEN
     RETURN;
 END_IF
 IF _hal.ExtendedFb AND _hal.RetractedFb THEN
+    // Review 3B: the fault used to leave the commanded coil energized against two
+    // sensors that cannot both be true. Both coils off, as on abort, and the
+    // fault is not undone by RestoreOutputs.
+    _hal.ExtendOut := FALSE;
+    _hal.RetractOut := FALSE;
+    _holdCoil := FALSE;
+    _restorable := FALSE;
     IF _bothSensorsKey <> '' THEN
         _M_FaultIoN(Code := PL_ModuleReasons.CYL_BOTH_SENSORS, Text := _bothSensorsKey,
             IoTag := _bothSensorTags, IoAddress := _bothSensorAddresses);
@@ -322,6 +352,7 @@ CASE _step OF
             MinOutputTime := ParCfg.MinOutputTime);
         _withdrawn := FALSE;
         _holdCoil := TRUE;
+        _restorable := TRUE;
         _M_DriveCoil(Level := TRUE);
         _tMove(IN := FALSE);
         _tSettle(IN := FALSE);
@@ -347,6 +378,7 @@ CASE _step OF
                 _M_DriveCoil(Level := FALSE);
             END_IF
             _drive.M_Reset();
+            _restorable := FALSE;
             IF ext AND (_extendedSensorTag <> '') THEN
                 _M_FaultIoN(Code := PL_ModuleReasons.CYL_NOT_EXTENDED, Text := _extendedTimeoutKey,
                     IoTag := _extendedSensorTag, IoAddress := _extendedSensorAddress);
@@ -439,5 +471,42 @@ IF NOT permitted AND (Report.Count < PL_Fraktal.MAX_RELEASE_REASONS) THEN
 END_IF
 AppendDirectionalRelease := Report.Count;]]></ST></Implementation>
     </Method>
-  </POU>
+      <Method Name="_M_OnConfigWrite" Id="{7dfe7a07-8866-4391-b545-8a2fc2c4fe79}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_OnConfigWrite : BOOL
+VAR_INPUT
+    WriteKey : STRING(160);
+    TextValue : STRING(255);
+END_VAR
+VAR
+    candidateMs : LREAL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_OnConfigWrite := SUPER^._M_OnConfigWrite(WriteKey := WriteKey, TextValue := TextValue);
+IF WriteKey = 'cylinder.moveTimeout' THEN
+    // Use the registry's number parser. It still validates whole milliseconds
+    // and the declared range before storing anything.
+    IF NOT F_TryParseNumber(Text := TextValue, Value => candidateMs) THEN
+        _M_OnConfigWrite := FALSE;
+        RETURN;
+    END_IF
+    _M_OnConfigWrite := _M_OnConfigWrite AND (M_ManualActivePath() = '')
+        AND (candidateMs > TO_LREAL(TIME_TO_UDINT(ParCfg.SettleTime)))
+        AND (candidateMs > TO_LREAL(TIME_TO_UDINT(ParCfg.MinOutputTime)));
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="M_ApplyConfigWrite" Id="{306ab24c-ad20-4e2e-bec6-be664521e979}">
+      <Declaration><![CDATA[METHOD M_ApplyConfigWrite : BOOL
+VAR_INPUT
+    Scope : STRING(255);
+    WriteKey : STRING(160);
+    Revision : UDINT;
+    TextValue : STRING(255);
+    RootReady : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[M_ApplyConfigWrite := SUPER^.M_ApplyConfigWrite(Scope := Scope, WriteKey := WriteKey,
+    Revision := Revision, TextValue := TextValue, RootReady := RootReady);
+IF M_ApplyConfigWrite AND (WriteKey = 'cylinder.moveTimeout') THEN
+    _moveTimeoutOverride := ParCfg.MoveTimeout;
+END_IF]]></ST></Implementation>
+    </Method>
+</POU>
 </TcPlcObject>

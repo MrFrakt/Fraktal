@@ -1,0 +1,748 @@
+// Configuration field calls (NA-TIA). Rendered from Framework/Core/config_fields.scl.in
+// for a station whose Units use the entry calls.
+//
+// A module that registers ParCfg members as configuration makes one call per member
+// in its own code, before FRK_Begin, then one FRK_CfgApply:
+//   "FRK_CfgTime"(Startup := #Startup, Key := 'dwell', Item := 'ParCfg/Dwell', Label := '...',
+//       Revision := 1, Schema := 1, MinimumMs := 0, MaximumMs := 10000, RequiresReady := TRUE,
+//       Core := #Core, Status := #Status, Value := #ParCfg.Dwell,
+//       Stage := #ConfigStageParCfg.Dwell, Default := #ConfigDefaultParCfg.Dwell);
+//   #ConfigApplied := "FRK_CfgApply"(Core := #Core, Status := #Status);
+//   IF #ConfigApplied = 1 THEN #ParCfg := #ConfigStageParCfg;
+//   ELSIF #ConfigApplied = 2 THEN #ParCfg := #ConfigDefaultParCfg; END_IF;
+// The call is both the field's definition and its endpoint. The owning Unit stages a
+// manifest page, a write or a model change in FRK_CfgRoute before its children run
+// (FRK_CfgClaim, in FRK_UnitFrameResolve); every field resolves it in its own
+// module's call; the Unit answers after its children (FRK_CfgCollect, in
+// FRK_UnitFrameConfig). Restore runs at startup without the Unit. A model change takes
+// two scans: every field prepares from the requested model (one failure faults the
+// Unit with RECIPE_INVALID and nothing changes), and the next scan commits the staged
+// records before any command can start. A Unit makes its own field calls after
+// FRK_UnitFrameResolve, so they see the request it staged.
+
+// The action a field call performs this scan. The definition is loaded only when
+// there is one, so an idle field costs a few comparisons.
+FUNCTION "FRK_CfgField" : Int
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Key : String;
+    Item : String;
+    Label : String;
+    Revision : UDInt;
+    Schema : UInt;
+    ValueType : DInt;
+    Storage : DInt;
+    Minimum : LReal;
+    Maximum : LReal;
+    RequiresReady : Bool;
+    ModelScoped : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Index : DInt;
+    Action : Int;
+END_VAR
+BEGIN
+    #FRK_CfgField := 0;
+    #Index := #Core.RegIndex;
+    IF #Index < 1 OR #Index > 16 THEN RETURN; END_IF;
+    #Action := 0;
+    IF #Startup THEN
+        #Action := 1;
+    ELSIF "FRK_Modules".Rows[#Index].ConfigRewrite THEN
+        #Action := 2;
+    ELSIF "FRK_CfgRoute".Owner > 0 AND "FRK_CfgRoute".Kind <> 4 THEN
+        IF "FRK_CfgRoute".Owner = #Index OR "FRK_ModuleServed"(Owner := "FRK_CfgRoute".Owner, Index := #Index) THEN
+            CASE "FRK_CfgRoute".Kind OF
+                1:
+                    // Only model-scoped values are browsed by explicit model index.
+                    IF "FRK_CfgRoute".ModelIndex = 0 OR #ModelScoped THEN #Action := 3; END_IF;
+                2:
+                    IF "FRK_CfgRoute".Request.NameValue = #Key
+                        AND ("FRK_CfgRoute".Request.TargetPath = STRING_TO_WSTRING(#Status.Name)
+                             OR ("FRK_CfgRoute".Request.TargetPath = WSTRING#'' AND #Core.ParentIndex = 0)) THEN
+                        #Action := 4;
+                    END_IF;
+                3:
+                    #Action := 5;
+                ELSE
+                    #Action := 0;
+            END_CASE;
+        END_IF;
+    END_IF;
+    IF #Action = 0 THEN RETURN; END_IF;
+    IF "FRK_ConfigRoot"(RegIndex := #Index) = 0 THEN RETURN; END_IF;
+    "FRK_ConfigScratch".Entry := "FRK_ConfigScratch".Blank;
+    "FRK_ConfigScratch".EnumCount := 0;
+    "FRK_ConfigScratch".Entry.WriteKey := #Key;
+    "FRK_ConfigScratch".Entry.WriteRevision := #Revision;
+    "FRK_ConfigScratch".Entry.Item := STRING_TO_WSTRING(#Item);
+    "FRK_ConfigScratch".Entry.ConfigKind := 0;
+    "FRK_ConfigScratch".Entry.ValueType := #ValueType;
+    "FRK_ConfigScratch".Entry.Writable := TRUE;
+    "FRK_ConfigScratch".Entry.RequiresReady := #RequiresReady;
+    "FRK_ConfigScratch".Entry.ModelScoped := #ModelScoped;
+    "FRK_ConfigScratch".Entry.HasMinimum := #ValueType <> 2;
+    "FRK_ConfigScratch".Entry.HasMaximum := #ValueType <> 2;
+    "FRK_ConfigScratch".Entry.Minimum := #Minimum;
+    "FRK_ConfigScratch".Entry.Maximum := #Maximum;
+    "FRK_ConfigScratch".Entry.LabelKey := #Label;
+    "FRK_ConfigScratch".Storage := #Storage;
+    "FRK_ConfigScratch".Schema := #Schema;
+    "FRK_ConfigScratch".Minimum := #Minimum;
+    "FRK_ConfigScratch".Maximum := #Maximum;
+    "FRK_ConfigScratch".MaxLength := 0;
+    "FRK_ConfigScratch".MinRead := 0;
+    "FRK_ConfigScratch".MinWrite := 0;
+    IF #Action = 1 THEN "FRK_Modules".Rows[#Index].ConfigRestore := TRUE; END_IF;
+    #FRK_CfgField := #Action;
+END_FUNCTION
+
+// Restore one field at startup. Every catalog model gets a stored value (the
+// default when none is stored); TRUE when the active model's value is valid.
+FUNCTION "FRK_CfgFieldRestore" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    DefaultText : WString;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Root : Int;
+    Model : DInt;
+    Count : Int;
+    ActiveCode : String[64];
+    Code : String[64];
+    Stored : Bool;
+END_VAR
+BEGIN
+    #FRK_CfgFieldRestore := FALSE;
+    #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+    IF #Root = 0 THEN RETURN; END_IF;
+    #Count := 1;
+    #ActiveCode := '';
+    IF "FRK_ConfigScratch".Entry.ModelScoped THEN
+        #Count := "FRK_ConfigModelCount"(RootIndex := #Root);
+        #ActiveCode := "FRK_ConfigStore".ActiveModels[#Root];
+    END_IF;
+    FOR #Model := 1 TO #Count DO
+        #Code := '';
+        IF "FRK_ConfigScratch".Entry.ModelScoped THEN
+            #Code := "FRK_ConfigModelCode"(RootIndex := #Root, ModelIndex := DINT_TO_UDINT(#Model));
+        END_IF;
+        IF "FRK_ConfigFind"(Scope := #Status.Name, Key := "FRK_ConfigScratch".Entry.WriteKey, ModelCode := #Code) = 0 THEN
+            #Stored := "FRK_ConfigPut"(Scope := #Status.Name, ModelCode := #Code, Text := #DefaultText, RootIndex := #Root);
+            IF NOT "FRK_ConfigRuntime".Fresh THEN
+                IF #ActiveCode = #Code THEN "FRK_Modules".Rows[#Core.RegIndex].ConfigFail := TRUE; END_IF;
+                "FRK_ConfigLoss"(RootIndex := #Root, Scope := #Status.Name);
+            END_IF;
+        END_IF;
+    END_FOR;
+    #FRK_CfgFieldRestore := "FRK_ConfigGet"(Scope := #Status.Name, ModelCode := #ActiveCode);
+    IF NOT #FRK_CfgFieldRestore THEN "FRK_Modules".Rows[#Core.RegIndex].ConfigFail := TRUE; END_IF;
+END_FUNCTION
+
+// The scan after a failed restore writes every field's default back.
+FUNCTION "FRK_CfgFieldRewrite" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    DefaultText : WString;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Root : Int;
+    ModelIndex : Int;
+    Code : String[64];
+    Stored : Bool;
+END_VAR
+BEGIN
+    #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+    IF #Root = 0 THEN RETURN; END_IF;
+    IF "FRK_ConfigScratch".Entry.ModelScoped THEN
+        FOR #ModelIndex := 1 TO "FRK_ConfigModelCount"(RootIndex := #Root) DO
+            #Code := "FRK_ConfigModelCode"(RootIndex := #Root, ModelIndex := INT_TO_UDINT(#ModelIndex));
+            #Stored := "FRK_ConfigPut"(Scope := #Status.Name, ModelCode := #Code, Text := #DefaultText, RootIndex := #Root);
+        END_FOR;
+    ELSE
+        #Stored := "FRK_ConfigPut"(Scope := #Status.Name, ModelCode := '', Text := #DefaultText, RootIndex := #Root);
+    END_IF;
+END_FUNCTION
+
+// Append one manifest entry with the value text the typed call left in the scratch.
+FUNCTION "FRK_CfgFieldEmit" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Code : String[64];
+    Ok : Bool;
+END_VAR
+BEGIN
+    "FRK_ConfigScratch".Entry.Scope := STRING_TO_WSTRING(#Status.Name);
+    "FRK_ConfigScratch".Entry.ReadLevel := "FRK_DataLevel"(Access := "FRK_CfgRoute".Access, ClassId := "FRK_ConfigScratch".Entry.ClassId, Minimum := "FRK_ConfigScratch".MinRead, ForWrite := FALSE);
+    "FRK_ConfigScratch".Entry.WriteLevel := "FRK_DataLevel"(Access := "FRK_CfgRoute".Access, ClassId := "FRK_ConfigScratch".Entry.ClassId, Minimum := "FRK_ConfigScratch".MinWrite, ForWrite := TRUE);
+    "FRK_ConfigScratch".Entry.Readable := "FRK_CfgRoute".Access.CurrentLevel >= "FRK_ConfigScratch".Entry.ReadLevel;
+    IF "FRK_CfgRoute".ModelIndex <> 0 THEN
+        // Another model's stored value; editing it needs no readiness.
+        #Code := "FRK_ConfigModelCode"(RootIndex := "FRK_CfgRoute".Root, ModelIndex := "FRK_CfgRoute".ModelIndex);
+        "FRK_ConfigScratch".Entry.RequiresReady := "FRK_ConfigScratch".Entry.RequiresReady AND #Code = "FRK_ConfigStore".ActiveModels["FRK_CfgRoute".Root];
+        #Ok := "FRK_ConfigGet"(Scope := #Status.Name, ModelCode := #Code);
+        IF NOT #Ok THEN "FRK_ConfigScratch".Entry.Readable := FALSE; END_IF;
+    END_IF;
+    IF NOT "FRK_ConfigScratch".Entry.Readable THEN "FRK_ConfigScratch".Entry.ValueText := WSTRING#''; END_IF;
+    "FRK_ConfigAppendEntry"(Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+END_FUNCTION
+
+// Store a staged write for this field. TRUE: the value belongs to the active model,
+// so the typed call takes it into the live record.
+FUNCTION "FRK_CfgFieldWrite" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Code : String[64];
+    Inactive : Bool;
+    Ok : Bool;
+END_VAR
+BEGIN
+    #FRK_CfgFieldWrite := FALSE;
+    "FRK_CfgRoute".Matched := TRUE;
+    "FRK_ConfigScratch".CommittedScope := #Status.Name;
+    IF DINT_TO_UDINT("FRK_CfgRoute".Request.IntValue) <> "FRK_ConfigScratch".Entry.WriteRevision THEN RETURN; END_IF;
+    IF NOT "FRK_ConfigDataAllowed"(Access := "FRK_CfgRoute".Access, ForWrite := TRUE, Scope := #Status.Name) THEN
+        "FRK_ConfigScratch".RejectDescription := WSTRING#'std.error.accessDenied';
+        "FRK_ConfigScratch".RejectReason := 2002;
+        RETURN;
+    END_IF;
+    #Code := '';
+    #Inactive := FALSE;
+    IF "FRK_ConfigScratch".Entry.ModelScoped THEN
+        IF "FRK_CfgRoute".Request.DurationMs > INT_TO_UDINT("FRK_ConfigModelCount"(RootIndex := "FRK_CfgRoute".Root)) THEN RETURN; END_IF;
+        #Code := "FRK_ConfigModelCode"(RootIndex := "FRK_CfgRoute".Root, ModelIndex := "FRK_CfgRoute".Request.DurationMs);
+        #Inactive := #Code <> "FRK_ConfigStore".ActiveModels["FRK_CfgRoute".Root];
+    ELSIF "FRK_CfgRoute".Request.DurationMs <> 0 THEN
+        RETURN;
+    END_IF;
+    IF "FRK_ConfigScratch".Entry.RequiresReady AND NOT #Inactive AND NOT "FRK_CfgRoute".Ready THEN
+        "FRK_ConfigScratch".RejectDescription := WSTRING#'std.release.unitNotReady';
+        "FRK_ConfigScratch".RejectReason := 2002;
+        RETURN;
+    END_IF;
+    // A field call offers no capture.
+    IF "FRK_CfgRoute".Request.Kind = 27 THEN RETURN; END_IF;
+    #Ok := "FRK_ConfigPut"(Scope := #Status.Name, ModelCode := #Code, Text := "FRK_CfgRoute".Request.TextValue, RootIndex := "FRK_CfgRoute".Root);
+    IF NOT #Ok THEN RETURN; END_IF;
+    "FRK_ConfigScratch".CommittedText := "FRK_CfgRoute".Request.TextValue;
+    "FRK_CfgRoute".Ok := TRUE;
+    #FRK_CfgFieldWrite := NOT #Inactive;
+END_FUNCTION
+
+// Prepare one field from the requested model. TRUE: the typed call stages the value.
+FUNCTION "FRK_CfgFieldPrepare" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+BEGIN
+    "FRK_Modules".Rows[#Core.RegIndex].ConfigPrepared := TRUE;
+    #FRK_CfgFieldPrepare := FALSE;
+    IF NOT "FRK_ConfigScratch".Entry.ModelScoped THEN RETURN; END_IF;
+    #FRK_CfgFieldPrepare := "FRK_ConfigGet"(Scope := #Status.Name, ModelCode := "FRK_CfgRoute".Model);
+    IF NOT #FRK_CfgFieldPrepare AND "FRK_CfgRoute".Ok THEN
+        // The first field that cannot prepare names the rejection.
+        "FRK_CfgRoute".Ok := FALSE;
+        "FRK_CfgRoute".RejectScope := #Status.Name;
+        "FRK_CfgRoute".RejectKey := "FRK_ConfigScratch".Entry.WriteKey;
+    END_IF;
+END_FUNCTION
+
+// A TIME member, stored as milliseconds.
+FUNCTION "FRK_CfgTime" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Key : String;
+    Item : String;
+    Label : String;
+    Revision : UDInt;
+    Schema : UInt;
+    MinimumMs : DInt;
+    MaximumMs : DInt;
+    RequiresReady : Bool;
+    ModelScoped : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Value : Time;
+    Stage : Time;
+    Default : Time;
+END_VAR
+VAR_TEMP
+    Action : Int;
+END_VAR
+BEGIN
+    #Action := "FRK_CfgField"(Startup := #Startup, Key := #Key, Item := #Item, Label := #Label, Revision := #Revision, Schema := #Schema,
+        ValueType := 3, Storage := 7, Minimum := DINT_TO_LREAL(#MinimumMs),
+        Maximum := DINT_TO_LREAL(#MaximumMs), RequiresReady := #RequiresReady, ModelScoped := #ModelScoped, Core := #Core, Status := #Status);
+    CASE #Action OF
+        1:
+            IF "FRK_CfgFieldRestore"(DefaultText := DINT_TO_WSTRING(TIME_TO_DINT(#Default)), Core := #Core, Status := #Status) THEN
+                #Stage := DINT_TO_TIME(LINT_TO_DINT("FRK_ConfigScratch".Value.Number));
+            ELSE
+                #Stage := #Default;
+            END_IF;
+        2:
+            "FRK_CfgFieldRewrite"(DefaultText := DINT_TO_WSTRING(TIME_TO_DINT(#Default)), Core := #Core, Status := #Status);
+        3:
+            "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(TIME_TO_DINT(#Value));
+            "FRK_CfgFieldEmit"(Status := #Status);
+        4:
+            IF "FRK_CfgFieldWrite"(Status := #Status) THEN
+                #Value := DINT_TO_TIME(LINT_TO_DINT("FRK_ConfigScratch".Value.Number));
+            END_IF;
+        5:
+            #Stage := #Value;
+            IF "FRK_CfgFieldPrepare"(Core := #Core, Status := #Status) THEN
+                #Stage := DINT_TO_TIME(LINT_TO_DINT("FRK_ConfigScratch".Value.Number));
+            END_IF;
+        ELSE
+            RETURN;
+    END_CASE;
+END_FUNCTION
+
+// A DINT member.
+FUNCTION "FRK_CfgDInt" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Key : String;
+    Item : String;
+    Label : String;
+    Revision : UDInt;
+    Schema : UInt;
+    Minimum : DInt;
+    Maximum : DInt;
+    RequiresReady : Bool;
+    ModelScoped : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Value : DInt;
+    Stage : DInt;
+    Default : DInt;
+END_VAR
+VAR_TEMP
+    Action : Int;
+END_VAR
+BEGIN
+    #Action := "FRK_CfgField"(Startup := #Startup, Key := #Key, Item := #Item, Label := #Label, Revision := #Revision, Schema := #Schema,
+        ValueType := 0, Storage := 3, Minimum := DINT_TO_LREAL(#Minimum),
+        Maximum := DINT_TO_LREAL(#Maximum), RequiresReady := #RequiresReady, ModelScoped := #ModelScoped, Core := #Core, Status := #Status);
+    CASE #Action OF
+        1:
+            IF "FRK_CfgFieldRestore"(DefaultText := DINT_TO_WSTRING(#Default), Core := #Core, Status := #Status) THEN
+                #Stage := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+            ELSE
+                #Stage := #Default;
+            END_IF;
+        2:
+            "FRK_CfgFieldRewrite"(DefaultText := DINT_TO_WSTRING(#Default), Core := #Core, Status := #Status);
+        3:
+            "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Value);
+            "FRK_CfgFieldEmit"(Status := #Status);
+        4:
+            IF "FRK_CfgFieldWrite"(Status := #Status) THEN
+                #Value := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+            END_IF;
+        5:
+            #Stage := #Value;
+            IF "FRK_CfgFieldPrepare"(Core := #Core, Status := #Status) THEN
+                #Stage := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+            END_IF;
+        ELSE
+            RETURN;
+    END_CASE;
+END_FUNCTION
+
+// A BOOL member, stored as 'true' or 'false'.
+FUNCTION "FRK_CfgBool" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Key : String;
+    Item : String;
+    Label : String;
+    Revision : UDInt;
+    Schema : UInt;
+    RequiresReady : Bool;
+    ModelScoped : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Value : Bool;
+    Stage : Bool;
+    Default : Bool;
+END_VAR
+VAR_TEMP
+    Action : Int;
+    Text : WString[8];
+END_VAR
+BEGIN
+    #Action := "FRK_CfgField"(Startup := #Startup, Key := #Key, Item := #Item, Label := #Label, Revision := #Revision, Schema := #Schema,
+        ValueType := 2, Storage := 1, Minimum := 0.0,
+        Maximum := 0.0, RequiresReady := #RequiresReady, ModelScoped := #ModelScoped, Core := #Core, Status := #Status);
+    IF #Action = 0 THEN RETURN; END_IF;
+    IF #Default THEN #Text := WSTRING#'true'; ELSE #Text := WSTRING#'false'; END_IF;
+    CASE #Action OF
+        1:
+            IF "FRK_CfgFieldRestore"(DefaultText := #Text, Core := #Core, Status := #Status) THEN
+                #Stage := "FRK_ConfigScratch".Value.Flag;
+            ELSE
+                #Stage := #Default;
+            END_IF;
+        2:
+            "FRK_CfgFieldRewrite"(DefaultText := #Text, Core := #Core, Status := #Status);
+        3:
+            IF #Value THEN "FRK_ConfigScratch".Entry.ValueText := WSTRING#'true'; ELSE "FRK_ConfigScratch".Entry.ValueText := WSTRING#'false'; END_IF;
+            "FRK_CfgFieldEmit"(Status := #Status);
+        4:
+            IF "FRK_CfgFieldWrite"(Status := #Status) THEN
+                #Value := "FRK_ConfigScratch".Value.Flag;
+            END_IF;
+        5:
+            #Stage := #Value;
+            IF "FRK_CfgFieldPrepare"(Core := #Core, Status := #Status) THEN
+                #Stage := "FRK_ConfigScratch".Value.Flag;
+            END_IF;
+        ELSE
+            RETURN;
+    END_CASE;
+END_FUNCTION
+
+// After a module's field calls: what its live record takes this scan.
+// 0 nothing; 1 the staged record (restored or committed); 2 the type defaults
+// (restore failed: the loss is annunciated and the defaults are written back).
+FUNCTION "FRK_CfgApply" : Int
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Index : DInt;
+END_VAR
+BEGIN
+    #FRK_CfgApply := 0;
+    #Index := #Core.RegIndex;
+    IF #Index < 1 OR #Index > 16 THEN RETURN; END_IF;
+    IF "FRK_Modules".Rows[#Index].ConfigRestore THEN
+        "FRK_Modules".Rows[#Index].ConfigRestore := FALSE;
+        IF "FRK_Modules".Rows[#Index].ConfigFail THEN
+            "FRK_Modules".Rows[#Index].ConfigFail := FALSE;
+            "FRK_Modules".Rows[#Index].ConfigRewrite := TRUE;
+            "FRK_ConfigLoss"(RootIndex := "FRK_ConfigRoot"(RegIndex := #Index), Scope := #Status.Name);
+            #FRK_CfgApply := 2;
+        ELSE
+            #FRK_CfgApply := 1;
+        END_IF;
+        RETURN;
+    END_IF;
+    IF "FRK_Modules".Rows[#Index].ConfigRewrite THEN
+        "FRK_Modules".Rows[#Index].ConfigRewrite := FALSE;
+        RETURN;
+    END_IF;
+    IF "FRK_CfgRoute".Kind = 4 AND "FRK_Modules".Rows[#Index].ConfigPrepared THEN
+        IF "FRK_CfgRoute".Owner = #Index OR "FRK_ModuleServed"(Owner := "FRK_CfgRoute".Owner, Index := #Index) THEN
+            "FRK_Modules".Rows[#Index].ConfigPrepared := FALSE;
+            #FRK_CfgApply := 1;
+        END_IF;
+    END_IF;
+END_FUNCTION
+
+// Unit side, in FRK_UnitFrameBegin: the model catalog and the configuration status
+// of this root. A lost image blocks Start until it is acknowledged when the policy
+// says so.
+FUNCTION "FRK_CfgUnitBegin" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    Access : "FRK_Access";
+    AlarmLog : "FRK_AlarmLog";
+    ConfigPersist : "ST_ConfigPersistStatus";
+    Model : "ST_ModelId";
+    AvailableModelCount : Int;
+    AvailableModels : Array[1..4] of "ST_ModelId";
+END_VAR
+VAR_TEMP
+    Root : Int;
+    Index : DInt;
+END_VAR
+BEGIN
+    #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+    IF #Core.ParentIndex = 0 THEN #AvailableModelCount := "FRK_ConfigModelCount"(RootIndex := #Root); ELSE #AvailableModelCount := 0; END_IF;
+    FOR #Index := 1 TO 4 DO
+        #AvailableModels[#Index].ModelCode := '';
+        IF #Index <= #AvailableModelCount THEN #AvailableModels[#Index].ModelCode := "FRK_ConfigModelCode"(RootIndex := #Root, ModelIndex := DINT_TO_UDINT(#Index)); END_IF;
+    END_FOR;
+    IF #Root > 0 THEN
+        #Model.ModelCode := "FRK_ConfigStore".ActiveModels[#Root];
+        // A loss found at boot, before any root was registered, is named here.
+        IF "FRK_ConfigStore".Lost[#Root] AND "FRK_ConfigStore".LostPath[#Root] = '' THEN "FRK_ConfigStore".LostPath[#Root] := #Status.Name; END_IF;
+    END_IF;
+    "FRK_ConfigStatus"(RootIndex := #Root, Scope := #Status.Name, PolicyLost := #Access.PolicyLost, UsersLost := "FRK_AccessStorage".UsersLost, Persist := #ConfigPersist, AlarmLog := #AlarmLog);
+    #Unit.ConfigEnabled := #Core.ParentIndex = 0 AND #Root > 0;
+    #Unit.ModelEnabled := #AvailableModelCount > 0;
+    #Unit.ConfigBlocked := #ConfigPersist.RestoreLost AND NOT #ConfigPersist.RestoreAcknowledged
+        AND #ConfigPersist.RestorePolicy = 1;
+END_FUNCTION
+
+// Unit side, in FRK_UnitFrameResolve, before the children: stage a manifest page, a
+// write, a model change or the commit of a prepared one. A loss acknowledgement is
+// answered here.
+FUNCTION "FRK_CfgClaim" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    ConfigRev : UDInt;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    ModePolicy : Array[0..6] of "ST_ModePolicy";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    Model : "ST_ModelId";
+    SupportedModes : Array[0..6] of Bool;
+END_VAR
+VAR_TEMP
+    Root : Int;
+    Count : Int;
+    Index : DInt;
+    Code : String[64];
+    Desired : String[64];
+    Config : Bool;
+END_VAR
+BEGIN
+    "FRK_CfgRoute".Owner := 0;
+    "FRK_CfgRoute".Kind := 0;
+    "FRK_ConfigScratch".AccessRejected := FALSE;
+    #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+    IF #Core.ParentIndex <> 0 OR #Root = 0 THEN RETURN; END_IF;
+    #Model.ModelCode := "FRK_ConfigStore".ActiveModels[#Root];
+    #Count := "FRK_ConfigModelCount"(RootIndex := #Root);
+    "FRK_CfgRoute".Root := #Root;
+    "FRK_CfgRoute".Matched := FALSE;
+    "FRK_CfgRoute".Ok := FALSE;
+    "FRK_CfgRoute".ModelIndex := 0;
+    #Config := #Unit.RequestPending AND (#Unit.Request.Kind = 23
+        OR #Unit.Request.Kind = 19 OR #Unit.Request.Kind = 27
+        OR #Unit.Request.Kind = 4 OR #Unit.Request.Kind = 31);
+    IF "FRK_ConfigRuntime".CommitPending[#Root] THEN
+        // The model change accepted last scan; its staged records are committed now.
+        "FRK_ConfigRuntime".CommitPending[#Root] := FALSE;
+        "FRK_CfgRoute".Owner := #Core.RegIndex;
+        "FRK_CfgRoute".Kind := 4;
+        "FRK_CfgRoute".Model := "FRK_ConfigRuntime".CommitModel[#Root];
+        IF #Config THEN
+            #HmiResponse.Accepted := FALSE;
+            #HmiResponse.Diagnostic := WSTRING#'std.error.hmiRequestRejected';
+        END_IF;
+        RETURN;
+    END_IF;
+    IF NOT #Config THEN RETURN; END_IF;
+    #HmiResponse.Report.Count := 0;
+    #HmiResponse.Report.Released := TRUE;
+    #HmiResponse.Diagnostic := WSTRING#'';
+    "FRK_CfgRoute".Request := #Unit.Request;
+    "FRK_CfgRoute".Access := #Access;
+    "FRK_CfgRoute".Ready := #Core.Exec = 0 AND NOT #Unit.ModePending AND NOT #Unit.Clearing
+        AND "FRK_DescendantsReady"(OwnerIndex := #Core.RegIndex);
+    CASE #Unit.Request.Kind OF
+        23:
+            #HmiResponse.Accepted := FALSE;
+            #HmiResponse.Diagnostic := WSTRING#'std.error.modelNotAvailable';
+            "FRK_ConfigBegin"(Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page, PageIndex := #Unit.Request.IntValue, Revision := #ConfigRev);
+            IF #Unit.Request.DurationMs <= INT_TO_UDINT(#Count) AND #Unit.Request.IntValue >= 0 AND #Unit.Request.IntValue <= 32767 THEN
+                "FRK_CfgRoute".Owner := #Core.RegIndex;
+                "FRK_CfgRoute".Kind := 1;
+                "FRK_CfgRoute".ModelIndex := #Unit.Request.DurationMs;
+                IF #Unit.Request.DurationMs = 0 THEN
+                    "FRK_ConfigUnit"(Scope := #Status.Name, Policy := #ModePolicy, ModelCount := #Count, ReadLevel := #Access.Policy.Required[0],
+                        Readable := #Access.CurrentLevel >= #Access.Policy.Required[0], Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+                    "FRK_EngineeringManifest"(Scope := #Status.Name, Access := #Access, Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+                    FOR #Index := 1 TO #Count DO
+                        "FRK_CfgModelEntry"(Scope := #Status.Name, Index := #Index, Code := "FRK_ConfigModelCode"(RootIndex := #Root, ModelIndex := DINT_TO_UDINT(#Index)), Access := #Access);
+                    END_FOR;
+                END_IF;
+            END_IF;
+        19, 27:
+            #HmiResponse.Accepted := FALSE;
+            #HmiResponse.Report.Count := 0;
+            #HmiResponse.Report.Released := TRUE;
+            "FRK_ConfigScratch".RejectDescription := WSTRING#'std.error.recipeSchemaInvalid';
+            "FRK_ConfigScratch".RejectReason := 2004;
+            "FRK_ConfigScratch".CommittedScope := #Status.Name;
+            "FRK_ConfigScratch".CommittedText := WSTRING#'';
+            "FRK_CfgRoute".Owner := #Core.RegIndex;
+            "FRK_CfgRoute".Kind := 2;
+        4:
+            #HmiResponse.Accepted := FALSE;
+            #HmiResponse.Diagnostic := WSTRING#'std.error.modelNotAvailable';
+            #Desired := '';
+            FOR #Index := 1 TO #Count DO
+                #Code := "FRK_ConfigModelCode"(RootIndex := #Root, ModelIndex := DINT_TO_UDINT(#Index));
+                IF #Unit.Request.TextValue = STRING_TO_WSTRING(#Code) THEN #Desired := #Code; END_IF;
+            END_FOR;
+            "FRK_UnitRelease"(Core := #Core, Unit := #Unit, Status := #Status, Policy := #ModePolicy, Access := #Access, Supported := #SupportedModes,
+                Report := #HmiResponse.Report, Gate := 3, Desired := -1, Trusted := FALSE);
+            IF NOT #HmiResponse.Report.Released THEN
+                #HmiResponse.Diagnostic := WSTRING#'std.error.hmiRequestRejected';
+            ELSIF #Desired <> '' THEN
+                "FRK_CfgRoute".Owner := #Core.RegIndex;
+                "FRK_CfgRoute".Kind := 3;
+                "FRK_CfgRoute".Model := #Desired;
+                "FRK_CfgRoute".Ok := TRUE;
+                "FRK_CfgRoute".RejectScope := '';
+                "FRK_CfgRoute".RejectKey := '';
+            END_IF;
+        31:
+            #HmiResponse.Accepted := #Access.CurrentLevel >= 3;
+            IF NOT #HmiResponse.Accepted THEN
+                #HmiResponse.Diagnostic := WSTRING#'std.error.configRestoreAckRefused';
+            END_IF;
+        ELSE
+            RETURN;
+    END_CASE;
+END_FUNCTION
+
+// One model of the catalog, as the manifest lists it.
+FUNCTION "FRK_CfgModelEntry" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Scope : String;
+    Index : DInt;
+    Code : String;
+    Access : "FRK_Access";
+END_VAR
+VAR_TEMP
+    IndexText : String[16];
+    Item : String[64];
+END_VAR
+BEGIN
+    #IndexText := DINT_TO_STRING(#Index);
+    IF #IndexText[1] = '+' THEN #IndexText := DELETE(IN := #IndexText, L := 1, P := 1); END_IF;
+    #Item := CONCAT(IN1 := 'AvailableModels/AvailableModels[', IN2 := #IndexText);
+    #Item := CONCAT(IN1 := #Item, IN2 := ']/ModelCode');
+    "FRK_ConfigAppend"(Scope := #Scope, Item := #Item, ValueText := STRING_TO_WSTRING(#Code), ValueType := 1,
+        ReadLevel := #Access.Policy.Required[0], Readable := #Access.CurrentLevel >= #Access.Policy.Required[0],
+        Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+END_FUNCTION
+
+// Unit side, in FRK_UnitFrameConfig, after the children: answer the staged request.
+FUNCTION "FRK_CfgCollect" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    AlarmLog : "FRK_AlarmLog";
+    ConfigPersist : "ST_ConfigPersistStatus";
+    ConfigCursor : "FRK_ConfigCursor";
+    ConfigRev : UDInt;
+    Model : "ST_ModelId";
+END_VAR
+VAR_TEMP
+    Root : Int;
+END_VAR
+BEGIN
+    #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+    IF "FRK_CfgRoute".Owner = #Core.RegIndex AND #Core.RegIndex > 0 AND #Root > 0 THEN
+        CASE "FRK_CfgRoute".Kind OF
+            1:
+                // Command catalogs follow the field values, in registry order.
+                IF "FRK_CfgRoute".ModelIndex = 0 THEN
+                    "FRK_ConfigServed"(Owner := #Core.RegIndex, ReadLevel := #Access.Policy.Required[0], Readable := #Access.CurrentLevel >= #Access.Policy.Required[0],
+                        Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+                END_IF;
+                "FRK_ConfigFinish"(Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+                #ConfigCursor := "FRK_CfgRoute".Cursor;
+                #HmiResponse.ConfigPage := "FRK_CfgRoute".Page;
+                #HmiResponse.Accepted := TRUE;
+                #HmiResponse.Diagnostic := WSTRING#'';
+            2:
+                #HmiResponse.Accepted := "FRK_CfgRoute".Matched AND "FRK_CfgRoute".Ok;
+                IF #HmiResponse.Accepted THEN
+                    "FRK_ConfigWriteAudit"(Scope := "FRK_ConfigScratch".CommittedScope, Key := #Unit.Request.NameValue, Value := "FRK_ConfigScratch".CommittedText,
+                        Captured := FALSE, User := #Unit.RequestUser, AlarmLog := #AlarmLog);
+                    #ConfigRev := "FRK_ConfigRevision"(Previous := #ConfigRev);
+                    #HmiResponse.Diagnostic := WSTRING#'';
+                    #ConfigPersist.LastRejectScope := '';
+                    #ConfigPersist.LastRejectKey := '';
+                ELSE
+                    #ConfigPersist.LastRejectScope := "FRK_ConfigScratch".CommittedScope;
+                    #ConfigPersist.LastRejectKey := #Unit.Request.NameValue;
+                    #HmiResponse.Diagnostic := "FRK_ConfigScratch".RejectDescription;
+                    "FRK_ReleaseReason"(Report := #HmiResponse.Report, Description := #HmiResponse.Diagnostic, Reason := "FRK_ConfigScratch".RejectReason,
+                        Path := STRING_TO_WSTRING("FRK_ConfigScratch".CommittedScope), Kind := 4);
+                END_IF;
+            3:
+                IF "FRK_CfgRoute".Ok THEN
+                    // The next scan commits the staged records, before any command can start.
+                    "FRK_ConfigRuntime".CommitPending[#Root] := TRUE;
+                    "FRK_ConfigRuntime".CommitModel[#Root] := "FRK_CfgRoute".Model;
+                    #HmiResponse.Accepted := TRUE;
+                    #HmiResponse.Diagnostic := WSTRING#'';
+                ELSE
+                    #ConfigPersist.LastRejectScope := "FRK_CfgRoute".RejectScope;
+                    #ConfigPersist.LastRejectKey := "FRK_CfgRoute".RejectKey;
+                    #HmiResponse.Diagnostic := WSTRING#'std.error.recipeSchemaInvalid';
+                    "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 2004, Description := #HmiResponse.Diagnostic);
+                    #Status.Diagnostic.SourcePath := STRING_TO_WSTRING("FRK_CfgRoute".RejectScope);
+                END_IF;
+            4:
+                "FRK_ConfigSetActiveModel"(RootIndex := #Root, ModelCode := "FRK_CfgRoute".Model);
+                #Model.ModelCode := "FRK_CfgRoute".Model;
+                #ConfigRev := "FRK_ConfigRevision"(Previous := #ConfigRev);
+            ELSE
+                ;
+        END_CASE;
+    END_IF;
+    "FRK_CfgRoute".Owner := 0;
+    "FRK_CfgRoute".Kind := 0;
+    "FRK_ConfigAccessRefusal"(Unit := #Unit, Access := #Access, Response := #HmiResponse, Persist := #ConfigPersist, AlarmLog := #AlarmLog);
+    "FRK_ConfigStatus"(RootIndex := #Root, Scope := #Status.Name, PolicyLost := #Access.PolicyLost, UsersLost := "FRK_AccessStorage".UsersLost,
+        Persist := #ConfigPersist, AlarmLog := #AlarmLog);
+END_FUNCTION

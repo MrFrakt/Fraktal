@@ -94,6 +94,7 @@ VAR
     _capAsked    : BOOL;          // CAP was sent on this session
     _capPend     : BOOL;          // the outstanding request is CAP
     _due         : DWORD;         // STA field 17: 1 = brake test due, 2 = safe reference due
+    _wireCmd     : STRING(16);    // keyword of the request on the wire; '' = none
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Cyclic();]]></ST>
@@ -129,6 +130,7 @@ METHOD Cyclic : BOOL
 VAR
     evt : E_AsciiLinkEvent;
     i   : INT;
+    noPose : ST_RobotPose;
 END_VAR]]></Declaration>
         <Implementation>
           <ST><![CDATA[_link.Terminator := ParCfg.Terminator;
@@ -143,11 +145,14 @@ CASE evt OF
         LastResponse := _link.LastResponse;
         _M_OnResponse(Response := _link.Response);
     E_AsciiLinkEvent.TIMEOUT:
-        IF _statusPend THEN
+        // Judged by what was actually on the wire, not by flags a stray reply
+        // may have left behind: a command's timeout must never pass as the
+        // poll's or CAP's, or the command waits for ever without a reason.
+        IF _wireCmd = 'STA' THEN
             // An unanswered heartbeat is not a fault by itself: it stays PENDING,
             // and the base declares the link lost only after LinkTimeout (§3.15.2).
             _statusPend := FALSE;
-        ELSIF _capPend THEN
+        ELSIF _wireCmd = 'CAP' THEN
             // An unanswered CAP leaves the set unreported. It is not a robot
             // request, so it leaves no reason behind (I.3 LastResult).
             _capPend := FALSE;
@@ -158,7 +163,9 @@ CASE evt OF
             _lastResult.Description := 'std.error.deviceResponseTimeout';
             _lastResult.SourcePath  := Name;
             _busy := FALSE;
+            _M_PurgeQueue();
         END_IF
+        _wireCmd := '';
     E_AsciiLinkEvent.OVERFLOW:
         _M_Lost(Reason := E_Reason.DEVICE_PROTOCOL_ERROR, Text := 'std.error.deviceResponseOverflow');
     E_AsciiLinkEvent.CHANNEL_FAULT:
@@ -173,14 +180,19 @@ END_IF
 // The oldest waiting request goes out the moment the slot frees - before the
 // heartbeat can take it again.
 IF (_queued > 0) AND Linked AND NOT _link.Pending THEN
-    IF _link.M_Send(Text := _queue[1]) THEN
+    IF _M_Send(Text := _queue[1]) THEN
         _statusPend := FALSE;
+        _queue[1] := _queue[2];
+        _queued := _queued - 1;
     ELSE
+        // The send failed: what waits behind it depended on it, exactly as after
+        // an ERR or a timeout (a MOV must not follow a SPD that never went out).
         _lastResult := _M_MakeLinkDiag();
         _busy := FALSE;
+        _queue[1] := _queue[2];
+        _queued := _queued - 1;
+        _M_PurgeQueue();
     END_IF
-    _queue[1] := _queue[2];
-    _queued := _queued - 1;
 END_IF
 Cyclic := SUPER^.Cyclic();
 // Ask once per session what the controller offers. Housekeeping like the poll,
@@ -188,7 +200,7 @@ Cyclic := SUPER^.Cyclic();
 // for a free slot rather than queueing ahead of a command.
 IF Linked AND NOT _capAsked AND NOT _link.Pending AND (_queued = 0) THEN
     _capAsked := TRUE;
-    _capPend  := _link.M_Send(Text := 'CAP');
+    _capPend  := _M_Send(Text := 'CAP');
     IF _capPend THEN
         _statusPend := FALSE;
     END_IF
@@ -203,6 +215,8 @@ IF NOT Linked THEN
     _area       := 0;
     _resumable  := FALSE;
     _power      := FALSE;
+    _pose       := noPose;   // no pose is known; a stale one reads as where the arm is
+    _pathIdx    := -1;       // no path progress is known either
     _queued     := 0;
     _due        := 0;
     _caps.Reported := FALSE;   // asked again on the next session
@@ -226,6 +240,7 @@ _M_Open := _link.M_Open(Host := ParCfg.Host, Port := ParCfg.Port);]]></ST>
         <Declaration><![CDATA[METHOD PROTECTED _M_Close : BOOL]]></Declaration>
         <Implementation>
           <ST><![CDATA[_link.M_Close();
+_wireCmd := '';
 _statusPend := FALSE;
 _queued := 0;
 _capPend := FALSE;
@@ -245,7 +260,7 @@ IF _link.Pending THEN
     _M_HbStart := TRUE;
     RETURN;
 END_IF
-_M_HbStart := _link.M_Send(Text := _M_StatusRequest());
+_M_HbStart := _M_Send(Text := _M_StatusRequest());
 _statusPend := _M_HbStart;]]></ST>
         </Implementation>
       </Method>
@@ -254,9 +269,16 @@ _statusPend := _M_HbStart;]]></ST>
         <Implementation>
           <ST><![CDATA[IF _hbReply THEN
     _M_HbPoll := E_HbResult.OK;
-ELSE
-    _M_HbPoll := E_HbResult.PENDING;   // silence is judged by LinkTimeout in the base
-END_IF]]></ST>
+    RETURN;
+END_IF
+// Nothing is answering this beat any more: its STA timed out, or the command reply
+// it waited for never came. Ask again as soon as the slot is free. Waiting on a
+// reply that can no longer arrive held the beat PENDING until LinkTimeout dropped
+// a controller that was answering every later request.
+IF NOT _link.Pending AND (_queued = 0) THEN
+    _statusPend := _M_Send(Text := _M_StatusRequest());
+END_IF
+_M_HbPoll := E_HbResult.PENDING;   // silence is judged by LinkTimeout in the base]]></ST>
         </Implementation>
       </Method>
       <Method Name="_M_OnResponse" Id="{eb7e03b9-de4a-4d32-a586-eb95e27bab48}">
@@ -278,6 +300,21 @@ _hbReply := TRUE;
 _cmd  := _M_Field(Response, 1);
 _stat := _M_Field(Response, 2);
 
+// A reply to anything but the request on the wire is stray - a late answer to a
+// request that already timed out. It proves the controller alive and nothing else:
+// taken as the current request's, a late MOV,OK would accept a SPD, a late STA would
+// publish a status from before the command, and a CAP flag would stay set.
+IF _cmd <> _wireCmd THEN
+    // The link took that line as the reply and freed the slot. The request on the
+    // wire is still unanswered: re-arm it, so it still times out and nothing else
+    // is sent before its own reply (review H1).
+    IF _wireCmd <> '' THEN
+        _link.M_Rearm();
+    END_IF
+    RETURN;
+END_IF
+_wireCmd := '';
+
 IF _cmd = 'CAP' THEN
     // CAP,OK,<commands>,<jogAxes>,<userSignals>. A refusal - a server that
     // predates the question - leaves the set unreported: nothing is filtered,
@@ -293,21 +330,22 @@ IF _cmd = 'CAP' THEN
     RETURN;
 END_IF
 
-IF _stat = 'ERR' THEN
-    // The controller refused or faulted. Carry ITS message verbatim rather than a
-    // paraphrase - a service technician needs the robot's own text (S8.2). The
-    // robot CM adopts it from LastResult as its first-out.
-    _ctrlMsg := _M_MakeCtrlDiag(Code := _M_Field(Response, 3),
-                                Text := _M_Field(Response, 4));
-    _lastResult := _ctrlMsg;
-    _busy := FALSE;
-    _statusPend := FALSE;
-    RETURN;
-END_IF
-
 IF _cmd = 'STA' THEN
-    // STA,OK,<busy>,<ref>,<mode>,<area>,<prot>,<resumable>,<x>,<y>,<z>,<rx>,<ry>,<rz>
-    _busy       := (_M_Field(Response, 3) = '1');
+    // STA,OK,<busy>,... only. A status reply that is not OK carries no status:
+    // reading its fields would publish zeros (not busy, not referenced, mode
+    // UNKNOWN) as if the controller had reported them, and an STA error is the
+    // poll's, never the command's - it must not become the command's first-out.
+    _statusPend := FALSE;
+    IF _stat <> 'OK' THEN
+        RETURN;
+    END_IF
+    // A status that left the controller BEFORE a waiting request was sent says
+    // nothing about that request: with SPD/MOV queued behind the poll, its
+    // <busy> = 0 is the arm before the move, and taking it cleared MotionBusy
+    // so the robot CM completed a move the controller had not yet received.
+    IF _queued = 0 THEN
+        _busy := (_M_Field(Response, 3) = '1');
+    END_IF
     _referenced := (_M_Field(Response, 4) = '1');
     _mode       := _M_ToMode(_M_Field(Response, 5));
     _area       := DINT_TO_DWORD(STRING_TO_DINT(_M_Field(Response, 6)));
@@ -329,13 +367,62 @@ IF _cmd = 'STA' THEN
     FOR i := 1 TO PL_Robot.MAX_USER_SIGNALS DO
         _userIn[i] := STRING_TO_LREAL(_M_Field(Response, 17 + i));
     END_FOR
+    RETURN;
+END_IF
+
+IF _stat = 'ERR' THEN
+    // The controller refused or faulted. Carry ITS message verbatim rather than a
+    // paraphrase - a service technician needs the robot's own text (S8.2). The
+    // robot CM adopts it from LastResult as its first-out.
+    _ctrlMsg := _M_MakeCtrlDiag(Code := _M_Field(Response, 3),
+                                Text := _M_Field(Response, 4));
+    _lastResult := _ctrlMsg;
+    _busy := FALSE;
     _statusPend := FALSE;
+    // What waited behind the refused request depended on it: a MOV queued after a
+    // refused SPD would otherwise go out on this very scan, without its speed
+    // ceiling. A stop or power-off that waits is kept.
+    _M_PurgeQueue();
     RETURN;
 END_IF
 
 // A command reply. The robot has ACCEPTED it; completion is observed through the
 // status poll, so a long path does not hold the request slot for its duration.
 _statusPend := FALSE;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_Send" Id="{544e8aa0-6da8-4ca3-92e1-662e8dea43aa}">
+        <Declaration><![CDATA[// Every request goes out here, so the keyword of the one on the wire is always
+// known and each reply or timeout is matched to it (_M_OnResponse, Cyclic).
+METHOD PRIVATE _M_Send : BOOL
+VAR_INPUT
+    Text : STRING(255);
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_M_Send := _link.M_Send(Text := Text);
+IF _M_Send THEN
+    _wireCmd := _M_Field(Text, 1);
+END_IF]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_PurgeQueue" Id="{0b2e4ffa-6db7-4aa8-b744-3d233c16ad31}">
+        <Declaration><![CDATA[// Drop the requests waiting behind one the controller refused or never answered,
+// keeping only those that take motion or power AWAY (ABT, INT, PWR,0): a stop must
+// never be lost because the request ahead of it failed.
+METHOD PRIVATE _M_PurgeQueue
+VAR
+    i    : INT;
+    kept : INT;
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[kept := 0;
+FOR i := 1 TO _queued DO
+    IF (_queue[i] = 'ABT') OR (_queue[i] = 'INT') OR (_queue[i] = 'PWR,0') THEN
+        kept := kept + 1;
+        _queue[kept] := _queue[i];
+    END_IF
+END_FOR
+_queued := kept;]]></ST>
         </Implementation>
       </Method>
       <Method Name="_M_Request" Id="{e5e3fff0-dd2d-4ce2-a901-18cf94100a4d}">
@@ -360,7 +447,7 @@ IF _link.Pending OR (_queued > 0) THEN
     END_IF
     _queued := _queued + 1;
     _queue[_queued] := Text;
-ELSIF NOT _link.M_Send(Text := Text) THEN
+ELSIF NOT _M_Send(Text := Text) THEN
     _lastResult := _M_MakeLinkDiag();
     RETURN;
 ELSE
@@ -520,8 +607,9 @@ Resume := _M_Request('RES');]]></ST>
       <Method Name="Abort" Id="{7a25c84d-c5d6-4caa-9b67-4021e7088ac1}">
         <Declaration><![CDATA[METHOD Abort : BOOL]]></Declaration>
         <Implementation>
-          <ST><![CDATA[// A stop never waits behind the move it stops: whatever was queued is dropped.
-_queued := 0;
+          <ST><![CDATA[// A stop never waits behind the move it stops: whatever was queued is dropped,
+// except what itself takes motion or power away (a queued PWR,0 survives, M4).
+_M_PurgeQueue();
 Abort := _M_Request('ABT');
 _busy := FALSE;]]></ST>
         </Implementation>

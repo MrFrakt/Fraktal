@@ -7,6 +7,10 @@
 // accepts garbage as a valid zero and writes it. Every character is therefore
 // checked before the conversion runs, and the caller learns whether the text WAS a
 // number separately from what the number is.
+//
+// Accepted: [+|-] digits [. digits] [(E|e) [+|-] digits], with at least one mantissa
+// digit. The exponent is what TO_STRING writes for a small or large REAL/LREAL
+// ('5E-05', '1E+07'); refusing it broke the round trip of every such value.
 FUNCTION F_TryParseNumber : BOOL
 VAR_INPUT
     Text : STRING(255);
@@ -20,6 +24,8 @@ VAR
     c      : BYTE;
     digits : INT;
     dots   : INT;
+    expAt  : INT;     // index of E/e; -1 = no exponent
+    expDigits : INT;
     pc     : POINTER TO BYTE;
 END_VAR]]></Declaration>
     <Implementation>
@@ -34,23 +40,42 @@ END_IF
 pc := ADR(Text);
 digits := 0;
 dots := 0;
+expAt := -1;
+expDigits := 0;
 FOR i := 0 TO n - 1 DO
     c := pc[i];
     IF (c >= 48) AND (c <= 57) THEN         // '0'..'9'
-        digits := digits + 1;
+        IF expAt >= 0 THEN
+            expDigits := expDigits + 1;
+        ELSE
+            digits := digits + 1;
+        END_IF
     ELSIF c = 46 THEN                       // '.'
         dots := dots + 1;
-        IF dots > 1 THEN
-            RETURN;
+        IF (dots > 1) OR (expAt >= 0) THEN
+            RETURN;                         // one point, and never in the exponent
         END_IF
-    ELSIF ((c = 43) OR (c = 45)) AND (i = 0) THEN
-        ;                                   // leading '+'/'-' only
+    ELSIF (c = 69) OR (c = 101) THEN        // 'E' / 'e'
+        IF (expAt >= 0) OR (digits = 0) THEN
+            RETURN;                         // one exponent, after a mantissa digit
+        END_IF
+        expAt := i;
+    ELSIF (c = 43) OR (c = 45) THEN         // '+' / '-'
+        IF NOT ((i = 0) OR ((expAt >= 0) AND (i = expAt + 1))) THEN
+            RETURN;                         // leading, or straight after the E
+        END_IF
     ELSE
         RETURN;                             // whitespace included: no silent trim
     END_IF
 END_FOR
 IF digits = 0 THEN
     RETURN;                                 // '-', '.', '+.' are not numbers
+END_IF
+IF (expAt >= 0) AND (expDigits = 0) THEN
+    RETURN;                                 // '1E', '1E+' are not numbers
+END_IF
+IF expAt >= 0 THEN
+    pc[expAt] := 69;                        // the input copy: convert one spelling, 'E'
 END_IF
 Value := STRING_TO_LREAL(Text);
 F_TryParseNumber := TRUE;]]></ST>

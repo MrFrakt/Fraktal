@@ -2,13 +2,13 @@
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
   <POU Name="FB_ManualCmd_Tests" Id="{9d740e35-3541-43a3-a646-2636ab1b011c}" SpecialFunc="None">
     <Declaration><![CDATA[// Core §7.6.1: manual command rejected unless owning Unit is in MANUAL; accepted
-// with MANUAL mode; catalog published by the module. Uses the probe Unit which
-// overrides _M_RouteManual to a FB_ConfigurableCylinderCM child.
+// with MANUAL mode; catalog published by the registered cylinder.
 FUNCTION_BLOCK FB_ManualCmd_Tests EXTENDS TcUnit.FB_TestSuite
 VAR
     _u : FB_ProbeUnitManual;
     _w : BOOL;
     _i : INT;
+    _manualReport : ST_ReleaseReport;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[IF NOT _w THEN
@@ -19,7 +19,10 @@ END_IF
 Catalog_published();
 Rejected_when_not_manual();
 Accepted_in_manual_runs_lifecycle();
-Unsupported_value_rejected();]]></ST>
+Unsupported_value_rejected();
+Registered_ancestor_reservation_blocks_manual();
+Reset_in_manual_clears_a_non_command_fault();
+A_different_fault_after_a_reset_raises_its_own_event();]]></ST>
     </Implementation>
     <Method Name="Catalog_published" Id="{0022ea66-2ef5-4d78-8b5a-f3520efbdada}">
       <Declaration><![CDATA[METHOD Catalog_published]]></Declaration>
@@ -63,6 +66,62 @@ TEST_FINISHED();]]></ST>
       <Implementation><ST><![CDATA[TEST('Unsupported_value_rejected');
 AssertFalse(Condition := _u.ManualCommandTo(TargetPath := 'Test.ManUnit.Cyl', Value := 999),
             Message := 'unpublished manual command is rejected at the module boundary (5.6)');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Registered_ancestor_reservation_blocks_manual" Id="{7c13a007-33e4-4453-bec1-2a27b59c64c1}">
+      <Declaration><![CDATA[METHOD Registered_ancestor_reservation_blocks_manual]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Registered_ancestor_reservation_blocks_manual');
+_u.Execute := TRUE;  // request reserved before the cyclic state changes to BUSY
+AssertFalse(Condition := _u.ReleaseReportManual(TargetPath := 'Test.ManUnit.Cyl', Value := 2,
+    Report := _manualReport), Message := 'registered child release checks the ancestor');
+AssertEquals_STRING(Expected := 'Test.ManUnit', Actual := _manualReport.Reasons[1].SourcePath,
+    Message := 'release reports the ancestor holding the reservation');
+AssertFalse(Condition := _u.ManualCommandTo(TargetPath := 'Test.ManUnit.Cyl', Value := 2),
+    Message := 'direct manual request obeys the same reservation');
+_u.Execute := FALSE;
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Reset_in_manual_clears_a_non_command_fault" Id="{ac30a14c-5e46-4a2e-b33a-a7fae86bc482}">
+      <Declaration><![CDATA[// Review H3: a fault raised outside a command has no Execute-drop exit, and in
+// MANUAL no Start retries it. The operator reset has to make the Unit idle again.
+METHOD Reset_in_manual_clears_a_non_command_fault]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Reset_in_manual_clears_a_non_command_fault');
+_u.SetMode(Mode := E_Mode.MANUAL);
+_u(); _u();
+_u.TestMonitorFault(Reason := E_Reason.TEST_FAULT);
+_u();
+AssertTrue(Condition := _u.Error, Message := 'a monitor fault outside a command latches ERROR');
+AssertTrue(Condition := _u.AlarmLog.Blocking, Message := 'and raises a blocking event');
+AssertTrue(Condition := _u.OperatorReset(), Message := 'the operator answers it');
+_u(); _u();
+AssertFalse(Condition := _u.Error, Message := 'in MANUAL the reset returns the Unit to READY');
+// M_ForcePermitted also needs an engineering mode, which this fixture has none of.
+AssertTrue(Condition := _u.Status.State = E_ExecState.READY, Message := 'so the Unit is idle in MANUAL again');
+AssertFalse(Condition := _u.AlarmLog.Blocking, Message := 'and no fresh event re-latched it');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_different_fault_after_a_reset_raises_its_own_event" Id="{c5bf01ce-bb0a-4113-968f-debafdf9315f}">
+      <Declaration><![CDATA[// Review H3: the reset answers ONE fault. Outside MANUAL the answered fault stays
+// latched until a Start retries it, and a different fault in that time must not
+// hide behind the answer.
+METHOD A_different_fault_after_a_reset_raises_its_own_event]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_different_fault_after_a_reset_raises_its_own_event');
+_u.SetMode(Mode := E_Mode.AUTO);
+_u(); _u();
+_u.TestMonitorFault(Reason := E_Reason.TEST_FAULT);
+_u();
+AssertTrue(Condition := _u.OperatorReset(), Message := 'the operator answers the first fault');
+_u(); _u();
+AssertTrue(Condition := _u.Error, Message := 'outside MANUAL the answered fault stays latched');
+AssertFalse(Condition := _u.AlarmLog.Blocking, Message := 'the answered fault raises no fresh event');
+_u.TestMonitorFault(Reason := E_Reason.STEP_STALLED);
+_u();
+AssertTrue(Condition := _u.AlarmLog.Blocking, Message := 'a different fault raises its own event');
+AssertTrue(Condition := _u.OperatorReset(), Message := 'the operator answers the second fault');
+_u(); _u();
+_u.SetMode(Mode := E_Mode.MANUAL);
+_u(); _u();
+AssertFalse(Condition := _u.Error, Message := 'entering MANUAL ends an answered non-command fault');
 TEST_FINISHED();]]></ST></Implementation>
     </Method>
   </POU>

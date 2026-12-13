@@ -109,6 +109,8 @@ Future<void> main(List<String> arguments) async {
         File('${gatewayRoot.path}/deploy/windows/install_hmi.ps1'),
     'uninstall_hmi.ps1':
         File('${gatewayRoot.path}/deploy/windows/uninstall_hmi.ps1'),
+    'fraktal.ico':
+        File('${hmiRoot.path}/windows/runner/resources/app_icon.ico'),
     'web_hmi.zip': webArchive,
     'hmi_app.zip': hmiArchive,
   };
@@ -163,7 +165,7 @@ CAB_ResvCodeSigning=0
 RebootMode=N
 InstallPrompt=
 DisplayLicense=
-FinishMessage=Fraktal HMI / Gateway was installed for the current Windows user.
+FinishMessage=
 TargetName=${setup.path}
 FriendlyName=Fraktal Setup
 AppLaunched=install_fraktal.cmd

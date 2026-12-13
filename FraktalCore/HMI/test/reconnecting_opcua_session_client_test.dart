@@ -107,6 +107,60 @@ void main() {
         reason: 'an ambiguous command must not be replayed after reconnect');
   });
 
+  test('a transport loss in any read service retires the session (M-30)',
+      () async {
+    final calls = <String, Future<void> Function(ReconnectingOpcUaSessionClient)>{
+      'configuration': (c) => c.readConfigurationPage('Press', 0),
+      'clock': (c) => c.readControllerClock(),
+      'tiers': (c) => c.setReadTiers(['slow'], ['excluded']),
+    };
+    for (final entry in calls.entries) {
+      final lost = _LostSession(), replacement = _Session();
+      final sessions = <_Session>[lost, replacement];
+      var made = 0;
+      final client = await ReconnectingOpcUaSessionClient.connect(
+          factory: () async => sessions[made++],
+          baseBackoff: const Duration(milliseconds: 1),
+          maxBackoff: const Duration(milliseconds: 1));
+      await expectLater(entry.value(client),
+          throwsA(isA<OpcUaTransportException>()),
+          reason: entry.key);
+      expect(lost.closed, isTrue, reason: entry.key);
+      await Future<void>.delayed(const Duration(milliseconds: 3));
+      expect(await client.snapshot(), replacement.document, reason: entry.key);
+      expect(made, 2, reason: entry.key);
+      await client.close();
+    }
+  });
+
+  test('a transport loss while setting one read tier retires the session',
+      () async {
+    // Review Wave 5 (M-30): setSlowPaths, setExcludedPaths and
+    // refreshSlowPaths left the dead session active.
+    final calls = <String, Future<void> Function(ReconnectingOpcUaSessionClient)>{
+      'slow': (c) => c.setSlowPaths(['slow']),
+      'excluded': (c) => c.setExcludedPaths(['excluded']),
+      'refresh': (c) => c.refreshSlowPaths(),
+    };
+    for (final entry in calls.entries) {
+      final lost = _LostSession(), replacement = _Session();
+      final sessions = <_Session>[lost, replacement];
+      var made = 0;
+      final client = await ReconnectingOpcUaSessionClient.connect(
+          factory: () async => sessions[made++],
+          baseBackoff: const Duration(milliseconds: 1),
+          maxBackoff: const Duration(milliseconds: 1));
+      await expectLater(entry.value(client),
+          throwsA(isA<OpcUaTransportException>()),
+          reason: entry.key);
+      expect(lost.closed, isTrue, reason: entry.key);
+      await Future<void>.delayed(const Duration(milliseconds: 3));
+      expect(await client.snapshot(), replacement.document, reason: entry.key);
+      expect(made, 2, reason: entry.key);
+      await client.close();
+    }
+  });
+
   test('remote refusal keeps the healthy socket generation', () async {
     final session = _Session(failSnapshotRemoteOnce: true);
     var factoryCalls = 0;
@@ -161,6 +215,35 @@ void main() {
         [replacement.document, replacement.document]);
     expect(factoryCalls, 2);
   });
+}
+
+/// A session whose read services all find the transport gone.
+class _LostSession extends _Session
+    implements
+        OpcUaReadTierBatchClient,
+        OpcUaTieredReadClient,
+        OpcUaReadOnlyConfigurationClient,
+        OpcUaControllerClockClient {
+  @override
+  Future<void> setSlowPaths(Iterable<String> browsePaths) =>
+      Future.error(const OpcUaTransportException('socket closed'));
+  @override
+  Future<void> setExcludedPaths(Iterable<String> browsePaths) =>
+      Future.error(const OpcUaTransportException('socket closed'));
+  @override
+  Future<void> refreshSlowPaths() =>
+      Future.error(const OpcUaTransportException('socket closed'));
+  @override
+  bool get readTiersAreAtomic => true;
+  @override
+  Future<void> setReadTiers(Iterable<String> slow, Iterable<String> excluded) =>
+      Future.error(const OpcUaTransportException('socket closed'));
+  @override
+  Future<Map<String, Object?>?> readConfigurationPage(String root, int model) =>
+      Future.error(const OpcUaTransportException('socket closed'));
+  @override
+  Future<ControllerClockSample?> readControllerClock() =>
+      Future.error(const OpcUaTransportException('socket closed'));
 }
 
 class _PolicySession extends _Session

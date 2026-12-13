@@ -75,16 +75,23 @@ final class CipConfigurationCache {
     return () => c.elapsedMicroseconds;
   }
 
-  Map<String, Object?> _revalidate(Object identity) {
-    final now = _clockUs();
+  /// The rows confirmed under [identity], as the acquisition's own copy (M-32).
+  ///
+  /// The acquisition adds to the copy and [_commit]s it only after its final
+  /// header check. It used to write into the live map, with the lease renewed
+  /// up front, so a read that failed midway left rows no final check had
+  /// confirmed for the next acquisition to reuse.
+  Map<String, Object?> _retained(Object identity) {
     if (_identity != identity ||
         _validatedAtUs == null ||
-        now - _validatedAtUs! >= maxSilenceUs) {
-      _identity = identity;
-      _values = {};
-    }
-    _validatedAtUs = now;
-    return _values;
+        _clockUs() - _validatedAtUs! >= maxSilenceUs) return <String, Object?>{};
+    return Map.of(_values);
+  }
+
+  void _commit(Object identity, Map<String, Object?> values) {
+    _identity = identity;
+    _values = values;
+    _validatedAtUs = _clockUs();
   }
 
   void _invalidate(Object identity) {
@@ -95,9 +102,6 @@ final class CipConfigurationCache {
     }
   }
 
-  void _confirm(Object identity) {
-    if (_identity == identity) _validatedAtUs = _clockUs();
-  }
 }
 
 /// Small row batches are separate worker RPCs so cyclic station reads can
@@ -129,7 +133,7 @@ Future<Map<String, Object?>> cipAcquireConfiguration(
     throw const FormatException(
         'Configuration capacity differs from discovery.');
   final identity = (root, prefix, header);
-  final retained = cache?._revalidate(identity) ?? <String, Object?>{};
+  final retained = cache?._retained(identity) ?? <String, Object?>{};
   bool complete(String path) {
     final members = RegExp(r'/Definitions\[\d+\]$').hasMatch(path)
         ? cipConfigDefinitionLayout.keys
@@ -195,7 +199,7 @@ Future<Map<String, Object?>> cipAcquireConfiguration(
     throw const FormatException(
         'Configuration view changed during acquisition.');
   }
-  cache?._confirm(identity);
+  cache?._commit(identity, retained);
   return assemble(values);
 }
 

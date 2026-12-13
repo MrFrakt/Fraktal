@@ -51,6 +51,8 @@ VAR
     _cmX : FB_RobotCM;  _rbX : FB_SimRobotConnector;  _sX : INT;  _nX : INT;
     _cmY : FB_RobotCM;  _rbY : FB_SimRobotConnector;  _sY : INT;  _nY : INT;
     _cmZ : FB_RobotCM;  _rbZ : FB_SimRobotConnector;  _sZ : INT;  _nZ : INT;
+    _cmTo : FB_RobotCM;  _rbTo : FB_SimRobotConnector;  _sTo : INT;  _nTo : INT;
+    _rbHa : FB_SimRobotConnector;  _sHa : INT;  _nHa : INT;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Command_on_a_down_link_faults_with_the_link_reason();
@@ -77,8 +79,10 @@ An_aborted_path_reports_its_progress_for_a_deliberate_continue();
 Capabilities_are_published_and_a_command_not_offered_is_refused_before_issuing();
 A_move_to_a_missing_or_untaught_point_is_refused_and_nothing_moves();
 A_due_brake_test_is_published_and_withdrawn_by_running_it();
+An_aborted_home_establishes_no_reference();
 A_routine_that_leaves_its_demand_standing_faults();
-A_declared_manual_move_runs_to_its_point_at_the_slowest_speed();]]></ST>
+A_declared_manual_move_runs_to_its_point_at_the_slowest_speed();
+A_stalled_move_times_out_and_stops_the_arm();]]></ST>
     </Implementation>
       <Method Name="Command_on_a_down_link_faults_with_the_link_reason" Id="{744a01e7-6ead-4f66-b518-a75649c37cc2}">
         <Declaration><![CDATA[METHOD PRIVATE Command_on_a_down_link_faults_with_the_link_reason]]></Declaration>
@@ -1871,6 +1875,118 @@ CASE _sZ OF
 ELSE
     _sZ := 99;
     TEST_FINISHED();
+END_CASE]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="A_stalled_move_times_out_and_stops_the_arm" Id="{c2bd1f9a-1848-411b-80f6-9d5119a95834}">
+        <Declaration><![CDATA[METHOD PRIVATE A_stalled_move_times_out_and_stops_the_arm]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[TEST('A_stalled_move_times_out_and_stops_the_arm');
+// Bug hunt 2026-12-08: _tMove was started in step 10 and never called again, so
+// MoveTimeout/HomeTimeout could never fire and a stalled arm stayed BUSY for
+// ever. The simulated home here takes far longer than the configured timeout.
+_rbTo.Connect();
+_rbTo.Cyclic();
+CASE _sTo OF
+    0:
+        IF _nTo = 0 THEN                     // configure once, then wait for the link
+            _rbTo.HomeTime := T#30S;
+            _cmTo.Setup(Name := 'Test.RobotTo', Robot := _rbTo);
+            _cmTo.ParCfg.DefaultMode := E_RobotOpMode.AUTO_REMOTE;
+            _cmTo.ParCfg.SpeedScaleMin := 1.0;
+            _cmTo.ParCfg.SpeedScaleMax := 100.0;
+            _cmTo.ParCfg.MoveTimeout   := T#300MS;
+            _cmTo.ParCfg.HomeTimeout   := T#300MS;
+            _cmTo.ParCfg.SpeedCeiling[E_RobotOpMode.AUTO_REMOTE] := 100.0;
+            _cmTo.ParCmd.SpeedScale    := 50.0;
+        END_IF
+        _cmTo();
+        IF _rbTo.Linked THEN
+            _rbTo.PowerOn();
+            _sTo := 1;
+        END_IF
+        _nTo := _nTo + 1;
+        IF _nTo > 2000 THEN
+            AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
+            _sTo := 99;
+            TEST_FINISHED();
+        END_IF
+    1:
+        _cmTo.Command := E_RobotCommand.HOME;
+        _cmTo.Execute := TRUE;
+        _cmTo();
+        _nTo := 0;
+        _sTo := 2;
+    2:
+        _cmTo();
+        IF _cmTo.Error THEN
+            _diag := _cmTo.Status.Diagnostic;
+            AssertEquals_DINT(Expected := PL_ModuleReasons.ROBOT_MOVE_TIMEOUT, Actual := _diag.ReasonCode,
+                Message := 'a home that outlasts HomeTimeout faults with the timeout reason');
+            AssertFalse(Condition := _rbTo.MotionBusy, Message := 'and the arm was stopped first');
+            _cmTo.Execute := FALSE;
+            _cmTo();
+            _sTo := 99;
+            TEST_FINISHED();
+        ELSIF _cmTo.Done THEN
+            AssertTrue(Condition := FALSE, Message := 'the slow home completed before its timeout');
+            _sTo := 99;
+            TEST_FINISHED();
+        END_IF
+        _nTo := _nTo + 1;
+        IF _nTo > 3000 THEN
+            AssertTrue(Condition := FALSE, Message := 'HomeTimeout never fired');
+            _sTo := 99;
+            TEST_FINISHED();
+        END_IF
+ELSE
+    ;
+END_CASE]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="An_aborted_home_establishes_no_reference" Id="{9ce5665d-e66e-426a-be07-a548e421efeb}">
+        <Declaration><![CDATA[METHOD PRIVATE An_aborted_home_establishes_no_reference]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[TEST('An_aborted_home_establishes_no_reference');
+// Bug hunt 2026-12-09: the simulated connector kept its homing flag through an
+// abort, so the NEXT ordinary move to complete set Referenced TRUE on an arm that
+// was never homed. Every early end of a motion now forgets the homing.
+_rbHa.Connect();
+_rbHa.Cyclic();
+CASE _sHa OF
+    0:
+        IF _rbHa.Linked THEN
+            _rbHa.PowerOn();
+            AssertTrue(Condition := _rbHa.Home(), Message := 'precondition: homing starts');
+            _sHa := 1;
+        END_IF
+        _nHa := _nHa + 1;
+        IF _nHa > 2000 THEN
+            AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
+            _sHa := 99;
+            TEST_FINISHED();
+        END_IF
+    1:
+        _rbHa.Abort();
+        AssertFalse(Condition := _rbHa.MotionBusy, Message := 'the abort stops the home');
+        AssertTrue(Condition := _rbHa.MoveToPoint(PointId := 1), Message := 'an ordinary move is accepted');
+        _nHa := 0;
+        _sHa := 2;
+    2:
+        IF NOT _rbHa.MotionBusy THEN
+            AssertFalse(Condition := _rbHa.Referenced,
+                Message := 'a completed ordinary move after an aborted home references nothing');
+            _sHa := 99;
+            TEST_FINISHED();
+        END_IF
+        _nHa := _nHa + 1;
+        IF _nHa > 2000 THEN
+            AssertTrue(Condition := FALSE, Message := 'the move never completed');
+            _sHa := 99;
+            TEST_FINISHED();
+        END_IF
+ELSE
+    ;
 END_CASE]]></ST>
         </Implementation>
       </Method>

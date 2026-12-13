@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 import 'package:fraktal_opcua_client/user_seal.dart';
 
+import '../content/hmi_data_dir_io.dart';
 import 's7web_vault_base.dart';
 import 's7web_vault_libsecret.dart';
 
@@ -17,12 +18,7 @@ S7WebVault createS7WebVault() {
     return const UnavailableS7WebVault();
   }
   if (Platform.isWindows) {
-    final env = Platform.environment;
-    final base =
-        env['APPDATA'] ?? env['LOCALAPPDATA'] ?? Directory.current.path;
-    final sep = Platform.pathSeparator;
-    return DpapiS7WebVault(
-        File('$base${sep}Fraktal${sep}HMI${sep}s7web_logins.json'));
+    return DpapiS7WebVault(hmiDataFile('s7web_logins.json'));
   }
   if (Platform.isLinux) return LibsecretS7WebVault();
   if (Platform.isAndroid || Platform.isIOS) return PlatformChannelS7WebVault();
@@ -89,13 +85,17 @@ class DpapiS7WebVault implements S7WebVault {
         final key = entry.key;
         final sealed = entry.value;
         if (key is! String || sealed is! String) continue;
-        final plain = UserSeal.unprotect(base64Decode(sealed), _purpose(key));
-        if (plain == null) continue;
-        final login = jsonDecode(utf8.decode(plain));
-        if (login is Map &&
-            login['user'] is String &&
-            login['password'] is String) {
-          result[key] = (user: login['user'], password: login['password']);
+        try {
+          final plain = UserSeal.unprotect(base64Decode(sealed), _purpose(key));
+          if (plain == null) continue;
+          final login = jsonDecode(utf8.decode(plain));
+          if (login is Map &&
+              login['user'] is String &&
+              login['password'] is String) {
+            result[key] = (user: login['user'], password: login['password']);
+          }
+        } on FormatException {
+          // Continue loading other targets when one entry is corrupt.
         }
       }
     } on Object {
@@ -111,7 +111,8 @@ class DpapiS7WebVault implements S7WebVault {
       final plain = utf8.encode(jsonEncode(
           {'user': entry.value.user, 'password': entry.value.password}));
       final blob = UserSeal.protect(plain, _purpose(entry.key));
-      if (blob != null) sealed[entry.key] = base64Encode(blob);
+      if (blob == null) throw StateError('Could not seal the CPU web login.');
+      sealed[entry.key] = base64Encode(blob);
     }
     if (sealed.isEmpty) {
       if (file.existsSync()) file.deleteSync();
@@ -122,7 +123,6 @@ class DpapiS7WebVault implements S7WebVault {
     temp.writeAsStringSync(
         jsonEncode({'version': _version, 'logins': sealed}),
         flush: true);
-    if (file.existsSync()) file.deleteSync();
     temp.renameSync(file.path);
   }
 }

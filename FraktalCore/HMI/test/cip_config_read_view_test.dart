@@ -116,9 +116,11 @@ class _VersionedView {
   Set<String> unavailable = {};
   int headers = 0, assembled = 0;
   void Function(int)? afterHeader;
+  bool Function(List<String>)? failRead;
   Map<String, Object?>? lastAssembly;
   Future<Map<String, Object?>> fetch(List<String> paths) async {
     reads.add(List.of(paths));
+    if (failRead?.call(paths) == true) throw StateError('transport lost');
     final result = {
       for (final e in data.entries)
         if (!unavailable.contains(e.key) &&
@@ -203,6 +205,20 @@ void main() {
     expect(masked['Entries[1]/ValueText'], '');
     expect(masked['Entries[1]/Readable'], false);
     expect(masked['Entries[1]/ReadLevel'], 4);
+  });
+  test('rows of an acquisition that never finished are not reused (M-32)',
+      () async {
+    final source = _VersionedView(), retained = cache();
+    // The definitions arrive, then the next read fails before the final
+    // header check: none of what this acquisition read was ever confirmed.
+    source.failRead = (paths) => paths.any((p) => p.contains('/Values['));
+    await expectLater(source.query(retained), throwsStateError);
+    source.failRead = null;
+    source.reads.clear();
+    expect(await source.query(retained), page(source.data));
+    expect(source.reads.expand((p) => p),
+        contains('${_VersionedView.prefix}/Definitions[0]'),
+        reason: 'an unconfirmed row was taken from the cache');
   });
   test('a changed final version refuses a cached page before assembly',
       () async {

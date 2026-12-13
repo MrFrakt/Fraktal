@@ -9,6 +9,10 @@ VAR
     _p2 : FB_ProbeCM;   // T2
     _p4 : FB_ProbeCM;   // T4
     _em : FB_ProbeEM;   // T6 (base-level rollup)
+    _autoTick : FB_AutoTickEM;
+    _abortTick : FB_AutoTickEM;
+    _legacyTick : FB_ProbeEM;
+    _tickSetup : BOOL;
     _d  : ST_Diagnostic;
     _w1, _w2, _w4, _w6 : BOOL;
 END_VAR]]></Declaration>
@@ -16,7 +20,9 @@ END_VAR]]></Declaration>
       <ST><![CDATA[T1_Handshake_and_execute_drop_reset();
 T2_First_out_reason_and_source_path();
 T4_Abort_reports_and_no_auto_resume();
-T6_Rollup_adopts_child_first_out();]]></ST>
+T6_Rollup_adopts_child_first_out();
+T7_Registered_children_tick_once();
+T8_Composite_abort_releases_children();]]></ST>
     </Implementation>
     <Method Name="T1_Handshake_and_execute_drop_reset" Id="{f730516d-0084-45b4-af32-8548c10d1753}">
       <Declaration><![CDATA[METHOD T1_Handshake_and_execute_drop_reset]]></Declaration>
@@ -123,6 +129,47 @@ AssertEquals_STRING(Expected := 'Test.EM.ChildB',
                     Message  := 'rollup names the CHILD source path, not the EM');
 TEST_FINISHED();]]></ST>
       </Implementation>
+    </Method>
+    <Method Name="T7_Registered_children_tick_once" Id="{d44d10c0-fac6-4aaf-a207-6f112f5ac45b}">
+      <Declaration><![CDATA[METHOD T7_Registered_children_tick_once]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('T7_Registered_children_tick_once');
+IF NOT _tickSetup THEN
+    _autoTick.Setup();
+    _legacyTick.Setup(Name := 'LegacyTick');
+    _tickSetup := TRUE;
+END_IF
+_autoTick();
+_legacyTick();
+AssertEquals_UDINT(Expected := 1, Actual := _autoTick.Child.CyclicScans,
+    Message := 'registered EM child runs without project cyclic wiring');
+AssertEquals_UDINT(Expected := 1, Actual := _legacyTick.ChildA.CyclicScans,
+    Message := 'legacy explicit tick does not run the child twice');
+_autoTick();
+_legacyTick();
+AssertEquals_UDINT(Expected := 2, Actual := _autoTick.Child.CyclicScans,
+    Message := 'idle EM refreshes the child on every new cyclic call');
+AssertEquals_UDINT(Expected := 2, Actual := _legacyTick.ChildB.CyclicScans,
+    Message := 'guard resets for the next parent scan and every child runs');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="T8_Composite_abort_releases_children" Id="{aa4a04ed-a483-42e7-94d9-42a1ed90c0cc}">
+      <Declaration><![CDATA[METHOD T8_Composite_abort_releases_children]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('T8_Composite_abort_releases_children');
+_abortTick.Setup();
+_abortTick.Execute := TRUE;
+_abortTick();
+_abortTick();
+AssertTrue(Condition := _abortTick.Child.Busy, Message := 'fixture child is running');
+_abortTick.Abort := TRUE;
+_abortTick();
+AssertTrue(Condition := _abortTick.Aborted, Message := 'parent abort is reported');
+AssertFalse(Condition := _abortTick.Child.Execute, Message := 'parent abort releases child command');
+AssertTrue(Condition := _abortTick.Child.State = E_ExecState.ABORTED,
+    Message := 'child abort hook runs immediately through the composite');
+_abortTick();
+AssertFalse(Condition := _abortTick.Child.Busy, Message := 'child cannot continue abandoned work');
+AssertFalse(Condition := _abortTick.Busy, Message := 'held Abort never resumes the parent');
+TEST_FINISHED();]]></ST></Implementation>
     </Method>
   </POU>
 </TcPlcObject>

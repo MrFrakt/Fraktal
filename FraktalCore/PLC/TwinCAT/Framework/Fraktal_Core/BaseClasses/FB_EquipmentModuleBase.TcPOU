@@ -7,6 +7,11 @@ FUNCTION_BLOCK ABSTRACT FB_EquipmentModuleBase EXTENDS FB_CompositeModuleBase IM
     <Implementation>
       <ST><![CDATA[]]></ST>
     </Implementation>
+    <Method Name="OnCyclic" Id="{81bb22ca-b144-494d-8d8f-95a3d65564ad}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+_M_TickChildren();]]></ST></Implementation>
+    </Method>
     <Property Name="ModuleType" Id="{381e8308-5bcb-40ca-9818-8a883dc4cf03}">
       <Declaration><![CDATA[PROPERTY ModuleType : E_ModuleType]]></Declaration>
       <Get Name="Get" Id="{e46489ac-bd20-4bac-b0ef-28c89566d47d}">

@@ -8,7 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fraktal_hmi/content/module_layout.dart';
 import 'package:fraktal_hmi/ui/app_theme.dart';
+import 'package:fraktal_hmi/ui/theme_chrome.dart';
 import 'package:fraktal_hmi/ui/curve_view.dart';
+import 'package:fraktal_hmi/ui/control_palette.dart';
 import 'package:fraktal_hmi/domain/types.dart';
 
 double _contrast(Color a, Color b) {
@@ -33,6 +35,72 @@ Color _over(Color fg, Color bg) {
 }
 
 void main() {
+  testWidgets(
+    'authored control paint meets contrast in every theme and scale',
+    (tester) async {
+      for (var i = 0; i < kThemes.length; i++) {
+        for (final scale in ControlScale.values) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: themeAt(i, scale),
+              home: const Scaffold(body: SizedBox(key: Key('palette'))),
+            ),
+          );
+          final context = tester.element(find.byKey(const Key('palette')));
+          for (final view in ModuleViewClass.values) {
+            final palette = FraktalControlPalette.of(context, view);
+            final fill = palette.surface;
+            final scenario = '${kThemes[i].nameKey}/${scale.name}/${view.name}';
+            for (final surface in [fill, palette.track]) {
+              for (final color in [
+                palette.outlineOn(surface),
+                palette.unavailableOn(surface),
+                for (final token in ModuleStateToken.values)
+                  palette.tokenStroke(token, surface),
+                for (var slot = 0; slot < 8; slot++)
+                  palette.seriesColor(slot, surface),
+              ]) {
+                expect(
+                  _contrast(color, surface),
+                  greaterThanOrEqualTo(3),
+                  reason: scenario,
+                );
+              }
+            }
+            for (final unavailable in [true, false]) {
+              expect(
+                _contrast(
+                  palette.numberStyle(fill, unavailable: unavailable).color!,
+                  fill,
+                ),
+                greaterThanOrEqualTo(4.5),
+                reason: scenario,
+              );
+            }
+            if (view == ModuleViewClass.operating) {
+              expect(
+                palette.tokenFill(ModuleStateToken.ok),
+                palette.tokenFill(ModuleStateToken.neutral),
+              );
+            }
+            if (kThemes[i].standard ||
+                kThemes[i].highContrast ||
+                kThemes[i].isa101 ||
+                kThemes[i].chrome != null) {
+              expect(palette.glow(palette.colors.primary), isNull);
+            }
+          }
+        }
+      }
+      expect(
+        FraktalControlPalette.seriesDashes
+            .map((dashes) => dashes.join(','))
+            .toSet(),
+        hasLength(8),
+      );
+    },
+  );
+
   test('every scaled text style keeps a colour', () {
     // A null colour is the actual defect: it renders as whatever the ambient
     // DefaultTextStyle happens to be, which on a light surface can be white.
@@ -352,5 +420,64 @@ void main() {
       }
     }
     expect(measured, greaterThanOrEqualTo(8), reason: 'no pill themes found');
+  });
+
+  testWidgets('field notes and the photo editor read on what they sit on',
+      (tester) async {
+    // HMI cluster P2-P4. The note badge rides the global alarm banner in the
+    // banner's own ink, so it is measured on the banner as painted (a chrome
+    // event fill, or the severity tint); the note card's meta line and
+    // placeholders are secondary text on a card inside a sheet; the editor's
+    // tool bar sits on surfaceContainerHigh with a lit pill for the tool.
+    for (var i = 0; i < kThemes.length; i++) {
+      final label = kThemes[i].nameKey;
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(i),
+        theme: themeAt(i),
+        home: Scaffold(body: Builder(builder: (ctx) {
+          final theme = Theme.of(ctx);
+          final cs = theme.colorScheme;
+          for (final sev in Severity.values) {
+            final fill = FraktalChromeTheme.of(ctx)?.eventFill(sev);
+            final banner = fill ??
+                _over(severityColor(ctx, sev).withValues(alpha: 0.14),
+                    cs.surface);
+            final ink =
+                fill == null ? severityTextColor(ctx, sev) : Colors.white;
+            expect(_contrast(ink, banner), greaterThan(4.5),
+                reason: '$label: note count on the $sev banner unreadable');
+          }
+          final sheet = theme.bottomSheetTheme.backgroundColor ??
+              cs.surfaceContainerLow;
+          final card = theme.cardTheme.color ?? cs.surfaceContainerLow;
+          for (final ground in [sheet, card, cs.surface]) {
+            expect(_contrast(cs.primary, ground), greaterThan(3.0),
+                reason: '$label: the note badge is invisible on its card');
+            expect(_contrast(cs.onSurfaceVariant, ground), greaterThan(4.5),
+                reason: '$label: note author/scope line unreadable');
+            expect(_contrast(cs.error, ground), greaterThan(4.5),
+                reason: '$label: note quota error unreadable');
+          }
+          expect(
+              _contrast(cs.onSurfaceVariant, cs.surfaceContainerHighest),
+              greaterThan(3.0),
+              reason: '$label: media placeholder icon invisible');
+          final toolBar = cs.surfaceContainerHigh;
+          expect(_contrast(cs.onSurface, toolBar), greaterThan(4.5),
+              reason: '$label: editor tool label unreadable');
+          expect(
+              _contrast(foregroundOn(ctx, cs.primaryContainer),
+                  cs.primaryContainer),
+              greaterThan(4.5),
+              reason: '$label: selected editor tool unreadable');
+          for (final fill in [cs.secondaryContainer, cs.errorContainer]) {
+            expect(_contrast(foregroundOn(ctx, fill), fill), greaterThan(4.5),
+                reason: '$label: editor banner text unreadable');
+          }
+          return const SizedBox();
+        })),
+      ));
+      await tester.pump();
+    }
   });
 }

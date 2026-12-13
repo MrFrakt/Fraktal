@@ -459,7 +459,23 @@ deployment data in place. A **model set** carries the `PAR_CFG` records for one
 through the §3.8 changeover transaction (`PrepareRecipe` → recursive readiness →
 infallible `CommitRecipe`), never as a sequence of per-field writes, so a model
 load keeps its atomicity and its migrate-or-fault behaviour. Loading a model set
-is therefore a changeover and is gated by `CHANGEOVER` as well as `CONFIG_SET`.
+for the running model is therefore a changeover and is gated by `CHANGEOVER` as
+well as `CONFIG_SET`. Its records are staged into a copy of the model's record,
+each through its owning typed handler, and the copy is saved through
+`I_RecipeStore`. A changeover to the same model then activates it. The load is
+refused whenever that changeover would be (for example while the root is BUSY);
+if the changeover itself is refused, the previous record is saved back and nothing
+has changed. A model set for any other model the root offers is staged into that
+model's record and saved, exactly as an edit of that model (§3.8a): nothing
+running changes and `CHANGEOVER` does not apply. Either way every record shall
+belong to the root's registered model record, and the set shall hold all of its
+values. A set carrying any other value (a child's own recipe, station data) is
+refused naming that value, because the root cannot keep it per model; a child's
+recipe value follows the child's own changeover. A model set saved or exported by
+the root therefore holds the root's model record alone. A model the root does not
+offer, or a provider without `I_RecipeStore`, is refused naming the model. The
+activation is complete only when the running record holds every staged value; a
+changeover that does not take them is treated as refused.
 This is also what makes a local recipe catalog editable and durable instead of a
 compiled-in constant: the §3.8 provider reads its records from the same
 `I_ConfigStore`, so *where recipes come from* and *how recipes survive a restart*
@@ -2786,6 +2802,8 @@ The standard **shall** apply the recognized secure-PLC-coding practices; most ar
 ### 14.3 Governance
 
 Security-relevant changes — conduit/endpoint changes, role changes, credential rotation — **shall** follow the change process of §13 (MOC), and the audit log **shall** record privileged actions (writes, mode changes, shelving, downloads).
+
+The commissioning checklist **shall** include, next to provisioning the access provider and reviewing the access policy (§7.7(b)), **reviewing HMI panel registry trust** where a root keeps one: which panels are registered, with which keys, and the `ACCESS_POLICY` level that adds or changes them. While `ACCESS_POLICY` is `NONE`, anyone on the network can register a panel key, so cluster trust is network trust.
 
 *Cross-references: §9 (functional safety — separate discipline), §11.2 (binding endpoint security), §3.8/§11.4 (validated providers), §3.15 (device conduits/links), §3.16 (part-data input), §5.6 (defensive coding), §13 (MOC & versioning).*
 

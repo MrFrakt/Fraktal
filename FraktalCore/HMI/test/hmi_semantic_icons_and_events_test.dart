@@ -161,12 +161,12 @@ void main() {
   });
 
   testWidgets(
-      'Bosch event bar uses solid semantic fills with white text and keeps drill-down',
+      'Industrial Strip event bar uses solid semantic fills with white text and keeps drill-down',
       (tester) async {
     final repo = EventRepository();
     final app = AppState(repo);
     final index =
-        kThemes.indexWhere((theme) => theme.nameKey == 'std.theme.likeABosch');
+        kThemes.indexWhere((theme) => theme.nameKey == 'std.theme.industrialStrip');
     final theme = themeAt(index);
     final chrome = theme.extension<FraktalChromeTheme>()!;
     for (final severity in Severity.values) {

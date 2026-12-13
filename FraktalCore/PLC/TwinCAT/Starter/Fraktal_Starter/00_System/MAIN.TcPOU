@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="MAIN" Id="{f1053c35-d90b-40f0-9a1a-0df0cfa7719d}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR CONSTANT
+    USE_SIMULATION : BOOL := TRUE;
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '1'}
+    Cell : FB_CellUnit;
+    Recipe : FB_LocalRecipeProvider;
+    Hal : ST_CylinderHal;
+    Sim : FB_CylinderSim;
+    IoDriver : FB_StarterIoDriver;
+    Engineering : FB_EngineeringMode;
+    Users : FB_LocalAccessProvider; // §7.7 commissioning user/PIN table
+    PusherCfg : ST_PusherParCfg;
+    CylinderCfg : ST_CylinderParCfg;
+    SimFeedbackBlocked : BOOL;
+    SimHoldCylinder : BOOL;
+    SimAbort : BOOL;
+    _initialized : BOOL;
+    _setupOk : BOOL;
+    _plate : ST_Nameplate;
+    _model : ST_ModelId;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[IF NOT _initialized THEN
+    _initialized := TRUE;
+    CylinderCfg.ResetOnTimeout := TRUE;
+    _setupOk := Recipe.Register(ModelCode := '', RecipeKey := 'CylinderCM',
+        pData := ADR(CylinderCfg), Size := SIZEOF(CylinderCfg));
+    _setupOk := Recipe.Register(ModelCode := 'DEFAULT', RecipeKey := 'PusherEM',
+        pData := ADR(PusherCfg), Size := SIZEOF(PusherCfg)) AND _setupOk;
+    Hal.RetractedFb := USE_SIMULATION;
+    _setupOk := Cell.Setup(Name := 'Cell', HalRef := Hal, Recipe := Recipe) AND _setupOk;
+    _setupOk := Sim.Setup(HalRef := Hal, TravelTime := T#500MS) AND _setupOk;
+    _model.ModelCode := 'DEFAULT';
+    _setupOk := Cell.SetModel(Id := _model) AND _setupOk;
+    _setupOk := Cell.RegisterAvailableModel(Id := _model) AND _setupOk;
+    _plate.ManufacturerName := 'Example Machines';
+    _plate.ProductDesignation := 'Fraktal Starter';
+    _plate.SerialNumber := 'SN-0001';
+    _plate.SoftwareVersion := 'starter-tc3-v0.2.3';
+    _plate.ProductUri := 'urn:example-machines:starter:SN-0001';
+    Cell.SetNameplate(Plate := _plate);
+    Engineering.M_Declare(Name := 'USE_SIMULATION',
+        DescriptionKey := 'std.engineering.simulation', Active := USE_SIMULATION);
+    Cell.SetEngineeringMode(Mode := Engineering);
+    _setupOk := Cell.Access.Setup(Provider := Users, pAlarmLog := ADR(Cell.AlarmLog)) AND _setupOk;
+END_IF
+// §7.7/§14: a PIN is deployment configuration, never a source literal. Write one
+// into GVL_StarterCommissioning in XAE's online view: it is registered as a salted
+// hash in this scan and wiped, and the retained user table keeps the user.
+IF GVL_StarterCommissioning.OperatorPin <> '' THEN
+    Users.Register(User := 'operator', Pin := GVL_StarterCommissioning.OperatorPin,
+        Level := E_AccessLevel.OPERATOR);
+    GVL_StarterCommissioning.OperatorPin := '';
+END_IF
+IF GVL_StarterCommissioning.TechnicianPin <> '' THEN
+    Users.Register(User := 'tech', Pin := GVL_StarterCommissioning.TechnicianPin,
+        Level := E_AccessLevel.TECHNICIAN);
+    GVL_StarterCommissioning.TechnicianPin := '';
+END_IF
+IF GVL_StarterCommissioning.AdminPin <> '' THEN
+    Users.Register(User := 'admin', Pin := GVL_StarterCommissioning.AdminPin,
+        Level := E_AccessLevel.ADMIN);
+    GVL_StarterCommissioning.AdminPin := '';
+END_IF
+IF USE_SIMULATION THEN
+    Cell.Pusher.Cylinder.SetAreaSafe(Ok := NOT SimHoldCylinder, DescriptionKey := 'std.interlock.areaSafe');
+    Cell.Abort := SimAbort;
+    IF NOT SimFeedbackBlocked THEN
+        Sim();
+    ELSE
+        Hal.ExtendedFb := FALSE;
+        Hal.RetractedFb := FALSE;
+    END_IF
+ELSE
+    IoDriver.M_ReadInputs(Hal := Hal);
+END_IF
+Cell();
+IoDriver.M_WriteOutputs(Enabled := NOT USE_SIMULATION AND _setupOk, Hal := Hal);]]></ST></Implementation>
+  </POU>
+</TcPlcObject>

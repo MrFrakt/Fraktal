@@ -75,6 +75,8 @@ VAR
     _write : Tc2_System.FB_FileWrite;
     {attribute 'OPC.UA.DA' := '0'}
     _close : Tc2_System.FB_FileClose;
+    _closeTries : INT;      // failed closes of the current handle
+    _writeErr : UDINT;      // the current write's own failure (review M1); 0 = none or a short write
 END_VAR
 VAR CONSTANT
     HEADER_BYTES   : UDINT := 80;
@@ -84,6 +86,7 @@ VAR CONSTANT
     CLOSE_DONE     : UDINT := 16#703;   // the handle is already released
     TOO_LARGE      : UDINT := 16#705;   // the document exceeds the caller's buffer
     IO_TIMEOUT     : TIME := T#3S;
+    CLOSE_RETRIES  : INT := 3;          // then the handle is abandoned and the request fails
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[// no cyclic body: every caller's M_Poll advances the medium]]></ST>
@@ -226,8 +229,18 @@ CASE _phase OF
         IF NOT _close.bBusy THEN
             IF _close.bError AND (_close.nErrId <> CLOSE_DONE) THEN
                 StorageError := _close.nErrId;
-                _phase := 14;                       // never leak an open handle
+                _closeTries := _closeTries + 1;
+            END_IF
+            // Retry a failed close a bounded number of times: retrying forever held
+            // this request - and every request queued behind it - for good.
+            IF _close.bError AND (_close.nErrId <> CLOSE_DONE) AND (_closeTries < CLOSE_RETRIES) THEN
+                _phase := 14;                       // never leak an open handle lightly
             ELSE
+                IF _closeTries >= CLOSE_RETRIES THEN
+                    _ioFailed := TRUE;              // the request fails; nothing is concluded
+                    _ioOk := FALSE;
+                END_IF
+                _closeTries := 0;
                 _handle := 0;
                 _phase := 16;
             END_IF
@@ -344,8 +357,18 @@ CASE _phase OF
         IF NOT _close.bBusy THEN
             IF _close.bError AND (_close.nErrId <> CLOSE_DONE) THEN
                 StorageError := _close.nErrId;
-                _phase := 37;
+                _closeTries := _closeTries + 1;
+            END_IF
+            // Retry a failed close a bounded number of times: retrying forever held
+            // this request - and every request queued behind it - for good.
+            IF _close.bError AND (_close.nErrId <> CLOSE_DONE) AND (_closeTries < CLOSE_RETRIES) THEN
+                _phase := 37;                       // never leak an open handle lightly
             ELSE
+                IF _closeTries >= CLOSE_RETRIES THEN
+                    _ioFailed := TRUE;              // the request fails; nothing is concluded
+                    _ioOk := FALSE;
+                END_IF
+                _closeTries := 0;
                 _handle := 0;
                 IF _ioFailed THEN
                     _qResult[_active].ErrorId := StorageError;
@@ -382,6 +405,7 @@ CASE _phase OF
         _M_BuildHeader(pDst := ADR(_header), Generation := _newGen, Length := _qSize[_active],
             DataCrc := F_Crc32(pData := _qData[_active], Size := _qSize[_active]));
         _ioOk := TRUE;
+        _writeErr := 0;
         _phase := 41;
     41:
         _open(bExecute := FALSE);
@@ -413,6 +437,7 @@ CASE _phase OF
             _ioOk := NOT _write.bError AND (_write.cbWrite = HEADER_BYTES);
             IF _write.bError THEN
                 StorageError := _write.nErrId;
+                _writeErr := _write.nErrId;
             END_IF
             IF _ioOk AND (_qSize[_active] > 0) THEN
                 _phase := 45;
@@ -431,6 +456,7 @@ CASE _phase OF
             _ioOk := NOT _write.bError AND (_write.cbWrite = _qSize[_active]);
             IF _write.bError THEN
                 StorageError := _write.nErrId;
+                _writeErr := _write.nErrId;
             END_IF
             _phase := 47;
         END_IF
@@ -443,15 +469,34 @@ CASE _phase OF
         IF NOT _close.bBusy THEN
             IF _close.bError AND (_close.nErrId <> CLOSE_DONE) THEN
                 StorageError := _close.nErrId;
-                _phase := 47;
+                _closeTries := _closeTries + 1;
+            END_IF
+            // Retry a failed close a bounded number of times: retrying forever held
+            // this request - and every request queued behind it - for good.
+            IF _close.bError AND (_close.nErrId <> CLOSE_DONE) AND (_closeTries < CLOSE_RETRIES) THEN
+                _phase := 47;                       // never leak an open handle lightly
             ELSE
+                IF _closeTries >= CLOSE_RETRIES THEN
+                    _ioFailed := TRUE;              // the request fails; nothing is concluded
+                    _ioOk := FALSE;
+                END_IF
+                _closeTries := 0;
                 _handle := 0;
-                // Durable only if the handle closed cleanly as well.
-                IF _ioOk AND NOT _close.bError THEN
+                // Durable only if the handle closed cleanly as well. CLOSE_DONE counts
+                // as closed (review M1): it answers a retry whose earlier attempt did
+                // release the handle, and every other phase already reads it so.
+                IF _ioOk AND (NOT _close.bError OR (_close.nErrId = CLOSE_DONE)) THEN
                     _M_Confirm();
                     _qResult[_active].Ok := TRUE;
                     StorageError := 0;
                 ELSE
+                    // A close that failed and then succeeded on a retry left ITS error
+                    // in StorageError, and a short write sets none: report the write's
+                    // own failure, never a stale code (review M1). A short write ends
+                    // as INVALID_REQUEST through _M_Finish.
+                    IF NOT _ioFailed THEN
+                        StorageError := _writeErr;
+                    END_IF
                     _qResult[_active].ErrorId := StorageError;
                 END_IF
                 _M_Finish();
@@ -581,7 +626,13 @@ FOR i := MAX(StartAt, 0) TO 159 DO
     IF p[i] = 0 THEN
         RETURN;
     END_IF
-    IF ((p[i] = 92) OR (p[i] = 47)) AND (i > 2) THEN
+    // Skip exactly the roots: a leading separator, the second of a UNC '\\' and a
+    // drive's 'C:\'. A bare position test (i > 2) also skipped the end of a one- or
+    // two-character relative folder ('db\', 's1\cfg'), which was then never made.
+    IF ((p[i] = 92) OR (p[i] = 47))
+    AND NOT ((i = 0)
+        OR ((i = 1) AND_THEN ((p[0] = 92) OR (p[0] = 47)))
+        OR ((i = 2) AND_THEN (p[1] = 58))) THEN
         _M_NextSeparator := i;
         RETURN;
     END_IF

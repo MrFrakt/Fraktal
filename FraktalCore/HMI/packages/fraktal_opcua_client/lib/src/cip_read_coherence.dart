@@ -157,8 +157,11 @@ final class CipReadCoherenceGuard {
             final waitUs = binding.mutationPeriodUs < 1000
                 ? binding.mutationPeriodUs
                 : 1000;
-            await bounded(
-                () => Future<void>.delayed(Duration(microseconds: waitUs)));
+            // The pause is pacing, not a read (M-26). A budget that ends while
+            // the publisher is mid-write is coherence unavailable, Uncertain
+            // like exhausted attempts, never the Bad of a read that timed out.
+            if (budgetUs - (_clockUs() - started) <= waitUs) break;
+            await Future<void>.delayed(Duration(microseconds: waitUs));
           }
           continue;
         }

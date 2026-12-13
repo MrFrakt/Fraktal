@@ -1,5 +1,5 @@
 // One repository contract, executed with TC3 paths and the AB adapter document.
-// The AB document is decoded by fraktal_ab_s9_contract.py from sealed canonical
+// The optional AB document is decoded from sealed canonical
 // Symbol/Template/native-byte captures through the S1 reader. No controller I/O.
 import 'dart:convert';
 import 'dart:io';
@@ -35,7 +35,7 @@ void main() {
             .cast<String, Object?>());
   } else {
     test('AB production adapter requires the offline canonical replay', () {},
-        skip: 'Run fraktal_ab_s9_contract.py to supply its canonical snapshot');
+        skip: 'Set FRAKTAL_S9_SNAPSHOT to a qualified canonical snapshot');
   }
 }
 

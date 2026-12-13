@@ -2,10 +2,12 @@ library;
 
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:fraktal_opcua_client/certificate_pin.dart' show sha256Hex;
 import '../diagnostics/hmi_log.dart';
 import '../domain/types.dart';
 import '../localization/localization_controller.dart';
 import 'content_store.dart';
+import 'ids.dart';
 import 'module_layout.dart';
 
 export 'module_layout.dart';
@@ -82,6 +84,64 @@ class ModuleDocument {
   }
 }
 
+/// The panel's own logo: an ADMIN's image that takes the Fraktal logo's place
+/// in the top bar, carried in the customization bundle like the other images.
+/// It sits in a toolbar, so it is a small raster: PNG, JPEG or WebP, at most
+/// [maxImageBytes].
+class HmiLogo {
+  static const maxImageBytes = 1024 * 1024;
+  static const maxNameLength = 255;
+
+  final String imageBase64;
+  final String imageName;
+
+  const HmiLogo({required this.imageBase64, this.imageName = ''});
+
+  Map<String, Object?> toJson() =>
+      {'imageBase64': imageBase64, 'imageName': imageName};
+
+  /// Null for anything but a bounded PNG, JPEG or WebP image.
+  static HmiLogo? fromJson(Object? source) {
+    if (source is! Map) return null;
+    final image = source['imageBase64'];
+    if (image is! String ||
+        image.isEmpty ||
+        image.length > (maxImageBytes * 4 / 3).ceil() + 16) {
+      return null;
+    }
+    final List<int> bytes;
+    try {
+      bytes = base64Decode(image);
+    } on FormatException {
+      return null;
+    }
+    if (!isSupportedImage(bytes)) return null;
+    final name = source['imageName'];
+    return HmiLogo(
+        imageBase64: image,
+        imageName:
+            name is String && name.length <= maxNameLength ? name : '');
+  }
+
+  /// A PNG, JPEG or WebP image by its signature, within [maxImageBytes]. The
+  /// extension a file was picked by proves nothing.
+  static bool isSupportedImage(List<int> bytes) {
+    if (bytes.isEmpty || bytes.length > maxImageBytes) return false;
+    bool at(int offset, List<int> signature) {
+      if (bytes.length < offset + signature.length) return false;
+      for (var i = 0; i < signature.length; i++) {
+        if (bytes[offset + i] != signature[i]) return false;
+      }
+      return true;
+    }
+
+    return at(0, const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ||
+        at(0, const [0xFF, 0xD8, 0xFF]) ||
+        (at(0, const [0x52, 0x49, 0x46, 0x46]) &&
+            at(8, const [0x57, 0x45, 0x42, 0x50]));
+  }
+}
+
 class CustomizationImportReport {
   final List<String> exactPaths;
   final Map<String, String> remappedPaths;
@@ -140,7 +200,48 @@ class ModuleLayoutRevision {
   }
 }
 
+/// The first failing location in a portable layout (RFC 6901).
+class LayoutParseTrace {
+  final String path;
+  const LayoutParseTrace([this.path = '']);
+
+  LayoutParseTrace at(Object key) => LayoutParseTrace(
+      "$path/${key.toString().replaceAll('~', '~0').replaceAll('/', '~1')}");
+
+  Never fail(String message) => throw FormatException('$path: $message');
+}
+
 class ModuleContentController extends ChangeNotifier {
+  /// Customization schema 6 (cluster spec §6.2, §5.2): the note levels, and
+  /// the reserved push envelope fields so Release 2 needs no second bump.
+  /// Readers keep accepting 1–5; a writer stamps the lowest schema that
+  /// carries what it holds.
+  static const kHmiContentSchema = 6;
+
+  /// The first schema that carries the note levels. Fixed, unlike
+  /// [kHmiContentSchema], so a later schema still reads an omitted policy as
+  /// the default levels.
+  static const kNotePolicySchema = 6;
+
+  /// Schema 5: images packed into a shared asset table, authored cards,
+  /// control settings.
+  static const kPackedSchema = 5;
+
+  /// Default minimum level for adding a fault or guidance note (§6.2).
+  static const AccessLevel defaultNoteLevel = AccessLevel.technician;
+
+  /// Push envelope fields (cluster spec §5.2): identity, not content. A
+  /// schema 6 reader accepts and ignores them until Release 2 fills them.
+  static const reservedEnvelopeKeys = {
+    'contentHash',
+    'parentHashes',
+    'panelId',
+    'publishSeq',
+    'ancestors',
+    'tombstones',
+  };
+  static const maxAssets = 256;
+  static const maxAssetBytes = 48 * 1024 * 1024;
   static const maxPdfBytes = 20 * 1024 * 1024;
   static const maxImportBytes = 64 * 1024 * 1024;
   static const maxLayoutRevisions = 20;
@@ -153,6 +254,13 @@ class ModuleContentController extends ChangeNotifier {
   /// Station tile profiles by scope (a root Unit path or a type scope).
   final Map<String, ModuleTileProfile> _tiles = {};
   final Map<String, List<ModuleLayoutRevision>> _revisions = {};
+  HmiLogo? _logo;
+
+  /// The demo content items this panel was offered already (see
+  /// [demoPending]). Kept in this panel's store only, never in a bundle.
+  final Set<String> _demoSeeded = {};
+  AccessLevel _faultNotesLevel = defaultNoteLevel;
+  AccessLevel _guidanceNotesLevel = defaultNoteLevel;
 
   ModuleContentController({
     ContentStore? store,
@@ -166,6 +274,15 @@ class ModuleContentController extends ChangeNotifier {
     _layouts.clear();
     _revisions.clear();
     _tiles.clear();
+    _logo = HmiLogo.fromJson(data['logo']);
+    _demoSeeded.clear();
+    final seeded = data['demoSeeded'];
+    // An early build stored `true` before publishing anything, so a failed
+    // publish left nothing behind it: read only the per-item list.
+    if (seeded is List) _demoSeeded.addAll(seeded.whereType<String>());
+    final storedPolicy = _readNotePolicy(data['notePolicy']);
+    _faultNotesLevel = storedPolicy?.$1 ?? defaultNoteLevel;
+    _guidanceNotesLevel = storedPolicy?.$2 ?? defaultNoteLevel;
     final tiles = data['tiles'];
     if (tiles is Map) {
       for (final entry in tiles.entries) {
@@ -230,6 +347,96 @@ class ModuleContentController extends ChangeNotifier {
         }
       }
     }
+  }
+
+  /// The panel's own top-bar logo, or null for the Fraktal logo.
+  HmiLogo? get logo => _logo;
+
+  Future<void> setLogo({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    if (!HmiLogo.isSupportedImage(bytes)) {
+      throw const FormatException('Not a PNG, JPEG or WebP image of at most 1 MiB');
+    }
+    await _replaceLogo(HmiLogo(
+        imageBase64: base64Encode(bytes),
+        imageName: fileName.length <= HmiLogo.maxNameLength
+            ? fileName
+            : fileName.substring(0, HmiLogo.maxNameLength)));
+  }
+
+  Future<void> clearLogo() async {
+    if (_logo != null) await _replaceLogo(null);
+  }
+
+  /// The logo the panel shows is the one it stored: when the store refuses
+  /// the change (a full Web store, a failed write), the previous logo stays.
+  Future<void> _replaceLogo(HmiLogo? logo) async {
+    final previous = _logo;
+    _logo = logo;
+    try {
+      await _persist();
+    } catch (_) {
+      _logo = previous;
+      rethrow;
+    }
+    notifyListeners();
+  }
+
+  /// Minimum level to add a fault note (§6.2), the same on every panel of
+  /// the cluster because it travels in the bundle (Q6).
+  AccessLevel get faultNotesLevel => _faultNotesLevel;
+
+  /// Minimum level to add a guidance step note (§7).
+  AccessLevel get guidanceNotesLevel => _guidanceNotesLevel;
+
+  bool get _notePolicyIsDefault =>
+      _faultNotesLevel == defaultNoteLevel &&
+      _guidanceNotesLevel == defaultNoteLevel;
+
+  Future<void> setNoteLevels(
+      {AccessLevel? faultNotes, AccessLevel? guidanceNotes}) async {
+    // A note always has a logged-in author (cluster spec §5.3).
+    if (faultNotes == AccessLevel.none || guidanceNotes == AccessLevel.none) {
+      throw ArgumentError('a note level needs a logged-in user');
+    }
+    final before = (_faultNotesLevel, _guidanceNotesLevel);
+    _faultNotesLevel = faultNotes ?? _faultNotesLevel;
+    _guidanceNotesLevel = guidanceNotes ?? _guidanceNotesLevel;
+    if (before == (_faultNotesLevel, _guidanceNotesLevel)) return;
+    try {
+      await _persist();
+    } catch (_) {
+      _faultNotesLevel = before.$1;
+      _guidanceNotesLevel = before.$2;
+      rethrow;
+    }
+    notifyListeners();
+  }
+
+  /// Null when absent; throws [FormatException] for a malformed policy.
+  static (AccessLevel, AccessLevel)? _readNotePolicy(Object? raw,
+      {bool strict = false}) {
+    if (raw == null) return null;
+    // `none` is refused: a note always has a logged-in author (§5.3), and
+    // the settings list cannot show it.
+    AccessLevel? level(Object? name) => AccessLevel.values
+        .where((l) => l != AccessLevel.none && l.name == name)
+        .firstOrNull;
+    if (raw is Map) {
+      final fault = raw['faultNotes'] == null
+          ? defaultNoteLevel
+          : level(raw['faultNotes']);
+      final guidance = raw['guidanceNotes'] == null
+          ? defaultNoteLevel
+          : level(raw['guidanceNotes']);
+      if (fault != null && guidance != null) return (fault, guidance);
+    }
+    if (strict) {
+      const LayoutParseTrace('/notePolicy').fail('Invalid note policy');
+    }
+    return null;
   }
 
   List<ModuleDocument> documentsFor(String modulePath) =>
@@ -401,7 +608,7 @@ class ModuleContentController extends ChangeNotifier {
     revisions.insert(
       0,
       ModuleLayoutRevision(
-        id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
+        id: newUuidV4(),
         createdAt: DateTime.now().toUtc(),
         author: author,
         comment: comment,
@@ -427,16 +634,29 @@ class ModuleContentController extends ChangeNotifier {
           tab.cards.length > ModuleTabDefinition.maxCards) {
         throw const FormatException('Invalid module card layout');
       }
-      if (!ids.add(tab.id) || tab.controls.length > 64) {
+      if (!ids.add(tab.id) || tab.controls.length > ModuleTabDefinition.maxControls) {
         throw const FormatException('Invalid or duplicate module tab');
       }
-      if (tab.controls.any((control) => !control.bindingsAreValid)) {
-        throw const FormatException('Invalid module control bindings');
+      final invalidComposition = tab.invalidComposition;
+      if (invalidComposition != null) {
+        final location = const LayoutParseTrace().at(tab.id);
+        LayoutParseTrace('${location.path}$invalidComposition')
+            .fail('Invalid control group or authored card');
+      }
+      for (final control in tab.controls) {
+        final invalidSetting = control.invalidSetting;
+        if (invalidSetting != null) {
+          final location = const LayoutParseTrace().at(tab.id).at(control.id);
+          LayoutParseTrace('${location.path}$invalidSetting')
+              .fail('Invalid control setting');
+        }
+        if (!control.bindingsAreValid) {
+          throw const FormatException('Invalid module control bindings');
+        }
       }
       // §7.4: an operating view is a primary production display; imagery is
       // refused there, so a picture view has to say it is a maintenance one.
-      if (tab.viewClass == ModuleViewClass.operating &&
-          tab.background != null) {
+      if (tab.viewClass == ModuleViewClass.operating && tab.hasImagery) {
         throw const FormatException('std.module.editor.operatingNoImagery');
       }
       // §7.3: the read budget is refused at publish.
@@ -473,12 +693,38 @@ class ModuleContentController extends ChangeNotifier {
     await setTabs(modulePath, tabs);
   }
 
+  int get requiredSchema {
+    if (!_notePolicyIsDefault) return kNotePolicySchema;
+    final allTabs = [
+      for (final tabs in _layouts.values) ...tabs,
+      for (final revisions in _revisions.values)
+        for (final revision in revisions) ...revision.tabs,
+    ];
+    return (allTabs.any((tab) => tab.requiresSchema5) ||
+            _tiles.values.any((tile) =>
+                tile.metrics.any((control) => control.requiresSchema5)))
+        ? kPackedSchema
+        : 4;
+  }
+
   String exportBundle() {
     final bundle = _data()
-      ..['schemaVersion'] = 4
+      ..['schemaVersion'] = requiredSchema
       ..['bundleType'] = 'fraktal-hmi-customization'
       ..['localization'] = localization.exportPortableOverrides();
-    return const JsonEncoder.withIndent('  ').convert(bundle);
+    const encoder = JsonEncoder.withIndent('  ');
+    if (requiredSchema == 4) {
+      final inline = encoder.convert(bundle);
+      if (utf8.encode(inline).length <= maxImportBytes) return inline;
+    }
+    bundle['schemaVersion'] = requiredSchema < kPackedSchema
+        ? kPackedSchema
+        : requiredSchema;
+    final packed = encoder.convert(_packImages(bundle, portable: true));
+    if (utf8.encode(packed).length > maxImportBytes) {
+      throw const FormatException('/assets: customization bundle is too large');
+    }
+    return packed;
   }
 
   Future<CustomizationImportReport> importBundle(
@@ -488,14 +734,21 @@ class ModuleContentController extends ChangeNotifier {
     if (utf8.encode(source).length > maxImportBytes) {
       throw const FormatException('HMI content bundle is too large');
     }
-    final decoded = jsonDecode(source);
-    if (decoded is! Map) {
+    final parsed = jsonDecode(source);
+    if (parsed is! Map) {
       throw const FormatException('HMI content bundle must be a JSON object');
     }
-    final schema = decoded['schemaVersion'];
-    if (schema is! num || schema.toInt() < 1 || schema.toInt() > 4) {
-      throw const FormatException('Unsupported HMI content schema');
+    final rawSchema = parsed['schemaVersion'];
+    final schema = rawSchema is num && rawSchema.isFinite &&
+            rawSchema == rawSchema.truncate()
+        ? rawSchema.toInt()
+        : 0;
+    if (schema < 1 || schema > kHmiContentSchema) {
+      const LayoutParseTrace('/schemaVersion').fail('Unsupported HMI content schema');
     }
+    final decoded = schema >= kPackedSchema
+        ? _unpackImages(Map<String, Object?>.from(parsed), portable: true)
+        : parsed;
     if (schema.toInt() >= 3 &&
         decoded['bundleType'] != 'fraktal-hmi-customization') {
       throw const FormatException('Invalid HMI customization bundle');
@@ -561,10 +814,13 @@ class ModuleContentController extends ChangeNotifier {
         }
         final tabs = <ModuleTabDefinition>[];
         final ids = <String>{};
-        for (final source in sources) {
+        final scope = const LayoutParseTrace('/layouts').at(module.key);
+        for (final (index, source) in sources.indexed) {
+          final trace = scope.at(index);
+          _traceTabSettings(source, trace, schema);
           final tab = ModuleTabDefinition.fromJson(source);
           if (tab == null || !ids.add(tab.id)) {
-            throw const FormatException('Invalid HMI module tab');
+            trace.fail('Invalid or duplicate HMI module tab');
           }
           tabs.add(tab);
         }
@@ -580,12 +836,36 @@ class ModuleContentController extends ChangeNotifier {
     }
     if (rawTiles is Map) {
       for (final entry in rawTiles.entries) {
-        final profile = ModuleTileProfile.fromJson(entry.value);
+        final trace = const LayoutParseTrace('/tiles').at(entry.key);
+        final raw = entry.value;
+        if (raw is Map) {
+          for (final slots in ['metrics', 'badges']) {
+            _traceControls(raw[slots], trace.at(slots), schema);
+          }
+        }
+        final profile = ModuleTileProfile.fromJson(raw);
         if (entry.key is! String || profile == null) {
           throw const FormatException('Invalid HMI station tile');
         }
         tiles[entry.key as String] = profile;
       }
+    }
+
+    // Optional: a bundle from a panel without its own logo carries none and
+    // leaves this panel's logo as it is.
+    // Schema 6: the note levels, merged as one item (§5.3, Q6).
+    final notePolicy = schema >= kNotePolicySchema
+        ? _readNotePolicy(decoded['notePolicy'], strict: true)
+        : null;
+    if (schema < kNotePolicySchema && decoded['notePolicy'] != null) {
+      const LayoutParseTrace('/notePolicy').fail('Requires customization schema 6');
+    }
+    if (schema >= kHmiContentSchema) _checkEnvelope(decoded);
+
+    final rawLogo = decoded['logo'];
+    final logo = rawLogo == null ? null : HmiLogo.fromJson(rawLogo);
+    if (rawLogo != null && logo == null) {
+      const LayoutParseTrace('/logo').fail('Invalid HMI logo image');
     }
 
     final rawRevisions = decoded['layoutRevisions'];
@@ -596,9 +876,21 @@ class ModuleContentController extends ChangeNotifier {
       for (final module in rawRevisions.entries) {
         if (module.key is! String || module.value is! List) continue;
         final parsed = <ModuleLayoutRevision>[];
-        for (final source in module.value as List) {
+        final scope = const LayoutParseTrace('/layoutRevisions').at(module.key);
+        for (final (index, source) in (module.value as List).indexed) {
+          final trace = scope.at(index);
+          final tabs = source is Map ? source['tabs'] : null;
+          if (tabs is List) {
+            for (final (i, tab) in tabs.indexed) {
+              _traceTabSettings(tab, trace.at('tabs').at(i), schema);
+            }
+          }
           final revision = ModuleLayoutRevision.fromJson(source);
-          if (revision != null) parsed.add(revision);
+          if (revision != null) {
+            parsed.add(revision);
+          } else if (schema >= kPackedSchema) {
+            trace.fail('Invalid HMI layout revision');
+          }
         }
         if (parsed.isNotEmpty) {
           parsed.sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -661,6 +953,16 @@ class ModuleContentController extends ChangeNotifier {
     for (final entry in tiles.entries) {
       _tiles[destination(entry.key)] = entry.value;
     }
+    if (logo != null) _logo = logo;
+    if (notePolicy != null) {
+      _faultNotesLevel = notePolicy.$1;
+      _guidanceNotesLevel = notePolicy.$2;
+    } else if (schema >= kNotePolicySchema) {
+      // The exporter omits a default policy, so from schema 6 on its
+      // absence means both levels are the default, not "leave mine as is".
+      _faultNotesLevel = defaultNoteLevel;
+      _guidanceNotesLevel = defaultNoteLevel;
+    }
     for (final entry in reconciledLayouts.entries) {
       final existing = _layouts[entry.key] ?? const <ModuleTabDefinition>[];
       final importedIds = entry.value.map((tab) => tab.id).toSet();
@@ -708,7 +1010,7 @@ class ModuleContentController extends ChangeNotifier {
     if (bytes.length < 5 || ascii.decode(bytes.sublist(0, 5)) != '%PDF-') {
       throw const FormatException('Not a PDF');
     }
-    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    final id = newUuidV4();
     final key = 'project.document.${_keyPart(modulePath)}.$id.title';
     final titleDefault = title.trim().isEmpty ? fileName : title.trim();
     localization.registerProjectDefault(key, titleDefault);
@@ -736,7 +1038,7 @@ class ModuleContentController extends ChangeNotifier {
   }
 
   Map<String, Object?> _data() => {
-        'schemaVersion': 4,
+        'schemaVersion': requiredSchema,
         'documents': [
           for (final documents in _documents.values)
             for (final document in documents) document.toJson(),
@@ -755,6 +1057,12 @@ class ModuleContentController extends ChangeNotifier {
         'tiles': {
           for (final entry in _tiles.entries) entry.key: entry.value.toJson(),
         },
+        if (_logo != null) 'logo': _logo!.toJson(),
+        if (!_notePolicyIsDefault)
+          'notePolicy': {
+            'faultNotes': _faultNotesLevel.name,
+            'guidanceNotes': _guidanceNotesLevel.name,
+          },
         'layoutRevisions': {
           for (final module in _revisions.entries)
             module.key: [
@@ -763,80 +1071,222 @@ class ModuleContentController extends ChangeNotifier {
         },
       };
 
-  Future<void> _persist() =>
-      store.save(hmiTimedSync('content: pack', () => _packImages(_data())));
+  /// The reserved push envelope (§5.2) is validated for shape only.
+  static void _checkEnvelope(Map<dynamic, dynamic> bundle) {
+    bool strings(Object? v) => v is List && v.every((e) => e is String);
+    final checks = <String, bool Function(Object?)>{
+      'contentHash': (v) => v is String,
+      'parentHashes': strings,
+      'panelId': (v) => v is String,
+      'publishSeq': (v) => v is int && v >= 0,
+      'ancestors': (v) => v is List,
+      'tombstones': (v) => v is List || v is Map,
+    };
+    for (final entry in checks.entries) {
+      final value = bundle[entry.key];
+      if (value != null && !entry.value(value)) {
+        LayoutParseTrace('/${entry.key}').fail('Invalid push envelope field');
+      }
+    }
+  }
 
-  // ---- embedded images: stored once, referenced by id ----------------------
-  //
-  // Every publish records the previous layout as a revision (up to
-  // maxLayoutRevisions), and each revision used to carry its own base64 copy of
-  // every image - so a large image was written again with every publish, and the
-  // whole store is encoded and written on the UI isolate. The STORED form keeps
-  // each distinct image once, in `images`, and layouts and revisions refer to it
-  // by id. The in-memory model is unchanged, and so is the portable export
-  // (schema 4), so other HMIs still import it.
-  static const _imageKey = 'imageBase64';
-  static const _imageRefKey = 'imageRef';
-  static const _imagesKey = 'images';
+  Future<void> _persist() => store.save(hmiTimedSync('content: pack',
+      () => _packImages({
+            ..._data(),
+            if (_demoSeeded.isNotEmpty) 'demoSeeded': _demoSeeded.toList()..sort(),
+          })));
 
-  static Map<String, Object?> _packImages(Map<String, Object?> data) {
-    final ids =
-        <String, String>{}; // image content -> id; equal images collapse
-    Object? walk(Object? node) {
-      if (node is Map) {
-        final out = <String, Object?>{};
-        for (final entry in node.entries) {
-          final key = '${entry.key}';
-          final value = entry.value;
-          if (key == _imageKey && value is String && value.isNotEmpty) {
-            out[_imageRefKey] =
-                ids.putIfAbsent(value, () => 'img${ids.length + 1}');
-          } else {
-            out[key] = walk(value);
+  /// Whether demo content [item] has not been offered on this panel yet.
+  /// Each item is offered once: one an ADMIN removed does not come back.
+  bool demoPending(String item) => !_demoSeeded.contains(item);
+
+  /// Records [items] as offered (published, or left alone because the panel
+  /// already had content of its own there).
+  Future<void> markDemoSeeded(Iterable<String> items) async {
+    final fresh = items.where(demoPending).toList();
+    if (fresh.isEmpty) return;
+    _demoSeeded.addAll(fresh);
+    await _persist();
+  }
+
+  /// Whether [scope] carries a tile profile of its own.
+  bool hasTile(String scope) => _tiles.containsKey(scope);
+
+  static void _traceTabSettings(Object? tab, LayoutParseTrace trace, int schema) {
+    if (tab is! Map) return;
+    _traceControls(tab['controls'], trace.at('controls'), schema);
+    final cards = tab['cards'];
+    if (cards is List) {
+      final authoredGroups = <String>{};
+      for (final (index, card) in cards.indexed) {
+        if (card is! Map || card['kind'] != 'authored') continue;
+        final location = trace.at('cards').at(index);
+        if (schema < kPackedSchema) {
+          location.at('kind').fail('Requires customization schema 5');
+        }
+        final kind = ModuleTabKind.values
+            .where((kind) => kind.name == tab['kind']).firstOrNull;
+        final placement = ModuleCardPlacement.fromJson(card);
+        if (placement == null || kind?.hostsCards != true ||
+            !authoredGroups.add(placement.groupId!)) {
+          location.at('groupId').fail('Invalid authored card');
+        }
+        if (authoredGroups.length > ModuleTabDefinition.maxAuthoredCards) {
+          trace.at('cards').fail('Too many authored cards');
+        }
+      }
+    }
+    if (schema >= kPackedSchema) {
+      final parsed = ModuleTabDefinition.fromJson(tab);
+      final invalid = parsed?.invalidComposition;
+      if (invalid != null) {
+        LayoutParseTrace('${trace.path}$invalid').fail('Invalid control group or authored card');
+      }
+      if (parsed?.viewClass == ModuleViewClass.operating && parsed!.hasImagery) {
+        trace.fail('Operating views refuse imagery');
+      }
+      if (parsed != null && parsed.boundReads > parsed.effectiveReadBudget) {
+        trace.at('readBudget').fail('View exceeds its read budget');
+      }
+    }
+  }
+
+  static void _traceControls(Object? controls, LayoutParseTrace trace, int schema) {
+    if (controls is! List) return;
+    for (final (index, control) in controls.indexed) {
+      final location = trace.at(index);
+      if (control is! Map) location.fail('Invalid HMI control');
+      final kind = ModuleControlKind.values
+          .where((kind) => kind.name == control['kind']).firstOrNull;
+      if (kind == null) location.at('kind').fail('Unknown HMI control kind');
+      final invalid = ModuleControlSettings.invalidSetting(kind, control);
+      if (invalid != null) {
+        LayoutParseTrace('${location.path}$invalid').fail('Invalid control setting');
+      }
+      if (schema < kPackedSchema) {
+        for (final key in ModuleControlSettings.keys) {
+          if (control.containsKey(key)) {
+            location.at(key).fail('Requires customization schema 5');
           }
         }
-        return out;
+        if (kind == ModuleControlKind.button &&
+            ((control['bindings'] is List && (control['bindings'] as List).isNotEmpty) ||
+                (control['binding'] is String && (control['binding'] as String).isNotEmpty))) {
+          location.at('bindings').fail('Requires customization schema 5');
+        }
+      }
+      final parsed = ModuleControlDefinition.fromJson(control);
+      if (parsed == null) location.fail('Invalid HMI control');
+      if (schema < kPackedSchema && parsed.requiresSchema5) {
+        location.fail('Requires customization schema 5');
+      }
+      if (parsed.invalidSetting case final setting?) {
+        LayoutParseTrace('${location.path}$setting').fail('Invalid control setting');
+      }
+    }
+  }
+
+  static const _imageKey = 'imageBase64';
+  static const _imageRefKey = 'imageRef';
+  static const _assetsKey = 'assets';
+  static const _legacyImagesKey = 'images';
+
+  static Map<String, Object?> _packImages(Map<String, Object?> data,
+      {bool portable = false}) {
+    final references = <String, String>{};
+    final assets = <String, String>{};
+    var bytes = 0;
+    Object? walk(Object? node) {
+      if (node is Map) {
+        return <String, Object?>{
+          for (final entry in node.entries)
+            if (entry.key == _imageKey &&
+                entry.value is String && (entry.value as String).isNotEmpty)
+              _imageRefKey: references.putIfAbsent(entry.value as String, () {
+                final decoded = base64Decode(entry.value as String);
+                final id = 'sha256-${sha256Hex(decoded)}';
+                assets.putIfAbsent(id, () {
+                  bytes += decoded.length;
+                  return base64Encode(decoded);
+                });
+                if (portable && (assets.length > maxAssets || bytes > maxAssetBytes)) {
+                  throw const FormatException('/assets: image budget exceeded');
+                }
+                return id;
+              })
+            else
+              entry.key.toString(): walk(entry.value),
+        };
       }
       if (node is List) return [for (final item in node) walk(item)];
       return node;
     }
 
     final packed = walk(data) as Map<String, Object?>;
-    packed[_imagesKey] = {
-      for (final entry in ids.entries) entry.value: entry.key,
-    };
+    packed[_assetsKey] = assets;
     return packed;
   }
 
-  /// Resolves `imageRef`s back to their image. Every reference to one image gets
-  /// the SAME string instance, so revisions share memory as well as disk, and
-  /// the renderer's identity-keyed decode cache hits across all of them. A store
-  /// written before images were packed has no table and is returned unchanged.
-  static Map<String, Object?> _unpackImages(Map<String, Object?> data) {
-    final images = data[_imagesKey];
-    if (images is! Map) return data;
-    Object? walk(Object? node) {
+  static Map<String, Object?> _unpackImages(Map<String, Object?> data,
+      {bool portable = false}) {
+    final images = data[_assetsKey] ?? (portable ? null : data[_legacyImagesKey]);
+    const trace = LayoutParseTrace('/assets');
+    if (images is! Map) {
+      if (portable) trace.fail('Expected an asset table');
+      return data;
+    }
+    if (portable) {
+      if (images.length > maxAssets) trace.fail('Image count exceeded');
+      var bytes = 0;
+      for (final entry in images.entries) {
+        final location = trace.at(entry.key);
+        if (entry.value is! String) location.fail('Expected a base64 image');
+        final List<int> decoded;
+        try {
+          decoded = base64Decode(entry.value as String);
+        } on FormatException {
+          location.fail('Invalid base64 image');
+        }
+        bytes += decoded.length;
+        if (bytes > maxAssetBytes || decoded.length > ModuleTabBackground.maxImageBytes) {
+          location.fail('Image budget exceeded');
+        }
+        if (decoded.isEmpty || entry.key != 'sha256-${sha256Hex(decoded)}') {
+          location.fail('Asset hash does not match image bytes');
+        }
+      }
+    }
+    Object? walk(Object? node, LayoutParseTrace location) {
       if (node is Map) {
         final out = <String, Object?>{};
         for (final entry in node.entries) {
-          final key = '${entry.key}';
+          final key = entry.key.toString();
+          final field = location.at(key);
           if (key == _imageRefKey) {
             final image = images[entry.value];
-            // A missing image degrades to "no image", never to a failed load.
+            if (portable && (image is! String || node.containsKey(_imageKey))) {
+              field.fail('Missing asset or ambiguous image source');
+            }
             out[_imageKey] = image is String ? image : '';
           } else {
-            out[key] = walk(entry.value);
+            if (portable && key == _imageKey && entry.value != '') {
+              field.fail('Schema 5 images require an asset reference');
+            }
+            out[key] = walk(entry.value, field);
           }
         }
         return out;
       }
-      if (node is List) return [for (final item in node) walk(item)];
+      if (node is List) {
+        return [for (final (i, item) in node.indexed) walk(item, location.at(i))];
+      }
       return node;
     }
 
     return {
       for (final entry in data.entries)
-        if (entry.key != _imagesKey) entry.key: walk(entry.value),
+        if (entry.key != _assetsKey && entry.key != _legacyImagesKey)
+          entry.key: walk(entry.value, const LayoutParseTrace().at(entry.key)),
     };
   }
 

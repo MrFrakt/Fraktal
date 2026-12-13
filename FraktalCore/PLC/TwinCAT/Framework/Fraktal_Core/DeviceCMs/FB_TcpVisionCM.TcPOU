@@ -43,33 +43,51 @@ Setup := SetupDevice(Chan := Chan, DevHost := DevHost, DevPort := DevPort);]]></
     <Method Name="_M_Dispatch" Id="{ceb5191e-93b9-43b4-b2a0-5f3768c2c0d6}">
       <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
       <Implementation>
-        <ST><![CDATA[IF _manualReq THEN
+        <ST><![CDATA[// §7.6.1: a manual trigger is one request through normal dispatch - it only
+// selects the command here; the send below tags and issues it exactly once
+// (review H4).
+IF _manualReq THEN
     _manualReq := FALSE;
-    IF _manualCmd = 1 THEN
-        _sent := SendRequest(Text := ParCfg.TriggerCmd); // §7.6.1: one request through normal dispatch
-        IF _sent THEN OutCmd.JudgeOk := FALSE; OutCmd.ResultData := ''; END_IF
-    ELSE
+    IF _manualCmd <> 1 THEN
         _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedVisionCommand');
         RETURN;
     END_IF
 END_IF
-IF Execute THEN
-    IF NOT _sent THEN
-        _M_TagCommand(Id := 1, Label := 'std.command.inspect');
-        _sent := SendRequest(Text := ParCfg.TriggerCmd);
-        IF _sent THEN
-            OutCmd.JudgeOk := FALSE;
-            OutCmd.ResultData := '';
-        END_IF
-    ELSIF _done THEN
-        _sent := FALSE;
-        _done := FALSE;
-        _M_Complete();
+// One request per command: BUSY is the command, whatever Execute does meanwhile
+// (Core §6.1), so a dropped Execute no longer forgets the trigger already sent.
+IF _exec <> E_ExecState.BUSY THEN
+    RETURN;                                        // the manual send above faulted
+END_IF
+IF NOT _sent THEN
+    _M_TagCommand(Id := 1, Label := 'std.command.inspect');
+    _sent := SendRequest(Text := ParCfg.TriggerCmd);
+    IF _sent THEN
+        OutCmd.JudgeOk := FALSE; OutCmd.ResultData := '';
     END_IF
-ELSE
+ELSIF _done THEN
     _sent := FALSE;
     _done := FALSE;
+    _M_Complete();
 END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{49ab21bf-c57a-4e81-a56f-4806ed8db64c}">
+      <Declaration><![CDATA[// Every command starts with no trigger sent and no reply taken: an aborted,
+// faulted or timed-out command must not leave the next one waiting for a reply
+// to a request it never made.
+METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+_sent := FALSE;
+_done := FALSE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnAbort" Id="{ee838d95-c2d4-43e3-b6f3-0a819c7ea4f4}">
+      <Declaration><![CDATA[METHOD PROTECTED OnAbort : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnAbort := SUPER^.OnAbort();
+_sent := FALSE;
+_done := FALSE;]]></ST>
       </Implementation>
     </Method>
     <Method Name="_M_OnResponse" Id="{5678fb21-dbf2-43fe-a5fb-eaa15026c231}">
@@ -83,10 +101,12 @@ VAR
     pLen : INT;
 END_VAR]]></Declaration>
       <Implementation>
-        <ST><![CDATA[IF LEFT(Response, LEN(ParCfg.OkPrefix)) = ParCfg.OkPrefix THEN
+        <ST><![CDATA[// An empty prefix matches every reply (LEFT(x, 0) = ''): it judges nothing,
+// so it never decides a result. Both empty makes every reply a protocol error.
+IF (LEN(ParCfg.OkPrefix) > 0) AND (LEFT(Response, LEN(ParCfg.OkPrefix)) = ParCfg.OkPrefix) THEN
     OutCmd.JudgeOk := TRUE;
     pLen := LEN(ParCfg.OkPrefix);
-ELSIF LEFT(Response, LEN(ParCfg.NgPrefix)) = ParCfg.NgPrefix THEN
+ELSIF (LEN(ParCfg.NgPrefix) > 0) AND (LEFT(Response, LEN(ParCfg.NgPrefix)) = ParCfg.NgPrefix) THEN
     OutCmd.JudgeOk := FALSE;
     pLen := LEN(ParCfg.NgPrefix);
 ELSE
@@ -99,7 +119,10 @@ IF LEN(Response) > pLen + LEN(ParCfg.ResultSep) THEN
         OutCmd.ResultData := RIGHT(Response, LEN(Response) - pLen - LEN(ParCfg.ResultSep));
     END_IF
 END_IF
-_done := TRUE;]]></ST>
+// Only a reply to this command's own trigger completes it. A reply to a raw
+// SendRequest, or a late one to an aborted command, is still parsed and
+// published, but it must not complete the NEXT command before its trigger.
+_done := _sent AND (_exec = E_ExecState.BUSY);]]></ST>
       </Implementation>
     </Method>
     <Method Name="OnCyclic" Id="{af116ee2-6d3c-444c-8150-d78a301620ac}">

@@ -115,7 +115,7 @@ class FraktalChromeTheme extends ThemeExtension<FraktalChromeTheme> {
       );
 }
 
-const kLikeABoschChrome = FraktalChromeTheme(
+const kIndustrialStripChrome = FraktalChromeTheme(
   navigation: Color(0xFF272F34),
   onNavigation: Color(0xFFFFFFFF),
   // Slightly deeper than the reference cyan to keep white labels at AA.
@@ -237,6 +237,7 @@ ThemeData applyChromeTheme(ThemeData theme, FraktalChromeTheme chrome) {
       labelStyle:
           theme.tabBarTheme.labelStyle?.copyWith(fontWeight: FontWeight.w400),
     ),
+    checkboxTheme: theme.checkboxTheme.copyWith(shape: square),
     switchTheme: theme.switchTheme.copyWith(
       trackColor: WidgetStateProperty.resolveWith((states) =>
           states.contains(WidgetState.selected)

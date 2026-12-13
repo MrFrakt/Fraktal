@@ -1,7 +1,16 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The HMI talks to the PLC (s7web://) or the gateway (ws/wss) over the
          network; Flutter adds this only to debug builds. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Field-note photos and video use the camera when there is one, but a
+         panel without a camera still installs and attaches picked files. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"
+        tools:replace="android:required"/>
+    <!-- Field-note video is recorded without sound (enableAudio: false), so the
+         camera plugin's microphone permission is removed from the merged manifest. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
     <application
         android:label="fraktal_hmi"
         android:name="${applicationName}"

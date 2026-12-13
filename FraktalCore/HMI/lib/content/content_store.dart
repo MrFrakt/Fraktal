@@ -8,3 +8,6 @@ import 'content_store_stub.dart'
 export 'content_store_base.dart';
 
 ContentStore createContentStore() => platform.createContentStore();
+
+/// The separate field-notes store (HMI cluster spec §6.7).
+ContentStore createFieldNotesStore() => platform.createFieldNotesStore();

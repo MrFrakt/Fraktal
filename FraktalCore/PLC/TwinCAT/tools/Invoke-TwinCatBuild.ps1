@@ -6,14 +6,9 @@ param(
         # in a library could only surface as an unexplained failure downstream.
         'FraktalCore\PLC\TwinCAT\Framework\FraktalCore.slnx',
         'FraktalCore\PLC\TwinCAT\Framework\FraktalModules.slnx',
-        # Then the bench application. It consumes the two installed libraries, so a
-        # rename in Core surfaces here first; it was outside the gate only because
-        # the autostart assertion above used to reject it.
-        'FraktalCore\PLC\TwinCAT\Examples\PressDemo\PressDemo.slnx',
-        # The two-root core demo, which no gate compiled until it had a solution.
-        'FraktalCore\PLC\TwinCAT\Examples\CoreDemo\CoreDemo.slnx',
-        'FraktalCore\PLC\TwinCAT\Tests\FraktalTests.slnx',
-        'FraktalCore\PLC\TwinCAT\Examples\PressDemo\PressTests.slnx'
+        'FraktalCore\PLC\TwinCAT\Starter\Starter.slnx',
+        'FraktalCore\PLC\TwinCAT\Starter\StarterTests.slnx',
+        'FraktalCore\PLC\TwinCAT\Tests\FraktalTests.slnx'
     ),
     [string] $Configuration = 'Debug',
     [string] $Platform = 'TwinCAT OS (x64)',
@@ -168,7 +163,7 @@ foreach ($relativeSolution in $Solution) {
         # the Press BENCH is a machine application that is *supposed* to auto-start,
         # so the same blanket rule kept it out of the gate entirely. Name the test
         # solutions explicitly instead of guessing from what is left over.
-        $isTestSolution = $solutionName -in @('FraktalTests', 'PressTests')
+        $isTestSolution = $solutionName -in @('FraktalTests', 'PressTests', 'StarterTests')
         if ($bootAutostart -and $isTestSolution) {
             throw "Test project $($plcRoot.Name) has Autostart Boot Project enabled"
         }

@@ -87,7 +87,7 @@ class ManualIoRepository extends SimRepository {
   Stream<List<BusNode>> fieldbus() => Stream.value(bus([
         signal('_101B301B', ChannelDir.input, true,
             description: 'Feeder Extended'),
-        signal('_101B301A', ChannelDir.input, false,
+        signal('_TestInput01', ChannelDir.input, false,
             description: 'Feeder Retracted'),
         signal('_101K301B', ChannelDir.output, true,
             description: 'Feeder Forward'),
@@ -108,7 +108,58 @@ class ManualIoRepository extends SimRepository {
   }
 }
 
+/// Holds the PLC's answer until the test releases it.
+class PendingManualRepository extends ManualIoRepository {
+  final reply = Completer<bool>();
+  @override
+  Future<bool> manualCommand(String unitPath, String targetPath, int value) {
+    manualWrites++;
+    return reply.future;
+  }
+}
+
 void main() {
+  testWidgets(
+      'a manual command is acknowledged even when its card is gone before the PLC answers',
+      (tester) async {
+    tester.view.physicalSize = const Size(1266, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = PendingManualRepository();
+    final localization = LocalizationController();
+    final content = ModuleContentController(
+        store: MemoryContentStore(), localization: localization);
+    await content.setTabs('Press.Feeder', const [
+      ModuleTabDefinition(
+          id: 'overview',
+          title: 'Overview',
+          kind: ModuleTabKind.overview,
+          columns: 1,
+          cards: [ModuleCardPlacement(ModuleCardKind.manualCommands)]),
+    ]);
+    final app = AppState(repo,
+        content: content, localization: localization, initialThemeIndex: 29);
+    await tester.pumpWidget(FraktalHmiApp(app: app));
+    await tester.pump(const Duration(seconds: 1));
+    app.select('Press.Feeder');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.tap(find.text('Move to work position'));
+    await tester.pump();
+    expect(repo.manualWrites, 1);
+    app.select('Press'); // the card leaves the tree while the PLC is answering
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Move to work position'), findsNothing);
+    repo.reply.complete(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Manual command accepted and logged.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpWidget(const SizedBox());
+    app.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'manual card displays exact-owner Inputs/Outputs and withdraws hidden-tab demand',
       (tester) async {
@@ -241,7 +292,7 @@ void main() {
     expect(find.textContaining('mapping', findRichText: true), findsOneWidget);
   });
 
-  test('Bosch circle glyphs point down/up and missing data has a distinct mark',
+  test('Industrial Strip circle glyphs point down/up and missing data has a distinct mark',
       () async {
     final buffers = <List<int>>[];
     for (final (dir, unavailable) in [
@@ -252,7 +303,7 @@ void main() {
       final recorder = ui.PictureRecorder();
       IoSignalLedPainter(
               direction: dir,
-              fill: kLikeABoschChrome.ioInputOn,
+              fill: kIndustrialStripChrome.ioInputOn,
               glyph: Colors.white,
               unavailable: unavailable)
           .paint(Canvas(recorder), const Size(32, 32));

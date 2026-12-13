@@ -29,6 +29,8 @@ VAR
     _ax8 : AXIS_REF;   _cm8 : FB_AxisCM;   _w8, _d8 : BOOL;
     _ax9 : AXIS_REF;   _cm9 : FB_AxisCM;   _w9, _d9 : BOOL;   _cfg9 : ST_AxisParCfg;
     _ax10 : AXIS_REF;  _cm10 : FB_AxisCM;  _w10, _d10 : BOOL;
+    _ax11 : AXIS_REF;  _cm11 : FB_AxisCM;  _w11 : BOOL;
+    _ax12 : AXIS_REF;  _cm12 : FB_AxisCM;  _w12, _d11 : BOOL;
     _dRel, _dRelHome, _dZero, _dStep, _dSpeed, _dOvr, _dOvrKeep, _dNarrow : BOOL;
     _prAxis : FB_LocalRecipeProvider;
     _v1 : ST_ProbeAxisParCfgV1;
@@ -53,6 +55,7 @@ Override_is_set_and_held_and_published();
 Override_outside_of_0_100_refused_and_kept();
 Invalid_speed_band_refused_at_prepare();
 Stored_v1_parcfg_record_refused();
+Inverted_limits_or_no_velocity_refused_at_prepare();
 ]]></ST>
     </Implementation>
     <Method Name="Library_declares_no_interlocks_and_the_application_owns_safe_motion_status" Id="{dc7882ed-4046-424d-8286-f48c13823ecd}">
@@ -395,6 +398,28 @@ IF NOT _d9 THEN
     AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.RECIPE_INVALID), Actual := _cm9.ErrorID,
         Message := 'with RECIPE_INVALID, migrate-or-fault (3.8)');
     _d9 := TRUE;
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="Inverted_limits_or_no_velocity_refused_at_prepare" Id="{9c65f2d0-81ef-402d-bc95-dc9e210532c4}">
+      <Declaration><![CDATA[// Review M2: a configuration no move can honour is refused at Setup/Prepare.
+METHOD Inverted_limits_or_no_velocity_refused_at_prepare]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Inverted_limits_or_no_velocity_refused_at_prepare');
+IF NOT _d11 THEN
+    _cm11.ParCfg.SoftMin := 50.0;        // inverted soft limits
+    _cm11.ParCfg.SoftMax := 10.0;
+    _w11 := _cm11.Setup(Name := 'Axis11', AxisRef := _ax11, Recipe := 0);
+    AssertFalse(Condition := _w11, Message := 'inverted soft limits refuse Setup');
+    _cm11();
+    AssertEquals_DWORD(Expected := TO_DWORD(PL_ModuleReasons.AXIS_CFG_INVALID),
+        Actual := _cm11.ErrorID, Message := 'with the configuration reason (limits)');
+    _cm12.ParCfg.Velocity := 0.0;        // no velocity
+    _w12 := _cm12.Setup(Name := 'Axis12', AxisRef := _ax12, Recipe := 0);
+    AssertFalse(Condition := _w12, Message := 'a velocity that is not positive refuses Setup');
+    _cm12();
+    AssertEquals_DWORD(Expected := TO_DWORD(PL_ModuleReasons.AXIS_CFG_INVALID),
+        Actual := _cm12.ErrorID, Message := 'with the configuration reason (velocity)');
+    _d11 := TRUE;
     TEST_FINISHED();
 END_IF]]></ST></Implementation>
     </Method>

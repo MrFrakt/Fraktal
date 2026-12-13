@@ -785,8 +785,16 @@ const generatedReasonHasOperatorAction = <int>{
   11001,
 };
 
+/// Core §7.5.2: a commissioning-gate event's description names WHICH gate.
+bool isCommissioningGateReason(int reasonCode) =>
+    generatedReasonSymbolByCode[reasonCode] == 'COMMISSIONING_GATE_ACTIVE';
+
+/// A registered reason's standard text replaces the PLC's description,
+/// except for a commissioning gate: there the reason text would make every
+/// gate read the same, and the banner would merge them into one line.
 String reasonDescriptionKey(int reasonCode, String fallback) =>
-    reasonCode != 0 && generatedReasonSymbolByCode.containsKey(reasonCode)
+    reasonCode != 0 && generatedReasonSymbolByCode.containsKey(reasonCode) &&
+            !(isCommissioningGateReason(reasonCode) && fallback.isNotEmpty)
         ? 'std.reason.$reasonCode'
         : fallback;
 

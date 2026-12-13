@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'cip_manifest.dart';
 import 'cip_command_writer.dart';
@@ -20,6 +21,22 @@ import 'opcua_session_client.dart';
 
 const _traceCipTiming = bool.fromEnvironment('fraktal.cip.trace');
 
+/// A request refused for its own input; the shared session is unaffected (H-28).
+///
+/// Every other worker failure reaches the caller as an
+/// [OpcUaTransportException], which makes a reconnecting client tear the
+/// session down for every client it serves. A malformed write or an
+/// over-budget path list is the requester's problem alone, so it stays a
+/// [FormatException], which is what callers already treat as a refused request.
+final class CipRequestRefused extends FormatException {
+  const CipRequestRefused(super.message);
+}
+
+/// Worker operations whose FormatException describes published data, not the
+/// wire: they reach the caller as [CipRequestRefused] (M-30). The clock is not
+/// one: its request can fail on the wire, so only its decode refuses (below).
+const _answersFromData = {'configurationDescriptor', 'configurationAssemble'};
+
 /// Canonical CIP session. Desktop callers keep the default read-only policy;
 /// the authenticated gateway explicitly enables its separate command socket.
 final class CipSessionClient
@@ -32,7 +49,8 @@ final class CipSessionClient
         OpcUaBatchSessionClient,
         OpcUaWritePolicyClient,
         OpcUaDataValueReadClient,
-        OpcUaReadOnlyConfigurationClient {
+        OpcUaReadOnlyConfigurationClient,
+        OpcUaControllerClockClient {
   final Isolate _isolate;
   final SendPort _worker;
   final ReceivePort _responses;
@@ -67,25 +85,42 @@ final class CipSessionClient
     final responses = ReceivePort(), ready = Completer<SendPort>();
     CipSessionClient? client;
     Isolate? isolate;
+    // A death reported after the handshake but before the client exists
+    // (L-12) is kept for it, not dropped while the connect waits it out.
+    OpcUaTransportException? died;
     final subscription = responses.listen((message) {
       if (message is SendPort) {
         if (!ready.isCompleted) ready.complete(message);
         return;
       }
-      if (message is List && message.length == 3) {
+      // The worker is gone (L-12): onExit sends null, onError [error, stack].
+      // Everything waiting on it fails now, not when its deadline expires.
+      if (message == null || message is List && message.length == 2) {
+        final error = OpcUaTransportException(message == null
+            ? 'CIP worker exited.'
+            : 'CIP worker failed: ${(message as List).first}');
+        if (!ready.isCompleted) ready.completeError(error);
+        if (client == null) died ??= error;
+        client?._dispose(error);
+        return;
+      }
+      if (message is List && (message.length == 3 || message.length == 4)) {
         final pending = client?._pending.remove(message[0]);
         if (pending != null) {
           if (message[1] == true)
             pending.complete(message[2]);
           else
-            pending
-                .completeError(OpcUaTransportException(message[2] as String));
+            pending.completeError(message.length == 4 && message[3] == true
+                ? CipRequestRefused(message[2] as String)
+                : OpcUaTransportException(message[2] as String));
         }
       }
     });
     try {
       isolate = await Isolate.spawn(_cipWorker, responses.sendPort,
-          debugName: 'fraktal-cip');
+          debugName: 'fraktal-cip',
+          onError: responses.sendPort,
+          onExit: responses.sendPort);
       final worker = await ready.future.timeout(timeout);
       client = CipSessionClient._(isolate, worker, responses, subscription, {
         'host': host,
@@ -94,6 +129,10 @@ final class CipSessionClient
         'expectSerial': expectSerial,
         'commandWrites': commandWrites,
       });
+      if (died != null) {
+        client._dispose(died!);
+        throw died!;
+      }
       await client._call('connect', client._endpoint, timeout);
       return client;
     } on Object {
@@ -115,6 +154,12 @@ final class CipSessionClient
       _dispose(const OpcUaTransportException('CIP worker deadline exceeded.'));
       throw const OpcUaTransportException('CIP worker deadline exceeded.');
     });
+  }
+
+  @override
+  Future<ControllerClockSample?> readControllerClock() async {
+    final sample = List<int>.from(await _call('clock') as List);
+    return ControllerClockSample(sample[1], sample[0], sample[2]);
   }
 
   Future<void> reconnect() async {
@@ -295,8 +340,27 @@ final class CipSessionEngine {
       throw const FormatException(
           'Exactly one canonical publication manifest is required.');
     final symbol = candidates.single;
-    final manifest = CipManifest.fromNormalized(
-        Map<String, Object?>.from(capture['manifest'] as Map));
+    final normalized = Map<String, Object?>.from(capture['manifest'] as Map);
+    final CipManifest manifest;
+    if (normalized['schemaMinor'] == 13) {
+      final physical = capture['nativeManifest'];
+      if (physical is! Map || physical['handle'] != symbol.handle ||
+          physical['rawHex'] is! String) {
+        throw const FormatException('Native replay requires its verified physical image.');
+      }
+      final hex = physical['rawHex'] as String;
+      if (hex.length.isOdd || !RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
+        throw const FormatException('Invalid native replay image.');
+      }
+      final raw = Uint8List.fromList([for (var i = 0; i < hex.length; i += 2)
+        int.parse(hex.substring(i, i + 2), radix: 16)]);
+      manifest = CipManifest.fromImage(raw, symbol.handle, namespace.decoderFor([symbol.handle]));
+      if (cipCanonicalJson(manifest.document) != cipCanonicalJson(normalized)) {
+        throw const FormatException('Native replay metadata differs from its image.');
+      }
+    } else {
+      manifest = CipManifest.fromNormalized(normalized);
+    }
     final publication = CipPublication(namespace, manifest),
         plan = CipReadPlan(publication, wire, clockUs: clockUs, guard: guard);
     plan.excludedPaths = {
@@ -331,8 +395,7 @@ final class CipSessionEngine {
           [for (var i = 0; i < first.length; i++) first[i] == second[i]]
               .any((v) => !v))
         throw const FormatException('Manifest changed during discovery.');
-      final manifest = CipManifest.fromPhysical(Map<String, Object?>.from(
-          decoder.decode(symbol.handle, first) as Map));
+      final manifest = CipManifest.fromImage(first, symbol.handle, decoder);
       final publication = CipPublication(namespace, manifest),
           plan = CipReadPlan(publication, wire);
       plan.excludedPaths = {
@@ -465,7 +528,7 @@ final class CipSessionEngine {
 
   Future<Map<String, Object?>> readValues(List<String> paths) async {
     if (paths.length > 100000 || paths.any((p) => p.length > 2048))
-      throw const FormatException('Targeted read budget exceeded.');
+      throw const CipRequestRefused('Targeted read budget exceeded.');
     await _checkManifest();
     await _ensureProgress();
     await plan.acquire(paths: paths.toSet());
@@ -566,6 +629,13 @@ void _cipWorker(SendPort owner) async {
                     connectionBytes: connectionBytes),
                 verifyPublication: engine!._checkManifest);
           }
+        } else if (operation == 'close') {
+          // Teardown needs no engine (M-24): after a failed discovery, or a
+          // write failure that dropped it, close still has to succeed.
+          await writer?.close();
+          writer = null;
+          await engine?.wire.close();
+          engine = null;
         } else {
           if (engine == null)
             throw const OpcUaTransportException('CIP discovery required.');
@@ -580,6 +650,17 @@ void _cipWorker(SendPort owner) async {
                       OpcUaWrite(w[0] as String,
                           OpcUaWriteType.values[w[1] as int], w[2] as Object)
                   ]);
+                } on FormatException catch (error) {
+                  // The plan validates the request before any wire I/O; a
+                  // refusal there leaves the writer open (H-28). A failure on
+                  // the wire closes it, and only rediscovery replaces it.
+                  if (!writer!.requiresRediscovery)
+                    throw CipRequestRefused(error.message);
+                  await writer!.close();
+                  writer = null;
+                  await engine!.wire.close();
+                  engine = null;
+                  rethrow;
                 } on Object {
                   if (writer!.requiresRediscovery) {
                     await writer!.close();
@@ -624,6 +705,28 @@ void _cipWorker(SendPort owner) async {
                   canonicalRoot: descriptor['CanonicalRoot'] as String,
                   rootSymbol: root,
                   modelOrdinal: a['model'] as int);
+            case 'clock':
+              // Read-only: Get_Attribute_Single, bracketed by host UTC.
+              final before = DateTime.now().toUtc().microsecondsSinceEpoch;
+              final reply =
+                  await engine!.wire.request(0x0e, cipWallClockUtcPath);
+              final after = DateTime.now().toUtc().microsecondsSinceEpoch;
+              // A framing or sequence failure in the request has already
+              // closed the socket: that is the transport's, and retires the
+              // session. A reply that decodes to no clock is the request's
+              // own refusal (M-30), and so is a CIP error status: the
+              // controller answered on a session that works (Wave 6).
+              if (reply.status != 0) {
+                throw CipRequestRefused('Wall clock refused (CIP status '
+                    '0x${reply.status.toRadixString(16)}).');
+              }
+              final int micros;
+              try {
+                micros = cipWallClockUtcMicros(reply);
+              } on FormatException catch (error) {
+                throw CipRequestRefused(error.message);
+              }
+              result = [before, micros, after];
             case 'paths':
               result = engine!.plan.publication.discoverPaths();
             case 'slow':
@@ -634,7 +737,7 @@ void _cipWorker(SendPort owner) async {
               final slow = List<String>.from(a[0] as List).toSet(),
                   excluded = List<String>.from(a[1] as List).toSet();
               if (slow.intersection(excluded).isNotEmpty)
-                throw const FormatException('Read tiers overlap.');
+                throw const CipRequestRefused('Read tiers overlap.');
               // Both assignments complete within this worker operation. No
               // cyclic or configuration request can observe an interim tier.
               engine!.plan.slowPaths = slow;
@@ -656,11 +759,6 @@ void _cipWorker(SendPort owner) async {
               };
             case 'refresh':
               engine!.plan.refreshSlow();
-            case 'close':
-              await writer?.close();
-              writer = null;
-              await engine!.wire.close();
-              engine = null;
             default:
               throw const FormatException('Unknown CIP worker operation.');
           }
@@ -708,7 +806,15 @@ void _cipWorker(SendPort owner) async {
               'configurationRefusal': error.message,
           }));
         }
-        owner.send([id, false, error.toString()]);
+        // A refusal is the request's own; anything else is the transport's.
+        // What configuration decodes from published data is deterministic
+        // too: a reconnect cannot change it, and treating it as transport
+        // loss would retire the session on every request (M-30).
+        final refused = error is CipRequestRefused ||
+            error is FormatException && _answersFromData.contains(operation);
+        owner.send(refused
+            ? [id, false, (error as FormatException).message, true]
+            : [id, false, error.toString()]);
       }
     }));
   });

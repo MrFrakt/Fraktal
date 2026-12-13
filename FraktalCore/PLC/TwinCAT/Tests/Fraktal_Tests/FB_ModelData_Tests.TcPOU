@@ -16,12 +16,36 @@ VAR
     _entry : ST_ConfigEntry;
     _init  : BOOL;
     _w1, _w2, _w3, _w4 : BOOL;
+    // Core 3.8b model sets. _r loads its record at a changeover, as a station does;
+    // _u does not, which is what the activation check has to catch.
+    _r        : FB_ProbeRecipeUnit;
+    _rRecipes : FB_LocalRecipeProvider;
+    _r0, _rA, _rB : ST_ProbeModelParCfg;
+    _rStore, _uStore : FB_LocalConfigStore;
+    _info     : ST_ConfigSetInfo;
+    _modelA   : ST_ModelId;
+    _i        : INT;
+    _rInit    : BOOL;
+    _w5, _w6, _w7, _w8, _w9 : BOOL;
+    // _c: the same root over a child with a recipe value of its own (the press).
+    _c        : FB_ProbeRecipeChildUnit;
+    _cRecipes : FB_LocalRecipeProvider;
+    _c0, _cA, _cB : ST_ProbeModelParCfg;
+    _cStore   : FB_LocalConfigStore;
+    _cInit    : BOOL;
+    _w10      : BOOL;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Another_model_is_served_and_edited_in_its_own_record();
 An_edit_of_the_active_model_is_saved_to_its_record();
 An_unknown_model_is_refused();
-Another_model_page_holds_only_its_model_data();]]></ST>
+Another_model_page_holds_only_its_model_data();
+Another_models_set_is_staged_into_its_record_only();
+The_running_models_set_is_applied_through_a_changeover();
+A_model_set_with_a_station_value_is_refused_by_name();
+The_running_models_set_needs_CHANGEOVER();
+A_running_models_set_the_root_cannot_activate_changes_nothing();
+A_childs_recipe_value_stays_out_of_a_model_set();]]></ST>
     </Implementation>
     <Method Name="_M_Arm" Id="{7c2e9f41-3a56-4b08-9d1e-6f4a2c8b0e73}">
       <Declaration><![CDATA[METHOD PRIVATE _M_Arm]]></Declaration>
@@ -47,6 +71,266 @@ _u.Access.ConfigureRequired(Gate := E_GatedAction.DATA_WRITE, Level := E_AccessL
 _u.Access.ConfigureRequired(Gate := E_GatedAction.DATA_READ, Level := E_AccessLevel.NONE);
 _u.Access.RequestLogin(User := 'eng', Secret := '4242');
 _u();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_ArmRecipe" Id="{705e9ac1-0d9d-4130-822e-e71a332dece5}">
+      <Declaration><![CDATA[// The model-set root: its own records and store, the shared user table, and
+// model A running (loaded from its record by the changeover).
+METHOD PRIVATE _M_ArmRecipe]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF _rInit THEN
+    RETURN;
+END_IF
+_rInit := TRUE;
+_M_Arm();
+_r0.Speed := 1;
+_rA.Speed := 10;
+_rB.Speed := 20;
+_rRecipes.Register(ModelCode := '', RecipeKey := 'ProbeModel', pData := ADR(_r0), Size := SIZEOF(_r0));
+_rRecipes.Register(ModelCode := 'A', RecipeKey := 'ProbeModel', pData := ADR(_rA), Size := SIZEOF(_rA));
+_rRecipes.Register(ModelCode := 'B', RecipeKey := 'ProbeModel', pData := ADR(_rB), Size := SIZEOF(_rB));
+_r.ParCfg := _r0;
+_r.Setup(Name := 'Test.Recipe', Provider := _rRecipes);
+_r();
+_r.SetConfigStore(Store := _rStore);
+_r.Access.Setup(Provider := _users, pAlarmLog := ADR(_r.AlarmLog));
+_r.Access.ConfigureRequired(Gate := E_GatedAction.DATA_WRITE, Level := E_AccessLevel.ENGINEER);
+_r.Access.ConfigureRequired(Gate := E_GatedAction.DATA_READ, Level := E_AccessLevel.NONE);
+_r.Access.ConfigureRequired(Gate := E_GatedAction.CONFIG_SET, Level := E_AccessLevel.ENGINEER);
+_r.Access.ConfigureRequired(Gate := E_GatedAction.CHANGEOVER, Level := E_AccessLevel.ENGINEER);
+_r.Access.RequestLogin(User := 'eng', Secret := '4242');
+_r();
+// The store is PERSISTENT: start every run empty, through the same delete a station has.
+FOR _i := 1 TO PL_Fraktal.MAX_CONFIG_SETS DO
+    IF NOT _rStore.M_InfoAt(Index := 1, Info := _info) THEN
+        EXIT;
+    END_IF
+    _r.DeleteConfigSet(SetName := _info.SetName);
+END_FOR
+_modelA.ModelCode := 'A';
+_r.SetModel(Id := _modelA);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_ArmChild" Id="{6013fea1-cbe6-4709-96db-5fcdf0ffdc49}">
+      <Declaration><![CDATA[// The model-set root over a child with its own recipe value: its own records
+// and store, the shared user table, and model A running.
+METHOD PRIVATE _M_ArmChild]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF _cInit THEN
+    RETURN;
+END_IF
+_cInit := TRUE;
+_M_Arm();
+_c0.Speed := 1;
+_cA.Speed := 10;
+_cB.Speed := 20;
+_cRecipes.Register(ModelCode := '', RecipeKey := 'ProbeModel', pData := ADR(_c0), Size := SIZEOF(_c0));
+_cRecipes.Register(ModelCode := 'A', RecipeKey := 'ProbeModel', pData := ADR(_cA), Size := SIZEOF(_cA));
+_cRecipes.Register(ModelCode := 'B', RecipeKey := 'ProbeModel', pData := ADR(_cB), Size := SIZEOF(_cB));
+_c.ParCfg := _c0;
+_c.Setup(Name := 'Test.Composite', Provider := _cRecipes);
+_c();
+_c.SetConfigStore(Store := _cStore);
+_c.Access.Setup(Provider := _users, pAlarmLog := ADR(_c.AlarmLog));
+_c.Access.ConfigureRequired(Gate := E_GatedAction.DATA_WRITE, Level := E_AccessLevel.ENGINEER);
+_c.Access.ConfigureRequired(Gate := E_GatedAction.DATA_READ, Level := E_AccessLevel.NONE);
+_c.Access.ConfigureRequired(Gate := E_GatedAction.CONFIG_SET, Level := E_AccessLevel.ENGINEER);
+_c.Access.ConfigureRequired(Gate := E_GatedAction.CHANGEOVER, Level := E_AccessLevel.ENGINEER);
+_c.Access.RequestLogin(User := 'eng', Secret := '4242');
+_c();
+// The store is PERSISTENT: start every run empty, through the same delete a station has.
+FOR _i := 1 TO PL_Fraktal.MAX_CONFIG_SETS DO
+    IF NOT _cStore.M_InfoAt(Index := 1, Info := _info) THEN
+        EXIT;
+    END_IF
+    _c.DeleteConfigSet(SetName := _info.SetName);
+END_FOR
+_modelA.ModelCode := 'A';
+_c.SetModel(Id := _modelA);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Another_models_set_is_staged_into_its_record_only" Id="{ac4d5a15-95e3-4051-8ff2-717b1615ad45}">
+      <Declaration><![CDATA[// Core 3.8b: a set for a model that is not running is stored in that model's
+// record, as an edit of that model is. Nothing running changes.
+METHOD Another_models_set_is_staged_into_its_record_only]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Another_models_set_is_staged_into_its_record_only');
+_M_ArmRecipe();
+IF NOT _w5 THEN
+    _r.ImportConfigSetLine(Line :=
+        '{"set":"modelB","root":"Test.Recipe","schema":1,"configRev":1,"kind":0,"model":"B","records":1,"created":0,"clock":0}',
+        Commit := FALSE);
+    _r.ImportConfigSetLine(Line :=
+        '{"scope":"Test.Recipe","key":"probe.speed","rev":1,"kind":0,"type":0,"value":"30"}',
+        Commit := TRUE);
+    AssertTrue(Condition := _r.LoadConfigSet(SetName := 'modelB'),
+        Message := 'a set for model B loads');
+    AssertEquals_DINT(Expected := 30, Actual := _rB.Speed,
+        Message := 'into B$'s record, through the store');
+    AssertEquals_DINT(Expected := 10, Actual := _r.ParCfg.Speed,
+        Message := 'and the running recipe (A) is untouched');
+    AssertEquals_STRING(Expected := 'A', Actual := _r.Model.ModelCode,
+        Message := 'as is the running model');
+    _w5 := TRUE;
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="The_running_models_set_is_applied_through_a_changeover" Id="{975fc916-5f7c-4662-94e1-92232318fcc1}">
+      <Declaration><![CDATA[// Core 3.8b: the running model's set is saved to its record and activated by a
+// changeover to the same model, never written into the live record per field.
+METHOD The_running_models_set_is_applied_through_a_changeover]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('The_running_models_set_is_applied_through_a_changeover');
+_M_ArmRecipe();
+IF NOT _w6 THEN
+    _r.ImportConfigSetLine(Line :=
+        '{"set":"modelA","root":"Test.Recipe","schema":1,"configRev":1,"kind":0,"model":"A","records":1,"created":0,"clock":0}',
+        Commit := FALSE);
+    _r.ImportConfigSetLine(Line :=
+        '{"scope":"Test.Recipe","key":"probe.speed","rev":1,"kind":0,"type":0,"value":"40"}',
+        Commit := TRUE);
+    AssertTrue(Condition := _r.LoadConfigSet(SetName := 'modelA'),
+        Message := 'a set for the running model loads');
+    AssertEquals_DINT(Expected := 40, Actual := _rA.Speed,
+        Message := 'into A$'s record');
+    AssertEquals_DINT(Expected := 40, Actual := _r.ParCfg.Speed,
+        Message := 'and the changeover put it in the running recipe');
+    AssertEquals_STRING(Expected := 'A', Actual := _r.Model.ModelCode,
+        Message := 'A is still the running model');
+    _w6 := TRUE;
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_model_set_with_a_station_value_is_refused_by_name" Id="{a28d45a5-b733-4a88-9362-6574b0b36465}">
+      <Declaration><![CDATA[// Core 3.8b: the root keeps only its model record per model. A station value in
+// a model set has nowhere to go, so the whole load is refused and names it.
+METHOD A_model_set_with_a_station_value_is_refused_by_name]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_model_set_with_a_station_value_is_refused_by_name');
+_M_ArmRecipe();
+IF NOT _w7 THEN
+    _r.ImportConfigSetLine(Line :=
+        '{"set":"mixed","root":"Test.Recipe","schema":1,"configRev":1,"kind":0,"model":"B","records":2,"created":0,"clock":0}',
+        Commit := FALSE);
+    _r.ImportConfigSetLine(Line :=
+        '{"scope":"Test.Recipe","key":"probe.speed","rev":1,"kind":0,"type":0,"value":"33"}',
+        Commit := FALSE);
+    _r.ImportConfigSetLine(Line :=
+        '{"scope":"Test.Recipe","key":"probe.limit","rev":1,"kind":1,"type":0,"value":"9"}',
+        Commit := TRUE);
+    AssertFalse(Condition := _r.LoadConfigSet(SetName := 'mixed'),
+        Message := 'a model set carrying a station value is refused');
+    AssertEquals_STRING(Expected := 'probe.limit', Actual := _r.ConfigPersist.LastRejectKey,
+        Message := 'naming that value');
+    AssertEquals_DINT(Expected := 30, Actual := _rB.Speed,
+        Message := 'and B$'s record keeps its value');
+    _w7 := TRUE;
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="The_running_models_set_needs_CHANGEOVER" Id="{f620408f-a8a2-4d73-9c60-74ee4e00cea8}">
+      <Declaration><![CDATA[// Core 3.8b: activating the running model's set is a changeover, so a session
+// without CHANGEOVER is refused before anything moves.
+METHOD The_running_models_set_needs_CHANGEOVER]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('The_running_models_set_needs_CHANGEOVER');
+_M_ArmRecipe();
+IF NOT _w8 THEN
+    _r.Access.ConfigureRequired(Gate := E_GatedAction.CHANGEOVER, Level := E_AccessLevel.ADMIN);
+    _r.ImportConfigSetLine(Line :=
+        '{"set":"modelA","root":"Test.Recipe","schema":1,"configRev":1,"kind":0,"model":"A","records":1,"created":0,"clock":0}',
+        Commit := FALSE);
+    _r.ImportConfigSetLine(Line :=
+        '{"scope":"Test.Recipe","key":"probe.speed","rev":1,"kind":0,"type":0,"value":"60"}',
+        Commit := TRUE);
+    AssertFalse(Condition := _r.LoadConfigSet(SetName := 'modelA'),
+        Message := 'without CHANGEOVER the running model$'s set is refused');
+    AssertEquals_STRING(Expected := 'A', Actual := _r.ConfigPersist.LastRejectScope,
+        Message := 'naming the model');
+    AssertEquals_DINT(Expected := 40, Actual := _rA.Speed, Message := 'its record is unchanged');
+    AssertEquals_DINT(Expected := 40, Actual := _r.ParCfg.Speed, Message := 'and so is the running recipe');
+    _r.Access.ConfigureRequired(Gate := E_GatedAction.CHANGEOVER, Level := E_AccessLevel.ENGINEER);
+    _w8 := TRUE;
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_running_models_set_the_root_cannot_activate_changes_nothing" Id="{0f7fb677-3cd1-4dbb-9e27-5cea835fe0e6}">
+      <Declaration><![CDATA[// Core 3.8b: _u's changeover does not load its record, so its saved record
+// would differ from the running one. The load is refused and the previous
+// record put back: a model set is applied whole or not at all.
+METHOD A_running_models_set_the_root_cannot_activate_changes_nothing]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_running_models_set_the_root_cannot_activate_changes_nothing');
+_M_Arm();
+IF NOT _w9 THEN
+    _u.SetConfigStore(Store := _uStore);
+    _u.Access.ConfigureRequired(Gate := E_GatedAction.CONFIG_SET, Level := E_AccessLevel.ENGINEER);
+    _u.Access.ConfigureRequired(Gate := E_GatedAction.CHANGEOVER, Level := E_AccessLevel.ENGINEER);
+    _modelA.ModelCode := 'A';
+    AssertTrue(Condition := _u.SetModel(Id := _modelA), Message := 'model A is selected');
+    _u.ImportConfigSetLine(Line :=
+        '{"set":"modelA","root":"Test.Model","schema":1,"configRev":1,"kind":0,"model":"A","records":1,"created":0,"clock":0}',
+        Commit := FALSE);
+    _u.ImportConfigSetLine(Line :=
+        '{"scope":"Test.Model","key":"probe.speed","rev":1,"kind":0,"type":0,"value":"50"}',
+        Commit := TRUE);
+    AssertFalse(Condition := _u.LoadConfigSet(SetName := 'modelA'),
+        Message := 'a set the changeover would not take is refused');
+    AssertEquals_STRING(Expected := 'A', Actual := _u.ConfigPersist.LastRejectScope,
+        Message := 'naming the model');
+    AssertEquals_DINT(Expected := 10, Actual := _recA.Speed,
+        Message := 'and A$'s record is put back as it was');
+    AssertEquals_DINT(Expected := 7, Actual := _u.ParCfg.Speed,
+        Message := 'while the running recipe never changed');
+    _w9 := TRUE;
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_childs_recipe_value_stays_out_of_a_model_set" Id="{432cbee5-23a3-4d4c-99fb-2e7a831d947e}">
+      <Declaration><![CDATA[// Core 3.8b: a child's recipe value is resolved by the child's own changeover,
+// never kept per model by the root. A model set of the root's record loads on a
+// root whose child has one; a set carrying the child's value is refused by name,
+// and the running child keeps its value.
+METHOD A_childs_recipe_value_stays_out_of_a_model_set]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_childs_recipe_value_stays_out_of_a_model_set');
+_M_ArmChild();
+IF NOT _w10 THEN
+    _c.ImportConfigSetLine(Line :=
+        '{"set":"rootB","root":"Test.Composite","schema":1,"configRev":1,"kind":0,"model":"B","records":1,"created":0,"clock":0}',
+        Commit := FALSE);
+    _c.ImportConfigSetLine(Line :=
+        '{"scope":"Test.Composite","key":"probe.speed","rev":1,"kind":0,"type":0,"value":"70"}',
+        Commit := TRUE);
+    AssertTrue(Condition := _c.LoadConfigSet(SetName := 'rootB'),
+        Message := 'the root$'s model record loads beside a child$'s recipe value');
+    AssertEquals_DINT(Expected := 70, Actual := _cB.Speed,
+        Message := 'into B$'s record');
+    _c.ImportConfigSetLine(Line :=
+        '{"set":"withChild","root":"Test.Composite","schema":1,"configRev":1,"kind":0,"model":"B","records":2,"created":0,"clock":0}',
+        Commit := FALSE);
+    _c.ImportConfigSetLine(Line :=
+        '{"scope":"Test.Composite","key":"probe.speed","rev":1,"kind":0,"type":0,"value":"71"}',
+        Commit := FALSE);
+    _c.ImportConfigSetLine(Line :=
+        '{"scope":"Test.Composite.Child","key":"probe.childHoldTime","rev":1,"kind":0,"type":0,"value":"900"}',
+        Commit := TRUE);
+    AssertFalse(Condition := _c.LoadConfigSet(SetName := 'withChild'),
+        Message := 'a model set carrying the child$'s value is refused');
+    AssertEquals_STRING(Expected := 'probe.childHoldTime', Actual := _c.ConfigPersist.LastRejectKey,
+        Message := 'naming that value');
+    AssertEquals_DINT(Expected := 100, Actual := _c.Child.HoldTime,
+        Message := 'the running child keeps its value');
+    AssertEquals_DINT(Expected := 70, Actual := _cB.Speed,
+        Message := 'and B$'s record keeps its value');
+    _w10 := TRUE;
+END_IF
+TEST_FINISHED();]]></ST>
       </Implementation>
     </Method>
     <Method Name="_M_Find" Id="{1d6b8e3a-4f27-4c95-b0a8-5e9c2f7d3b14}">

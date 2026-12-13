@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_StarterRendition_Tests" Id="{b652e5d6-3019-4b06-8b68-82f9ec984698}" SpecialFunc="None">
+    <Declaration><![CDATA[// The SFC and ladder renditions of the AUTO chain run the same cycle as the ST
+// chain in FB_Starter_Tests S4: HOME, then ten AUTO cycles with the same chart
+// rows. Two cells run side by side, one per rendition.
+FUNCTION_BLOCK FB_StarterRendition_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    CellSfc, CellLd : FB_CellRenditionProbe;
+    HalSfc, HalLd : ST_CylinderHal;
+    SimSfc, SimLd : FB_CylinderSim;
+    Recipe : FB_LocalRecipeProvider;
+    PusherCfg : ST_PusherParCfg;
+    CylinderCfg : ST_CylinderParCfg;
+    _model : ST_ModelId;
+    _initialized, _setupOk : BOOL;
+    _phaseSfc, _phaseLd : INT;
+    _deadline : TON;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[IF NOT _initialized THEN
+    _initialized := TRUE;
+    CylinderCfg.ResetOnTimeout := TRUE;
+    _setupOk := Recipe.Register(ModelCode := '', RecipeKey := 'CylinderCM', pData := ADR(CylinderCfg), Size := SIZEOF(CylinderCfg));
+    _setupOk := Recipe.Register(ModelCode := 'DEFAULT', RecipeKey := 'PusherEM', pData := ADR(PusherCfg), Size := SIZEOF(PusherCfg)) AND _setupOk;
+    HalSfc.RetractedFb := TRUE;
+    HalLd.RetractedFb := TRUE;
+    _setupOk := CellSfc.Setup(Name := 'CellSfc', HalRef := HalSfc, Recipe := Recipe) AND _setupOk;
+    _setupOk := CellSfc.M_UseRendition(Language := E_RenditionLanguage.SEQUENTIAL_FUNCTION_CHART) AND _setupOk;
+    _setupOk := CellLd.Setup(Name := 'CellLd', HalRef := HalLd, Recipe := Recipe) AND _setupOk;
+    _setupOk := CellLd.M_UseRendition(Language := E_RenditionLanguage.LADDER_DIAGRAM) AND _setupOk;
+    _setupOk := SimSfc.Setup(HalRef := HalSfc, TravelTime := T#500MS) AND _setupOk;
+    _setupOk := SimLd.Setup(HalRef := HalLd, TravelTime := T#500MS) AND _setupOk;
+    _model.ModelCode := 'DEFAULT';
+    _setupOk := CellSfc.SetModel(Id := _model) AND _setupOk;
+    _setupOk := CellLd.SetModel(Id := _model) AND _setupOk;
+END_IF
+SimSfc();
+SimLd();
+CellSfc.Pusher.Cylinder.SetAreaSafe(Ok := TRUE, DescriptionKey := 'std.interlock.areaSafe');
+CellLd.Pusher.Cylinder.SetAreaSafe(Ok := TRUE, DescriptionKey := 'std.interlock.areaSafe');
+CellSfc();
+CellLd();
+_deadline(IN := _phaseSfc < 99 OR _phaseLd < 99, PT := T#40S);
+R1_Sfc_home_and_ten_auto_cycles();
+R2_Ld_home_and_ten_auto_cycles();]]></ST></Implementation>
+    <Method Name="R1_Sfc_home_and_ten_auto_cycles" Id="{5b53943b-9c80-40c5-ba0f-c95328fa3376}">
+      <Declaration><![CDATA[METHOD R1_Sfc_home_and_ten_auto_cycles]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('R1_Sfc_home_and_ten_auto_cycles');
+IF _phaseSfc >= 99 THEN RETURN; END_IF
+AssertTrue(Condition := _setupOk, Message := 'SFC: setup and rendition attach succeed');
+IF M_Cycle(Cell := CellSfc, Phase := _phaseSfc, Label := 'SFC') THEN
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="R2_Ld_home_and_ten_auto_cycles" Id="{14de037e-71b3-43f8-9ed7-a54c58ec1e83}">
+      <Declaration><![CDATA[METHOD R2_Ld_home_and_ten_auto_cycles]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('R2_Ld_home_and_ten_auto_cycles');
+IF _phaseLd >= 99 THEN RETURN; END_IF
+AssertTrue(Condition := _setupOk, Message := 'LD: setup and rendition attach succeed');
+IF M_Cycle(Cell := CellLd, Phase := _phaseLd, Label := 'LD') THEN
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Cycle" Id="{5e441e96-0264-43b7-9ded-f27e1d8b548e}">
+      <Declaration><![CDATA[// HOME, then ten AUTO cycles on the cell's rendition. TRUE once finished.
+METHOD M_Cycle : BOOL
+VAR_IN_OUT
+    Cell : FB_CellRenditionProbe;
+    Phase : INT;
+END_VAR
+VAR_INPUT
+    Label : STRING(8);
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[CASE Phase OF
+0: Cell.SetMode(Mode := E_Mode.HOME); Phase := 1;
+1:
+    IF Cell.ModeActive = E_Mode.HOME AND Cell.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Cell.Start(), Message := CONCAT(Label, ': HOME starts')); Phase := 2;
+    END_IF
+2:
+    IF Cell.Done THEN
+        AssertTrue(Condition := Cell.OutImm.Homed, Message := CONCAT(Label, ': HOME completes retracted'));
+        Cell.SetMode(Mode := E_Mode.AUTO); Phase := 3;
+    END_IF
+3:
+    IF Cell.ModeActive = E_Mode.AUTO AND Cell.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Cell.Start(), Message := CONCAT(Label, ': AUTO starts')); Phase := 4;
+    END_IF
+4:
+    IF Cell.GoodCount >= 10 THEN
+        AssertFalse(Condition := Cell.Error, Message := CONCAT(Label, ': ten AUTO cycles without a fault'));
+        AssertTrue(Condition := Cell.RenditionScans > 0, Message := CONCAT(Label, ': the selected chart ran'));
+        AssertEquals_INT(Expected := 3, Actual := Cell.SequenceStepCount, Message := CONCAT(Label, ': AUTO chart contains start, push and completion'));
+        AssertTrue(Condition := Cell.SequenceSteps[2].LastDuration >= T#1S, Message := CONCAT(Label, ': PLC retains completed PUSH step duration'));
+        Phase := 99;
+    END_IF
+END_CASE
+IF Phase < 99 AND Cell.Error THEN
+    AssertTrue(Condition := FALSE, Message := CONCAT(Label, ': the cell faulted'));
+    Phase := 99;
+END_IF
+IF Phase < 99 AND _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := CONCAT(Label, ': deadline exceeded'));
+    Phase := 99;
+END_IF
+M_Cycle := Phase >= 99;]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

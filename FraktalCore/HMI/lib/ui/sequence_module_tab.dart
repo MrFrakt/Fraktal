@@ -266,7 +266,7 @@ class _StepRow extends StatelessWidget {
                       ),
                       if (step.awaitingLabel.isNotEmpty)
                         Text(
-                          step.awaitingLabel,
+                          context.trLabel(step.awaitingLabel),
                           style: TextStyle(
                             color: fg.withValues(alpha: 0.75),
                             fontSize: 12 * metrics.textScale,
@@ -343,7 +343,7 @@ class _StepDetailDialog extends StatelessWidget {
             _row(context, 'std.module.sequence.name', locKey: step.stepName),
             if (step.awaitingLabel.isNotEmpty)
               _row(context, 'std.module.sequence.awaiting',
-                  plain: step.awaitingLabel),
+                  plain: context.trLabel(step.awaitingLabel)),
             if (step.branch > 0)
               _row(context, 'std.module.sequence.branch',
                   plain: step.branch.toString()),

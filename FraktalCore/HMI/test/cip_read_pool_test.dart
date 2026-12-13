@@ -54,19 +54,25 @@ class _ControllerQueue {
     tail = tail.then((_) async {
       await Future<void>.delayed(Duration.zero);
       now += body ? 4000 : 1000;
-      if (body) {
-        result.complete(await readBody());
-      } else {
-        result.complete(CipReply(
-            0,
-            [],
-            Uint8List.fromList([
-              0xc4,
+      try {
+        if (body) {
+          result.complete(await readBody());
+        } else {
+          result.complete(CipReply(
               0,
-              ...(ByteData(4)..setInt32(0, (now ~/ 10000) * 2, Endian.little))
-                  .buffer
-                  .asUint8List()
-            ])));
+              [],
+              Uint8List.fromList([
+                0xc4,
+                0,
+                ...(ByteData(4)..setInt32(0, (now ~/ 10000) * 2, Endian.little))
+                    .buffer
+                    .asUint8List()
+              ])));
+        }
+      } on Object catch (error, stack) {
+        // A queued request on an aborted connection fails, as a destroyed
+        // socket's does, instead of escaping the queue unhandled.
+        result.completeError(error, stack);
       }
     });
     return result.future;
@@ -136,6 +142,92 @@ class _IndependentCapture extends peer.CaptureWire {
   @override
   Future<CipReply> request(int service, Uint8List encoded, [Uint8List? data]) =>
       controller.request(raw.containsKey(path(encoded).first.$1),
+          () => super.request(service, encoded, data));
+}
+
+// A controller that serializes its connections and slows sharply under
+// concurrent ones, as Logix Echo did (review Wave 6): one connection reads a
+// row well inside the guard's window; a request made while another is
+// outstanding costs 600 ms, so parallel rows time out. An aborted
+// connection's queued request fails, as a destroyed socket's does.
+class _ContendedController {
+  int now = 0, outstanding = 0;
+  Future<void> tail = Future<void>.value();
+  Future<CipReply> schedule(_ContendedCapture wire, bool body,
+      Future<CipReply> Function() readBody) {
+    final result = Completer<CipReply>();
+    if (++outstanding > 1) now += 600000;
+    tail = tail.then((_) async {
+      await Future<void>.delayed(Duration.zero);
+      now += body ? 4000 : 1000;
+      try {
+        if (wire.closed) throw StateError('aborted');
+        result.complete(body
+            ? await readBody()
+            : CipReply(
+                0,
+                [],
+                Uint8List.fromList([
+                  0xc4,
+                  0,
+                  ...(ByteData(4)
+                        ..setInt32(0, (now ~/ 10000) * 2, Endian.little))
+                      .buffer
+                      .asUint8List()
+                ])));
+      } on Object catch (error, stack) {
+        result.completeError(error, stack);
+      } finally {
+        outstanding--;
+      }
+    });
+    return result.future;
+  }
+}
+
+class _ContendedCapture extends peer.CaptureWire {
+  final _ContendedController controller;
+  _ContendedCapture(super.capture, this.controller);
+  @override
+  Future<CipReply> request(int service, Uint8List encoded, [Uint8List? data]) =>
+      controller.schedule(this, raw.containsKey(path(encoded).first.$1),
+          () => super.request(service, encoded, data));
+}
+
+// A serializing controller whose publication restarts (a download, a
+// Program->Run) at its first concurrent request: only a parallel trial sees it.
+class _RestartingController extends _ControllerQueue {
+  int outstanding = 0;
+  bool restarted = false;
+  @override
+  Future<CipReply> schedule(bool body, Future<CipReply> Function() readBody) {
+    if (++outstanding > 1) restarted = true;
+    final reply = restarted && !body
+        ? Future.value(CipReply(0, [], Uint8List.fromList([0xc4, 0, 2, 0, 0, 0])))
+        : super.schedule(body, readBody);
+    return reply.whenComplete(() => outstanding--);
+  }
+}
+
+// Connections whose publication turns invalid ([onParallel]) at the first
+// request that starts while another is in flight: only a parallel trial
+// reads it.
+class _OverflowingCapture extends _Capture {
+  final void Function() onParallel;
+  _OverflowingCapture(super.capture, super.activity, this.onParallel);
+  @override
+  Future<CipReply> request(int service, Uint8List encoded, [Uint8List? data]) {
+    if (activity.active > 0) onParallel();
+    return super.request(service, encoded, data);
+  }
+}
+
+class _RestartingCapture extends peer.CaptureWire {
+  final _RestartingController controller;
+  _RestartingCapture(super.capture, this.controller);
+  @override
+  Future<CipReply> request(int service, Uint8List encoded, [Uint8List? data]) =>
+      controller.schedule(raw.containsKey(path(encoded).first.$1),
           () => super.request(service, encoded, data));
 }
 
@@ -603,6 +695,231 @@ void main() {
     expect(await plan.qualifyConcurrency(), isEmpty);
     expect(plan.groupConcurrency, 1);
     expect(controller.now, 0);
+  });
+
+  test(
+      'a controller whose parallel rows time out keeps the session on one '
+      'connection (review Wave 6)', () async {
+    // The parallel trial's failed row aborted the whole pool, and the
+    // session with it, though one connection had just proved the schedule.
+    final capture = golden.fixtures().last['capture'] as Map,
+        controller = _ContendedController();
+    final wires =
+        List.generate(4, (_) => _ContendedCapture(capture, controller));
+    final opened = <_ContendedCapture>[];
+    final pool = CipReadPool.reopening(wires, () async {
+      final replacement = _ContendedCapture(capture, controller);
+      opened.add(replacement);
+      return replacement;
+    });
+    addTearDown(pool.close);
+    final plan = CipReadPlan(_independentRows(capture), pool,
+        clockUs: () => controller.now,
+        guard: CipReadCoherenceGuard(
+            maxAttempts: 20, clockUs: () => controller.now));
+    final trials = await plan.qualifyConcurrency();
+    expect(trials.map((r) => r['concurrentGroups']), [1, 4]);
+    expect(trials.first['coherentValues'], 8);
+    expect(trials.last['failed'], isA<String>());
+    expect(plan.groupConcurrency, 1);
+    expect(pool.groupConcurrency, 1);
+    // One connection is kept, a survivor or its replacement; every other is
+    // closed, so none contends with the session's own requests.
+    expect([...wires, ...opened].where((w) => !w.closed).length, 1);
+    expect(plan.snapshot()['values'], isEmpty);
+    expect(await plan.proveProgress(), true);
+    await plan.acquire();
+    expect((plan.snapshot()['values'] as Map).length, 8);
+  });
+
+  test(
+      'a serializing controller keeps one connection after qualification '
+      '(review Wave 6)', () async {
+    // Parallel rows read no faster; the three idle connections stayed open
+    // and contended with the session's requests (LOGIN past 5 s on Echo).
+    final capture = golden.fixtures().last['capture'] as Map,
+        controller = _ControllerQueue();
+    final wires = List.generate(4, (_) => _QueuedCapture(capture, controller));
+    final pool = CipReadPool.fromConnected(wires);
+    addTearDown(pool.close);
+    final plan = CipReadPlan(_independentRows(capture), pool,
+        clockUs: () => controller.now,
+        guard: CipReadCoherenceGuard(
+            maxAttempts: 20, clockUs: () => controller.now));
+    await plan.qualifyConcurrency();
+    expect(plan.groupConcurrency, 1);
+    expect(pool.groupConcurrency, 1);
+    expect(wires.where((w) => w.closed).length, 3);
+  });
+
+  test('independent connections are all kept after qualification', () async {
+    // Pin: a controller whose connections read in parallel keeps all four.
+    final capture = golden.fixtures().last['capture'] as Map,
+        controller = _IndependentController();
+    final wires =
+        List.generate(4, (_) => _IndependentCapture(capture, controller));
+    final pool = CipReadPool.fromConnected(wires);
+    addTearDown(pool.close);
+    final plan = CipReadPlan(_independentRows(capture), pool,
+        clockUs: () => controller.now,
+        guard: CipReadCoherenceGuard(
+            maxAttempts: 20, clockUs: () => controller.now));
+    await plan.qualifyConcurrency();
+    expect(pool.groupConcurrency, 4);
+    expect(wires.where((w) => w.closed), isEmpty);
+  });
+
+  test(
+      'a connection whose trial row failed is never kept '
+      '(review Wave 6 follow-up)', () async {
+    // The row's lease ended, and the pool took the connection back, before
+    // the trial was aborted: it was not recorded, and the pool could keep it
+    // and close the healthy ones.
+    final wires = List.generate(4, (_) => _Wire());
+    final pool = CipReadPool.fromConnected(wires);
+    addTearDown(pool.close);
+    final trial = pool.trial();
+    await expectLater(
+        trial.withGroup<void>((_) async => throw StateError('broken frame')),
+        throwsStateError);
+    trial.abort();
+    await trial.settle();
+    expect(trial.aborted, {wires.first});
+    expect(wires.first.aborts, 1);
+    expect(await pool.retainConnections(1, failed: trial.aborted), isTrue);
+    expect([...wires.where((w) => !w.closed)], [wires[1]]);
+  });
+
+  test(
+      'a publication that restarts during the parallel trial fails discovery '
+      '(review Wave 6 follow-up)', () async {
+    // The trial caught every error, so a restart (or a changed count or
+    // identity) fell back to one connection instead of rediscovering.
+    final capture = golden.fixtures().last['capture'] as Map,
+        controller = _RestartingController();
+    final wires =
+        List.generate(4, (_) => _RestartingCapture(capture, controller));
+    final pool = CipReadPool.fromConnected(wires);
+    addTearDown(pool.close);
+    final plan = CipReadPlan(_independentRows(capture), pool,
+        clockUs: () => controller.now,
+        guard: CipReadCoherenceGuard(
+            maxAttempts: 20, clockUs: () => controller.now));
+    await expectLater(
+        plan.qualifyConcurrency(),
+        throwsA(isA<FormatException>()
+            .having((e) => e.message, 'message', contains('restarted'))));
+    expect(controller.restarted, isTrue);
+    // Review 2026-12-04 T2.3: only the trial's own connections were aborted;
+    // the pool kept the rest open on a publication that had changed.
+    expect(wires.every((wire) => wire.closed), isTrue);
+  });
+
+  test(
+      'a count beyond its extent in the parallel trial fails discovery '
+      '(review 2026-12-04 T2.3)', () async {
+    // The count check threw a plain FormatException, which the trial records
+    // as a failed row: the session fell back to one connection and read on.
+    final fixture = golden.fixtures().last, capture = fixture['capture'] as Map;
+    final publication = golden.publication(capture);
+    final expected = (fixture['expected'] as Map)['values'] as Map;
+    final counted = {
+      for (final field in publication.fields.values)
+        if (field.annotation['countPath'] is String)
+          field.annotation['countPath'] as String
+    };
+    final path = counted.firstWhere((path) =>
+        !path.contains('[') &&
+        expected[path] is int &&
+        publication.fields[path]!.member.atomic == 0xc4);
+    final source = publication.fields[path]!.sources.single;
+    final offset = source.chain.fold<int>(0, (n, m) => n + m.offset);
+    final activity = _Activity();
+    var overflowed = false;
+    late final List<_OverflowingCapture> wires;
+    void overflow() {
+      if (overflowed) return;
+      overflowed = true;
+      for (final wire in wires) {
+        ByteData.sublistView(wire.raw[source.record.source]!)
+            .setInt32(offset, 0x7fffffff, Endian.little);
+      }
+    }
+
+    wires = List.generate(
+        4, (_) => _OverflowingCapture(capture, activity, overflow));
+    final pool = CipReadPool.fromConnected(wires);
+    addTearDown(pool.close);
+    var clock = 0;
+    final plan = CipReadPlan(publication, pool,
+        clockUs: () => clock++,
+        guard: CipReadCoherenceGuard(clockUs: () => clock++));
+    await expectLater(
+        plan.qualifyConcurrency(),
+        throwsA(isA<FormatException>()
+            .having((e) => e.message, 'message', contains('exceeds'))));
+    expect(overflowed, isTrue,
+        reason: 'one connection read the publication as it was');
+    expect(wires.every((wire) => wire.closed), isTrue);
+  });
+
+  test(
+      'a counter out of range in the parallel trial fails discovery '
+      '(review M-1, coherence-revision-invalid)', () async {
+    // The coherence guard reports a counter outside 0..2147483646 as a bad
+    // sample, coherence-revision-invalid, which the plan threw as a failed
+    // row: the trial fell back to fewer connections and read on.
+    final capture = golden.fixtures().last['capture'] as Map;
+    final publication = golden.publication(capture);
+    final activity = _Activity();
+    var invalid = false;
+    void corrupt() {
+      if (invalid) return;
+      invalid = true;
+      activity.fixedRevision = 0x7fffffff;
+    }
+
+    final wires =
+        List.generate(4, (_) => _OverflowingCapture(capture, activity, corrupt));
+    final pool = CipReadPool.fromConnected(wires);
+    addTearDown(pool.close);
+    var clock = 0;
+    final plan = CipReadPlan(publication, pool,
+        clockUs: () => clock++,
+        guard: CipReadCoherenceGuard(clockUs: () => clock++));
+    await expectLater(
+        plan.qualifyConcurrency(),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message',
+            contains('Invalid publisher counter'))));
+    expect(invalid, isTrue,
+        reason: 'one connection read the publication as it was');
+    expect(wires.every((wire) => wire.closed), isTrue);
+  });
+
+  test(
+      'an explicit limit below the pool keeps only the connections it reads on '
+      '(review Wave 6 follow-up)', () async {
+    final capture = golden.fixtures().last['capture'] as Map;
+    for (final limit in [1, 2]) {
+      final controller = _IndependentController();
+      final wires =
+          List.generate(4, (_) => _IndependentCapture(capture, controller));
+      final pool = CipReadPool.fromConnected(wires);
+      addTearDown(pool.close);
+      final plan = CipReadPlan(_independentRows(capture), pool,
+          groupConcurrencyLimit: limit,
+          clockUs: () => controller.now,
+          guard: CipReadCoherenceGuard(
+              maxAttempts: 20, clockUs: () => controller.now));
+      await plan.qualifyConcurrency();
+      expect(plan.groupConcurrency, limit, reason: 'limit $limit');
+      expect(pool.groupConcurrency, limit, reason: 'limit $limit');
+      expect(wires.where((w) => w.closed).length, 4 - limit,
+          reason: 'limit $limit');
+      expect(await plan.proveProgress(), true);
+      await plan.acquire();
+      expect((plan.snapshot()['values'] as Map).length, 8);
+    }
   });
 
   test('startup qualification measures only the applied fast profile',

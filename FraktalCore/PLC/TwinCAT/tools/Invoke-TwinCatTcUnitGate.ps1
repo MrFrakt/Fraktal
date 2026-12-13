@@ -300,6 +300,12 @@ function Read-AdsProjectNameRetry {
 
 $dte = $null
 $plcRoot = $null
+# Every variable the finally block reads exists before the try: under
+# Set-StrictMode an early failure (wrong -ExpectedNetId, the autostart refusal)
+# would otherwise throw VariableNotFound in finally, hide the real error and
+# skip the XAE shutdown, the message-filter revoke and the .tsproj restore.
+$iecProject = $null
+$captureFailed = $false
 $online = $null
 $started = $false
 $loggedIn = $false
@@ -544,7 +550,8 @@ try {
     $adsOk = $false
     try {
         & (Join-Path $PSScriptRoot 'Read-TcUnitResults.ps1') `
-            -NetId $netId -OutputLog $rawLogPath -TimeoutSeconds $RunSeconds
+            -NetId $netId -Port $AdsPort -AdsAssembly $AdsAssembly `
+            -OutputLog $rawLogPath -TimeoutSeconds $RunSeconds
         $adsOk = $true
         Write-Host "  raw log: $rawLogPath"
     } catch {
@@ -572,6 +579,7 @@ try {
         Write-Host "  raw log: $rawLogPath"
         if ($captured -notmatch 'Test suites:\s*\d+') {
             Write-Warning 'No TcUnit summary in the captured text. The run may still have passed - harvest the TwinCAT log window manually before concluding anything.'
+            $captureFailed = $true
         }
     }
 }
@@ -616,3 +624,8 @@ Write-Host "    --gate-name $solutionName --expected-tests $ExpectedTests ``"
 Write-Host "    --expected-suites $ExpectedSuites --expected-runner $ExpectedRunner"
 Write-Host ''
 Write-Host 'The target is left in Run mode with the application stopped. Returning it to Config is yours to do.'
+if ($captureFailed) {
+    # No result was captured: a gate that cannot show its result has not passed.
+    Write-Error 'TcUnit results were not captured; the gate did not pass.'
+    exit 1
+}

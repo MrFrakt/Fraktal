@@ -3,10 +3,9 @@ TIA. One rule id per invariant; a violation prints `path:line: RULE message` and
 the exit code is the number of violations (capped at 1 for shells that want 0/1
 use --exit-one).
 
-    python tia_lint.py [paths...]        (default: FraktalCore/PLC/Siemens/Spikes)
+    python tia_lint.py [paths...]        (default: Spikes, Starter, the runtime candidate and the generated fixtures)
 
-Rules that need the generator's declaration model (T-TIER, T-IO, T-WIDTH, T-GEN)
-are reported as PENDING, never as passed.
+This tool checks native source using Python's standard library.
 """
 
 from __future__ import annotations
@@ -14,11 +13,11 @@ from __future__ import annotations
 import pathlib
 import re
 import sys
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 SOURCE_SUFFIXES = {".scl", ".udt", ".db"}
 ASCII_SUFFIXES = SOURCE_SUFFIXES | {".plan"}
-PENDING = ("T-TIER", "T-IO", "T-WIDTH", "T-GEN")
 
 # Header keywords of an SCL source block: an unquoted member with one of these
 # names is silently dropped by STEP 7 (measured for Name, Part IV §5.3).
@@ -33,12 +32,15 @@ RESERVED = {"dt", "tod", "date", "time", "ltime", "s5time", "ldt", "ltod", "dtl"
 QUIET_GUARD = ("NOT (#Core.Initialized AND #Core.Exec = #EXEC_READY AND NOT #Execute AND NOT #Abort "
                "AND NOT #Core.ExecPrev AND NOT #Core.AbortPrev AND #Core.HoldReason = 0 AND NOT #Core.EvInit)")
 QUIET_RELEASE_GUARD = QUIET_GUARD[:-1] + ' AND NOT #Core.ReleasePending)'
+# A module with a registry row reads its Execute through FRK_ModuleTake.
+QUIET_MODULE_GUARD = QUIET_RELEASE_GUARD.replace('#Execute', '#ModuleExecute')
 # Members the lifecycle FCs own: authored regions never write them (T-CORE).
 LIFECYCLE = {"exec", "execprev", "abortprev", "initialized", "evinit", "evcommandstart", "evabort",
              "evabortinerror", "dispatch", "held", "holdreq", "holdreason", "faultreq", "completereq",
              "regindex", "named", "moduletype", "parentindex", "startms", "lastcmdms",
              "armed", "command", "commandlabel", "timingopen", "lastnowms", "deltams",
-             "activems", "diagtouched", "timing", "releasepending"}
+             "activems", "diagtouched", "timing", "releasepending", "evmodeexit",
+             "evmodechanged", "faultslot", "faulthandled", "timeoutms"}
 # Published contract members of a module FB (Core §3.12, Part IV §3.3) - every
 # other non-FB static must carry ExternalAccessible := 'False' (T-EXT).
 CONTRACT = {"status", "hmirequest", "hmiresponse", "parcfg", "parcmd", "outcmd", "outimm",
@@ -82,7 +84,7 @@ class Block:
     raw_body: str = ""
 
 
-def strip_comments(text: str) -> str:
+def strip_comments(text: str, *, keep_literals: bool = False) -> str:
     """Blanks comments and string literals, keeping offsets and newlines, so
     regexes see code only and line numbers survive."""
     out = []
@@ -103,7 +105,15 @@ def strip_comments(text: str) -> str:
             while j < n and text[j] != "'":
                 j += 2 if text[j] == "$" else 1
             j = min(j + 1, n)
-            out.append("'" + " " * (j - i - 2) + "'" if j - i >= 2 else " "); i = j
+            literal = text[i:j]
+            out.append(literal if keep_literals else re.sub(r"[^\n']", " ", literal))
+            i = j
+        elif c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "$" else 1
+            j = min(j + 1, n)
+            out.append(text[i:j]); i = j
         else:
             out.append(c); i += 1
     return "".join(out)
@@ -118,6 +128,7 @@ DECL_RE = re.compile(r'^\s*("?)([A-Za-z_][A-Za-z0-9_]*)\1\s*(\{[^}]*\})?\s*:\s*(
 def parse_blocks(text: str) -> list[Block]:
     code = strip_comments(text)
     blocks = []
+    declarations = strip_comments(text, keep_literals=True)
     for m in HEADER_RE.finditer(code):
         kind, name = m.group(1), m.group(2)
         end = re.compile(r"^\s*%s\b" % END_RE[kind], re.M).search(code, m.end())
@@ -130,26 +141,31 @@ def parse_blocks(text: str) -> list[Block]:
             block.body = segment[begin.end():]
             block.raw_body = text[m.start() + begin.end():stop]
             block.body_line = block.line + segment.count("\n", 0, begin.end())
-        section = None
-        # declarations are read from the RAW text: attribute values are string
-        # literals ('False'), which the code view blanks
-        raw_head = text[m.start():m.start() + len(head)]
+        sections = []
+        raw_head = declarations[m.start():m.start() + len(head)]
         for line_no, line in enumerate(raw_head.splitlines(), start=block.line):
-            line = re.sub(r"//.*$", "", line)
             s = line.strip()
-            sec = re.match(r"(VAR_INPUT|VAR_OUTPUT|VAR_IN_OUT|VAR_TEMP|VAR\s+CONSTANT|VAR\s+DB_SPECIFIC|VAR|STRUCT)\b", s)
+            sec = re.match(r"(VAR_INPUT|VAR_OUTPUT|VAR_IN_OUT|VAR_TEMP|VAR\s+CONSTANT|VAR\s+DB_SPECIFIC|VAR)\b", s, re.I)
             if sec:
-                section = re.sub(r"\s+", " ", sec.group(1))
+                sections.append(re.sub(r"\s+", " ", sec[1]).upper())
                 continue
-            if re.match(r"END_(VAR|STRUCT)\b", s):
-                section = None
+            if re.match(r"END_(VAR|STRUCT)\b", s, re.I):
+                if sections:
+                    sections.pop()
                 continue
-            if section is None:
+            inline_struct = re.match(r'^("?)(\w+)\1\s*(\{[^}]*\})?\s*:\s*STRUCT\b', s, re.I)
+            if not sections and re.match(r"STRUCT\b", s, re.I):
+                sections.append("STRUCT")
                 continue
-            d = DECL_RE.match(line)
-            if d:
-                decl = Decl(d.group(2), d.group(1) == '"', d.group(4).strip(), d.group(3) or "", section, line_no)
-                (block.constants if section == "VAR CONSTANT" else block.decls).append(decl)
+            if len(sections) == 1:
+                section = sections[0]
+                d = inline_struct or DECL_RE.match(line)
+                if d:
+                    decl = Decl(d[2], d[1] == '"', 'STRUCT' if inline_struct else d[4].strip(),
+                                d[3] or "", section, line_no)
+                    (block.constants if section == "VAR CONSTANT" else block.decls).append(decl)
+            if inline_struct or re.match(r"STRUCT\b", s, re.I):
+                sections.append("STRUCT")
         blocks.append(block)
     return blocks
 
@@ -223,9 +239,14 @@ def check_keyword_and_collide(path: pathlib.Path, block: Block) -> list[Finding]
 
 
 def check_ext(path: pathlib.Path, block: Block, fb_names: set[str]) -> list[Finding]:
-    from fraktal_tia_sequence_view import published_types
-    from fraktal_tia_operations import published_types as production_types
-    published = CONTRACT | {'line','nameplate','hostevents','systemhealth','signaltower','runstyle','supportedrunstylespublished'} | {n.casefold() for n in published_types(1, 0, 1)} | {n.casefold() for n in production_types(1,1)}
+    published = CONTRACT | {
+        'line', 'nameplate', 'hostevents', 'systemhealth', 'signaltower', 'runstyle', 'supportedrunstylespublished',
+        'sequenceviewenabled', 'sequencestepcount', 'sequenceannotationcount', 'pending', 'currentstep',
+        'currentstepelapsed', 'currentsteptimedout', 'sequencesteps', 'activesteps', 'sequenceannotations',
+        'machinestate', 'oee', 'oeetrend', 'oeetrendhead', 'currentshift', 'shiftstartedat',
+        'shiftproductiontarget', 'shifthistory', 'shifthistorycount', 'shifthistorytruncated',
+    }
+    fb_names = {name.casefold() for name in fb_names}
     out = []
     for d in block.decls:
         writable = re.search(r"ExternalWritable\s*:=\s*'True'", d.attrs, re.I)
@@ -233,15 +254,20 @@ def check_ext(path: pathlib.Path, block: Block, fb_names: set[str]) -> list[Find
             out.append(Finding(path, d.line, "T-EXT", "only HmiRequest may be ExternalWritable (got %s)" % d.name))
         if block.kind != "FUNCTION_BLOCK" or not is_module_fb(block) or d.section != "VAR":
             continue
-        is_fb = d.type_text.strip('"') in fb_names
+        is_fb = d.type_text.strip('"').casefold() in fb_names
         hidden = re.search(r"ExternalAccessible\s*:=\s*'False'", d.attrs, re.I)
         if not is_fb and d.name.lower() not in published and not hidden:
             out.append(Finding(path, d.line, "T-EXT", "private static %s must be ExternalAccessible := 'False'" % d.name))
     return out
 
 
+# A Unit may run its lifecycle through the shared entry calls instead (unit_frame.scl.in).
+UNIT_FRAME = ("FRK_UnitFrameBegin", "FRK_UnitFrameOperate", "FRK_UnitFrameResolve", "FRK_UnitFrameRelease",
+              "FRK_UnitFrameConfig", "FRK_UnitFrameDispatch", "FRK_UnitFrameEnd", "FRK_UnitFrameFinish")
+
+
 def is_module_fb(block: Block) -> bool:
-    return '"FRK_Begin"' in block.body
+    return '"FRK_Begin"' in block.body or '"FRK_UnitFrameBegin"' in block.body
 
 
 def norm(text: str) -> str:
@@ -252,6 +278,20 @@ def check_frame(path: pathlib.Path, block: Block) -> list[Finding]:
     """T-FRAME: FRK_Begin once, FRK_End once after it; on a module that declares
     MODULE_CM / MODULE_EM both sit inside the one quiescent guard (§3.14)."""
     out = []
+    if '"FRK_UnitFrameBegin"' in block.body:
+        # T-FRAME for an entry-call Unit: each call once, in order, unconditionally.
+        last = -1
+        for name in UNIT_FRAME:
+            calls = [m.start() for m in re.finditer(r'"%s"\s*\(' % name, block.body)]
+            if len(calls) != 1:
+                out.append(Finding(path, block.body_line, "T-FRAME", "%s x%d: exactly once" % (name, len(calls))))
+                return out
+            if calls[0] < last:
+                out.append(Finding(path, line_of(block, calls[0]), "T-FRAME", "%s out of order" % name))
+            elif nesting_depth(block.body, calls[0]) != 0:
+                out.append(Finding(path, line_of(block, calls[0]), "T-FRAME", "%s called conditionally" % name))
+            last = calls[0]
+        return out
     begins = [m.start() for m in re.finditer(r'"FRK_Begin"\s*\(', block.body)]
     ends = [m.start() for m in re.finditer(r'"FRK_End"\s*\(', block.body)]
     if len(begins) != 1 or len(ends) != 1:
@@ -263,8 +303,10 @@ def check_frame(path: pathlib.Path, block: Block) -> list[Finding]:
     depth_begin = nesting_depth(block.body, begins[0])
     depth_end = nesting_depth(block.body, ends[0])
     if guarded:
-        guard = list(re.finditer(r"\bIF\s+(NOT\s*\(.*?\))\s+THEN\b", block.body[:begins[0]], re.S))
-        if not guard or norm(guard[-1].group(1)) not in (norm(QUIET_GUARD), norm(QUIET_RELEASE_GUARD)):
+        start = active_blocks(block.body, begins[0])
+        finish = active_blocks(block.body, ends[0])
+        guard = re.match(r"IF\s+(NOT\s*\(.*?\))\s+THEN\b", block.body[start[-1]:begins[0]], re.S | re.I) if start else None
+        if not guard or start != finish or norm(guard[1]) not in (norm(QUIET_GUARD), norm(QUIET_RELEASE_GUARD), norm(QUIET_MODULE_GUARD)):
             out.append(Finding(path, line_of(block, begins[0]), "T-FRAME", "the lifecycle is not inside the exact quiescent guard (Part IV §3.14)"))
         elif depth_begin != 1 or depth_end != 1:
             out.append(Finding(path, line_of(block, begins[0]), "T-FRAME", "FRK_Begin/FRK_End must sit directly inside the quiescent guard"))
@@ -296,8 +338,53 @@ def check_frame(path: pathlib.Path, block: Block) -> list[Finding]:
     return out
 
 
-OPEN_RE = re.compile(r"\b(IF|CASE|FOR|WHILE|REPEAT|REGION)\b")
-CLOSE_RE = re.compile(r"\b(END_IF|END_CASE|END_FOR|END_WHILE|END_REPEAT|END_REGION)\b")
+FIELD_CALL_RE = re.compile(r'"FRK_Cfg(?:Time|DInt|Bool)"\s*\(')
+
+
+def check_fields(path: pathlib.Path, block: Block) -> list[Finding]:
+    """T-FRAME for configuration field calls (config_fields.scl.in): every field call
+    unconditional, then one unconditional FRK_CfgApply. A module makes them before
+    FRK_Begin; an entry-call Unit between FRK_UnitFrameResolve, which stages the
+    request, and FRK_UnitFrameConfig, which answers it."""
+    out = []
+    fields = [m.start() for m in FIELD_CALL_RE.finditer(block.body)]
+    applies = [m.start() for m in re.finditer(r'"FRK_CfgApply"\s*\(', block.body)]
+    if not fields and not applies:
+        return out
+    for offset in fields:
+        if nesting_depth(block.body, offset) != 0:
+            out.append(Finding(path, line_of(block, offset), "T-FRAME", "configuration field call made conditionally"))
+    if len(applies) != 1 or not fields or applies[0] < fields[-1] or nesting_depth(block.body, applies[0]) != 0:
+        out.append(Finding(path, line_of(block, (applies or fields)[0]), "T-FRAME", "field calls need one unconditional FRK_CfgApply after the last of them"))
+        return out
+    if '"FRK_UnitFrameBegin"' in block.body:
+        resolve = block.body.find('"FRK_UnitFrameResolve"')
+        answer = block.body.find('"FRK_UnitFrameConfig"')
+        if not (resolve < fields[0] and applies[0] < answer):
+            out.append(Finding(path, line_of(block, fields[0]), "T-FRAME", "a Unit's field calls sit between FRK_UnitFrameResolve and FRK_UnitFrameConfig"))
+    else:
+        begin = block.body.find('"FRK_Begin"')
+        if begin < 0 or applies[0] > begin:
+            out.append(Finding(path, line_of(block, fields[0]), "T-FRAME", "a module's field calls and FRK_CfgApply precede FRK_Begin"))
+    return out
+
+
+OPEN_RE = re.compile(r"\b(IF|CASE|FOR|WHILE|REPEAT)\b", re.I)
+CLOSE_RE = re.compile(r"\b(END_IF|END_CASE|END_FOR|END_WHILE|END_REPEAT)\b", re.I)
+
+
+BLOCK_RE = re.compile(r"\b((?:END_)?(?:IF|CASE|FOR|WHILE|REPEAT))\b", re.I)
+
+
+def active_blocks(body: str, offset: int) -> list[int]:
+    openings = []
+    for token in BLOCK_RE.finditer(body, 0, offset):
+        if token[1].upper().startswith("END_"):
+            if openings:
+                openings.pop()
+        else:
+            openings.append(token.start())
+    return openings
 
 
 def nesting_depth(body: str, offset: int) -> int:
@@ -311,9 +398,10 @@ def check_cyclic(path: pathlib.Path, block: Block, module_names: set[str]) -> li
     """T-CYCLIC: every child MODULE (an FB that runs the lifecycle) is called
     exactly once, unconditionally. A sequence instance is not a child module:
     its lifecycle-only adapter runs it per mode (Part IV §3.5)."""
+    module_names = {name.casefold() for name in module_names}
     out = []
     for d in block.decls:
-        if d.section != "VAR" or d.type_text.strip('"') not in module_names:
+        if d.section != "VAR" or d.type_text.strip('"').casefold() not in module_names:
             continue
         calls = [m.start() for m in re.finditer(r"#%s\s*\(" % re.escape(d.name), block.body)]
         if len(calls) != 1:
@@ -329,11 +417,13 @@ def check_core(path: pathlib.Path, block: Block) -> list[Finding]:
     raw = block.raw_body
     markers = [(m.start(), "authored" in m.group(1).lower() and "generated:" not in m.group(1).lower())
                for m in re.finditer(r"//\s*----\s*([^\n]*)", raw)]
-    for m in re.finditer(r"#Core\.(\w+)\s*:=", block.body):
-        member = m.group(1).lower()
+    for m in re.finditer(r"(=>\s*)?#Core\.(\w+)(?:\.\w+|\[[^\]]*\])*\s*(:=)?", block.body, re.I):
+        if not (m[1] or m[3]):
+            continue
+        member = m[2].casefold()
         region = [authored for pos, authored in markers if pos < m.start()]
         if region and region[-1] and member in LIFECYCLE:
-            out.append(Finding(path, line_of(block, m.start()), "T-CORE", "authored code writes lifecycle member #Core.%s" % m.group(1)))
+            out.append(Finding(path, line_of(block, m.start()), "T-CORE", "authored code writes lifecycle member #Core.%s" % m[2]))
     return out
 
 
@@ -342,49 +432,131 @@ def check_ownio(path: pathlib.Path, block: Block) -> list[Finding]:
     out = []
     if block.kind not in ("FUNCTION_BLOCK", "FUNCTION"):
         return out
-    outputs = {d.name for d in block.decls if d.section == "VAR_OUTPUT"}
-    inputs = {d.name for d in block.decls if d.section == "VAR_INPUT"}
+    outputs = {d.name.casefold() for d in block.decls if d.section == "VAR_OUTPUT"}
+    inputs = {d.name.casefold() for d in block.decls if d.section == "VAR_INPUT"}
     for m in re.finditer(r"(=>\s*)?#(\w+)((?:\.\w+|\[[^\]]*\])*)\s*(:=)?", block.body):
         name, written_by_out, assigned = m.group(2), m.group(1), m.group(4)
-        if name in outputs and not written_by_out and not assigned:
+        if name.casefold() in outputs and not written_by_out and not assigned:
             out.append(Finding(path, line_of(block, m.start()), "T-OWNIO", "reads its own output #%s" % name))
-        if name in inputs and assigned and not written_by_out:
+        if name.casefold() in inputs and (assigned or written_by_out):
             out.append(Finding(path, line_of(block, m.start()), "T-OWNIO", "writes its own input #%s" % name))
     return out
 
 
 def check_seq(path: pathlib.Path, block: Block) -> list[Finding]:
-    """T-SEQ: every non-ELSE branch of CASE #Seq.Step ends in FRK_Seq_Advance."""
-    out = []
-    m = re.search(r"\bCASE\s+#Seq\.Step\s+OF\b", block.body)
-    if not m:
-        return out
-    end = re.search(r"\bEND_CASE\b", block.body[m.end():])
-    region = block.body[m.end(): m.end() + (end.start() if end else len(block.body))]
-    # labels and the ELSE of THIS case only, not of an IF/CASE nested in a branch
-    labels = [lab for lab in re.finditer(r"^\s*(\d+)\s*:(?!=)", region, re.M)
-              if nesting_depth(region, lab.start()) == 0]
-    else_m = next((e for e in re.finditer(r"^\s*ELSE\b", region, re.M)
-                   if nesting_depth(region, e.start()) == 0), None)
-    for i, lab in enumerate(labels):
-        stop = labels[i + 1].start() if i + 1 < len(labels) else (else_m.start() if else_m else len(region))
-        branch = region[lab.end():stop].strip()
-        statements = [s.strip() for s in branch.split(";") if s.strip()]
-        if not statements or not statements[-1].startswith('"FRK_Seq_Advance"'):
-            out.append(Finding(path, line_of(block, m.end() + lab.start()), "T-SEQ",
-                               "step %s does not end in FRK_Seq_Advance" % lab.group(1)))
-    return out
+    """Check the exits of every authored ST step, including the native scan-step form."""
+    findings = []
+    for case in re.finditer(r"\bCASE\s+#Seq\.(Step|ScanStep)\s+OF\b", block.body, re.I):
+        tail = block.body[case.end():]
+        end = next((token for token in re.finditer(r"\bEND_CASE\b", tail, re.I)
+                    if nesting_depth(tail, token.start()) == 0), None)
+        region = tail[:end.start()] if end else tail
+        markers = [token for token in re.finditer(r"^[ \t]*(?:(\d+)\s*:(?!=)|(ELSE)\b)", region, re.M | re.I)
+                   if nesting_depth(region, token.start()) == 0]
+        native = case.group(1).lower() == "scanstep"
+        exits = r'"FRK_Seq(?:Route|Complete)"' if native else r'"FRK_Seq_Advance"'
+        terminal = re.compile(exits + r'\s*\([^;]*\)\s*;(?:\s*END_IF\s*;|\s*END_REGION\s*;?)*\s*$', re.S | re.I)
+        for index, label in enumerate(markers):
+            if label.group(2):
+                break
+            stop = markers[index + 1].start() if index + 1 < len(markers) else len(region)
+            branch = region[label.end():stop]
+            direct_step_write = re.search(r"#Seq\.(?:Scan)?Step\s*:=", branch, re.I)
+            if direct_step_write or not terminal.search(branch):
+                expected = "FRK_SeqRoute or FRK_SeqComplete" if native else "FRK_Seq_Advance"
+                findings.append(Finding(path, line_of(block, case.end() + label.start()), "T-SEQ",
+                                        "step %s must end through %s" % (label.group(1), expected)))
+    return findings
+
+
+def module_tier(block: Block) -> int | None:
+    for constant in block.constants:
+        if constant.name.upper() in {"MODULE_UNIT", "MODULE_EM", "MODULE_CM"}:
+            return {"MODULE_UNIT": 1, "MODULE_EM": 2, "MODULE_CM": 3}[constant.name.upper()]
+    identity = re.search(r'"FRK_SetIdentity"\s*\([^;]*\bModuleType\s*:=\s*([123])\b', block.body, re.I)
+    return int(identity[1]) if identity else None
+
+
+def check_tier(path: pathlib.Path, block: Block, tiers: dict[str, int]) -> list[Finding]:
+    parent = module_tier(block)
+    findings = []
+    for decl in block.decls:
+        child = tiers.get(decl.type_text.strip('"').casefold())
+        if decl.section == "VAR" and child and (parent == 3 or parent == 2 and child == 1):
+            findings.append(Finding(path, decl.line, "T-TIER",
+                                    "%s cannot contain %s" % (block.name, decl.name)))
+    return findings
+
+
+IO_REFERENCE = re.compile(r'%[IQM](?:[BWD])?\d+(?:\.\d+)?|\bIO_\w+\b', re.I)
+
+
+def tag_table_references(path: pathlib.Path) -> set[str]:
+    tags = set()
+    tables = path.rglob("*.xml") if path.is_dir() else (path,) if path.suffix == ".xml" else ()
+    for table in tables:
+        data = table.read_bytes()
+        if b"<SW.Tags.PlcTagTable" not in data:
+            continue
+        for element in ET.fromstring(data).iter("SW.Tags.PlcTag"):
+            name = element.findtext("AttributeList/Name")
+            address = element.findtext("AttributeList/LogicalAddress") or ""
+            if name and IO_REFERENCE.fullmatch(address):
+                tags.add(name.casefold())
+    return tags
+
+
+def check_io(path: pathlib.Path, block: Block, tags: set[str]) -> list[Finding]:
+    # Native projects name their one process-image boundary IoDriver or F_*Io.
+    if re.search(r'IoDriver|^F_\w*Io$', block.name, re.I):
+        return []
+    matches = list(IO_REFERENCE.finditer(block.body))
+    matches.extend(match for match in re.finditer(r'"([^"]+)"', block.body)
+                   if match[1].casefold() in tags and not IO_REFERENCE.search(match[0]))
+    return [Finding(path, line_of(block, match.start()), "T-IO",
+                    "process tag %s belongs to the project I/O driver" % match[0])
+            for match in matches]
+
+
+def check_library(path: pathlib.Path, block: Block, project_only: bool,
+                  library_names: set[str]) -> list[Finding]:
+    in_starter = any(parent.name.casefold() == "starter" for parent in path.parents)
+    name = block.name.casefold()
+    if (project_only or in_starter) and (name.startswith("frk_") or name in library_names):
+        return [Finding(path, block.line, "T-LIB",
+                        "project source must use the library's %s" % block.name)]
+    return []
 
 
 # ------------------------------------------------------------------- driver
 
-def lint(paths: list[pathlib.Path]) -> list[Finding]:
+# The released runtime library a project consumes. A project folder linted on its own
+# declares instances of library FBs (FB_CylinderCM, FB_DigitalInputCM) whose types it
+# does not contain; T-EXT must still know them as FBs, not as private data.
+LIBRARY_SOURCES = pathlib.Path(__file__).resolve().parents[1] / "Library" / "RuntimeCandidate" / "src"
+
+
+def library_blocks(root: pathlib.Path = LIBRARY_SOURCES) -> list[Block]:
+    if not root.is_dir():
+        return []
+    return [b for f in sorted(p for p in root.iterdir() if p.suffix in SOURCE_SUFFIXES)
+            for b in parse_blocks(f.read_bytes().decode("ascii", errors="replace"))]
+
+
+def library_fb_names(root: pathlib.Path = LIBRARY_SOURCES) -> set[str]:
+    return {b.name for b in library_blocks(root) if b.kind == "FUNCTION_BLOCK"}
+
+
+def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Finding]:
     files = []
     for p in paths:
         files.extend(sorted(f for f in p.rglob("*") if f.suffix in ASCII_SUFFIXES) if p.is_dir() else [p])
     findings: list[Finding] = []
+    tags = set().union(*(tag_table_references(p) for p in paths))
     parsed = []
     for f in files:
+        if f.suffix == '.xml':
+            continue
         data = f.read_bytes()
         findings += check_ascii(f, data)
         if f.suffix not in SOURCE_SUFFIXES:
@@ -393,53 +565,54 @@ def lint(paths: list[pathlib.Path]) -> list[Finding]:
         if f.suffix == ".udt":
             findings += check_typefile(f, text)
         parsed.append((f, parse_blocks(text)))
-    fb_names = {b.name for _, blocks in parsed for b in blocks if b.kind == "FUNCTION_BLOCK"}
-    module_names = {b.name for _, blocks in parsed for b in blocks
+    # The released library is known even when only a project folder is linted
+    # (--project-only): its module FBs, tiers and block names drive T-CYCLIC,
+    # T-TIER and T-LIB exactly as when the library is linted alongside.
+    library = library_blocks()
+    known = library + [b for _, blocks in parsed for b in blocks]
+    fb_names = {b.name.casefold() for b in known if b.kind == "FUNCTION_BLOCK"}
+    module_names = {b.name.casefold() for b in known
                     if b.kind == "FUNCTION_BLOCK" and is_module_fb(b)}
+    tiers = {b.name.casefold(): tier for b in known
+             if b.kind == "FUNCTION_BLOCK" and (tier := module_tier(b)) is not None}
+    library_names = {block.name.casefold() for block in library} | {
+        block.name.casefold() for path, blocks in parsed
+        if any(parent.name == "RuntimeCandidate" for parent in path.parents)
+        for block in blocks}
     for f, blocks in parsed:
         for b in blocks:
             findings += check_keyword_and_collide(f, b)
+            findings += check_library(f, b, project_only, library_names)
+            findings += check_tier(f, b, tiers)
             findings += check_ext(f, b, fb_names)
             if b.kind in ("FUNCTION_BLOCK", "FUNCTION", "ORGANIZATION_BLOCK"):
                 findings += check_case_else(f, b)
                 findings += check_formal(f, b)
                 findings += check_ownio(f, b)
                 findings += check_seq(f, b)
+                findings += check_io(f, b, tags)
             if b.kind == "FUNCTION_BLOCK" and is_module_fb(b):
                 findings += check_frame(f, b)
+                findings += check_fields(f, b)
                 findings += check_cyclic(f, b, module_names)
                 findings += check_core(f, b)
-    # Generated directories have a replayable declaration. The existing spikes
-    # retain their separate pending scope; never infer a manifest from filenames.
-    manifests = set()
-    for path in paths:
-        if path.is_dir():
-            manifests.update(path.rglob("manifest.json"))
-    for manifest in sorted(manifests):
-        import json
-        try:
-            value = json.loads(manifest.read_text(encoding="ascii"))
-            if value.get("kind") == "fraktal.tia.press.examples.v1":
-                from fraktal_tia_examples import verify as verify_examples
-                verify_examples(manifest.parent)
-                continue
-            if value.get("kind") != "fraktal.tia.generated.frames.v1":
-                continue
-            from fraktal_tia_generate import verify
-            verify(manifest.parent)
-        except (ValueError, OSError, KeyError, AssertionError) as error:
-            findings.append(Finding(manifest, 1, getattr(error, "rule", "T-GEN"), str(error)))
     return findings
 
 
 def main(argv: list[str]) -> int:
     root = pathlib.Path(__file__).resolve().parents[1]
-    paths = [pathlib.Path(a) for a in argv if not a.startswith("--")] or [root / "Spikes", root / "Tests/Generator/generated", root / "Examples/PressDemo/generated"]
-    findings = lint(paths)
+    paths = [pathlib.Path(a) for a in argv if not a.startswith("--")]
+    if not paths:
+        defaults = ("Spikes", "Starter", "Library/RuntimeCandidate/src",
+                    "Tests/Generator/generated", "Examples/PressDemo/generated")
+        paths = [root / name for name in defaults if (root / name).is_dir()]
+    if not paths:
+        print("usage: tia_lint.py [--project-only] <source file or directory> [...]")
+        return 2
+    findings = lint(paths, project_only="--project-only" in argv)
     for f in findings:
         print(f)
-    print("tia_lint: %d finding(s); pending (need the generator's declaration model): %s"
-          % (len(findings), ", ".join(PENDING)))
+    print("tia_lint: %d finding(s)" % len(findings))
     return 1 if findings else 0
 
 

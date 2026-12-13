@@ -38,6 +38,7 @@ VAR PERSISTENT
 END_VAR
 VAR CONSTANT
     AO_STATIONCFG_SCHEMA : UINT := 1;
+    AO_FINITE : LREAL := 1.0E300;      // any real scaling end is far inside; NaN and infinity are not
 END_VAR]]></Declaration>
     <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
     <Method Name="Setup" Id="{cccaad74-069f-49e8-a3b7-6e8e97907b9d}">
@@ -59,6 +60,14 @@ IF NOT M_RestoreStationCfg(pVersion := ADR(StationCfg.SchemaVersion),
     StationCfg.ManualTarget := 0.0;
 END_IF
 _M_PublishCommand(Value := TO_DINT(E_AnalogOutputCommand.SET), Label := 'std.command.set');
+// S7.2.1 - the area condition is DEFINED here, as FB_CylinderCM does, so a
+// SetAreaSafe(Ok := FALSE) without a key still gates: an undefined slot is
+// ignored by FB_PermIntlk and AllOk stayed TRUE. SetAreaSafe only renames it,
+// and a name it gave before Setup is kept.
+IF _areaSafeKey = '' THEN
+    Intlk.Define(Index := 1, Description := 'std.interlock.areaSafe', Reason := E_Reason.INTERLOCK_DROPPED,
+        Bypassable := FALSE);
+END_IF
 // S3.8a - the manual set point is an ordinary editable value, validated
 // against the same band whichever way it arrives. READY is required: moving
 // the operator's set point while a SET is running would change the value a
@@ -138,6 +147,15 @@ END_IF]]></ST></Implementation>
 // or an explicit RestoreOutputs (S5.6/S6.1).
 _applied := FALSE;]]></ST></Implementation>
     </Method>
+    <Method Name="OnCommandStart" Id="{1ec8120b-42ee-4636-b1bc-93be4450503e}">
+      <Declaration><![CDATA[// S3.14 - one-shot on the accepted Execute edge. Whether this SET takes the
+// operator's manual target is decided by THIS command: a manual SET used to
+// leave the flag set, and every later AUTO SET drove the stale manual target
+// instead of ParCmd.Target.
+METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+_useManualTarget := FALSE;]]></ST></Implementation>
+    </Method>
     <Method Name="OnCyclic" Id="{056f415e-1c52-4ec8-b2b5-2398c09cf969}">
       <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT
 VAR
@@ -208,7 +226,9 @@ CASE _step OF
             ELSE
                 target := ParCmd.Target;
             END_IF
-            IF (target < ParCfg.Minimum) OR (target > ParCfg.Maximum) THEN
+            // Written as NOT inside: a NaN target compares FALSE both ways, so the
+            // outside test let it through to the channel (S5.6).
+            IF NOT ((target >= ParCfg.Minimum) AND (target <= ParCfg.Maximum)) THEN
                 _M_FaultN(Code := PL_ModuleReasons.AO_TARGET_OOR,
                     Text := 'std.error.analogOutputTargetOutOfRange');
             ELSIF NOT Intlk.AllOk THEN
@@ -246,7 +266,11 @@ VAR
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[engLo := MIN(ParCfg.EngMin, ParCfg.EngMax);
 engHi := MAX(ParCfg.EngMin, ParCfg.EngMax);
+// Review M3: the scaling ends must be finite numbers. NaN <> NaN is TRUE, so the
+// inequality alone let a NaN end through into the division in _M_ScaleToRaw.
 _M_ParCfgValid := (ParCfg.SchemaVersion = compiled.SchemaVersion)
+    AND (ABS(ParCfg.RawMin) <= AO_FINITE) AND (ABS(ParCfg.RawMax) <= AO_FINITE)
+    AND (ABS(ParCfg.EngMin) <= AO_FINITE) AND (ABS(ParCfg.EngMax) <= AO_FINITE)
     AND (ParCfg.RawMin <> ParCfg.RawMax)
     AND (ParCfg.EngMin <> ParCfg.EngMax)
     AND (ParCfg.Minimum <= ParCfg.Maximum)

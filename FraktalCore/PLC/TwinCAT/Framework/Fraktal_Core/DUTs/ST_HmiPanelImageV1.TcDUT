@@ -1,0 +1,21 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_HmiPanelImageV1" Id="{aac3e77f-a4a4-47dc-bfc1-3a43d15727fa}">
+    <Declaration><![CDATA[// HMI cluster SPEC §3.1 - the retained panel registry, one document on the
+// project's persistence medium (§3.8b, IMPLEMENTATION_NOTES §163). Generation
+// and Crc are the table-level pair the user table already uses; an image that
+// does not validate as a whole restores nothing.
+TYPE ST_HmiPanelImageV1 :
+STRUCT
+    SchemaVersion : UINT;       // 1
+    ByteCount     : UINT;       // SIZEOF(ST_HmiPanelImageV1)
+    Magic         : DWORD;      // 'FRKP'
+    Generation    : UDINT;      // one more with every image written
+    Count         : INT;
+    Reserved      : INT;        // 0
+    Rows          : ARRAY[1..PL_Fraktal.MAX_HMI_PANELS] OF ST_HmiPanel;
+    Crc           : DWORD;      // CRC-32 of every byte before it
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

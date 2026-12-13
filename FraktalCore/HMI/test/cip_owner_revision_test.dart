@@ -14,6 +14,13 @@ import '../tool/cip_rehearsal_peer.dart' as peer;
 import 'cip_publication_test.dart' as golden;
 import 'cip_read_plan_test.dart' show CaptureWire;
 
+// The sealed native capture lives only in the private development home. The
+// public export runs with FRAKTAL_CHECK_PROFILE=public and skips the one test
+// that compares against it by name; everywhere else a missing capture fails it.
+final Object _sealedEvidence = Platform.environment['FRAKTAL_CHECK_PROFILE'] == 'public'
+    ? 'the sealed AB native capture is kept in the private home, which runs this comparison'
+    : false;
+
 Map fixture() => jsonDecode(utf8.decode(gzip.decode(
     File('test/fixtures/cip_owner_apparatus_v610.json.gz')
         .readAsBytesSync()))) as Map;
@@ -125,7 +132,7 @@ void main() {
     expect(
         CipManifest.fromPhysical(Map<String, Object?>.from(physical)).document,
         golden.publication(c).manifest.document);
-  });
+  }, skip: _sealedEvidence);
 
   test('correctly rehashed but forged owner selections and scan aliases refuse',
       () {
@@ -193,6 +200,36 @@ void main() {
     expect(
         (plan.snapshot()['dataValues'] as Map)['Press/Status/Name']['status'],
         0);
+  });
+
+  test('a slow mixed-owner Status group leaves one owner to the fast walk',
+      () async {
+    // M-25 asked whether the fast walk's deferral, which plans a group under
+    // one owner, can meet a group of two. It cannot: an owner selection on a
+    // Status prefix names header members only (cipManifest refuses more), the
+    // fast walk reads exactly those in its status phase, and what it defers is
+    // the rest, which has one owner. This pins that invariant.
+    final c = fixture(), pub = golden.publication(c), wire = OwnerWire(c);
+    final plan = CipReadPlan(pub, wire,
+        clockUs: () => wire.nowUs,
+        guard:
+            CipReadCoherenceGuard(maxAttempts: 20, clockUs: () => wire.nowUs))
+      ..slowPaths = {'Press/Status'};
+    await plan.refreshProgress();
+    wire.progress = 4;
+    await plan.acquire(fastOnly: true);
+    final fast = wire.reads
+        .where((p) => p.startsWith('Press.Status.'))
+        .map((p) => p.substring('Press.Status.'.length))
+        .toSet();
+    expect(fast, isNotEmpty);
+    expect(cipHeaderCoherenceMembers.containsAll(fast), isTrue,
+        reason: 'only the identity leaves are read by the fast walk');
+    wire.progress = 6;
+    await plan.acquire();
+    final samples = plan.snapshot()['dataValues'] as Map;
+    expect(samples['Press/Status/FaultActive']['status'], 0,
+        reason: 'the deferred, single-owner rest is read by the full walk');
   });
 
   test('invalid independent progress retires the transport before body reads',

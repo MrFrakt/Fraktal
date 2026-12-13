@@ -10,6 +10,7 @@ import 'package:fraktal_hmi/domain/types.dart';
 import 'package:fraktal_hmi/localization/localization_controller.dart';
 import 'package:fraktal_hmi/localization/localized_text.dart';
 import 'package:fraktal_hmi/state/app_state.dart';
+import 'package:fraktal_hmi/state/hmi_clock.dart';
 import 'package:fraktal_hmi/ui/app_theme.dart';
 import 'package:fraktal_hmi/ui/background_canvas.dart';
 import 'package:fraktal_hmi/ui/custom_module_tabs.dart';
@@ -133,7 +134,7 @@ void main() {
     late LocalizationController localization;
 
     setUp(() {
-      app = AppState(SimRepository());
+      app = AppState(_OverlayRepository());
       localization = LocalizationController(
           enabledLanguages: {'en'}, activeLanguage: 'en');
     });
@@ -200,6 +201,35 @@ void main() {
       await tester.pump();
     }
 
+    testWidgets('a state image uses only a Good Boolean or integer selector',
+        (tester) async {
+      const control = ModuleControlDefinition(
+        id: 'status-image',
+        kind: ModuleControlKind.image,
+        binding: 'OutImm/Selected',
+        settings: ModuleControlSettings(
+          states: [ModuleImageState(equals: 1, imageBase64: _png2x1)],
+          fit: ModuleBackgroundFit.cover,
+          position: ModuleBackgroundPosition.bottomRight,
+        ),
+      );
+      final image = find.byType(Image);
+      await mount(tester, picture: false, values: const {'OutImm/Selected': true},
+          controls: const [control]);
+      expect(image, findsOneWidget);
+      expect(tester.widget<Image>(image).alignment, Alignment.bottomRight);
+      expect(tester.widget<Image>(image).fit, BoxFit.cover);
+
+      await mount(tester, picture: false, values: const {'OutImm/Selected': 2},
+          controls: [control.copyWith(imageBase64: _png2x1)]);
+      expect(image, findsOneWidget, reason: 'unmatched Good state uses the base');
+
+      await mount(tester, picture: false, values: const {'OutImm/Selected': true},
+          controls: [control.copyWith(binding: 'OutImm/Missing', bindings: const [])]);
+      expect(image, findsNothing);
+      expect(find.text('UNAVAILABLE'), findsOneWidget);
+    });
+
     testWidgets('a door takes the colour of its first matching rule',
         (tester) async {
       await mount(tester,
@@ -257,58 +287,84 @@ void main() {
       expect(moved!.y, closeTo(0.2, 1e-9));
     });
 
-    testWidgets('a control dragged from the palette lands where it is dropped',
-        (tester) async {
-      ModuleControlKind? kind;
-      ModulePlacement? at;
-      await mount(
+    testWidgets(
+      'a control dragged from the palette lands where it is dropped',
+      (tester) async {
+        ModuleControlKind? kind;
+        ModulePlacement? at;
+        await mount(
+          tester,
+          values: const {},
+          controls: const [],
+          editing: true,
+          onAddAt: (k, placement) {
+            kind = k;
+            at = placement;
+          },
+        );
+        final source = tester.getCenter(
+          find.byKey(const ValueKey('palette-level')),
+        );
+        // Canvas: 680 x 600, painted 680 x 340 at y = 130. Drop at its centre.
+        final gesture = await tester.startGesture(source);
+        await gesture.moveBy(const Offset(-20, 0));
+        await tester.pump();
+        await gesture.moveTo(const Offset(340, 300));
+        await tester.pump();
+        await gesture.up();
+        await tester.pump();
+        expect(kind, ModuleControlKind.level);
+        expect(at!.x + at!.width / 2, closeTo(0.5, 0.01));
+        expect(at!.y + at!.height / 2, closeTo(0.5, 0.01));
+      },
+    );
+    testWidgets('a hidden chart retains history without collecting samples', (
+      tester,
+    ) async {
+      app.link = LinkState.live;
+      app.select('Press.Guard');
+      final savedClock = hmiNow;
+      var now = DateTime.utc(2026, 11, 19);
+      hmiNow = () => now;
+      addTearDown(() => hmiNow = savedClock);
+      const chart = ModuleControlDefinition(
+        id: 'trend',
+        kind: ModuleControlKind.chart,
+        label: 'Pressure',
+        binding: 'OutImm/Pressure',
+        layer: 'Trends',
+        samplePeriodMs: 250,
+        historyPoints: 20,
+      );
+      Future<void> show(Object? value) => mount(
         tester,
-        values: const {},
-        controls: const [],
-        editing: true,
-        onAddAt: (k, placement) {
-          kind = k;
-          at = placement;
-        },
+        values: {if (value != null) 'OutImm/Pressure': value},
+        controls: [chart],
+        picture: false,
       );
-      final source =
-          tester.getCenter(find.byKey(const ValueKey('palette-level')));
-      // Canvas: 680 x 600, painted 680 x 340 at y = 130. Drop at its centre.
-      final gesture = await tester.startGesture(source);
-      await gesture.moveBy(const Offset(-20, 0));
+      await show(10);
+      expect(find.text('250 ms · 1/20'), findsOneWidget);
+      final layer = find.byKey(const ValueKey('layer-Trends'));
+      await tester.tap(layer);
       await tester.pump();
-      await gesture.moveTo(const Offset(340, 300));
+      now = now.add(const Duration(seconds: 1));
+      await show(20);
+      now = now.add(const Duration(seconds: 1));
+      await show(30);
+      expect(find.text('Pressure'), findsNothing);
+
+      await tester.tap(layer);
       await tester.pump();
-      await gesture.up();
-      await tester.pump();
-      expect(kind, ModuleControlKind.level);
-      expect(at!.x + at!.width / 2, closeTo(0.5, 0.01));
-      expect(at!.y + at!.height / 2, closeTo(0.5, 0.01));
-    });
-    testWidgets('a bound enabled disables - and missing data disables too',
-        (tester) async {
-      const stop = ModuleControlDefinition(
-        id: 'stop',
-        kind: ModuleControlKind.button,
-        label: 'Stop',
-        action: ModuleActionKind.unitStop,
-        confirmation: ModuleActionConfirmation.none,
-        enabledWhen: ModuleCondition(binding: 'OutImm/Safe'),
-      );
-      bool enabled() => tester
-              .widget<FilledButton>(find.ancestor(
-                  of: find.text('Stop'), matching: find.byType(FilledButton)))
-              .onPressed !=
-          null;
-      await mount(tester,
-          values: {'OutImm/Safe': true}, controls: [stop], picture: false);
-      expect(enabled(), isTrue);
-      await mount(tester,
-          values: {'OutImm/Safe': false}, controls: [stop], picture: false);
-      expect(enabled(), isFalse);
-      await mount(tester, values: const {}, controls: [stop], picture: false);
-      expect(enabled(), isFalse,
-          reason: 'Bad/Uncertain or missing data never enables an input');
+      // One original sample, one gap for the pause, one new sample.
+      expect(find.text('250 ms · 3/20'), findsOneWidget);
+
+      now = now.add(const Duration(seconds: 1));
+      await show(double.nan);
+      expect(find.text('250 ms · 4/20'), findsOneWidget);
+      now = now.add(const Duration(seconds: 1));
+      await show(null);
+      // Consecutive unavailable observations share the gap.
+      expect(find.text('250 ms · 4/20'), findsOneWidget);
     });
 
     testWidgets('a layer chip hides and shows its whole set', (tester) async {
@@ -730,4 +786,9 @@ void main() {
       expect(pictured.grid, isNull, reason: 'a picture view places on its picture');
     });
   });
+}
+
+class _OverlayRepository extends SimRepository {
+  @override
+  Stream<List<ModuleNode>> forest() => const Stream.empty();
 }

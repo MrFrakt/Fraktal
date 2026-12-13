@@ -3,6 +3,8 @@ library;
 export 'package:fraktal_opcua_client/opcua_session_client.dart'
     show
         OpcUaRemoteException,
+        ControllerClockSample,
+        OpcUaControllerClockClient,
         OpcUaBatchSessionClient,
         OpcUaBulkReadClient,
         OpcUaDataValueReadClient,
@@ -22,4 +24,5 @@ export 'package:fraktal_opcua_client/opcua_session_client.dart'
         validateCompleteOpcUaSnapshot,
         opcUaTargetReadBatchSize,
         decodeTargetedDataValues,
+        decodeGatewayDiscoveryPaths,
         readOpcUaGatewayConfigurationPage;

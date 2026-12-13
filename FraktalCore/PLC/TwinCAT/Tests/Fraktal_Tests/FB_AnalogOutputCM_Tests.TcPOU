@@ -18,6 +18,10 @@ VAR
     _identity : ST_IoPointIdentity;
     _badSetup : BOOL;
     _ok : BOOL;
+    _area, _mta : FB_AnalogOutputCM;
+    _areaHal, _mtaHal : ST_AnalogOutputHal;
+    _areaDone : BOOL;
+    _mtaStep : INT;
 END_VAR
 VAR CONSTANT
     TEST_TIMEOUT : TIME := T#5S;
@@ -65,6 +69,14 @@ END_VAR]]></Declaration>
     _man.Setup(Name := 'Test.AOMan', HalRef := _manHal,
         DisplayNameKey := 'std.moduleType.analogOutput.name',
         DescriptionKey := 'std.moduleType.analogOutput.description');
+    _area.ParCfg.RawMax := 200.0;
+    _area.Setup(Name := 'Test.AOArea', HalRef := _areaHal,
+        DisplayNameKey := 'std.moduleType.analogOutput.name',
+        DescriptionKey := 'std.moduleType.analogOutput.description');
+    _mta.ParCfg.RawMax := 200.0;
+    _mta.Setup(Name := 'Test.AOMta', HalRef := _mtaHal,
+        DisplayNameKey := 'std.moduleType.analogOutput.name',
+        DescriptionKey := 'std.moduleType.analogOutput.description');
     _fresh.Setup(Name := 'Test.AOFresh', HalRef := _freshOutHal,
         DisplayNameKey := 'std.moduleType.analogOutput.name',
         DescriptionKey := 'std.moduleType.analogOutput.description');
@@ -80,7 +92,9 @@ Interlock_lost_after_done_drives_safe_value_without_self_resume();
 Abort_drives_the_safe_value();
 Withdraw_holds_until_restore_or_the_next_set();
 Manual_set_uses_the_station_target();
-Safe_value_before_the_first_set();]]></ST></Implementation>
+Safe_value_before_the_first_set();
+Area_safe_without_a_key_still_gates();
+An_automatic_set_after_a_manual_set_uses_ParCmd();]]></ST></Implementation>
     <Method Name="Scales_the_target_to_raw" Id="{c003247a-22ba-4314-9c78-c10c575033c6}">
       <Declaration><![CDATA[METHOD Scales_the_target_to_raw]]></Declaration>
       <Implementation><ST><![CDATA[TEST('Scales_the_target_to_raw');
@@ -260,6 +274,67 @@ AssertEquals_LREAL(Expected := 0.0, Actual := _freshOutHal.Raw, Delta := 0.0001,
 _fresh();
 AssertFalse(Condition := _fresh.OutImm.Withdrawn, Message := 'and is not withdrawn - nothing was taken');
 TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Area_safe_without_a_key_still_gates" Id="{fbfa7059-5081-42e8-af2a-81811eb2fd59}">
+      <Declaration><![CDATA[METHOD Area_safe_without_a_key_still_gates]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Area_safe_without_a_key_still_gates');
+// Bug hunt 2026-12-08: the area condition was only DEFINED when a key was
+// given, and FB_PermIntlk ignores an undefined slot, so SetAreaSafe(FALSE, '')
+// gated nothing.
+IF _areaDone THEN
+    RETURN;
+END_IF
+_area.SetAreaSafe(Ok := FALSE, DescriptionKey := '');
+_area.ParCmd.Target := 50.0;
+_area.Command := E_AnalogOutputCommand.SET;
+_area.Execute := TRUE;
+_area();
+AssertFalse(Condition := _area.Intlk.AllOk, Message := 'a keyless SetAreaSafe(FALSE) drops the interlock');
+AssertTrue(Condition := _area.Busy AND _area.Held, Message := 'and the SET is held');
+AssertEquals_LREAL(Expected := 0.0, Actual := _areaHal.Raw, Delta := 0.0001,
+    Message := 'with the channel at the safe value');
+_area.Abort := TRUE;
+_area();
+_area.Abort := FALSE;
+_area.Execute := FALSE;
+_area();
+_areaDone := TRUE;
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="An_automatic_set_after_a_manual_set_uses_ParCmd" Id="{2114d582-9885-465a-9054-b204f55d6e13}">
+      <Declaration><![CDATA[METHOD An_automatic_set_after_a_manual_set_uses_ParCmd]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('An_automatic_set_after_a_manual_set_uses_ParCmd');
+// Bug hunt 2026-12-08: a manual SET left _useManualTarget set, and every later
+// AUTO SET drove the operator's manual target instead of ParCmd.Target.
+CASE _mtaStep OF
+    0:
+        _ok := _mta.M_ApplyConfigWrite(Scope := 'Test.AOMta', WriteKey := 'analogOutput.manualTarget',
+            Revision := 1, TextValue := '70', RootReady := TRUE);
+        AssertTrue(Condition := _ok, Message := 'the manual target is written');
+        _ok := _mta.ManualCommand(Value := TO_DINT(E_AnalogOutputCommand.SET));
+        _mta();
+        AssertTrue(Condition := _mta.Done, Message := 'the manual SET completes');
+        _mtaStep := 1;
+    1:
+        _mta();                                    // the manual command's Execute-drop reset
+        _mtaStep := 2;
+    2:
+        _mta.ParCmd.Target := 20.0;
+        _mta.Command := E_AnalogOutputCommand.SET;
+        _mta.Execute := TRUE;
+        _mta();
+        AssertTrue(Condition := _mta.Done, Message := 'the automatic SET completes');
+        AssertEquals_LREAL(Expected := 20.0, Actual := _mta.OutCmd.Applied, Delta := 0.0001,
+            Message := 'with ParCmd.Target, not the earlier manual target');
+        AssertEquals_LREAL(Expected := 40.0, Actual := _mtaHal.Raw, Delta := 0.0001,
+            Message := 'and that is what the channel drives');
+        _mta.Execute := FALSE;
+        _mta();
+        _mtaStep := 99;
+        TEST_FINISHED();
+ELSE
+    ;
+END_CASE]]></ST></Implementation>
     </Method>
   </POU>
 </TcPlcObject>

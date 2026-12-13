@@ -83,7 +83,16 @@ VAR
     _positionDeclared : ARRAY[2..PL_Axis.MAX_POSITIONS] OF BOOL;
     _override : LREAL := 100.0;   // accepted set-and-hold speed override, percent
     _relDistance : LREAL;         // a relative move's distance, resolved once when it starts
+    _relTarget : LREAL;           // ...and the absolute position it ends at, so a held move resumes the REST
+    _relResolved : BOOL;          // _relTarget belongs to the running command
     _setupDone : BOOL;
+    _stopPending : BOOL;          // MC_Stop issued and not yet finished; Execute is released when it is
+    // §6.1 - the command and its parameters as they were when it was accepted. A
+    // caller that rewrites Command/ParCmd while the axis moves neither redirects
+    // the move nor faults it halfway with the drive still commanded.
+    _cmdLatched : BOOL;
+    _latchedCommand : E_AxisCommand;
+    _latchedParCmd : ST_AxisParCmd;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Cyclic();]]></ST>
@@ -103,6 +112,21 @@ IF __ISVALIDREF(_axis) THEN                  // defensive (§5.6) [TC3]
     OutImm.ActPos := _axis.NcToPlc.ActPos;
     OutImm.ActVelocity := _axis.NcToPlc.ActVelo;
     OutImm.DriveEnabled := _power.Status;
+END_IF
+// MC_Stop holds the axis in Stopping for as long as its Execute stays TRUE, so
+// the stop WithdrawOutputs issued is polled here until it ends and then released.
+// Left high, every later move, home or jog would be refused by the NC, and a
+// second abort could never trigger a new stop.
+IF _stopPending THEN
+    IF __ISVALIDREF(_axis) THEN
+        _stopFb(Axis := _axis, Execute := TRUE, Deceleration := ParCfg.Deceleration);
+        IF _stopFb.Done OR _stopFb.Error OR _stopFb.CommandAborted THEN
+            _stopFb(Axis := _axis, Execute := FALSE);
+            _stopPending := FALSE;
+        END_IF
+    ELSE
+        _stopPending := FALSE;
+    END_IF
 END_IF
 _M_JogCyclic();
 OutImm.TaughtPosition := _station.TaughtPosition;
@@ -221,6 +245,12 @@ END_VAR]]></Declaration>
 // button still down - stops the axis after JogTimeout. A few scans of jitter are
 // tolerated; a dead transport is not.
 _tJogStale(IN := NOT _jogSeen, PT := ParCfg.JogTimeout);
+// A jog STARTS only on a scan a request actually arrived. Without this a request
+// that was refused (interlock, enabling device) stayed armed for JogTimeout and
+// the axis moved by itself the moment the blocker cleared.
+IF NOT _jogSeen AND NOT _jogDriving THEN
+    _jogReqDir := 0;
+END_IF
 
 // Every gate that must hold for the axis to move by hand, in one expression so
 // there is one place to review. Interlocks are NOT bypassed for teaching: the
@@ -231,7 +261,7 @@ drive := (_jogReqDir <> 0)
     AND NOT _tJogStale.Q
     AND (_jogEnabled OR NOT _station.JogRequiresEnable)
     AND Intlk.AllOk
-    AND NOT Busy                        // a commanded move owns the axis (§6.1)
+    AND (_exec <> E_ExecState.BUSY)     // a commanded move owns the axis (§6.1); _exec, not last scan's Busy
     AND __ISVALIDREF(_axis);
 
 // Say why it stopped, once, on the transition. Published status, not an alarm.
@@ -399,12 +429,18 @@ METHOD WithdrawOutputs]]></Declaration>
       <Implementation>
         <ST><![CDATA[IF __ISVALIDREF(_axis) THEN
     _moveFb(Axis := _axis, Execute := FALSE);
+    _moveRelFb(Axis := _axis, Execute := FALSE);
     _homeFb(Axis := _axis, Execute := FALSE);
     // A held jog is an output of this module like any other, so it is withdrawn
     // here too - otherwise an abort would stop the commanded move and leave a
     // jog running.
     _jogFb(Axis := _axis, JogForward := FALSE, JogBackwards := FALSE);
-    _stopFb(Axis := _axis, Execute := TRUE, Deceleration := ParCfg.Deceleration);
+    // One rising edge per stop: OnCyclic polls it to Done and releases Execute,
+    // which is also what lets the next withdrawal trigger a fresh MC_Stop.
+    IF NOT _stopPending THEN
+        _stopFb(Axis := _axis, Execute := TRUE, Deceleration := ParCfg.Deceleration);
+        _stopPending := TRUE;
+    END_IF
 END_IF
 _jogReqDir  := 0;
 _jogDriving := FALSE;
@@ -425,29 +461,36 @@ VAR_INPUT
     Model : ST_ModelId;
 END_VAR]]></Declaration>
       <Implementation>
-        <ST><![CDATA[// §5.6/§3.8 - the speed-scale band is configuration the type must be able
-// to honour: a non-positive minimum, an inverted band or a maximum beyond 100
-// percent is refused and the recipe is not applied (WP3.3). Judged on the LIVE
-// ParCfg, so a bad staged record is refused here on the next changeover too.
-IF (ParCfg.SpeedScaleMin <= 0.0) OR (ParCfg.SpeedScaleMin > ParCfg.SpeedScaleMax)
-    OR (ParCfg.SpeedScaleMax > 100.0) THEN
-    _M_FaultN(Code := PL_ModuleReasons.AXIS_CFG_INVALID, Text := 'std.error.axisConfigurationInvalid');
-    _recipePrepared := FALSE;
+        <ST><![CDATA[_recipePrepared := FALSE;                // a refusal below leaves nothing to commit
+IF _recipe = 0 THEN
+    _parCfgStaged := ParCfg;
+ELSIF NOT _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'AxisCM', pParCfg := ADR(_parCfgStaged), Size := SIZEOF(_parCfgStaged)) THEN
+    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
     PrepareRecipe := FALSE;
     RETURN;
 END_IF
-IF _recipe = 0 THEN
-    _parCfgStaged := ParCfg;
-    _recipePrepared := TRUE;
-    PrepareRecipe := TRUE;
-ELSIF _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'AxisCM', pParCfg := ADR(_parCfgStaged), Size := SIZEOF(_parCfgStaged)) THEN
-    _recipePrepared := TRUE;
-    PrepareRecipe := TRUE;
-ELSE
-    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
-    _recipePrepared := FALSE;
+// §5.6/§3.8 - the speed-scale band is configuration the type must be able
+// to honour: a non-positive minimum, an inverted band or a maximum beyond 100
+// percent is refused and the recipe is not applied (WP3.3). Judged on the
+// STAGED record, the one CommitRecipe would apply: judging the live ParCfg
+// accepted a bad record, and once committed it refused every later changeover,
+// good records included.
+IF (_parCfgStaged.SpeedScaleMin <= 0.0) OR (_parCfgStaged.SpeedScaleMin > _parCfgStaged.SpeedScaleMax)
+    OR (_parCfgStaged.SpeedScaleMax > 100.0) THEN
+    _M_FaultN(Code := PL_ModuleReasons.AXIS_CFG_INVALID, Text := 'std.error.axisConfigurationInvalid');
     PrepareRecipe := FALSE;
-END_IF]]></ST>
+    RETURN;
+END_IF
+// Review M2: inverted soft limits make every target "out of range" and a velocity
+// that is not positive cannot complete a move, so both are refused here rather
+// than surfacing as a move fault. Written as NOT (...) so a NaN is refused too.
+IF NOT (_parCfgStaged.SoftMin <= _parCfgStaged.SoftMax) OR NOT (_parCfgStaged.Velocity > 0.0) THEN
+    _M_FaultN(Code := PL_ModuleReasons.AXIS_CFG_INVALID, Text := 'std.error.axisConfigurationInvalid');
+    PrepareRecipe := FALSE;
+    RETURN;
+END_IF
+_recipePrepared := TRUE;
+PrepareRecipe := TRUE;]]></ST>
       </Implementation>
     </Method>
     <Method Name="CommitRecipe" Id="{4c30e8ed-295f-4209-bc77-bb72e178711b}">
@@ -478,8 +521,45 @@ END_VAR]]></Declaration>
 _M_FaultN(Code := Code, Text := Text);]]></ST>
       </Implementation>
     </Method>
+    <Method Name="OnCommandStart" Id="{a8d83105-da2e-442b-8877-67c22e468be9}">
+      <Declaration><![CDATA[// §3.14 - one-shot on the accepted Execute edge: the new command latches its own
+// Command/ParCmd and resolves its own relative target.
+METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+_cmdLatched := FALSE;
+_relResolved := FALSE;]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="_M_Dispatch" Id="{fd1c6a2e-126f-4404-a707-69fd01270561}">
-      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch
+      <Declaration><![CDATA[// §6.1 - the command runs on the Command/ParCmd it was accepted with. The
+// caller's inputs are put back after the scan, so a value written for the NEXT
+// command while this one runs is not lost.
+METHOD PROTECTED _M_Dispatch
+VAR
+    callerCommand : E_AxisCommand;
+    callerParCmd  : ST_AxisParCmd;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[callerCommand := Command;
+callerParCmd := ParCmd;
+IF _cmdLatched THEN
+    Command := _latchedCommand;
+    ParCmd := _latchedParCmd;
+END_IF
+_M_DispatchLatched();
+IF NOT _cmdLatched AND (_exec = E_ExecState.BUSY) THEN
+    // Latched after the first dispatch, so a manual command's value is in it.
+    _latchedCommand := Command;
+    _latchedParCmd := ParCmd;
+    _cmdLatched := TRUE;
+END_IF
+Command := callerCommand;
+ParCmd := callerParCmd;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_DispatchLatched" Id="{71b62c73-e5d2-4e81-8e4d-8a4c0db7f32b}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_DispatchLatched
 VAR
     dg : ST_Diagnostic;
 END_VAR]]></Declaration>
@@ -520,8 +600,12 @@ IF NOT Intlk.AllOk THEN
     // - an operator releasing an enable is the designed way to stop. The axis is
     // brought to a controlled stop by the same permit that gates the enable, and
     // the move resumes from step 10 with a full MoveTimeout window so a hold
-    // cannot silently consume travel time the axis was not moving for.
-    WithdrawOutputs();
+    // cannot silently consume travel time the axis was not moving for. The stop
+    // is issued at the onset only: re-triggering MC_Stop every held scan would
+    // keep the axis cycling through Stopping on a disabled drive.
+    IF NOT Held THEN
+        WithdrawOutputs();
+    END_IF
     dg := Intlk.Diagnostic;
     dg.SourcePath := _name;                          // owner sets the path (§7.2)
     _M_HoldDiag(Diag := dg);
@@ -546,6 +630,9 @@ END_IF]]></ST>
 END_IF
 CASE _step OF
     10:
+        IF _stopPending THEN
+            RETURN;                            // the previous stop still owns the axis
+        END_IF
         OutCmd.InPosition := FALSE;
         _homed := FALSE;                       // homing invalidates any previous datum
         _homeFb(Axis := _axis, Execute := FALSE);
@@ -624,6 +711,9 @@ IF NOT __ISVALIDREF(_axis) THEN
 END_IF
 CASE _step OF
     10:
+        IF _stopPending THEN
+            RETURN;                            // the previous stop still owns the axis
+        END_IF
         OutCmd.InPosition := FALSE;
         _moveFb(Axis := _axis, Execute := FALSE);
         _tMove(IN := FALSE);
@@ -709,10 +799,22 @@ VAR
     target   : LREAL;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[// The request is resolved and judged ONCE, from where the axis stands when the
-// command starts, and the distance is latched. Re-judging ActPos + distance on
-// later scans would move the target with the axis and refuse a legal move
-// halfway (0 -> 80 under SoftMax 100 would fail at ActPos 40).
-IF _step = 10 THEN
+// command starts, and the absolute end position is latched. Re-judging ActPos +
+// distance on later scans would move the target with the axis and refuse a legal
+// move halfway (0 -> 80 under SoftMax 100 would fail at ActPos 40). A move held
+// and resumed (step 10 again) travels only what is left to that end position:
+// re-applying the whole distance from where the hold stopped it overshot by up
+// to the distance travelled.
+IF (_step = 10) AND _relResolved THEN
+    _relDistance := _relTarget - OutImm.ActPos;
+    // Review M2: a hold that stopped the axis on its end position leaves nothing to
+    // travel, and a zero-distance MC_MoveRelative is not a move that reports Done.
+    IF (ABS(_relDistance) <= 1.0E-9) AND NOT _stopPending THEN
+        OutCmd.InPosition := TRUE;
+        _M_Complete();
+        RETURN;
+    END_IF
+ELSIF _step = 10 THEN
     IF (Command = E_AxisCommand.STEP_POS) OR (Command = E_AxisCommand.STEP_NEG) THEN
         IF _teach.ManualStep = 0.0 THEN
             _M_FaultN(Code := PL_ModuleReasons.AXIS_PARAM_OOR, Text := 'std.error.axisManualStepNotSet');
@@ -738,6 +840,8 @@ IF _step = 10 THEN
         _M_FaultN(Code := PL_ModuleReasons.AXIS_TARGET_OOR, Text := 'std.error.axisTargetOutOfRange');
         RETURN;
     END_IF
+    _relTarget := target;
+    _relResolved := TRUE;
 END_IF
 IF (TO_LREAL(ParCmd.SpeedScale) < TO_LREAL(ParCfg.SpeedScaleMin))
     OR (TO_LREAL(ParCmd.SpeedScale) > TO_LREAL(ParCfg.SpeedScaleMax)) THEN
@@ -754,6 +858,9 @@ IF NOT __ISVALIDREF(_axis) THEN
 END_IF
 CASE _step OF
     10:
+        IF _stopPending THEN
+            RETURN;                            // the previous stop still owns the axis
+        END_IF
         OutCmd.InPosition := FALSE;
         _moveRelFb(Axis := _axis, Execute := FALSE);
         _tMove(IN := FALSE);
@@ -780,5 +887,12 @@ ELSE
     _M_Fault(E_Reason.STEP_STALLED, 'std.error.undefinedStep');    // defined ELSE (§5.6)
 END_CASE]]></ST></Implementation>
     </Method>
-  </POU>
+      <Method Name="M_ManualActivePath" Id="{cbf22011-1db6-45be-8e92-7ad131f88579}">
+      <Declaration><![CDATA[METHOD M_ManualActivePath : STRING(80)]]></Declaration>
+      <Implementation><ST><![CDATA[M_ManualActivePath := SUPER^.M_ManualActivePath();
+IF OutImm.Jogging OR (_jogSeen AND (_jogEnabled OR NOT _station.JogRequiresEnable)) THEN
+    M_ManualActivePath := Status.Name;
+END_IF]]></ST></Implementation>
+    </Method>
+</POU>
 </TcPlcObject>

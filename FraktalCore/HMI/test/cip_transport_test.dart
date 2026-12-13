@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fraktal_opcua_client/src/cip_namespace.dart';
 import 'package:fraktal_opcua_client/src/cip_transport.dart';
+import 'package:fraktal_opcua_client/src/opcua_session_client.dart';
 
 Uint8List u32(int n) =>
     (ByteData(4)..setUint32(0, n, Endian.little)).buffer.asUint8List();
@@ -157,6 +158,31 @@ class Peer {
 }
 
 void main() {
+  test('the wall clock read is a bounded read of WallClockTime UTC', () {
+    // Get_Attribute_Single on class 0x8B, instance 1, attribute 0x0B: a read
+    // service the pool admits, never a set.
+    expect(cipWallClockUtcPath, [0x20, 0x8b, 0x24, 0x01, 0x30, 0x0b]);
+    expect(cipReadRequestAllowed(0x0e, cipWallClockUtcPath), isTrue);
+    expect(cipReadRequestAllowed(0x10, cipWallClockUtcPath), isFalse);
+    final micros = ByteData(8)..setInt64(0, 883673372636635, Endian.little);
+    expect(cipWallClockUtcMicros(CipReply(0, const [], micros.buffer.asUint8List())),
+        883673372636635);
+    expect(() => cipWallClockUtcMicros(CipReply(0, const [], Uint8List(4))),
+        throwsFormatException);
+    // L-13: a negative count since 1970 is not a wall clock.
+    final negative = ByteData(8)..setInt64(0, -1, Endian.little);
+    expect(
+        () => cipWallClockUtcMicros(
+            CipReply(0, const [], negative.buffer.asUint8List())),
+        throwsFormatException);
+    final epoch = ByteData(8)..setInt64(0, 0, Endian.little);
+    expect(
+        cipWallClockUtcMicros(CipReply(0, const [], epoch.buffer.asUint8List())),
+        0);
+    expect(() => cipWallClockUtcMicros(CipReply(0x08, const [], Uint8List(8))),
+        throwsA(isNot(isA<FormatException>())));
+  });
+
   test('symbolic and array path encoding is physical, bounded and unambiguous',
       () {
     expect(cipSymbolPath('Root.Row[3].Name'), [
@@ -206,6 +232,29 @@ void main() {
     expect(peer.services, [0x5b, 0x0e, 0x52]);
     await client.close();
     expect(peer.services.last, 0x4e);
+  });
+  test('close is shared, and reads still queued fail as closed (M-28)',
+      () async {
+    final peer = await Peer.open();
+    addTearDown(peer.close);
+    final client = await peer.connect();
+    final before = peer.services.length;
+    // Queue reads, then close before the queue reaches them. They used to
+    // start during the Forward Close, collide with its exchange and destroy
+    // the socket; a second close aborted that Forward Close as well.
+    final reads = [
+      for (var i = 0; i < 3; i++)
+        CipNamespace.readDint(client, 'Counter')
+            .then<Object?>((value) => value, onError: (Object error) => error)
+    ];
+    final first = client.close(), second = client.close();
+    expect(identical(first, second), isTrue);
+    await first;
+    for (final result in await Future.wait(reads)) {
+      expect(result, isA<OpcUaTransportException>());
+    }
+    expect(peer.services.sublist(before), [0x4e],
+        reason: 'one Forward Close and no read after it');
   });
   test(
       'read transport refuses write/mode/connection services before any wire request',

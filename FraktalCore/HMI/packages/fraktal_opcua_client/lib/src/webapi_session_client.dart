@@ -43,7 +43,13 @@ class WebApiSessionClient
   final Duration _slowPeriod;
   final DateTime Function() _now;
 
+  static const loginRejectedCode = 's7webLoginRejected';
+  final void Function()? _onLoginRejected;
+  bool _loginRejected = false;
   String? _token;
+  Future<void>? _loginInFlight;
+  DateTime? _lastRenewal;
+  static const _renewalInterval = Duration(seconds: 5);
   bool _closed = false;
   List<WebApiLeaf> _leaves = const [];
   Map<String, WebApiLeaf> _leafByPath = const {};
@@ -65,7 +71,9 @@ class WebApiSessionClient
     required int maxLeaves,
     required Duration slowPeriod,
     required DateTime Function() now,
-  })  : _user = user,
+    required void Function()? onLoginRejected,
+  })  : _onLoginRejected = onLoginRejected,
+        _user = user,
         _password = password,
         _roots = List.unmodifiable(roots),
         _batchSize = batchSize,
@@ -86,6 +94,7 @@ class WebApiSessionClient
     int maxLeaves = 20000,
     Duration slowPeriod = const Duration(seconds: 10),
     DateTime Function()? now,
+    void Function()? onLoginRejected,
   }) async {
     if (batchSize < 1 || batchSize > 200) {
       throw ArgumentError.value(batchSize, 'batchSize', 'must be 1..200');
@@ -99,6 +108,7 @@ class WebApiSessionClient
       maxLeaves: maxLeaves,
       slowPeriod: slowPeriod,
       now: now ?? DateTime.now,
+      onLoginRejected: onLoginRejected,
     );
     try {
       await client._login();
@@ -112,11 +122,42 @@ class WebApiSessionClient
 
   // ---------------------------------------------------------------- session
 
-  Future<void> _login() async {
-    // Never send the old token with Api.Login: that answers 101.
-    _token = null;
-    final result = await _call('Api.Login', {'user': _user, 'password': _password},
-        relogin: false);
+  Future<void> _login({String? retireToken}) async {
+    if (_loginRejected) {
+      throw const OpcUaRemoteException('CPU web login was rejected.', code: loginRejectedCode);
+    }
+    final pending = _loginInFlight;
+    if (pending != null) return pending;
+    final login = _loginOnce(retireToken);
+    _loginInFlight = login;
+    try {
+      await login;
+    } on Object {
+      _token = null;
+      rethrow;
+    } finally {
+      _loginInFlight = null;
+    }
+  }
+
+  Future<void> _loginOnce(String? retireToken) async {
+    if (retireToken != null) {
+      // Variable-level permissions can also answer code 2. Retire the
+      // previous session if it remains active before allocating another.
+      await _send([const _Request('Api.Logout', null)], token: retireToken);
+    }
+    final reply = (await _send([
+      _Request('Api.Login', {'user': _user, 'password': _password}),
+    ], token: null)).single;
+    if (reply.error != null) {
+      if (reply.code == 100) {
+        _loginRejected = true;
+        _onLoginRejected?.call();
+        throw const OpcUaRemoteException('CPU web login was rejected.', code: loginRejectedCode);
+      }
+      throw OpcUaRemoteException(reply.describe('Api.Login'));
+    }
+    final result = reply.result;
     final token = result is Map ? result['token'] : null;
     if (token is! String || token.isEmpty) {
       throw const OpcUaTransportException('Web API login returned no token.');
@@ -138,6 +179,30 @@ class WebApiSessionClient
   Future<List<_Reply>> _batch(List<_Request> requests, {bool relogin = true}) async {
     if (_closed) throw const OpcUaTransportException('Web API client closed.');
     if (requests.isEmpty) return const [];
+    if (!relogin) return _send(requests, token: _token);
+
+    if (_loginInFlight != null || _token == null) await _login();
+    final sentToken = _token;
+    final replies = await _send(requests, token: sentToken);
+    // A partial permission denial may include applied writes. Only an
+    // explicitly refused batch can be sent again.
+    if (!replies.every((reply) => reply.code == 2)) return replies;
+    if (_loginInFlight != null) {
+      await _login();
+    } else if (sentToken == _token || _token == null) {
+      final now = _now();
+      final lastRenewal = _lastRenewal;
+      if (_token != null && lastRenewal != null &&
+          now.difference(lastRenewal) < _renewalInterval) {
+        return replies;
+      }
+      _lastRenewal = now;
+      await _login(retireToken: sentToken);
+    }
+    return _send(requests, token: _token);
+  }
+
+  Future<List<_Reply>> _send(List<_Request> requests, {required String? token}) async {
     final ids = [for (var i = 0; i < requests.length; i++) _nextId++];
     final payload = [
       for (var i = 0; i < requests.length; i++)
@@ -148,38 +213,34 @@ class WebApiSessionClient
           if (requests[i].params != null) 'params': requests[i].params,
         },
     ];
-    final decoded = await _transport.post(payload, token: _token);
+    final decoded = await _transport.post(payload, token: token);
     final byId = <int, _Reply>{};
     for (final item in decoded is List ? decoded : [decoded]) {
       if (item is! Map) continue;
       final id = item['id'];
-      if (id is int) byId[id] = _Reply(item['result'], item['error']);
+      if (id is int) {
+        byId[id] = _Reply(item['result'], item['error']);
+      } else if (id == null && item['error'] != null) {
+        throw OpcUaRemoteException(_Reply(null, item['error']).describe('batch'));
+      }
     }
-    final replies = [
+    return [
       for (final id in ids)
         byId[id] ?? const _Reply(null, {'code': -1, 'message': 'no reply'}),
     ];
-    // Code 2 on a session that holds a token: it expired (2.5 min idle). Log in
-    // again and send ONCE more. Nothing was applied by a refused call, so the
-    // resend is not a replay; a genuine missing right fails again and stands.
-    if (relogin && _token != null && replies.any((r) => r.code == 2)) {
-      await _login();
-      return _batch(requests, relogin: false);
-    }
-    return replies;
   }
 
   // -------------------------------------------------------------- discovery
 
   Future<void> _discover() async {
     final previousPaths = _leafByPath.keys.toSet();
-    _historyArrays.clear();
+    final historyArrays = <String, _HistoryArray>{};
     final roots = _roots.isNotEmpty ? _roots : await _findRoots();
     final leaves = <WebApiLeaf>[];
     var truncated = false;
     // Breadth-first, one browse request per batch of open nodes: shallow
     // contract members are found before implementation detail (OPCUA_TRANSPORT).
-    var level = [for (final root in roots) _Node([root])];
+    var level = [for (final root in roots) _Node.root(root)];
     while (level.isNotEmpty && !truncated) {
       final next = <_Node>[];
       for (var i = 0; i < level.length && !truncated; i += _batchSize) {
@@ -197,10 +258,13 @@ class WebApiSessionClient
             if (child is! Map) continue;
             final name = child['name'];
             if (name is! String || name.isEmpty) continue;
+            if (!_Node.validName(name)) {
+              throw const OpcUaRemoteException('Invalid Web API browse identifier');
+            }
             final datatype = '${child['datatype'] ?? ''}';
             final structured = child['has_children'] == true;
             var dimensions = child['array_dimensions'];
-            if (name == 'History' && chunk[k].segments.last == 'Profiler' &&
+            if (name == 'History' && chunk[k].segments.last.name == 'Profiler' &&
                 dimensions is List && dimensions.length == 1 && dimensions.single is Map) {
               final dimension = dimensions.single as Map;
               final start = (dimension['start_index'] as num?)?.toInt();
@@ -208,12 +272,12 @@ class WebApiSessionClient
               if (start == 1 && capacity != null && capacity > 0) {
                 final counter = chunk[k].child('LastCycle').child('CycleNo');
                 final extent = _historyExtent(await _call('PlcProgram.Read', {'var': counter.webVar}), capacity);
-                _historyArrays[counter.snapshotPath] = _HistoryArray(counter, capacity, extent);
+                historyArrays[counter.snapshotPath] = _HistoryArray(counter, capacity, extent);
                 dimensions = [{'start_index': start, 'count': extent}];
               }
             }
-            for (final segment in _segmentsFor(name, dimensions)) {
-              final node = chunk[k].child(segment);
+            for (final suffix in _indexSuffixes(dimensions)) {
+              final node = chunk[k].child(name, suffix);
               if (structured) {
                 next.add(node);
               } else if (datatype != 'unsupported') {
@@ -229,6 +293,9 @@ class WebApiSessionClient
       }
       level = next;
     }
+    _historyArrays
+      ..clear()
+      ..addAll(historyArrays);
     _leaves = List.unmodifiable(leaves);
     _leafByPath = {for (final leaf in leaves) leaf.path: leaf};
     _truncated = truncated;
@@ -259,7 +326,7 @@ class WebApiSessionClient
       final chunk = dbs.sublist(i, i + _batchSize > dbs.length ? dbs.length : i + _batchSize);
       final replies = await _batch([
         for (final db in chunk)
-          _Request('PlcProgram.Browse', {'var': _Node([db]).webVar, 'mode': 'children'}),
+          _Request('PlcProgram.Browse', {'var': _Node.root(db).webVar, 'mode': 'children'}),
       ]);
       for (var k = 0; k < chunk.length; k++) {
         final children = replies[k].result;
@@ -283,9 +350,9 @@ class WebApiSessionClient
 
   /// `Rows` with dimensions [{start_index: 0, count: 2}] → `Rows[0]`, `Rows[1]`;
   /// a multi-dimensional array uses TIA's `Name[i,j]` form.
-  static Iterable<String> _segmentsFor(String name, Object? dimensions) sync* {
+  static Iterable<String> _indexSuffixes(Object? dimensions) sync* {
     if (dimensions is! List || dimensions.isEmpty) {
-      yield name;
+      yield '';
       return;
     }
     final ranges = <List<int>>[];
@@ -308,7 +375,7 @@ class WebApiSessionClient
     }
 
     for (final index in product(0)) {
-      yield '$name[${index.join(',')}]';
+      yield '[${index.join(',')}]';
     }
   }
 
@@ -340,19 +407,19 @@ class WebApiSessionClient
         now.difference(_slowReadAt!) >= _slowPeriod;
     final toRead = [
       for (final leaf in _leaves)
-        if (!_excluded.contains(leaf.path) && (slowDue || !_slow.contains(leaf.path))) leaf,
+        if (!_excluded.contains(leaf.path) &&
+            (slowDue || !_slow.contains(leaf.path) || !_slowCache.containsKey(leaf.path))) leaf,
     ];
     final read = await _readLeaves(toRead);
     if (slowDue) {
       _slowReadAt = now;
       _slowForced = false;
-      _slowCache
-        ..clear()
-        ..addAll({
-          for (final leaf in toRead)
-            if (_slow.contains(leaf.path)) leaf.path: read[leaf.path]!,
-        });
+      _slowCache.clear();
     }
+    _slowCache.addAll({
+      for (final entry in read.entries)
+        if (_slow.contains(entry.key)) entry.key: entry.value,
+    });
     final values = <String, Object?>{};
     final dataValues = <String, Object?>{};
     for (final leaf in _leaves) {
@@ -402,11 +469,13 @@ class WebApiSessionClient
   /// quality, never a stale Good value (OPCUA_TRANSPORT "Snapshot").
   Future<Map<String, Map<String, Object?>>> _readLeaves(List<WebApiLeaf> leaves) async {
     final out = <String, Map<String, Object?>>{};
+    var allDenied = leaves.isNotEmpty;
     for (var i = 0; i < leaves.length; i += _batchSize) {
       final chunk = leaves.sublist(i, i + _batchSize > leaves.length ? leaves.length : i + _batchSize);
       final replies = await _batch([
         for (final leaf in chunk) _Request('PlcProgram.Read', {'var': leaf.webVar}),
       ]);
+      allDenied = allDenied && replies.every((reply) => reply.code == 2);
       for (var k = 0; k < chunk.length; k++) {
         final leaf = chunk[k];
         final reply = replies[k];
@@ -424,6 +493,9 @@ class WebApiSessionClient
         }
       }
     }
+    if (allDenied) {
+      throw const OpcUaRemoteException('PlcProgram.Read: permission denied for every leaf');
+    }
     return out;
   }
 
@@ -431,19 +503,31 @@ class WebApiSessionClient
 
   // ------------------------------------------------------------------ writes
 
+  Future<void> _writeTail = Future<void>.value();
+
+  Future<bool> _queueWrite(Future<bool> Function() action) {
+    final result = _writeTail.then((_) => action());
+    _writeTail = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return result;
+  }
+
   @override
-  Future<bool> write(String path, OpcUaWriteType type, Object value) async {
+  Future<bool> write(String path, OpcUaWriteType type, Object value) => _queueWrite(() async {
     final leaf = _leafByPath[path];
     if (leaf == null) return false;
     final replies = await _batch([_writeRequest(leaf, type, value)]);
     return replies.single.error == null;
+  });
+
+  /// A commit-last mailbox transaction (Core §3.10(a″)): write argument
+  /// batches first, then send the commit marker alone after all were accepted.
+  @override
+  Future<bool> writeBatch(List<OpcUaWrite> writes) {
+    final batch = List<OpcUaWrite>.of(writes);
+    return _queueWrite(() => _writeBatch(batch));
   }
 
-  /// One commit-last mailbox transaction (Core §3.10(a″)): every argument in
-  /// one request, then the commit marker ALONE, only after every argument was
-  /// accepted. Neither request relies on server-side atomicity.
-  @override
-  Future<bool> writeBatch(List<OpcUaWrite> writes) async {
+  Future<bool> _writeBatch(List<OpcUaWrite> writes) async {
     if (writes.isEmpty) return true;
     final leaves = [for (final w in writes) _leafByPath[w.path]];
     if (leaves.any((leaf) => leaf == null)) return false;
@@ -451,8 +535,8 @@ class WebApiSessionClient
       for (var i = 0; i < writes.length - 1; i++)
         _writeRequest(leaves[i]!, writes[i].type, writes[i].value),
     ];
-    if (arguments.isNotEmpty) {
-      final replies = await _batch(arguments);
+    for (var offset = 0; offset < arguments.length; offset += _batchSize) {
+      final replies = await _batch(arguments.skip(offset).take(_batchSize).toList());
       if (replies.any((r) => r.error != null)) return false;
     }
     final commit = writes.last;
@@ -461,7 +545,7 @@ class WebApiSessionClient
   }
 
   _Request _writeRequest(WebApiLeaf leaf, OpcUaWriteType type, Object value) {
-    final Object json = switch (type) {
+    final Object json = leaf._isWideInteger ? leaf._wideInteger(value) : switch (type) {
       OpcUaWriteType.boolean => value == true,
       OpcUaWriteType.int32 || OpcUaWriteType.uint32 || OpcUaWriteType.int64 => (value as num).toInt(),
       OpcUaWriteType.doubleValue => (value as num).toDouble(),
@@ -475,6 +559,7 @@ class WebApiSessionClient
   @override
   Future<void> setSlowPaths(Iterable<String> browsePaths) async {
     _slow = browsePaths.toSet();
+    _slowCache.removeWhere((path, _) => !_slow.contains(path));
   }
 
   @override
@@ -527,12 +612,34 @@ final class WebApiLeaf {
         'real' => 'Float',
         'lreal' => 'Double',
         'time' => 'Int32',
+        'ltime' => 'Int64',
         'ldt' => 'DateTime',
         'string' || 'wstring' || 'char' || 'wchar' => 'String',
         _ => datatype,
       };
 
+  bool get _isWideInteger => switch (datatype) {
+        'lint' || 'ulint' || 'lword' || 'ltime' => true,
+        _ => false,
+      };
+
+  String _wideInteger(Object? value) {
+    final text = value is int || value is BigInt || value is String ? '$value' : '';
+    if (!_ldtDecimal.hasMatch(text)) {
+      throw const FormatException('S7 wide integer must be a decimal integer');
+    }
+    final number = BigInt.parse(text);
+    final unsigned = datatype == 'ulint' || datatype == 'lword';
+    final minimum = unsigned ? BigInt.zero : _ldtMinimum;
+    final maximum = unsigned ? (BigInt.one << 64) - BigInt.one : _ldtMaximum;
+    if (number < minimum || number > maximum) {
+      throw const FormatException('S7 wide integer exceeds its 64-bit range');
+    }
+    return number.toString();
+  }
+
   Object? _decode(Object? value) {
+    if (_isWideInteger) return _wideInteger(value);
     if (datatype != 'ldt') return value;
     // S7 LDT is signed Unix nanoseconds, sent as a decimal string. Decode
     // using integer arithmetic; the generic mapper's numeric epoch heuristic
@@ -556,23 +663,29 @@ final class WebApiLeaf {
 }
 
 final class _Node {
-  final List<String> segments;
+  final List<({String name, String suffix})> segments;
 
   const _Node(this.segments);
 
-  _Node child(String segment) => _Node([...segments, segment]);
+  factory _Node.root(String name) {
+    if (!validName(name)) throw ArgumentError('Invalid S7 root identifier');
+    return _Node([(name: name, suffix: '')]);
+  }
 
-  /// `PLC1/SpikeUnit/Rows[3]/Parent` — the ADS bridge's spelling.
-  String get snapshotPath => [WebApiSessionClient.pathPrefix, ...segments].join('/');
+  static bool validName(String name) =>
+      name.isNotEmpty && !name.contains(RegExp(r'["/\x00-\x1f\x7f]'));
 
-  /// `"SpikeUnit"."Rows"[3]."Parent"` — every name quoted (measured: accepted,
-  /// and it makes reserved-looking member names such as `Name` unambiguous).
-  String get webVar => segments.map((segment) {
-        final bracket = segment.indexOf('[');
-        return bracket < 0
-            ? '"$segment"'
-            : '"${segment.substring(0, bracket)}"${segment.substring(bracket)}';
-      }).join('.');
+  _Node child(String name, [String suffix = '']) =>
+      _Node([...segments, (name: name, suffix: suffix)]);
+
+  String get snapshotPath => [
+        WebApiSessionClient.pathPrefix,
+        for (final segment in segments) '${segment.name}${segment.suffix}',
+      ].join('/');
+
+  String get webVar => [
+        for (final segment in segments) '"${segment.name}"${segment.suffix}',
+      ].join('.');
 }
 
 final class _HistoryArray {
@@ -678,8 +791,14 @@ final class HttpsWebApiTransport implements WebApiTransport {
         _keepAlive = keepAlive;
 
   @override
-  Future<Object?> post(Object payload, {String? token}) =>
-      _serialized(() => _postWithRetry(utf8.encode(jsonEncode(payload)), token));
+  Future<Object?> post(Object payload, {String? token}) {
+    final requests = payload is List ? payload : [payload];
+    final readOnly = requests.every((request) =>
+        request is Map && const {'Api.Ping', 'PlcProgram.Read', 'PlcProgram.Browse'}
+            .contains(request['method']));
+    return _serialized(() => _postWithRetry(
+        utf8.encode(jsonEncode(payload)), token, readOnly: readOnly));
+  }
 
   /// One request at a time on the one connection.
   Future<T> _serialized<T>(Future<T> Function() action) {
@@ -688,7 +807,7 @@ final class HttpsWebApiTransport implements WebApiTransport {
     return result;
   }
 
-  Future<Object?> _postWithRetry(List<int> body, String? token) async {
+  Future<Object?> _postWithRetry(List<int> body, String? token, {required bool readOnly}) async {
     if (_closed) throw const OpcUaTransportException('Web API transport closed.');
     _keepAliveTimer?.cancel();
     final reused = _socket != null;
@@ -696,11 +815,11 @@ final class HttpsWebApiTransport implements WebApiTransport {
       return await _exchange(body, token);
     } on _ConnectionLost {
       _drop();
-      // A connection the CPU closed while idle. Only a REUSED connection is
-      // retried, once, on a fresh one (pin checked again). Safe: reads are
-      // idempotent and the mailbox commit is inert when resent (the PLC acts
-      // only on a CHANGED Sequence).
-      if (!reused) throw const OpcUaTransportException('Web API connection lost.');
+      // The CPU can close an idle connection. Reconnect once for observations
+      // on a reused socket. A lost write reply leaves the outcome unknown.
+      if (!readOnly || !reused) {
+        throw const OpcUaTransportException('Web API connection lost.');
+      }
       try {
         return await _exchange(body, token);
       } on _ConnectionLost {
@@ -721,7 +840,7 @@ final class HttpsWebApiTransport implements WebApiTransport {
         if (_closed || _socket == null) return null;
         try {
           return await _postWithRetry(
-              utf8.encode('{"jsonrpc":"2.0","method":"Api.Ping","id":0}'), null);
+              utf8.encode('{"jsonrpc":"2.0","method":"Api.Ping","id":0}'), null, readOnly: true);
         } on Object {
           return null; // the next real request reconnects
         }
@@ -731,9 +850,11 @@ final class HttpsWebApiTransport implements WebApiTransport {
 
   Future<Object?> _exchange(List<int> body, String? token) async {
     final socket = _socket ?? await _connect();
+    final host = _host.contains(':') ? '[$_host]' : _host;
+    final authority = _port == 443 ? host : '$host:$_port';
     final head = StringBuffer()
       ..write('POST /api/jsonrpc HTTP/1.1\r\n')
-      ..write('Host: $_host\r\n')
+      ..write('Host: $authority\r\n')
       ..write('Content-Type: application/json\r\n')
       ..write('Content-Length: ${body.length}\r\n');
     if (token != null) head.write('X-Auth-Token: $token\r\n');
@@ -769,6 +890,7 @@ final class HttpsWebApiTransport implements WebApiTransport {
         while (true) {
           final sizeLine = latin1.decode(await _readLine());
           final size = int.parse(sizeLine.split(';').first.trim(), radix: 16);
+          if (size < 0) throw const FormatException('negative chunk size');
           if (size == 0) {
             while ((await _readLine()).isNotEmpty) {} // trailers, then the blank line
             break;
@@ -779,12 +901,17 @@ final class HttpsWebApiTransport implements WebApiTransport {
         responseBody = out;
       } else {
         final length = int.tryParse(headers['content-length'] ?? '');
-        if (length == null) throw const _ConnectionLost(); // no framing: unusable
+        if (length == null || length < 0) {
+          throw const FormatException('invalid Content-Length');
+        }
         responseBody = await _readExactly(length);
       }
     } on TimeoutException {
       _drop(); // the connection's state is unknown: never reuse it
       throw const OpcUaTransportException('Web API request timed out (reply).');
+    } on IOException catch (error) {
+      _drop();
+      throw OpcUaTransportException('Web API connection lost while reading reply.', error);
     } on FormatException catch (error) {
       _drop();
       throw OpcUaTransportException('Web API reply is not valid HTTP', error);
@@ -803,7 +930,8 @@ final class HttpsWebApiTransport implements WebApiTransport {
     try {
       // No trusted roots: every certificate reaches onBadCertificate, which
       // accepts exactly the pinned one. A CA-signed certificate cannot bypass it.
-      final socket = await SecureSocket.connect(
+      var timedOut = false;
+      final connect = SecureSocket.connect(
         _host,
         _port,
         context: SecurityContext(withTrustedRoots: false),
@@ -822,7 +950,14 @@ final class HttpsWebApiTransport implements WebApiTransport {
           return ok;
         },
         timeout: _timeout,
-      ).timeout(_timeout);
+      );
+      final socket = await connect.then((socket) {
+        if (timedOut) socket.destroy();
+        return socket;
+      }).timeout(_timeout, onTimeout: () {
+        timedOut = true;
+        throw TimeoutException('Web API TLS timed out', _timeout);
+      });
       socket.setOption(SocketOption.tcpNoDelay, true);
       _socket = socket;
       _incoming = StreamIterator(socket);

@@ -63,7 +63,7 @@ opening an image.
 ```
 
 **`boot`** (all optional): `theme` (a `std.theme.*` name without the prefix:
-`processGrey`, `likeABosch`, `neonCyan`, …), `language` (`en`, `es`, `de`, …),
+`processGrey`, `industrialStrip`, `neonCyan`, …), `language` (`en`, `es`, `de`, …),
 `size` `[w, h]` in logical pixels, `scale` (pixel ratio), `controls`
 (`compact`/`medium`/`large`), `user` (`op1`, `tech1`, `eng1`, `admin1`, or `""`
 for nobody), `content` (seed the demo's authored tiles, views, guidance and

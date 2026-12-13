@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <Itf Name="I_ManualActivity" Id="{3ab835b8-2268-4c59-b396-870ddacdfd73}">
+    <Declaration><![CDATA[// Optional query for manual routing. The registered tree owns command conflicts.
+INTERFACE I_ManualActivity EXTENDS __System.IQueryInterface]]></Declaration>
+    <Method Name="M_ManualActivePath" Id="{01db32dd-41e4-4d08-ae49-71bc28bf04f5}">
+      <Declaration><![CDATA[// First running or reserved command in this subtree. Empty means idle.
+METHOD M_ManualActivePath : STRING(80)]]></Declaration>
+    </Method>
+    <Method Name="M_ManualConflict" Id="{14ac09e1-535c-44b8-a4ce-ee9e8c456526}">
+      <Declaration><![CDATA[// Finds the registered target and reports a busy ancestor or descendant.
+METHOD M_ManualConflict : STRING(80)
+VAR_INPUT
+    Scope : STRING(255);
+END_VAR
+VAR_OUTPUT
+    Found : BOOL;
+END_VAR]]></Declaration>
+    </Method>
+  </Itf>
+</TcPlcObject>

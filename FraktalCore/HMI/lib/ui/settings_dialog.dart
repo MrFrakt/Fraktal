@@ -13,6 +13,8 @@ import 'app_theme.dart';
 import 'theme_picker.dart';
 import 'access_policy_editor.dart';
 import 'language_settings.dart';
+import 'top_bar_brand.dart';
+import 'field_notes/field_notes_settings.dart';
 
 Future<void> showSettingsDialog(
   BuildContext context,
@@ -254,6 +256,12 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                               .addPostFrameCallback((_) => edit());
                         },
                       ),
+                    if (isAdmin) TopBarLogoSetting(content: app.content),
+                    if (isAdmin) ...[
+                      const Divider(height: 40),
+                      _sectionLabel('Field notes'),
+                      FieldNotesSettings(app: app),
+                    ],
                     if (isAdmin && widget.onEditAccess != null)
                       ListTile(
                         key: const Key('edit-access'),

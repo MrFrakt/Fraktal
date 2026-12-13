@@ -1,4 +1,4 @@
-/// Core 3.8b live documents on the host medium, as `fraktal_ab_live_medium.py`
+/// Core 3.8b live documents on the host medium, as the portable live-medium implementation
 /// keeps them: keyed JSON-lines documents and the index of confirmed keys.
 library;
 

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'theme_surfaces.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import '../content/ids.dart' show newUuidV4;
 import '../content/module_content_controller.dart';
 import '../data/connection_settings_store.dart';
 import '../data/plc_repository.dart';
@@ -13,6 +14,8 @@ import '../data/repository_factory.dart';
 import '../data/s7web_credentials.dart';
 import '../data/s7web_endpoint.dart';
 import '../data/scoped_plc_repository.dart';
+import '../data/sim_demo_content.dart';
+import '../data/sim_repository.dart';
 import '../domain/connection_settings.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
@@ -20,6 +23,7 @@ import '../localization/default_catalogs.dart';
 import '../localization/localization_controller.dart';
 import '../localization/localized_text.dart';
 import '../state/app_state.dart';
+import '../state/field_notes_controller.dart';
 import 'app_theme.dart'
     show ControlScale, ControlScaleScope, UiMetrics, kTouchScroll, themeAt;
 import 'access_setup.dart';
@@ -45,6 +49,9 @@ class ConnectionBootstrap extends StatefulWidget {
   final ConnectionRepositoryFactory repositoryFactory;
   final LocalizationController localization;
   final ModuleContentController content;
+
+  /// Field notes and media; a memory-only controller when omitted (tests).
+  final FieldNotesController? notes;
   final Duration editDelay;
   final Duration startupRetryBase;
   final Duration startupRetryMax;
@@ -55,6 +62,7 @@ class ConnectionBootstrap extends StatefulWidget {
     required this.repositoryFactory,
     required this.localization,
     required this.content,
+    this.notes,
     this.editDelay = const Duration(seconds: 30),
     this.startupRetryBase = const Duration(milliseconds: 500),
     this.startupRetryMax = const Duration(seconds: 5),
@@ -93,17 +101,31 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
     _load();
   }
 
+  late final FieldNotesController _notes =
+      widget.notes ?? FieldNotesController();
+
   Future<void> _load() async {
     await Future.wait([
       widget.localization.load(),
       widget.content.load(),
+      _notes.load(),
       // Remembered CPU web logins, so the wizard and the login screen know
       // whether to offer "remember" and a saved endpoint can log in itself.
       s7WebCredentials.ready(),
     ]);
     final loadedSettings = await widget.store.load();
-    final settings = loadedSettings ??
+    var settings = loadedSettings ??
         ConnectionSettings(endpoint: defaultConnectionEndpoint());
+    if (settings.panelId.isEmpty) {
+      // The panel's identity in the notes it writes; created once.
+      settings = settings.copyWith(panelId: newUuidV4());
+      if (loadedSettings != null) await widget.store.save(settings);
+    }
+    _notes.configure(
+      panelId: settings.panelId,
+      quotaBytes: settings.mediaQuotaMiB * 1024 * 1024,
+      captureEnabled: settings.mediaCaptureEnabled,
+    );
     debugPrint('[Fraktal/Connection] stage=settings-load '
         'result=${loadedSettings == null ? 'missing-or-invalid' : 'loaded'} '
         'transport=${settings.transport.name} '
@@ -175,6 +197,15 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
       }
       debugPrint('[Fraktal/Connection] stage=repository-created '
           'type=${repository.runtimeType}');
+      // The demo plant arrives with its authored content (sim_demo_content).
+      // Not awaited: painting the machine picture must not hold the connection.
+      if (repository is SimRepository) {
+        unawaited(seedSimDemoContent(widget.content, paintStationPicture)
+            .catchError((Object error) {
+          debugPrint('[Fraktal/Demo] demo content not published: $error');
+          return 0;
+        }));
+      }
       final scoped = ScopedPlcRepository(
         repository,
         allowedRoots: candidate.selectedUnitPaths,
@@ -186,6 +217,7 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
         connectedEndpoint: candidate.displayEndpoint,
         localization: widget.localization,
         content: widget.content,
+        notes: _notes,
         // Panel-local access policy chosen during commissioning (appearance
         // step). The PLC's own §7.7 gates are published per root and untouched.
         config: HmiConfig(
@@ -270,6 +302,19 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
     final app = _app;
     if (!mounted || app == null) return;
     final link = app.link;
+    final endpoint = Uri.tryParse(_settings?.endpoint ?? '');
+    if (link != LinkState.live && endpoint?.scheme == S7WebEndpoint.scheme &&
+        s7WebCredentials.wasRejected(S7WebEndpoint.parse(endpoint!))) {
+      _disposeApp();
+      setState(() {
+        _phase = _BootstrapPhase.connecting;
+        _lastLink = LinkState.down;
+        _startupError = null;
+        _loginRequired = const S7WebLoginRequired(rejected: true);
+      });
+      _armEditDelay();
+      return;
+    }
     if (link != _lastLink) {
       debugPrint('[Fraktal/Connection] stage=link-state '
           'from=${_lastLink.name} to=${link.name}');
@@ -390,6 +435,8 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
       themeIndex: app.themeIndex,
       floatingKeyboard: app.floatingKeyboard,
       controlScaleIndex: app.controlScale.index,
+      mediaCaptureEnabled: app.notes.captureEnabled,
+      mediaQuotaMiB: app.notes.quotaBytes ~/ (1024 * 1024),
     );
     _settings = next;
     widget.store.save(next);

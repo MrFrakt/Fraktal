@@ -25,7 +25,11 @@ class OpcUaTransportException implements Exception {
 class OpcUaRemoteException implements Exception {
   final String message;
 
-  const OpcUaRemoteException(this.message);
+  /// The gateway's machine-readable reason, '' when it names none (an older
+  /// gateway, or a remote error that is not a gateway policy answer).
+  final String code;
+
+  const OpcUaRemoteException(this.message, {this.code = ''});
 
   @override
   String toString() => 'OPC UA remote error: $message';
@@ -54,6 +58,27 @@ abstract interface class OpcUaWritePolicyClient implements OpcUaSessionClient {
 /// Targeted values retain the source's quality and monotonic age.
 abstract interface class OpcUaDataValueReadClient {
   Future<Map<String, Object?>> readDataValues(List<String> browsePaths);
+}
+
+/// One read of the controller's own UTC wall clock, bracketed by host UTC.
+final class ControllerClockSample {
+  final int controllerUtcUs;
+  final int hostBeforeUs;
+  final int hostAfterUs;
+  const ControllerClockSample(
+      this.controllerUtcUs, this.hostBeforeUs, this.hostAfterUs);
+
+  /// Controller minus the host midpoint; positive when the controller is ahead.
+  int get offsetUs => controllerUtcUs - (hostBeforeUs + hostAfterUs) ~/ 2;
+  int get roundTripUs => hostAfterUs - hostBeforeUs;
+}
+
+/// Optional capability (AB §2.7): read-only observation of the controller's
+/// wall clock against the host's. Never sets the clock. A transport whose
+/// controller has no such clock, or a session that cannot serve it now,
+/// answers null.
+abstract interface class OpcUaControllerClockClient {
+  Future<ControllerClockSample?> readControllerClock();
 }
 
 /// PLC-published configuration read service; no mailbox query or page write.
@@ -159,6 +184,19 @@ extension OpcUaSessionClientTiering on OpcUaSessionClient {
 /// Maximum targeted-read batch in version 1 of the Web gateway contract.
 /// Repository detail scheduling uses the same bound as both gateway clients.
 const opcUaTargetReadBatchSize = 512;
+
+/// A gateway's discovered browse paths, refused unless each is a distinct,
+/// non-empty string (L-14). Stringifying each entry made a browse path of a
+/// `null`, and a repeated path silently kept only its last index.
+List<String> decodeGatewayDiscoveryPaths(List<Object?> raw) {
+  final seen = <String>{};
+  for (final path in raw) {
+    if (path is! String || path.isEmpty || !seen.add(path)) {
+      throw const FormatException('Gateway discovery paths are invalid.');
+    }
+  }
+  return List.unmodifiable(seen);
+}
 
 Map<String, Object?> decodeTargetedDataValues(Object? result) {
   if (result is! Map) {

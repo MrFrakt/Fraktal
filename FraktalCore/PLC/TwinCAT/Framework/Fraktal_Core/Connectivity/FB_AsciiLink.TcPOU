@@ -47,6 +47,10 @@ VAR_INPUT
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[M_Open := FALSE;
+// A new session starts with nothing outstanding and nothing half-received.
+Pending := FALSE;
+_tResp(IN := FALSE);
+_rx := '';
 IF _chan = 0 THEN
     RETURN;
 END_IF
@@ -107,6 +111,22 @@ Pending := _chan.Send(Text := CONCAT(Text, Terminator));
 M_Send := Pending;]]></ST>
       </Implementation>
     </Method>
+    <Method Name="M_Rearm" Id="{02e829cb-9234-4420-a7a0-9e94a0367cb6}">
+      <Declaration><![CDATA[// The line just delivered was not the reply to the request on the wire (its
+// owner matched it against what it sent): that request is still outstanding.
+// Mark it pending again with a fresh response window, so it times out if its own
+// reply never comes and the slot is not handed to the next request meanwhile.
+METHOD M_Rearm : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[M_Rearm := FALSE;
+IF _chan = 0 THEN
+    RETURN;
+END_IF
+Pending := TRUE;
+_tResp(IN := FALSE);                        // M_Tick restarts it from this scan
+M_Rearm := TRUE;]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="M_Tick" Id="{0a7c5e93-d1b2-4f46-8e3a-6b9d1f4c2e75}">
       <Declaration><![CDATA[// Run the transport one scan: drain, frame one response, watch the timeout.
 METHOD M_Tick : E_AsciiLinkEvent
@@ -137,15 +157,22 @@ CASE State OF
         ELSIF LEN(_rx) >= 250 THEN
             _rx := '';
             M_Tick := E_AsciiLinkEvent.OVERFLOW;
-            RETURN;                             // first-out; the timeout still runs next scan
+            // First-out, but the response timer keeps running: a stream that
+            // overflows every scan must not hold the request open for ever.
+            _tResp(IN := Pending, PT := RespTimeout);
+            RETURN;
         END_IF
     E_ByteChannelState.FAULT:
         Pending := FALSE;
         _tResp(IN := FALSE);
+        _rx := '';                              // half a reply from a dead session
         _chan.Close();
         M_Tick := E_AsciiLinkEvent.CHANNEL_FAULT;
         RETURN;
 ELSE
+    Pending := FALSE;                           // closed: no reply can still arrive
+    _tResp(IN := FALSE);
+    _rx := '';
     _chan.Close();
     M_Tick := E_AsciiLinkEvent.INVALID_STATE;
     RETURN;
@@ -154,6 +181,7 @@ _tResp(IN := Pending, PT := RespTimeout);
 IF _tResp.Q THEN
     Pending := FALSE;
     _tResp(IN := FALSE);
+    _rx := '';                                  // a partial reply must not prefix the next one
     M_Tick := E_AsciiLinkEvent.TIMEOUT;
 END_IF]]></ST>
       </Implementation>

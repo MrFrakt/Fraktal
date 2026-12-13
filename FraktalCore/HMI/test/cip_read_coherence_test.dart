@@ -153,11 +153,26 @@ void main() {
         return Uint8List(1);
       },
     );
-    expect(sample.quality, CipSampleQuality.bad);
-    expect(sample.reason, 'read-timeout');
+    // M-26: a publisher mid-write when the budget ends is coherence
+    // unavailable (Uncertain), as exhausted attempts are; it was reported Bad,
+    // as if a read had timed out, and Bad is fatal to the row.
+    expect(sample.quality, CipSampleQuality.uncertain);
+    expect(sample.reason, 'coherence-unavailable');
     expect(sample.bytes, isNull);
     expect(sample.attempts, 1);
     expect(reads, 0);
+  });
+
+  test('a real read that outlives the budget is still Bad (M-26)', () async {
+    final sample = await CipReadCoherenceGuard(
+      timeout: const Duration(milliseconds: 20),
+    ).read(
+      binding: binding,
+      readRevision: (_) async => 2,
+      readGroup: () => Completer<Uint8List>().future,
+    );
+    expect(sample.quality, CipSampleQuality.bad);
+    expect(sample.reason, 'read-timeout');
   });
 
   test('small stable-even row succeeds using only its published symbol',

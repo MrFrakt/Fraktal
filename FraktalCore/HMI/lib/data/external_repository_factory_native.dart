@@ -60,7 +60,7 @@ Future<PlcRepository> createExternalRepository(
     final user = fromEnvironment ? environmentUser : entered!.user;
     final password = fromEnvironment ? environmentPassword : entered!.password;
     debugPrint('[Fraktal/Connection] stage=s7web-connect '
-        'host=${target.host} port=${target.port} user=$user '
+        'host=${target.host} port=${target.port} '
         'login=${fromEnvironment ? 'environment' : s7WebCredentials.isRemembered(target) ? 'remembered' : 'entered'} '
         'pin=${target.pinSha256.substring(0, 16)}… batch=${target.batchSize}');
     final ReconnectingOpcUaSessionClient client;
@@ -76,6 +76,12 @@ Future<PlcRepository> createExternalRepository(
           password: password,
           roots: target.roots,
           batchSize: target.batchSize,
+          onLoginRejected: fromEnvironment ? null : () {
+            final current = s7WebCredentials.lookup(target);
+            if (current?.user == user && current?.password == password) {
+              s7WebCredentials.reject(target);
+            }
+          },
         ),
         log: debugPrint,
       );
@@ -83,8 +89,7 @@ Future<PlcRepository> createExternalRepository(
       // The CPU answered Api.Login with a refusal: an entered login is
       // dropped so it is not offered again; an environment login cannot be
       // corrected from the HMI, so that failure stays a diagnostic.
-      if (!error.message.startsWith('Api.Login') || fromEnvironment) rethrow;
-      s7WebCredentials.forget(target);
+      if (error.code != WebApiSessionClient.loginRejectedCode || fromEnvironment) rethrow;
       throw const S7WebLoginRequired(rejected: true);
     }
     return OpcUaRepository.connectWithClient(client);

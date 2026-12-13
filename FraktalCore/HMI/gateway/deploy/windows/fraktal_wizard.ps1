@@ -1,4 +1,4 @@
-param(
+﻿param(
   # Silent mode: when Components is bound the UI is skipped and the listed
   # components are installed with the supplied endpoints. Escape hatch for
   # Group-Policy/AppLocker hosts where the WinForms UI cannot run, and for
@@ -264,6 +264,73 @@ if ($PSBoundParameters.ContainsKey('Components')) {
 # ---- WinForms wizard -------------------------------------------------------
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
+try {
+  Add-Type -Namespace FraktalSetupNative -Name DpiHelper -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetProcessDPIAware();
+'@ -ErrorAction SilentlyContinue
+  [FraktalSetupNative.DpiHelper]::SetProcessDPIAware() | Out-Null
+} catch {}
+
+$script:dpiScale = 1.0
+try {
+  $probeGraphics = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
+  $script:dpiScale = [Math]::Max(1.0, $probeGraphics.DpiX / 96.0)
+  $probeGraphics.Dispose()
+} catch {
+  $script:dpiScale = 1.0
+}
+
+function Px([int]$Value) {
+  return [int][Math]::Round($Value * $script:dpiScale)
+}
+
+function New-Font([float]$SizePt, [System.Drawing.FontStyle]$Style = [System.Drawing.FontStyle]::Regular, [string]$Family = 'Segoe UI') {
+  return New-Object System.Drawing.Font($Family, $SizePt, $Style)
+}
+
+$cNavy = [System.Drawing.Color]::FromArgb(15, 23, 42)
+$cTeal = [System.Drawing.Color]::FromArgb(15, 118, 110)
+$cMint = [System.Drawing.Color]::FromArgb(45, 212, 191)
+$cMintSoft = [System.Drawing.Color]::FromArgb(240, 253, 250)
+$cSurface = [System.Drawing.Color]::FromArgb(248, 250, 252)
+$cInfoBg = [System.Drawing.Color]::FromArgb(241, 245, 249)
+$cBorder = [System.Drawing.Color]::FromArgb(203, 213, 225)
+$cDivider = [System.Drawing.Color]::FromArgb(226, 232, 240)
+$cMuted = [System.Drawing.Color]::FromArgb(71, 85, 105)
+$cSubtle = [System.Drawing.Color]::FromArgb(100, 116, 139)
+$cHeaderSub = [System.Drawing.Color]::FromArgb(203, 213, 225)
+$cHeaderDim = [System.Drawing.Color]::FromArgb(100, 116, 139)
+$cDanger = [System.Drawing.Color]::FromArgb(185, 28, 28)
+
+$fTitle = New-Font 14 ([System.Drawing.FontStyle]::Bold)
+$fSection = New-Font 10.5 ([System.Drawing.FontStyle]::Bold)
+$fCardTitle = New-Font 10.5 ([System.Drawing.FontStyle]::Bold)
+$fBody = New-Font 9.25 ([System.Drawing.FontStyle]::Regular)
+$fBodyBold = New-Font 9.25 ([System.Drawing.FontStyle]::Bold)
+$fSmall = New-Font 8.5 ([System.Drawing.FontStyle]::Regular)
+$fStep = New-Font 8.5 ([System.Drawing.FontStyle]::Bold)
+$fMono = New-Font 8.5 ([System.Drawing.FontStyle]::Regular) 'Consolas'
+
+$script:appIcon = $null
+try {
+  $iconBmp = New-Object System.Drawing.Bitmap(32, 32)
+  $ig = [System.Drawing.Graphics]::FromImage($iconBmp)
+  $ig.Clear($cNavy)
+  $tileBrush = New-Object System.Drawing.SolidBrush($cMint)
+  foreach ($pt in @(@(0,0), @(1,0), @(2,0), @(0,1), @(1,1), @(0,2))) {
+    $ig.FillRectangle($tileBrush, 5 + $pt[0] * 8, 5 + $pt[1] * 8, 6, 6)
+  }
+  $tileBrush.Dispose()
+  $ig.Dispose()
+  $script:appIcon = [System.Drawing.Icon]::FromHandle($iconBmp.GetHicon())
+  $iconBmp.Dispose()
+} catch {
+  $iconPath = Join-Path $PSScriptRoot 'fraktal.ico'
+  if (Test-Path -LiteralPath $iconPath) {
+    try { $script:appIcon = New-Object System.Drawing.Icon($iconPath) } catch { $script:appIcon = $null }
+  }
+}
 
 $installedProxyConfig = Join-Path (Get-FraktalDataRoot) 'proxy\Caddyfile'
 $proxyAlreadyConfigured = Test-Path -LiteralPath $installedProxyConfig
@@ -282,223 +349,583 @@ if ($script:instances.Count -eq 0) {
     'default' $localAds.Endpoint 8080 (Get-SuggestedPublicOrigin))) | Out-Null
 }
 
+function Add-CardPaint([System.Windows.Forms.Control]$Control, [scriptblock]$BorderColorBlock, [int]$Width = 1) {
+  $Control.Tag = $BorderColorBlock
+  $Control.Add_Paint({
+    param($sender, $e)
+    $color = & $sender.Tag
+    $penWidth = [Math]::Max(1, [int][Math]::Round($Width * $script:dpiScale))
+    $pen = New-Object System.Drawing.Pen($color, $penWidth)
+    $inset = [int][Math]::Floor($penWidth / 2)
+    $e.Graphics.DrawRectangle($pen, $inset, $inset, $sender.ClientSize.Width - $penWidth, $sender.ClientSize.Height - $penWidth)
+    $pen.Dispose()
+  })
+}
+
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Fraktal Setup'
-$form.Size = New-Object System.Drawing.Size(720, 780)
+$form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None
+$form.ClientSize = New-Object System.Drawing.Size((Px 760), (Px 675))
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox = $false
 $form.MinimizeBox = $false
+$form.BackColor = [System.Drawing.Color]::White
+$form.ForeColor = $cNavy
+$form.Font = $fBody
+if ($script:appIcon) { $form.Icon = $script:appIcon }
+
+# --- Branded header banner ---
+$header = New-Object System.Windows.Forms.Panel
+$header.Dock = 'Top'
+$header.Height = Px 74
+$header.BackColor = $cNavy
+$header.Add_Paint({
+  param($sender, $e)
+  $accentH = [Math]::Max(2, (Px 3))
+  $brush = New-Object System.Drawing.SolidBrush($cMint)
+  $e.Graphics.FillRectangle($brush, 0, $sender.ClientSize.Height - $accentH, $sender.ClientSize.Width, $accentH)
+  $brush.Dispose()
+})
+
+$headerLogo = New-Object System.Windows.Forms.Panel
+$headerLogo.Location = New-Object System.Drawing.Point((Px 24), (Px 17))
+$headerLogo.Size = New-Object System.Drawing.Size((Px 38), (Px 38))
+$headerLogo.BackColor = $cNavy
+$headerLogo.Add_Paint({
+  param($sender, $e)
+  $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $bg = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(20, 40, 56))
+  $e.Graphics.FillRectangle($bg, 0, 0, $sender.ClientSize.Width, $sender.ClientSize.Height)
+  $bg.Dispose()
+  $tileBrush = New-Object System.Drawing.SolidBrush($cMint)
+  $gap = [Math]::Max(2, (Px 3))
+  $pad = [Math]::Max(4, (Px 6))
+  $cell = [int][Math]::Floor(($sender.ClientSize.Width - 2 * $pad - 2 * $gap) / 3)
+  foreach ($pt in @(@(0,0), @(1,0), @(2,0), @(0,1), @(1,1), @(0,2))) {
+    $x = $pad + $pt[0] * ($cell + $gap)
+    $y = $pad + $pt[1] * ($cell + $gap)
+    $e.Graphics.FillRectangle($tileBrush, $x, $y, $cell, $cell)
+  }
+  $tileBrush.Dispose()
+})
+$header.Controls.Add($headerLogo)
+$titleLeft = Px 74
+
+$headerTitle = New-Object System.Windows.Forms.Label
+$headerTitle.Text = 'Fraktal Setup'
+$headerTitle.Font = $fTitle
+$headerTitle.ForeColor = [System.Drawing.Color]::White
+$headerTitle.Location = New-Object System.Drawing.Point($titleLeft, (Px 12))
+$headerTitle.Size = New-Object System.Drawing.Size((Px 340), (Px 28))
+
+$headerSubtitle = New-Object System.Windows.Forms.Label
+$headerSubtitle.Text = "Choose components to install for $env:USERNAME"
+$headerSubtitle.Font = $fSmall
+$headerSubtitle.ForeColor = $cHeaderSub
+$headerSubtitle.Location = New-Object System.Drawing.Point($titleLeft, (Px 42))
+$headerSubtitle.Size = New-Object System.Drawing.Size((Px 410), (Px 20))
+
+$step1Lbl = New-Object System.Windows.Forms.Label
+$step1Lbl.Text = '1 Components'
+$step1Lbl.Font = $fStep
+$step1Lbl.TextAlign = 'MiddleRight'
+$step1Lbl.Location = New-Object System.Drawing.Point((Px 468), (Px 24))
+$step1Lbl.Size = New-Object System.Drawing.Size((Px 92), (Px 22))
+
+$stepSep1 = New-Object System.Windows.Forms.Label
+$stepSep1.Text = [char]0x203A
+$stepSep1.Font = $fStep
+$stepSep1.ForeColor = $cHeaderDim
+$stepSep1.TextAlign = 'MiddleCenter'
+$stepSep1.Location = New-Object System.Drawing.Point((Px 560), (Px 24))
+$stepSep1.Size = New-Object System.Drawing.Size((Px 14), (Px 22))
+
+$step2Lbl = New-Object System.Windows.Forms.Label
+$step2Lbl.Text = '2 Configure'
+$step2Lbl.Font = $fStep
+$step2Lbl.TextAlign = 'MiddleCenter'
+$step2Lbl.Location = New-Object System.Drawing.Point((Px 574), (Px 24))
+$step2Lbl.Size = New-Object System.Drawing.Size((Px 84), (Px 22))
+
+$stepSep2 = New-Object System.Windows.Forms.Label
+$stepSep2.Text = [char]0x203A
+$stepSep2.Font = $fStep
+$stepSep2.ForeColor = $cHeaderDim
+$stepSep2.TextAlign = 'MiddleCenter'
+$stepSep2.Location = New-Object System.Drawing.Point((Px 658), (Px 24))
+$stepSep2.Size = New-Object System.Drawing.Size((Px 14), (Px 22))
+
+$step3Lbl = New-Object System.Windows.Forms.Label
+$step3Lbl.Text = '3 Install'
+$step3Lbl.Font = $fStep
+$step3Lbl.TextAlign = 'MiddleLeft'
+$step3Lbl.Location = New-Object System.Drawing.Point((Px 674), (Px 24))
+$step3Lbl.Size = New-Object System.Drawing.Size((Px 66), (Px 22))
+
+$header.Controls.AddRange(@($headerTitle, $headerSubtitle, $step1Lbl, $stepSep1, $step2Lbl, $stepSep2, $step3Lbl))
+
+# --- Bottom action bar ---
+$buttonBar = New-Object System.Windows.Forms.Panel
+$buttonBar.Dock = 'Bottom'
+$buttonBar.Height = Px 56
+$buttonBar.BackColor = $cSurface
+$buttonBar.Add_Paint({
+  param($sender, $e)
+  $pen = New-Object System.Drawing.Pen($cDivider, 1)
+  $e.Graphics.DrawLine($pen, 0, 0, $sender.ClientSize.Width, 0)
+  $pen.Dispose()
+})
+
+$backBtn = New-Object System.Windows.Forms.Button
+$backBtn.Text = 'Back'
+$backBtn.FlatStyle = 'Flat'
+$backBtn.BackColor = [System.Drawing.Color]::White
+$backBtn.ForeColor = $cNavy
+$backBtn.FlatAppearance.BorderColor = $cBorder
+$backBtn.FlatAppearance.BorderSize = 1
+$backBtn.Size = New-Object System.Drawing.Size((Px 92), (Px 34))
+$backBtn.Location = New-Object System.Drawing.Point((Px 430), (Px 11))
+
+$nextBtn = New-Object System.Windows.Forms.Button
+$nextBtn.Text = 'Next'
+$nextBtn.FlatStyle = 'Flat'
+$nextBtn.BackColor = $cTeal
+$nextBtn.ForeColor = [System.Drawing.Color]::White
+$nextBtn.Font = $fBodyBold
+$nextBtn.FlatAppearance.BorderSize = 0
+$nextBtn.Size = New-Object System.Drawing.Size((Px 108), (Px 34))
+$nextBtn.Location = New-Object System.Drawing.Point((Px 530), (Px 11))
+
+$cancelBtn = New-Object System.Windows.Forms.Button
+$cancelBtn.Text = 'Cancel'
+$cancelBtn.FlatStyle = 'Flat'
+$cancelBtn.BackColor = [System.Drawing.Color]::White
+$cancelBtn.ForeColor = $cNavy
+$cancelBtn.FlatAppearance.BorderColor = $cBorder
+$cancelBtn.FlatAppearance.BorderSize = 1
+$cancelBtn.Size = New-Object System.Drawing.Size((Px 92), (Px 34))
+$cancelBtn.Location = New-Object System.Drawing.Point((Px 644), (Px 11))
+
+$buttonBar.Controls.AddRange(@($backBtn, $nextBtn, $cancelBtn))
 
 # --- Page 0: component selection ---
 $componentsPage = New-Object System.Windows.Forms.Panel
 $componentsPage.Dock = 'Fill'
+$componentsPage.BackColor = [System.Drawing.Color]::White
+
+$compTitle = New-Object System.Windows.Forms.Label
+$compTitle.Text = 'What would you like to install?'
+$compTitle.Font = $fSection
+$compTitle.ForeColor = $cNavy
+$compTitle.Location = New-Object System.Drawing.Point(0, (Px 2))
+$compTitle.Size = New-Object System.Drawing.Size((Px 700), (Px 24))
+
 $intro = New-Object System.Windows.Forms.Label
-$intro.Text = "Choose the Fraktal components to install. Select at least one.`r`n`r`nThe native HMI and Gateway can share the same local ADS connection to the PLC. The Gateway serves the browser-based Web HMI, and can run one instance per PLC on this host."
+$intro.Text = 'Select one or both components. Re-run Setup later to add a component, update binaries or adjust gateway instances without losing saved settings.'
 $intro.AutoSize = $false
-$intro.Size = New-Object System.Drawing.Size(650, 100)
-$intro.Location = New-Object System.Drawing.Point(20, 15)
+$intro.ForeColor = $cMuted
+$intro.Size = New-Object System.Drawing.Size((Px 712), (Px 38))
+$intro.Location = New-Object System.Drawing.Point(0, (Px 28))
+
+$hmiCard = New-Object System.Windows.Forms.Panel
+$hmiCard.Location = New-Object System.Drawing.Point(0, (Px 78))
+$hmiCard.Size = New-Object System.Drawing.Size((Px 712), (Px 128))
+$hmiCard.BackColor = $cMintSoft
+$hmiCard.Cursor = [System.Windows.Forms.Cursors]::Hand
 
 $hmiCheck = New-Object System.Windows.Forms.CheckBox
-$hmiCheck.Text = 'Fraktal HMI  (native desktop app, ADS direct to PLC)'
-$hmiCheck.Location = New-Object System.Drawing.Point(24, 125)
-$hmiCheck.Size = New-Object System.Drawing.Size(620, 30)
+$hmiCheck.Text = '  Fraktal HMI  (native Windows desktop application)'
+$hmiCheck.Font = $fCardTitle
+$hmiCheck.ForeColor = $cNavy
+$hmiCheck.BackColor = [System.Drawing.Color]::Transparent
+$hmiCheck.Checked = $true
+$hmiCheck.Location = New-Object System.Drawing.Point((Px 16), (Px 14))
+$hmiCheck.Size = New-Object System.Drawing.Size((Px 676), (Px 26))
+
+$hmiDesc = New-Object System.Windows.Forms.Label
+$hmiDesc.Text = 'Connects directly over ADS, OPC UA, Siemens S7 Web API or read-only CIP. Includes the built-in 3-station plant simulation so you can explore every view without a PLC.'
+$hmiDesc.ForeColor = $cMuted
+$hmiDesc.BackColor = [System.Drawing.Color]::Transparent
+$hmiDesc.Location = New-Object System.Drawing.Point((Px 38), (Px 44))
+$hmiDesc.Size = New-Object System.Drawing.Size((Px 654), (Px 42))
+
+$hmiMeta = New-Object System.Windows.Forms.Label
+$hmiMeta.Text = 'Install folder: %LOCALAPPDATA%\Programs\Fraktal HMI   |   Start Menu shortcut'
+$hmiMeta.Font = $fSmall
+$hmiMeta.ForeColor = $cSubtle
+$hmiMeta.BackColor = [System.Drawing.Color]::Transparent
+$hmiMeta.Location = New-Object System.Drawing.Point((Px 38), (Px 92))
+$hmiMeta.Size = New-Object System.Drawing.Size((Px 654), (Px 20))
+
+$hmiCard.Controls.AddRange(@($hmiCheck, $hmiDesc, $hmiMeta))
+Add-CardPaint $hmiCard { if ($hmiCheck.Checked) { $cTeal } else { $cBorder } } 2
+foreach ($ctrl in @($hmiCard, $hmiDesc, $hmiMeta)) {
+  $ctrl.Add_Click({ $hmiCheck.Checked = -not $hmiCheck.Checked })
+}
+
+$gwCard = New-Object System.Windows.Forms.Panel
+$gwCard.Location = New-Object System.Drawing.Point(0, (Px 222))
+$gwCard.Size = New-Object System.Drawing.Size((Px 712), (Px 128))
+$gwCard.BackColor = $cSurface
+$gwCard.Cursor = [System.Windows.Forms.Cursors]::Hand
 
 $gwCheck = New-Object System.Windows.Forms.CheckBox
-$gwCheck.Text = 'Fraktal Gateway + Web HMI  (browser access via ADS or OPC UA)'
-$gwCheck.Location = New-Object System.Drawing.Point(24, 160)
-$gwCheck.Size = New-Object System.Drawing.Size(620, 30)
+$gwCheck.Text = '  Fraktal Gateway + Web HMI  (browser access and tray service)'
+$gwCheck.Font = $fCardTitle
+$gwCheck.ForeColor = $cNavy
+$gwCheck.BackColor = [System.Drawing.Color]::Transparent
+$gwCheck.Location = New-Object System.Drawing.Point((Px 16), (Px 14))
+$gwCheck.Size = New-Object System.Drawing.Size((Px 676), (Px 26))
 
-$componentsPage.Controls.AddRange(@($intro, $hmiCheck, $gwCheck))
+$gwDesc = New-Object System.Windows.Forms.Label
+$gwDesc.Text = 'Serves the Web HMI on loopback (http://127.0.0.1:8080/) and optionally over authenticated LAN HTTPS via Caddy. Supports multiple PLCs from one tray.'
+$gwDesc.ForeColor = $cMuted
+$gwDesc.BackColor = [System.Drawing.Color]::Transparent
+$gwDesc.Location = New-Object System.Drawing.Point((Px 38), (Px 44))
+$gwDesc.Size = New-Object System.Drawing.Size((Px 654), (Px 42))
+
+$gwMeta = New-Object System.Windows.Forms.Label
+$gwMeta.Text = 'Install folder: %LOCALAPPDATA%\Programs\Fraktal Gateway   |   Tray auto-start'
+$gwMeta.Font = $fSmall
+$gwMeta.ForeColor = $cSubtle
+$gwMeta.BackColor = [System.Drawing.Color]::Transparent
+$gwMeta.Location = New-Object System.Drawing.Point((Px 38), (Px 92))
+$gwMeta.Size = New-Object System.Drawing.Size((Px 654), (Px 20))
+
+$gwCard.Controls.AddRange(@($gwCheck, $gwDesc, $gwMeta))
+Add-CardPaint $gwCard { if ($gwCheck.Checked) { $cTeal } else { $cBorder } } 2
+foreach ($ctrl in @($gwCard, $gwDesc, $gwMeta)) {
+  $ctrl.Add_Click({ $gwCheck.Checked = -not $gwCheck.Checked })
+}
+
+$infoStrip = New-Object System.Windows.Forms.Panel
+$infoStrip.Location = New-Object System.Drawing.Point(0, (Px 370))
+$infoStrip.Size = New-Object System.Drawing.Size((Px 712), (Px 76))
+$infoStrip.BackColor = $cInfoBg
+$infoStrip.Add_Paint({
+  param($sender, $e)
+  $brush = New-Object System.Drawing.SolidBrush($cTeal)
+  $e.Graphics.FillRectangle($brush, 0, 0, (Px 4), $sender.ClientSize.Height)
+  $brush.Dispose()
+})
+
+$infoTitle = New-Object System.Windows.Forms.Label
+$infoTitle.Text = "Per-user installation for $env:USERNAME"
+$infoTitle.Font = $fBodyBold
+$infoTitle.ForeColor = $cNavy
+$infoTitle.Location = New-Object System.Drawing.Point((Px 16), (Px 12))
+$infoTitle.Size = New-Object System.Drawing.Size((Px 680), (Px 20))
+
+$infoBody = New-Object System.Windows.Forms.Label
+$infoBody.Text = 'No administrator privileges are needed unless you enable the optional Windows Firewall rule for remote LAN browsers. Installs preserve existing HMI connection files, gateway instances and certificates.'
+$infoBody.Font = $fSmall
+$infoBody.ForeColor = $cMuted
+$infoBody.Location = New-Object System.Drawing.Point((Px 16), (Px 34))
+$infoBody.Size = New-Object System.Drawing.Size((Px 680), (Px 34))
+
+$infoStrip.Controls.AddRange(@($infoTitle, $infoBody))
+$componentsPage.Controls.AddRange(@($compTitle, $intro, $hmiCard, $gwCard, $infoStrip))
 
 # --- Page 1: endpoints and gateway instances ---
 $endpointsPage = New-Object System.Windows.Forms.Panel
 $endpointsPage.Dock = 'Fill'
-$epIntro = New-Object System.Windows.Forms.Label
-$epIntro.Text = 'Configure the PLC endpoint for each selected component.'
-$epIntro.AutoSize = $false
-$epIntro.Size = New-Object System.Drawing.Size(650, 30)
-$epIntro.Location = New-Object System.Drawing.Point(20, 12)
+$endpointsPage.BackColor = [System.Drawing.Color]::White
+$endpointsPage.AutoScroll = $true
+
+$hmiEpCard = New-Object System.Windows.Forms.Panel
+$hmiEpCard.Location = New-Object System.Drawing.Point(0, (Px 2))
+$hmiEpCard.Size = New-Object System.Drawing.Size((Px 712), (Px 108))
+$hmiEpCard.BackColor = $cSurface
+Add-CardPaint $hmiEpCard { $cDivider } 1
 
 $hmiEpLabel = New-Object System.Windows.Forms.Label
-$hmiEpLabel.Text = 'HMI / local PLC endpoint (ads://<AmsNetId>:<port>):'
-$hmiEpLabel.Location = New-Object System.Drawing.Point(24, 44)
-$hmiEpLabel.Size = New-Object System.Drawing.Size(640, 20)
+$hmiEpLabel.Text = 'Local PLC endpoint (ads://<AmsNetId>:<port>, opc.tcp://, s7web:// or cip://)'
+$hmiEpLabel.Font = $fBodyBold
+$hmiEpLabel.ForeColor = $cNavy
+$hmiEpLabel.Location = New-Object System.Drawing.Point((Px 14), (Px 10))
+$hmiEpLabel.Size = New-Object System.Drawing.Size((Px 684), (Px 20))
+
 $hmiEpBox = New-Object System.Windows.Forms.TextBox
 $hmiEpBox.Text = $localAds.Endpoint
-$hmiEpBox.Location = New-Object System.Drawing.Point(24, 66)
-$hmiEpBox.Size = New-Object System.Drawing.Size(640, 24)
+$hmiEpBox.Location = New-Object System.Drawing.Point((Px 14), (Px 32))
+$hmiEpBox.Size = New-Object System.Drawing.Size((Px 684), (Px 24))
 
 $adsDetectionLabel = New-Object System.Windows.Forms.Label
 $adsDetectionLabel.Text = $localAds.Detail
-$adsDetectionLabel.ForeColor = if ($localAds.Detected) {
-  [System.Drawing.Color]::DarkGreen
-} else {
-  [System.Drawing.Color]::DarkOrange
-}
-$adsDetectionLabel.Location = New-Object System.Drawing.Point(24, 94)
-$adsDetectionLabel.Size = New-Object System.Drawing.Size(640, 20)
+$adsDetectionLabel.Font = $fSmall
+$adsDetectionLabel.ForeColor = if ($localAds.Detected) { $cTeal } else { [System.Drawing.Color]::FromArgb(180, 83, 9) }
+$adsDetectionLabel.Location = New-Object System.Drawing.Point((Px 14), (Px 60))
+$adsDetectionLabel.Size = New-Object System.Drawing.Size((Px 684), (Px 18))
+
+$hmiSimTip = New-Object System.Windows.Forms.Label
+$hmiSimTip.Text = 'No PLC yet? Keep this endpoint — the first-run wizard lets you choose Built-in simulation.'
+$hmiSimTip.Font = $fSmall
+$hmiSimTip.ForeColor = $cSubtle
+$hmiSimTip.Location = New-Object System.Drawing.Point((Px 14), (Px 80))
+$hmiSimTip.Size = New-Object System.Drawing.Size((Px 684), (Px 18))
+
+$hmiEpCard.Controls.AddRange(@($hmiEpLabel, $hmiEpBox, $adsDetectionLabel, $hmiSimTip))
+
+$gwEpCard = New-Object System.Windows.Forms.Panel
+$gwEpCard.Location = New-Object System.Drawing.Point(0, (Px 116))
+$gwEpCard.Size = New-Object System.Drawing.Size((Px 712), (Px 194))
+$gwEpCard.BackColor = $cSurface
+Add-CardPaint $gwEpCard { $cDivider } 1
+
+$gwEpTitle = New-Object System.Windows.Forms.Label
+$gwEpTitle.Text = 'Gateway instances (one per PLC)'
+$gwEpTitle.Font = $fBodyBold
+$gwEpTitle.ForeColor = $cNavy
+$gwEpTitle.Location = New-Object System.Drawing.Point((Px 14), (Px 10))
+$gwEpTitle.Size = New-Object System.Drawing.Size((Px 260), (Px 22))
 
 $sameEndpointCheck = New-Object System.Windows.Forms.CheckBox
-$sameEndpointCheck.Text = 'Use the HMI / local PLC endpoint for the first Gateway instance'
+$sameEndpointCheck.Text = 'Use local PLC endpoint for first instance'
+$sameEndpointCheck.Font = $fSmall
+$sameEndpointCheck.ForeColor = $cMuted
 $sameEndpointCheck.Checked = $true
-$sameEndpointCheck.Location = New-Object System.Drawing.Point(24, 118)
-$sameEndpointCheck.Size = New-Object System.Drawing.Size(640, 26)
+$sameEndpointCheck.Location = New-Object System.Drawing.Point((Px 410), (Px 10))
+$sameEndpointCheck.Size = New-Object System.Drawing.Size((Px 292), (Px 22))
 
 $instancesLabel = New-Object System.Windows.Forms.Label
-$instancesLabel.Text = 'Gateway instances — one per PLC. Each instance owns its own loopback port, and its own public HTTPS origin when remote access is enabled.'
-$instancesLabel.AutoSize = $false
-$instancesLabel.Location = New-Object System.Drawing.Point(24, 146)
-$instancesLabel.Size = New-Object System.Drawing.Size(640, 34)
+$instancesLabel.Text = 'New instances default to READ-ONLY for browser commands. Click Edit... to set commandable root Units.'
+$instancesLabel.Font = $fSmall
+$instancesLabel.ForeColor = $cMuted
+$instancesLabel.Location = New-Object System.Drawing.Point((Px 14), (Px 32))
+$instancesLabel.Size = New-Object System.Drawing.Size((Px 684), (Px 18))
 
 $instancesList = New-Object System.Windows.Forms.ListView
 $instancesList.View = 'Details'
 $instancesList.FullRowSelect = $true
 $instancesList.MultiSelect = $false
 $instancesList.HideSelection = $false
-$instancesList.Location = New-Object System.Drawing.Point(24, 180)
-$instancesList.Size = New-Object System.Drawing.Size(640, 124)
-$instancesList.Columns.Add('Instance', 92) | Out-Null
-$instancesList.Columns.Add('PLC endpoint', 186) | Out-Null
-$instancesList.Columns.Add('Port', 48) | Out-Null
-$instancesList.Columns.Add('Public HTTPS origin', 168) | Out-Null
-$instancesList.Columns.Add('Commands', 140) | Out-Null
+$instancesList.BorderStyle = 'FixedSingle'
+$instancesList.Location = New-Object System.Drawing.Point((Px 14), (Px 54))
+$instancesList.Size = New-Object System.Drawing.Size((Px 684), (Px 94))
+$instancesList.Columns.Add('Instance', (Px 86)) | Out-Null
+$instancesList.Columns.Add('PLC endpoint', (Px 212)) | Out-Null
+$instancesList.Columns.Add('Port', (Px 52)) | Out-Null
+$instancesList.Columns.Add('Public HTTPS origin', (Px 190)) | Out-Null
+$instancesList.Columns.Add('Commands', (Px 138)) | Out-Null
 
 $addButton = New-Object System.Windows.Forms.Button
 $addButton.Text = 'Add PLC...'
-$addButton.Location = New-Object System.Drawing.Point(24, 310)
-$addButton.Size = New-Object System.Drawing.Size(110, 28)
+$addButton.FlatStyle = 'Flat'
+$addButton.BackColor = [System.Drawing.Color]::White
+$addButton.FlatAppearance.BorderColor = $cBorder
+$addButton.FlatAppearance.BorderSize = 1
+$addButton.Location = New-Object System.Drawing.Point((Px 14), (Px 156))
+$addButton.Size = New-Object System.Drawing.Size((Px 104), (Px 28))
 
 $editButton = New-Object System.Windows.Forms.Button
 $editButton.Text = 'Edit...'
-$editButton.Location = New-Object System.Drawing.Point(142, 310)
-$editButton.Size = New-Object System.Drawing.Size(110, 28)
+$editButton.FlatStyle = 'Flat'
+$editButton.BackColor = [System.Drawing.Color]::White
+$editButton.FlatAppearance.BorderColor = $cBorder
+$editButton.FlatAppearance.BorderSize = 1
+$editButton.Location = New-Object System.Drawing.Point((Px 126), (Px 156))
+$editButton.Size = New-Object System.Drawing.Size((Px 104), (Px 28))
 
 $removeButton = New-Object System.Windows.Forms.Button
 $removeButton.Text = 'Remove'
-$removeButton.Location = New-Object System.Drawing.Point(260, 310)
-$removeButton.Size = New-Object System.Drawing.Size(110, 28)
+$removeButton.FlatStyle = 'Flat'
+$removeButton.BackColor = [System.Drawing.Color]::White
+$removeButton.FlatAppearance.BorderColor = $cBorder
+$removeButton.FlatAppearance.BorderSize = 1
+$removeButton.Location = New-Object System.Drawing.Point((Px 238), (Px 156))
+$removeButton.Size = New-Object System.Drawing.Size((Px 104), (Px 28))
+
+$gwEpCard.Controls.AddRange(@($gwEpTitle, $sameEndpointCheck, $instancesLabel, $instancesList, $addButton, $editButton, $removeButton))
+
+$remoteCard = New-Object System.Windows.Forms.Panel
+$remoteCard.Location = New-Object System.Drawing.Point(0, (Px 318))
+$remoteCard.Size = New-Object System.Drawing.Size((Px 712), (Px 188))
+$remoteCard.BackColor = $cSurface
+Add-CardPaint $remoteCard { $cDivider } 1
 
 $remoteCheck = New-Object System.Windows.Forms.CheckBox
 $remoteCheck.Text = if ($proxyAlreadyConfigured) {
-  'Secure remote Web HMI is installed (upgrade preserves it)'
+  'Secure remote Web HMI is installed (upgrade preserves account and CA)'
 } else {
-  'Enable secure remote Web HMI (authenticated HTTPS/WSS reverse proxy)'
+  'Enable secure remote Web HMI (authenticated HTTPS reverse proxy on LAN)'
 }
-$remoteCheck.Checked = $true
+$remoteCheck.Font = $fBodyBold
+$remoteCheck.ForeColor = $cNavy
+$remoteCheck.Checked = $proxyAlreadyConfigured
 $remoteCheck.Enabled = -not $proxyAlreadyConfigured
-$remoteCheck.Location = New-Object System.Drawing.Point(24, 348)
-$remoteCheck.Size = New-Object System.Drawing.Size(640, 26)
-
-$accountLabel = New-Object System.Windows.Forms.Label
-$accountLabel.Text = 'One browser account serves every published instance.'
-$accountLabel.Location = New-Object System.Drawing.Point(44, 376)
-$accountLabel.Size = New-Object System.Drawing.Size(600, 20)
+$remoteCheck.Location = New-Object System.Drawing.Point((Px 14), (Px 10))
+$remoteCheck.Size = New-Object System.Drawing.Size((Px 684), (Px 24))
 
 $userLabel = New-Object System.Windows.Forms.Label
-$userLabel.Text = 'Remote-access username:'
-$userLabel.Location = New-Object System.Drawing.Point(44, 400)
-$userLabel.Size = New-Object System.Drawing.Size(270, 20)
+$userLabel.Text = 'Remote username:'
+$userLabel.Font = $fSmall
+$userLabel.ForeColor = $cMuted
+$userLabel.Location = New-Object System.Drawing.Point((Px 34), (Px 38))
+$userLabel.Size = New-Object System.Drawing.Size((Px 204), (Px 18))
 $userBox = New-Object System.Windows.Forms.TextBox
 $userBox.Text = 'fraktal'
-$userBox.Location = New-Object System.Drawing.Point(44, 422)
-$userBox.Size = New-Object System.Drawing.Size(270, 24)
+$userBox.Location = New-Object System.Drawing.Point((Px 34), (Px 58))
+$userBox.Size = New-Object System.Drawing.Size((Px 204), (Px 24))
 
 $passwordLabel = New-Object System.Windows.Forms.Label
 $passwordLabel.Text = if ($proxyAlreadyConfigured) {
-  'New password (leave blank to preserve):'
+  'New password (blank keeps):'
 } else {
-  'Password (minimum 12 characters):'
+  'Password (12+ chars):'
 }
-$passwordLabel.Location = New-Object System.Drawing.Point(354, 400)
-$passwordLabel.Size = New-Object System.Drawing.Size(290, 20)
+$passwordLabel.Font = $fSmall
+$passwordLabel.ForeColor = $cMuted
+$passwordLabel.Location = New-Object System.Drawing.Point((Px 254), (Px 38))
+$passwordLabel.Size = New-Object System.Drawing.Size((Px 214), (Px 18))
 $passwordBox = New-Object System.Windows.Forms.TextBox
 $passwordBox.UseSystemPasswordChar = $true
-$passwordBox.Location = New-Object System.Drawing.Point(354, 422)
-$passwordBox.Size = New-Object System.Drawing.Size(290, 24)
+$passwordBox.Location = New-Object System.Drawing.Point((Px 254), (Px 58))
+$passwordBox.Size = New-Object System.Drawing.Size((Px 214), (Px 24))
 
 $confirmLabel = New-Object System.Windows.Forms.Label
 $confirmLabel.Text = 'Confirm password:'
-$confirmLabel.Location = New-Object System.Drawing.Point(354, 450)
-$confirmLabel.Size = New-Object System.Drawing.Size(290, 20)
+$confirmLabel.Font = $fSmall
+$confirmLabel.ForeColor = $cMuted
+$confirmLabel.Location = New-Object System.Drawing.Point((Px 484), (Px 38))
+$confirmLabel.Size = New-Object System.Drawing.Size((Px 214), (Px 18))
 $confirmBox = New-Object System.Windows.Forms.TextBox
 $confirmBox.UseSystemPasswordChar = $true
-$confirmBox.Location = New-Object System.Drawing.Point(354, 472)
-$confirmBox.Size = New-Object System.Drawing.Size(290, 24)
+$confirmBox.Location = New-Object System.Drawing.Point((Px 484), (Px 58))
+$confirmBox.Size = New-Object System.Drawing.Size((Px 214), (Px 24))
 
 $firewallCheck = New-Object System.Windows.Forms.CheckBox
 $firewallCheck.Text = 'Allow HTTPS/WSS from the local subnet in Windows Firewall (requires UAC)'
+$firewallCheck.Font = $fSmall
 $firewallCheck.Checked = $true
-$firewallCheck.Location = New-Object System.Drawing.Point(44, 504)
-$firewallCheck.Size = New-Object System.Drawing.Size(600, 26)
+$firewallCheck.Location = New-Object System.Drawing.Point((Px 34), (Px 92))
+$firewallCheck.Size = New-Object System.Drawing.Size((Px 664), (Px 22))
 
 $trustCurrentUserCheck = New-Object System.Windows.Forms.CheckBox
 $trustCurrentUserCheck.Text = 'Trust this gateway CA for the current Windows user on this PC'
+$trustCurrentUserCheck.Font = $fSmall
 $trustCurrentUserCheck.Checked = $true
-$trustCurrentUserCheck.Location = New-Object System.Drawing.Point(44, 532)
-$trustCurrentUserCheck.Size = New-Object System.Drawing.Size(600, 26)
+$trustCurrentUserCheck.Location = New-Object System.Drawing.Point((Px 34), (Px 116))
+$trustCurrentUserCheck.Size = New-Object System.Drawing.Size((Px 664), (Px 22))
 
 $trustNotice = New-Object System.Windows.Forms.Label
 $trustNotice.Text = if ($proxyAlreadyConfigured) {
-  'Existing proxy security was detected. Blank password fields preserve its account hash and CA. Trust on this PC does not trust remote operator PCs; import the exported public root on each client.'
+  'Leave blank to preserve the existing proxy password and CA. Leave unchecked for loopback-only access on http://127.0.0.1:8080/.'
 } else {
-  'A private factory-LAN CA is created. This checkbox trusts it only on this Windows account. Import the exported public root on every remote HMI client; the private key stays on the gateway.'
+  'Unchecked uses http://127.0.0.1:8080/ locally without passwords, UAC or CA prompts. Remote PCs must import the exported root CA.'
 }
+$trustNotice.Font = $fSmall
+$trustNotice.ForeColor = $cSubtle
 $trustNotice.AutoSize = $false
-$trustNotice.Location = New-Object System.Drawing.Point(44, 562)
-$trustNotice.Size = New-Object System.Drawing.Size(600, 60)
+$trustNotice.Location = New-Object System.Drawing.Point((Px 34), (Px 140))
+$trustNotice.Size = New-Object System.Drawing.Size((Px 664), (Px 40))
 
-$endpointsPage.Controls.AddRange(@(
-  $epIntro, $hmiEpLabel, $hmiEpBox, $adsDetectionLabel, $sameEndpointCheck,
-  $instancesLabel, $instancesList, $addButton, $editButton, $removeButton,
-  $remoteCheck, $accountLabel, $userLabel, $userBox,
-  $passwordLabel, $passwordBox, $confirmLabel, $confirmBox,
-  $firewallCheck, $trustCurrentUserCheck, $trustNotice
+$remoteCard.Controls.AddRange(@(
+  $remoteCheck, $userLabel, $userBox, $passwordLabel, $passwordBox,
+  $confirmLabel, $confirmBox, $firewallCheck, $trustCurrentUserCheck, $trustNotice
 ))
+
+$endpointsPage.Controls.AddRange(@($hmiEpCard, $gwEpCard, $remoteCard))
 
 # --- Page 2: progress ---
 $progressPage = New-Object System.Windows.Forms.Panel
 $progressPage.Dock = 'Fill'
+$progressPage.BackColor = [System.Drawing.Color]::White
+
+$progressCard = New-Object System.Windows.Forms.Panel
+$progressCard.Location = New-Object System.Drawing.Point(0, (Px 2))
+$progressCard.Size = New-Object System.Drawing.Size((Px 712), (Px 98))
+$progressCard.BackColor = $cSurface
+Add-CardPaint $progressCard { $cDivider } 1
+
+$progressStatusLabel = New-Object System.Windows.Forms.Label
+$progressStatusLabel.Text = 'Installing selected components...'
+$progressStatusLabel.Font = $fSection
+$progressStatusLabel.ForeColor = $cNavy
+$progressStatusLabel.Location = New-Object System.Drawing.Point((Px 16), (Px 14))
+$progressStatusLabel.Size = New-Object System.Drawing.Size((Px 680), (Px 24))
+
+$progressDetailLabel = New-Object System.Windows.Forms.Label
+$progressDetailLabel.Text = 'Copying binaries and registering shortcuts for the current Windows user.'
+$progressDetailLabel.Font = $fSmall
+$progressDetailLabel.ForeColor = $cMuted
+$progressDetailLabel.Location = New-Object System.Drawing.Point((Px 16), (Px 40))
+$progressDetailLabel.Size = New-Object System.Drawing.Size((Px 680), (Px 20))
+
+$progressBar = New-Object System.Windows.Forms.ProgressBar
+$progressBar.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee
+$progressBar.MarqueeAnimationSpeed = 30
+$progressBar.Location = New-Object System.Drawing.Point((Px 16), (Px 66))
+$progressBar.Size = New-Object System.Drawing.Size((Px 680), (Px 18))
+
+$progressCard.Controls.AddRange(@($progressStatusLabel, $progressDetailLabel, $progressBar))
+
+$finishActionsPanel = New-Object System.Windows.Forms.Panel
+$finishActionsPanel.Location = New-Object System.Drawing.Point(0, (Px 110))
+$finishActionsPanel.Size = New-Object System.Drawing.Size((Px 712), (Px 42))
+$finishActionsPanel.BackColor = $cMintSoft
+$finishActionsPanel.Visible = $false
+Add-CardPaint $finishActionsPanel { $cTeal } 1
+
+$launchHmiCheck = New-Object System.Windows.Forms.CheckBox
+$launchHmiCheck.Text = 'Launch Fraktal HMI when Setup closes'
+$launchHmiCheck.Font = $fBodyBold
+$launchHmiCheck.ForeColor = $cNavy
+$launchHmiCheck.BackColor = [System.Drawing.Color]::Transparent
+$launchHmiCheck.Checked = $true
+$launchHmiCheck.Location = New-Object System.Drawing.Point((Px 16), (Px 9))
+$launchHmiCheck.Size = New-Object System.Drawing.Size((Px 380), (Px 24))
+
+$openWebBtn = New-Object System.Windows.Forms.Button
+$openWebBtn.Text = 'Open Web HMI'
+$openWebBtn.FlatStyle = 'Flat'
+$openWebBtn.BackColor = [System.Drawing.Color]::White
+$openWebBtn.ForeColor = $cTeal
+$openWebBtn.Font = $fSmall
+$openWebBtn.FlatAppearance.BorderColor = $cTeal
+$openWebBtn.FlatAppearance.BorderSize = 1
+$openWebBtn.Location = New-Object System.Drawing.Point((Px 554), (Px 7))
+$openWebBtn.Size = New-Object System.Drawing.Size((Px 142), (Px 28))
+$openWebBtn.Visible = $false
+
+$finishActionsPanel.Controls.AddRange(@($launchHmiCheck, $openWebBtn))
+
+$logLabel = New-Object System.Windows.Forms.Label
+$logLabel.Text = 'Setup log'
+$logLabel.Font = $fBodyBold
+$logLabel.ForeColor = $cNavy
+$logLabel.Location = New-Object System.Drawing.Point(0, (Px 162))
+$logLabel.Size = New-Object System.Drawing.Size((Px 200), (Px 20))
+
 $script:progressBox = New-Object System.Windows.Forms.TextBox
 $script:progressBox.Multiline = $true
 $script:progressBox.ReadOnly = $true
 $script:progressBox.ScrollBars = 'Vertical'
-$script:progressBox.Dock = 'Fill'
-$script:progressBox.Font = New-Object System.Drawing.Font('Consolas', 9)
-$progressPage.Controls.Add($script:progressBox)
+$script:progressBox.BorderStyle = 'FixedSingle'
+$script:progressBox.BackColor = $cSurface
+$script:progressBox.ForeColor = $cNavy
+$script:progressBox.Font = $fMono
+$script:progressBox.Location = New-Object System.Drawing.Point(0, (Px 186))
+$script:progressBox.Size = New-Object System.Drawing.Size((Px 712), (Px 322))
+
+$progressPage.Controls.AddRange(@($progressCard, $finishActionsPanel, $logLabel, $script:progressBox))
 
 # --- Content host + page switching ---
 $content = New-Object System.Windows.Forms.Panel
 $content.Dock = 'Fill'
-$content.Padding = New-Object System.Windows.Forms.Padding(0, 0, 0, 50)
+$content.BackColor = [System.Drawing.Color]::White
+$content.Padding = New-Object System.Windows.Forms.Padding((Px 24), (Px 18), (Px 24), (Px 10))
 $pages = @($componentsPage, $endpointsPage, $progressPage)
 foreach ($p in $pages) { $content.Controls.Add($p) }
 
-$buttonBar = New-Object System.Windows.Forms.Panel
-$buttonBar.Dock = 'Bottom'
-$buttonBar.Height = 50
-
-$backBtn = New-Object System.Windows.Forms.Button
-$backBtn.Text = 'Back'
-$backBtn.Size = New-Object System.Drawing.Size(90, 32)
-$backBtn.Location = New-Object System.Drawing.Point(350, 9)
-
-$nextBtn = New-Object System.Windows.Forms.Button
-$nextBtn.Text = 'Next'
-$nextBtn.Size = New-Object System.Drawing.Size(90, 32)
-$nextBtn.Location = New-Object System.Drawing.Point(450, 9)
-
-$cancelBtn = New-Object System.Windows.Forms.Button
-$cancelBtn.Text = 'Cancel'
-$cancelBtn.Size = New-Object System.Drawing.Size(90, 32)
-$cancelBtn.Location = New-Object System.Drawing.Point(550, 9)
-
-$buttonBar.Controls.AddRange(@($backBtn, $nextBtn, $cancelBtn))
-
 $form.Controls.Add($content)
 $form.Controls.Add($buttonBar)
+$form.Controls.Add($header)
 
 $script:pageIndex = 0
+$script:installOk = $false
+$script:installedComponents = @()
+$script:firstWebUrl = ''
 
 # A modal editor for one instance. Returns the edited copy, or $null on cancel,
 # so the caller decides whether to commit it to the list.
@@ -509,52 +936,61 @@ function Show-InstanceDialog(
 ) {
   $dialog = New-Object System.Windows.Forms.Form
   $dialog.Text = $Title
-  $dialog.Size = New-Object System.Drawing.Size(520, 495)
+  $dialog.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None
+  $dialog.ClientSize = New-Object System.Drawing.Size((Px 536), (Px 478))
   $dialog.StartPosition = 'CenterParent'
   $dialog.FormBorderStyle = 'FixedDialog'
   $dialog.MaximizeBox = $false
   $dialog.MinimizeBox = $false
+  $dialog.BackColor = [System.Drawing.Color]::White
+  $dialog.ForeColor = $cNavy
+  $dialog.Font = $fBody
+  if ($script:appIcon) { $dialog.Icon = $script:appIcon }
 
   $nameLabel = New-Object System.Windows.Forms.Label
   $nameLabel.Text = 'Instance name (folder + log):'
-  $nameLabel.Location = New-Object System.Drawing.Point(16, 14)
-  $nameLabel.Size = New-Object System.Drawing.Size(210, 20)
+  $nameLabel.Font = $fBodyBold
+  $nameLabel.Location = New-Object System.Drawing.Point((Px 20), (Px 16))
+  $nameLabel.Size = New-Object System.Drawing.Size((Px 240), (Px 20))
   $nameBox = New-Object System.Windows.Forms.TextBox
   $nameBox.Text = $Instance.Name
-  $nameBox.Location = New-Object System.Drawing.Point(16, 36)
-  $nameBox.Size = New-Object System.Drawing.Size(200, 24)
+  $nameBox.Location = New-Object System.Drawing.Point((Px 20), (Px 38))
+  $nameBox.Size = New-Object System.Drawing.Size((Px 240), (Px 24))
 
   $portLabel = New-Object System.Windows.Forms.Label
   $portLabel.Text = 'Loopback port:'
-  $portLabel.Location = New-Object System.Drawing.Point(260, 14)
-  $portLabel.Size = New-Object System.Drawing.Size(226, 20)
+  $portLabel.Font = $fBodyBold
+  $portLabel.Location = New-Object System.Drawing.Point((Px 286), (Px 16))
+  $portLabel.Size = New-Object System.Drawing.Size((Px 230), (Px 20))
   $portBox = New-Object System.Windows.Forms.TextBox
   $portBox.Text = "$($Instance.Port)"
-  $portBox.Location = New-Object System.Drawing.Point(260, 36)
-  $portBox.Size = New-Object System.Drawing.Size(100, 24)
+  $portBox.Location = New-Object System.Drawing.Point((Px 286), (Px 38))
+  $portBox.Size = New-Object System.Drawing.Size((Px 110), (Px 24))
 
   $endpointLabel = New-Object System.Windows.Forms.Label
   $endpointLabel.Text = if ($LockEndpoint) {
     'PLC endpoint (shared with the HMI / local endpoint):'
   } else {
-    'PLC endpoint (ads://, opc.tcp://, s7web://<CPU>?pin=<SHA-256> or cip://<host>?slot=0&serial=<serial>):'
+    'PLC endpoint (ads://, opc.tcp://, s7web://<CPU>?pin=<SHA-256> or cip://<host>?slot=0&serial=<hex>):'
   }
-  $endpointLabel.Location = New-Object System.Drawing.Point(16, 72)
-  $endpointLabel.Size = New-Object System.Drawing.Size(470, 20)
+  $endpointLabel.Font = $fBodyBold
+  $endpointLabel.Location = New-Object System.Drawing.Point((Px 20), (Px 74))
+  $endpointLabel.Size = New-Object System.Drawing.Size((Px 496), (Px 20))
   $endpointBox = New-Object System.Windows.Forms.TextBox
   $endpointBox.Text = $Instance.Endpoint
   $endpointBox.Enabled = -not $LockEndpoint
-  $endpointBox.Location = New-Object System.Drawing.Point(16, 94)
-  $endpointBox.Size = New-Object System.Drawing.Size(470, 24)
+  $endpointBox.Location = New-Object System.Drawing.Point((Px 20), (Px 96))
+  $endpointBox.Size = New-Object System.Drawing.Size((Px 496), (Px 24))
 
   $originLabel = New-Object System.Windows.Forms.Label
   $originLabel.Text = 'Public Web HMI origin (https://<host>[:port]; blank = local only):'
-  $originLabel.Location = New-Object System.Drawing.Point(16, 130)
-  $originLabel.Size = New-Object System.Drawing.Size(470, 20)
+  $originLabel.Font = $fBodyBold
+  $originLabel.Location = New-Object System.Drawing.Point((Px 20), (Px 132))
+  $originLabel.Size = New-Object System.Drawing.Size((Px 496), (Px 20))
   $originBox = New-Object System.Windows.Forms.TextBox
   $originBox.Text = $Instance.PublicOrigin
-  $originBox.Location = New-Object System.Drawing.Point(16, 152)
-  $originBox.Size = New-Object System.Drawing.Size(470, 24)
+  $originBox.Location = New-Object System.Drawing.Point((Px 20), (Px 154))
+  $originBox.Size = New-Object System.Drawing.Size((Px 496), (Px 24))
 
   # The web path's command scope. Deliberately an explicit choice rather than a
   # blank field with a default: an instance with no scope is a viewer, and
@@ -562,58 +998,83 @@ function Show-InstanceDialog(
   # exactly the failure this dialog exists to prevent.
   $commandCheck = New-Object System.Windows.Forms.CheckBox
   $commandCheck.Text = 'Allow operator commands from the browser'
+  $commandCheck.Font = $fBodyBold
   $commandCheck.Checked = (@($Instance.WriteRoots).Count -gt 0)
-  $commandCheck.Location = New-Object System.Drawing.Point(16, 186)
-  $commandCheck.Size = New-Object System.Drawing.Size(470, 24)
+  $commandCheck.Location = New-Object System.Drawing.Point((Px 20), (Px 190))
+  $commandCheck.Size = New-Object System.Drawing.Size((Px 496), (Px 24))
 
   $rootLabel = New-Object System.Windows.Forms.Label
   $rootLabel.Text = 'Commandable root Unit path(s), comma-separated:'
-  $rootLabel.Location = New-Object System.Drawing.Point(36, 212)
-  $rootLabel.Size = New-Object System.Drawing.Size(450, 20)
+  $rootLabel.Location = New-Object System.Drawing.Point((Px 40), (Px 216))
+  $rootLabel.Size = New-Object System.Drawing.Size((Px 476), (Px 20))
   $rootBox = New-Object System.Windows.Forms.TextBox
   $rootBox.Text = (@($Instance.WriteRoots) -join ', ')
-  $rootBox.Location = New-Object System.Drawing.Point(36, 234)
-  $rootBox.Size = New-Object System.Drawing.Size(450, 24)
+  $rootBox.Location = New-Object System.Drawing.Point((Px 40), (Px 238))
+  $rootBox.Size = New-Object System.Drawing.Size((Px 476), (Px 24))
 
   $hint = New-Object System.Windows.Forms.Label
-  $hint.Text = 'Each instance needs its own port and origin (the Web HMI derives its WebSocket endpoint from the page origin). The command scope is the published root Unit: PneumaticPress over ADS, PLC1/MAIN/PneumaticPress over OPC UA. Unchecked = the browser displays but cannot command; the PLC still applies its own release and access gates either way.'
+  $hint.Text = 'Example root Unit path: Cell (or PneumaticPress) over ADS, PLC1/MAIN/Cell over OPC UA. Unchecked = read-only viewer (native HMI unaffected; the PLC still checks releases and access either way).'
+  $hint.Font = $fSmall
+  $hint.ForeColor = $cMuted
   $hint.AutoSize = $false
-  $hint.Location = New-Object System.Drawing.Point(16, 264)
-  $hint.Size = New-Object System.Drawing.Size(470, 62)
+  $hint.Location = New-Object System.Drawing.Point((Px 20), (Px 270))
+  $hint.Size = New-Object System.Drawing.Size((Px 496), (Px 52))
 
   # s7web:// only: the CPU web login, sealed for this Windows user before the
   # installer runs. Blank keeps a login stored by an earlier setup.
   $storedLogin = Test-Path -LiteralPath (Get-FraktalPlcLoginPath $Instance.Name)
   $webUserLabel = New-Object System.Windows.Forms.Label
   $webUserLabel.Text = 'CPU web user (s7web):'
-  $webUserLabel.Location = New-Object System.Drawing.Point(16, 332)
-  $webUserLabel.Size = New-Object System.Drawing.Size(220, 20)
+  $webUserLabel.Location = New-Object System.Drawing.Point((Px 20), (Px 332))
+  $webUserLabel.Size = New-Object System.Drawing.Size((Px 236), (Px 20))
   $webUserBox = New-Object System.Windows.Forms.TextBox
   if ($Instance.PlcLogin) { $webUserBox.Text = $Instance.PlcLogin.User }
-  $webUserBox.Location = New-Object System.Drawing.Point(16, 354)
-  $webUserBox.Size = New-Object System.Drawing.Size(220, 24)
+  $webUserBox.Location = New-Object System.Drawing.Point((Px 20), (Px 354))
+  $webUserBox.Size = New-Object System.Drawing.Size((Px 236), (Px 24))
   $webPasswordLabel = New-Object System.Windows.Forms.Label
   $webPasswordLabel.Text = if ($storedLogin) {
-    'CPU web password (blank = keep stored):'
+    'CPU web password (blank keeps):'
   } else {
     'CPU web password:'
   }
-  $webPasswordLabel.Location = New-Object System.Drawing.Point(266, 332)
-  $webPasswordLabel.Size = New-Object System.Drawing.Size(220, 20)
+  $webPasswordLabel.Location = New-Object System.Drawing.Point((Px 276), (Px 332))
+  $webPasswordLabel.Size = New-Object System.Drawing.Size((Px 240), (Px 20))
   $webPasswordBox = New-Object System.Windows.Forms.TextBox
   $webPasswordBox.UseSystemPasswordChar = $true
-  $webPasswordBox.Location = New-Object System.Drawing.Point(266, 354)
-  $webPasswordBox.Size = New-Object System.Drawing.Size(220, 24)
+  $webPasswordBox.Location = New-Object System.Drawing.Point((Px 276), (Px 354))
+  $webPasswordBox.Size = New-Object System.Drawing.Size((Px 240), (Px 24))
+
+  $dlgFooter = New-Object System.Windows.Forms.Panel
+  $dlgFooter.Dock = 'Bottom'
+  $dlgFooter.Height = Px 54
+  $dlgFooter.BackColor = $cSurface
+  $dlgFooter.Add_Paint({
+    param($sender, $e)
+    $pen = New-Object System.Drawing.Pen($cDivider, 1)
+    $e.Graphics.DrawLine($pen, 0, 0, $sender.ClientSize.Width, 0)
+    $pen.Dispose()
+  })
 
   $okBtn = New-Object System.Windows.Forms.Button
   $okBtn.Text = 'OK'
-  $okBtn.Size = New-Object System.Drawing.Size(90, 30)
-  $okBtn.Location = New-Object System.Drawing.Point(286, 410)
+  $okBtn.FlatStyle = 'Flat'
+  $okBtn.BackColor = $cTeal
+  $okBtn.ForeColor = [System.Drawing.Color]::White
+  $okBtn.Font = $fBodyBold
+  $okBtn.FlatAppearance.BorderSize = 0
+  $okBtn.Size = New-Object System.Drawing.Size((Px 96), (Px 32))
+  $okBtn.Location = New-Object System.Drawing.Point((Px 314), (Px 11))
   $cancelDialogBtn = New-Object System.Windows.Forms.Button
   $cancelDialogBtn.Text = 'Cancel'
-  $cancelDialogBtn.Size = New-Object System.Drawing.Size(90, 30)
-  $cancelDialogBtn.Location = New-Object System.Drawing.Point(386, 410)
+  $cancelDialogBtn.FlatStyle = 'Flat'
+  $cancelDialogBtn.BackColor = [System.Drawing.Color]::White
+  $cancelDialogBtn.ForeColor = $cNavy
+  $cancelDialogBtn.FlatAppearance.BorderColor = $cBorder
+  $cancelDialogBtn.FlatAppearance.BorderSize = 1
+  $cancelDialogBtn.Size = New-Object System.Drawing.Size((Px 96), (Px 32))
+  $cancelDialogBtn.Location = New-Object System.Drawing.Point((Px 420), (Px 11))
   $cancelDialogBtn.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+  $dlgFooter.Controls.AddRange(@($okBtn, $cancelDialogBtn))
 
   $syncCommandFields = {
     $rootLabel.Enabled = $commandCheck.Checked
@@ -647,8 +1108,11 @@ function Show-InstanceDialog(
       $hasUser = -not [string]::IsNullOrWhiteSpace($webUserBox.Text)
       $hasPassword = $webPasswordBox.Text.Length -gt 0
       $storedUnderName = Test-Path -LiteralPath (Get-FraktalPlcLoginPath $nameBox.Text.Trim())
-      $keeps = (-not $hasUser) -and (-not $hasPassword) -and
-        ($storedUnderName -or $Instance.PlcLogin)
+      $sameInstance = $nameBox.Text.Trim() -eq $Instance.Name -and
+        $endpointBox.Text.Trim() -eq $Instance.Endpoint
+      $existingLogin = $storedUnderName -or $Instance.PlcLogin
+      $unchangedUser = -not $hasUser -or ($Instance.PlcLogin -and $webUserBox.Text.Trim() -ceq $Instance.PlcLogin.User)
+      $keeps = $sameInstance -and $existingLogin -and $unchangedUser -and -not $hasPassword
       if (-not $keeps -and -not ($hasUser -and $hasPassword)) {
         [System.Windows.Forms.MessageBox]::Show($dialog,
           'Enter the CPU web user and its password (TIA Portal: CPU properties, Web server, User management). The gateway logs in to the CPU web server with it.',
@@ -674,7 +1138,7 @@ function Show-InstanceDialog(
       $roots = ConvertTo-FraktalBrowseRoots $rootBox.Text
       if ($roots.Count -eq 0) {
         [System.Windows.Forms.MessageBox]::Show($dialog,
-          'Enter the published root Unit path this instance may command, e.g. PneumaticPress over ADS or PLC1/MAIN/PneumaticPress over OPC UA — or clear the checkbox to install a read-only viewer.',
+          'Enter the published root Unit path this instance may command, e.g. Cell over ADS or PLC1/MAIN/Cell over OPC UA — or clear the checkbox to install a read-only viewer.',
           'Command scope required', 0, 48)
         return
       }
@@ -695,7 +1159,7 @@ function Show-InstanceDialog(
     $endpointLabel, $endpointBox, $originLabel, $originBox,
     $commandCheck, $rootLabel, $rootBox, $hint,
     $webUserLabel, $webUserBox, $webPasswordLabel, $webPasswordBox,
-    $okBtn, $cancelDialogBtn
+    $dlgFooter
   ))
   $dialog.AcceptButton = $okBtn
   $dialog.CancelButton = $cancelDialogBtn
@@ -747,7 +1211,7 @@ function Update-InstanceList {
       # Visible at a glance: a viewer is a legitimate choice, but it must never
       # be a surprise discovered when the first operator command is refused.
       $item.UseItemStyleForSubItems = $false
-      $item.SubItems[4].ForeColor = [System.Drawing.Color]::DarkOrange
+      $item.SubItems[4].ForeColor = [System.Drawing.Color]::FromArgb(180, 83, 9)
     }
     $instancesList.Items.Add($item) | Out-Null
   }
@@ -760,16 +1224,22 @@ function Update-InstanceList {
   $addButton.Enabled = $instancesList.Items.Count -lt $FraktalMaxInstances
 }
 
+function Update-ComponentCards {
+  $hmiCard.BackColor = if ($hmiCheck.Checked) { $cMintSoft } else { $cSurface }
+  $gwCard.BackColor = if ($gwCheck.Checked) { $cMintSoft } else { $cSurface }
+  $hmiCard.Invalidate()
+  $gwCard.Invalidate()
+}
+
 function Update-RemoteControls {
   $showRemote = $gwCheck.Checked
-  $remoteCheck.Visible = $showRemote
+  $remoteCard.Visible = $showRemote
   $remoteFields = @(
-    $accountLabel, $userLabel, $userBox,
+    $userLabel, $userBox,
     $passwordLabel, $passwordBox, $confirmLabel, $confirmBox,
     $firewallCheck, $trustCurrentUserCheck, $trustNotice
   )
   foreach ($control in $remoteFields) {
-    $control.Visible = $showRemote
     $control.Enabled = $showRemote -and $remoteCheck.Checked
   }
 }
@@ -784,37 +1254,43 @@ function Update-EndpointControls {
   }
 
   $showHmiEndpoint = $hmiCheck.Checked -or $shareEndpoint
-  foreach ($control in @($hmiEpLabel, $hmiEpBox, $adsDetectionLabel)) {
-    $control.Visible = $showHmiEndpoint
-  }
-  $sameEndpointCheck.Visible = $gwCheck.Checked
-  foreach ($control in @($instancesLabel, $instancesList, $addButton, $editButton, $removeButton)) {
-    $control.Visible = $gwCheck.Checked
+  $hmiEpCard.Visible = $showHmiEndpoint
+  $gwEpCard.Visible = $gwCheck.Checked
+  if ($gwEpCard.Visible) {
+    $gwTop = if ($hmiEpCard.Visible) { Px 116 } else { Px 2 }
+    $gwEpCard.Location = New-Object System.Drawing.Point(0, $gwTop)
+    $remoteCard.Location = New-Object System.Drawing.Point(0, ($gwTop + (Px 202)))
   }
 }
 
 function Show-Page([int]$Index) {
   for ($i = 0; $i -lt $pages.Count; $i++) { $pages[$i].Visible = ($i -eq $Index) }
   $script:pageIndex = $Index
-  $backBtn.Visible = ($Index -gt 0 -and $Index -lt 2)
+  $step1Lbl.ForeColor = if ($Index -eq 0) { $cMint } else { $cHeaderSub }
+  $step2Lbl.ForeColor = if ($Index -eq 1) { $cMint } elseif ($Index -gt 1) { $cHeaderSub } else { $cHeaderDim }
+  $step3Lbl.ForeColor = if ($Index -eq 2) { $cMint } else { $cHeaderDim }
+  $backBtn.Visible = ($Index -eq 1)
+  $cancelBtn.Visible = ($Index -lt 2)
   if ($Index -eq 0) {
+    $headerSubtitle.Text = "Choose components to install for $env:USERNAME"
     $nextBtn.Text = 'Next'
     $nextBtn.Enabled = ($hmiCheck.Checked -or $gwCheck.Checked)
   } elseif ($Index -eq 1) {
+    $headerSubtitle.Text = 'Configure PLC endpoints and browser access'
     Update-InstanceList
     Update-EndpointControls
     Update-RemoteControls
     $nextBtn.Text = 'Install'
     $nextBtn.Enabled = $true
   } else {
-    $backBtn.Visible = $false
+    $headerSubtitle.Text = "Installing for $env:USERNAME"
     $nextBtn.Text = 'Finish'
     $nextBtn.Enabled = $false
-    $cancelBtn.Text = 'Close'
   }
 }
 
 function Update-ComponentsNext {
+  Update-ComponentCards
   if ($script:pageIndex -eq 0) {
     $nextBtn.Enabled = ($hmiCheck.Checked -or $gwCheck.Checked)
   }
@@ -876,6 +1352,12 @@ $removeButton.Add_Click({
 
 $instancesList.Add_DoubleClick({ $editButton.PerformClick() })
 
+$openWebBtn.Add_Click({
+  if ($script:firstWebUrl) {
+    Start-Process $script:firstWebUrl | Out-Null
+  }
+})
+
 $backBtn.Add_Click({
   if ($script:pageIndex -eq 1) { Show-Page 0 }
 })
@@ -900,6 +1382,15 @@ $nextBtn.Add_Click({
     }
     if ($gwCheck.Checked) {
       $problem = Get-FraktalInstanceSetError $script:instances
+      if (-not $problem) {
+        foreach ($instance in $script:instances) {
+          if ((Test-FraktalS7WebEndpoint $instance.Endpoint) -and -not $instance.PlcLogin -and
+              -not (Test-Path -LiteralPath (Get-FraktalPlcLoginPath $instance.Name) -PathType Leaf)) {
+            $problem = "Set the CPU web login for '$($instance.Name)' using Edit Instance."
+            break
+          }
+        }
+      }
       if ($problem) {
         [System.Windows.Forms.MessageBox]::Show($form, $problem,
           'Gateway instances', 0, 48)
@@ -954,6 +1445,17 @@ $nextBtn.Add_Click({
     $selected = @()
     if ($hmiCheck.Checked) { $selected += 'HMI' }
     if ($gwCheck.Checked) { $selected += 'Gateway' }
+    $script:installedComponents = $selected
+    $script:firstWebUrl = if ($gwCheck.Checked -and $script:instances.Count -gt 0) {
+      "http://127.0.0.1:$($script:instances[0].Port)/"
+    } else {
+      ''
+    }
+    $finishActionsPanel.Visible = $false
+    $progressBar.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee
+    $progressStatusLabel.Text = 'Installing selected components...'
+    $progressStatusLabel.ForeColor = $cNavy
+    $progressDetailLabel.Text = 'Copying binaries and registering shortcuts for the current Windows user.'
     Show-Page 2
     $form.Refresh()
     if ($gwCheck.Checked -and
@@ -983,16 +1485,44 @@ $nextBtn.Add_Click({
       $passwordBox.Clear()
       $confirmBox.Clear()
     }
+    $progressBar.Style = [System.Windows.Forms.ProgressBarStyle]::Continuous
+    $progressBar.Minimum = 0
+    $progressBar.Maximum = 100
+    $progressBar.Value = if ($script:installOk) { 100 } else { 0 }
+    if ($script:installOk) {
+      $headerSubtitle.Text = 'Installation complete'
+      $progressStatusLabel.Text = 'Installation complete'
+      $progressStatusLabel.ForeColor = $cTeal
+      $progressDetailLabel.Text = 'Selected components were installed cleanly for the current Windows user.'
+      $showLaunchHmi = ($selected -contains 'HMI')
+      $showOpenWeb = ($selected -contains 'Gateway') -and [bool]$script:firstWebUrl
+      $finishActionsPanel.Visible = $showLaunchHmi -or $showOpenWeb
+      $launchHmiCheck.Visible = $showLaunchHmi
+      $launchHmiCheck.Checked = $showLaunchHmi
+      $openWebBtn.Visible = $showOpenWeb
+    } else {
+      $headerSubtitle.Text = 'Installation finished with errors'
+      $progressStatusLabel.Text = 'Installation finished with errors'
+      $progressStatusLabel.ForeColor = $cDanger
+      $progressDetailLabel.Text = 'Inspect the setup log below for the step that failed.'
+    }
     $nextBtn.Enabled = $true
     return
   }
-  if ($script:pageIndex -eq 2) { $form.Close() }
+  if ($script:pageIndex -eq 2) {
+    if ($script:installOk -and $launchHmiCheck.Visible -and $launchHmiCheck.Checked) {
+      $hmiDir = Join-Path $env:LOCALAPPDATA 'Programs\Fraktal HMI'
+      $hmiExe = Join-Path $hmiDir 'fraktal_hmi.exe'
+      if (Test-Path -LiteralPath $hmiExe) {
+        Start-Process -FilePath $hmiExe -WorkingDirectory $hmiDir | Out-Null
+      }
+    }
+    $form.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $form.Close()
+  }
 })
 
-$cancelBtn.Add_Click({
-  if ($script:pageIndex -eq 2) { $form.DialogResult = [System.Windows.Forms.DialogResult]::OK; $form.Close() }
-  else { $form.Close() }
-})
+$cancelBtn.Add_Click({ $form.Close() })
 
 $form.Add_Load({ Show-Page 0 })
 [void]$form.ShowDialog()

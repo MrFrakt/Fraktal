@@ -73,8 +73,7 @@ METHOD PROTECTED _M_Open : BOOL]]></Declaration>
       <Method Name="_M_Close" Id="{84b9390e-2c0d-4cca-baf0-04917f53c2bc}">
         <Declaration><![CDATA[METHOD PROTECTED _M_Close : BOOL]]></Declaration>
         <Implementation>
-          <ST><![CDATA[_busy := FALSE;
-_tMove(IN := FALSE);
+          <ST><![CDATA[_M_StopMotion();
 _M_Close := TRUE;]]></ST>
         </Implementation>
       </Method>
@@ -110,16 +109,14 @@ METHOD Cyclic : BOOL]]></Declaration>
 IF Inject = E_RobotSimFault.PROTECTIVE_STOP THEN
     _protStop := TRUE;
     IF _busy THEN
-        _busy := FALSE;
-        _tMove(IN := FALSE);
+        _M_StopMotion();
     END_IF
 END_IF
 
 IF NOT Linked THEN
     // The arm is not commanded from here while the link is down; motion stops
     // rather than silently completing behind a dropped connection.
-    _busy := FALSE;
-    _tMove(IN := FALSE);
+    _M_StopMotion();
     RETURN;
 END_IF
 
@@ -197,6 +194,20 @@ _M_Refuse := FALSE;]]></ST>
           <ST><![CDATA[_res.ReasonCode  := E_Reason.NONE;
 _res.Description := '';
 _M_Accept := TRUE;]]></ST>
+        </Implementation>
+      </Method>
+      <Method Name="_M_StopMotion" Id="{5e0c7d42-8b1f-4a63-9d27-3f6a1c84b9e5}">
+        <Declaration><![CDATA[// Every way a motion ends short of its target: abort, power off, protective stop,
+// link loss. A homing move that did not finish established no reference, a routine
+// that did not finish passed nothing, and a hold that ended retains no path.
+METHOD PRIVATE _M_StopMotion : BOOL]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[_busy    := FALSE;
+_held    := FALSE;
+_homing  := FALSE;
+_routine := 0;
+_tMove(IN := FALSE);
+_M_StopMotion := TRUE;]]></ST>
         </Implementation>
       </Method>
       <Method Name="_M_CanCommand" Id="{6b32204b-c8ca-4d95-81bd-f319fef28be2}">
@@ -293,8 +304,7 @@ PowerOn := _M_Accept();]]></ST>
     RETURN;
 END_IF
 _powered := FALSE;
-_busy    := FALSE;
-_tMove(IN := FALSE);
+_M_StopMotion();
 PowerOff := _M_Accept();]]></ST>
         </Implementation>
       </Method>
@@ -438,10 +448,7 @@ Resume := _M_Accept();]]></ST>
       <Method Name="Abort" Id="{0854a998-f800-460e-8c63-8d16ec7e567d}">
         <Declaration><![CDATA[METHOD Abort : BOOL]]></Declaration>
         <Implementation>
-          <ST><![CDATA[_busy := FALSE;
-_held := FALSE;
-_routine := 0;                       // an aborted routine passed nothing
-_tMove(IN := FALSE);
+          <ST><![CDATA[_M_StopMotion();                     // an aborted routine passed nothing
 Abort := _M_Accept();]]></ST>
         </Implementation>
       </Method>
@@ -550,7 +557,9 @@ VAR_INPUT
     Dir  : INT;
 END_VAR]]></Declaration>
         <Implementation>
-          <ST><![CDATA[IF NOT _M_CanCommand() THEN
+          <ST><![CDATA[// A held move is the one busy state a jog may leave: jogging abandons the
+// retained path (Resumable goes FALSE), it does not wait for it.
+IF NOT _M_CanCommand() AND NOT (_busy AND _held AND Linked AND NOT _protStop) THEN
     Jog := FALSE;
     RETURN;
 END_IF
@@ -563,6 +572,9 @@ IF (Axis < 1) OR (Dir = 0) THEN
     RETURN;
 END_IF
 // Jogging leaves the retained path - which is why Resumable goes false.
+IF _held THEN
+    _M_StopMotion();
+END_IF
 _pose.X := _pose.X + DINT_TO_LREAL(Dir) * 10.0;
 Jog := _M_Accept();]]></ST>
         </Implementation>

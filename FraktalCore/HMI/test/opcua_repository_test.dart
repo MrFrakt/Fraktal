@@ -406,6 +406,29 @@ void main() {
         isNot('std.release.transportUnavailable'));
   });
 
+  test('a gateway write-scope refusal is named, never a stale PLC reason',
+      () async {
+    final client = _ScopeRefusingClient();
+    final repository = await OpcUaRepository.connectWithClient(
+      client,
+      refreshInterval: const Duration(days: 1),
+    );
+    addTearDown(repository.dispose);
+    // A request the PLC answers and refuses reports the PLC's reason ...
+    expect(
+        (await repository.releaseReportStart('PneumaticPress'))
+            .reasons
+            .single
+            .description,
+        'project.mailbox.refused.no_release_reports');
+    // ... and the next one, refused by a read-only gateway before the PLC
+    // sees it, says so instead of repeating that reason or blaming the link.
+    client.scopeRefuses = true;
+    final report = await repository.releaseReportStart('PneumaticPress');
+    expect(report.released, isFalse);
+    expect(report.reasons.single.description, 'std.release.gatewayReadOnly');
+  });
+
   test('release query maps the complete native OPC UA reason report', () async {
     final client = _ReleaseClient();
     final repository = await OpcUaRepository.connectWithClient(
@@ -451,6 +474,37 @@ void main() {
       expect(client.requestedPages, [0, 1, 0, 1]);
     });
   }
+
+  test('a Start right after an operator reset sees the cleared block',
+      () async {
+    // Review plan G2.1 (L-HMI-2). The PLC acknowledges the reset before any
+    // snapshot shows the closed alarm, and the refresh that follows the request
+    // coalesces into one that sampled the station before the reset. The Run
+    // button must not stay amber on that sample until the next poll.
+    final client = _ResetClient();
+    final repository = await OpcUaRepository.connectWithClient(client,
+        refreshInterval: const Duration(days: 1));
+    addTearDown(repository.dispose);
+    final blocking = <bool>[];
+    final subscription = repository.forest().listen((forest) {
+      if (forest.isNotEmpty) blocking.add(forest.first.blocking);
+    });
+    addTearDown(subscription.cancel);
+
+    // A refresh samples the faulted station and is still on the wire.
+    client.holdSnapshots();
+    repository.setModuleDetailActive('PneumaticPress', true);
+    await client.snapshotHeld.future.timeout(const Duration(seconds: 1));
+
+    expect(await repository.operatorReset('PneumaticPress'), isTrue);
+    expect(client.reset, isTrue);
+    client.releaseSnapshots();
+
+    await client.freshSample.future.timeout(const Duration(seconds: 1));
+    await Future<void>.delayed(Duration.zero);
+    expect(blocking.last, isFalse,
+        reason: 'the cleared block must show without waiting a poll period');
+  });
 
   test('a nested Unit revision still refetches the owning manifest', () async {
     final client = _RecordRevisionClient(true, includeChild: true);
@@ -1247,6 +1301,21 @@ class _RefusingReleaseClient implements OpcUaSessionClient {
   Future<void> close() async {}
 }
 
+/// A read-only gateway: its write-root scope refuses with code `writeScope`.
+class _ScopeRefusingClient extends _RefusingReleaseClient {
+  var scopeRefuses = false;
+
+  @override
+  Future<bool> write(String path, OpcUaWriteType type, Object value) {
+    if (scopeRefuses) {
+      throw const OpcUaRemoteException(
+          'A write path is outside the allowed HmiRequest scope.',
+          code: 'writeScope');
+    }
+    return super.write(path, type, value);
+  }
+}
+
 class _RefusingSetClient extends _RefusingReleaseClient
     implements OpcUaBulkReadClient {
   @override
@@ -1379,4 +1448,78 @@ class _ExportClient extends _ReleaseClient implements OpcUaBulkReadClient {
                 : values[path]
     };
   }
+}
+
+/// A Unit with a blocking alarm that an operator reset closes. A held
+/// snapshot keeps the values it sampled when it started, like a slow read on
+/// the wire.
+class _ResetClient implements OpcUaSessionClient, OpcUaBulkReadClient {
+  static const base = 'PLC1/MAIN/PneumaticPress';
+  final snapshotHeld = Completer<void>();
+  final freshSample = Completer<void>();
+  Completer<void>? _gate;
+  var reset = false;
+  var sequence = 0;
+  final Map<String, Object> writes = {};
+
+  void holdSnapshots() => _gate = Completer<void>();
+  void releaseSnapshots() => _gate?.complete();
+
+  Map<String, Object?> _values() => {
+        '$base/Status/Name': 'PneumaticPress',
+        '$base/Status/ModuleType': ModuleType.unit.index,
+        '$base/Status/State': ExecState.ready.index,
+        '$base/ModeActivePublished': UnitMode.auto.index,
+        '$base/SupportedModesPublished': [true, true, true, true],
+        '$base/AlarmLog/Blocking': !reset,
+        '$base/HmiResponse/AckSequence': sequence,
+        '$base/HmiResponse/Accepted': sequence != 0,
+        '$base/HmiResponse/Diagnostic': '',
+      };
+
+  @override
+  Future<Map<String, Object?>> snapshot() async {
+    final values = _values();
+    final gate = _gate;
+    if (gate != null && !gate.isCompleted) {
+      if (!snapshotHeld.isCompleted) snapshotHeld.complete();
+      await gate.future;
+    }
+    if (values['$base/AlarmLog/Blocking'] == false &&
+        !freshSample.isCompleted) {
+      freshSample.complete();
+    }
+    return {
+      'protocol': 'fraktal.opcua.snapshot.v1',
+      'nodeCount': values.length,
+      'truncated': false,
+      'rootChildren': ['4:PLC1(Object)'],
+      'namespaces': [
+        'http://opcfoundation.org/UA/',
+        'urn:BeckhoffAutomation:Ua:PLC1',
+      ],
+      'values': values,
+    };
+  }
+
+  @override
+  Future<Map<String, Object?>> readValues(List<String> paths) async {
+    final values = _values();
+    return {for (final path in paths) path: values[path]};
+  }
+
+  @override
+  Future<bool> write(String path, OpcUaWriteType type, Object value) async {
+    writes[path] = value;
+    if (path.endsWith('/HmiRequest/Sequence')) {
+      final kind =
+          (writes[path.replaceFirst('/Sequence', '/Kind')] as num).toInt();
+      if (kind == 9) reset = true; // E_HmiRequestKind operatorReset
+      sequence = (value as num).toInt();
+    }
+    return true;
+  }
+
+  @override
+  Future<void> close() async {}
 }

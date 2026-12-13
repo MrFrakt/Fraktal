@@ -43,8 +43,17 @@ class TreeMenu extends StatelessWidget {
             // Render from the width actually available so the expanded header
             // and indented rows are never laid out inside the 64 px rail.
             final compact = constraints.maxWidth < 180;
+            final surface = Theme.of(context).colorScheme.surfaceContainerLow;
+            // An on-screen keyboard can leave the tree less height than its
+            // header row. Show the bare surface until the keyboard closes
+            // rather than overflow it.
+            final headerHeight =
+                math.max(48.0, ControlScaleScope.of(context).touchTarget) + 1;
+            if (constraints.maxHeight < headerHeight) {
+              return Material(color: surface);
+            }
             return Material(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              color: surface,
               child: Column(
                 children: [
                   _header(context, compact),
@@ -106,7 +115,7 @@ class TreeMenu extends StatelessWidget {
     final own = n.ownSeverity; // the source itself -> strongest render
     final selected = app.selectedPath == n.path;
     final hasKids = n.children.isNotEmpty;
-    final open = app.expanded.contains(n.path) || depth == 0;
+    final open = app.isExpanded(n.path);
     final cs = Theme.of(context).colorScheme;
     final chrome = FraktalChromeTheme.of(context);
     final tintColor = sev == null ? null : severityColor(context, sev);

@@ -1,3 +1,4 @@
+import os
 import unittest
 from pathlib import Path
 
@@ -23,6 +24,16 @@ from tools.check_consistency import (
 
 PLC_ROOT = Path("FraktalCore/PLC/TwinCAT")
 
+# The free-edition export runs this suite with FRAKTAL_CHECK_PROFILE=public. It
+# carries no Allen-Bradley binding and no internal press bench, so the tests
+# that need them are skipped there BY NAME. In the private home (the default
+# "full" profile) they run, and a missing input fails them - never a skip.
+PUBLIC_PROFILE = os.environ.get("FRAKTAL_CHECK_PROFILE", "full") == "public"
+needs_private_home = unittest.skipIf(
+    PUBLIC_PROFILE, "needs private-home inputs (AB binding or internal press bench)")
+# Tests that run a check against the real tree run it in the active profile.
+ACTIVE_PROFILE = "public" if PUBLIC_PROFILE else "full"
+
 
 class LocalizationTests(unittest.TestCase):
     """A key with no catalogue entry renders on the HMI as the raw key."""
@@ -45,12 +56,12 @@ class LocalizationTests(unittest.TestCase):
     def test_findings_are_warnings_so_the_gate_stays_usable(self):
         # The catalogue has a real backlog. A check that turns the gate red on
         # the day it lands teaches everyone to skip the gate.
-        findings, _ = check_localization(PLC_ROOT)
+        findings, _ = check_localization(PLC_ROOT, ACTIVE_PROFILE)
         self.assertTrue(all(f.severity == "warning" for f in findings),
                         "localization findings must not fail the run yet")
 
     def test_emit_produces_pasteable_dart_for_every_missing_key(self):
-        _, missing = check_localization(PLC_ROOT)
+        _, missing = check_localization(PLC_ROOT, ACTIVE_PROFILE)
         stubs = emit_stubs(missing)
         for key in missing:
             self.assertIn(f"'{key}': 'TODO',", stubs)
@@ -63,7 +74,7 @@ class InventoryTests(unittest.TestCase):
     def test_the_shipped_inventory_is_consistent(self):
         # This is the check that would have caught 84/26 drifting from 94/29
         # while two of the three new suites did not even compile.
-        errors = [f for f in check_inventory(PLC_ROOT) if f.severity == "error"]
+        errors = [f for f in check_inventory(PLC_ROOT, ACTIVE_PROFILE) if f.severity == "error"]
         self.assertEqual(errors, [], "\n".join(str(f) for f in errors))
 
     def test_an_unregistered_suite_is_an_error(self):
@@ -76,7 +87,7 @@ class InventoryTests(unittest.TestCase):
             check_consistency._sources = lambda root: [fake]
             check_consistency._read = lambda path: (
                 "EXTENDS TcUnit.FB_TestSuite\nTEST('a');\nTEST('b');")
-            findings = check_inventory(PLC_ROOT)
+            findings = check_inventory(PLC_ROOT, ACTIVE_PROFILE)
         finally:
             check_consistency._sources = original
             check_consistency._read = lambda path: path.read_text(
@@ -88,7 +99,7 @@ class ParityTests(unittest.TestCase):
     """A chain carried in two languages is the same chain in both."""
 
     def test_the_shipped_renditions_agree(self):
-        errors = [f for f in check_parity(PLC_ROOT) if f.severity == "error"]
+        errors = [f for f in check_parity(PLC_ROOT, ACTIVE_PROFILE) if f.severity == "error"]
         self.assertEqual(errors, [], "\n".join(str(f) for f in errors))
 
     def test_st_chain_reads_labels_and_advance_targets(self):
@@ -101,6 +112,7 @@ ELSE
 """
         self.assertEqual(_st_chain(source), {0: {100}, 100: {200, 185}})
 
+    @needs_private_home
     def test_parity_compares_the_real_ladder_against_its_real_twin(self):
         # Not a fixture: the point of the check is that it reads the artifacts.
         ladder = (PLC_ROOT / "Examples/PressDemo/Fraktal_Press_Demo/01_PneumaticPress"
@@ -109,7 +121,7 @@ ELSE
         self.assertTrue(ladder.is_file() and twin.is_file())
         import xml.etree.ElementTree as ET
 
-        from ld_rung_gen import split_networks
+        from ld_dump import split_networks
         st = _st_chain(twin.read_text(encoding="utf-8-sig"))
         ld = _ld_chain(ladder.read_text(encoding="utf-8-sig"), split_networks, ET)
         self.assertEqual(sorted(st), sorted(ld))
@@ -152,6 +164,7 @@ ELSE
         self.assertEqual(_st_step_writes(source, roots),
                          {190: {"_door.Execute", "_startLatched"}})
 
+    @needs_private_home
     def test_the_dropped_effect_that_shipped_is_now_an_error(self):
         # Rebuild the exact regression: the ladder rung for step 190 without its
         # `_startLatched` reset coil, against the real ST twin.
@@ -159,7 +172,7 @@ ELSE
 
         from tools.check_consistency import _ld_step_writes
         from ld_dump import _value
-        from ld_rung_gen import split_networks
+        from ld_dump import split_networks
 
         ladder = (PLC_ROOT / "Examples/PressDemo/Fraktal_Press_Demo/01_PneumaticPress"
                   / "Sequences/FB_LD_PressDemoAuto.TcPOU")
@@ -171,6 +184,95 @@ ELSE
         # clears in other steps have no ladder counterpart to find and must not
         # be reported. `_outCmd` is written by exactly such a coil.
         self.assertIn("_outCmd", continuous)
+
+
+class GeneratedTests(unittest.TestCase):
+    def test_the_committed_pages_are_current(self):
+        from tools.check_consistency import check_generated
+        self.assertEqual([], check_generated(Path("."), "full"))
+        self.assertEqual([], check_generated(Path("."), "public"))
+
+    def test_a_function_block_without_availability_is_reported(self):
+        from tools import module_catalog
+        items = module_catalog.modules()
+        availability = {"types": {i["name"]: {"tia": "no", "ab": "no"} for i in items[1:]}}
+        availability["types"]["FB_NotInTheLibrary"] = {"tia": "yes", "ab": "maybe"}
+        problems = module_catalog.problems(items, availability)
+        self.assertIn(f"{items[0]['name']}: no brand availability in compatibility.json modules.types", problems)
+        self.assertIn("FB_NotInTheLibrary: listed in compatibility.json modules.types but not a library function block", problems)
+        self.assertIn("FB_NotInTheLibrary: bad ab status 'maybe'", problems)
+
+    def test_a_stale_catalog_is_an_error(self):
+        from tools import check_consistency, module_catalog
+        original = module_catalog.render
+        module_catalog.render = lambda items, availability: original(items, availability) + "drift\n"
+        try:
+            findings = check_consistency.check_generated(Path("."), "full")
+        finally:
+            module_catalog.render = original
+        self.assertTrue(any(f.check == "generated" and "module_catalog.py" in f.message for f in findings))
+
+
+class ContractCoverageTests(unittest.TestCase):
+    def test_every_contract_section_is_explained_by_a_guide(self):
+        from tools.check_consistency import check_contract_coverage
+        self.assertEqual([], [str(f) for f in check_contract_coverage(Path("."), "full")])
+        self.assertEqual([], [str(f) for f in check_contract_coverage(Path("."), "public")])
+
+    def test_anchors_match_the_github_slugger(self):
+        from tools.check_consistency import _heading_slug
+        self.assertEqual("write-surface-deliberately-narrow-14",
+                         _heading_slug("Write surface (deliberately narrow, §14)"))
+        self.assertEqual("tree--theming-client-behaviour",
+                         _heading_slug("Tree & theming (client behaviour)"))
+        self.assertEqual("access-levels-77--how-the-flutter-client-behaves",
+                         _heading_slug("Access levels (§7.7) — how the Flutter client behaves"))
+        self.assertEqual("curve-record-modules-st_curverecord",
+                         _heading_slug("Curve record (Modules `ST_CurveRecord`)"))
+        self.assertEqual("connect-the-generic-hmi",
+                         _heading_slug("Connect the [generic HMI](HMI.md)"))
+
+    def test_an_unlinked_section_and_a_broken_anchor_are_errors(self):
+        import tempfile
+        import tools.check_consistency as cc
+        contract = cc.HMI_CONTRACT.resolve().as_posix()
+        with tempfile.TemporaryDirectory() as guides:
+            Path(guides, "ONE.md").write_text(
+                f"See [discovery]({contract}#discovery) and [gone]({contract}#no-such-section)"
+                " and [missing](NOT_A_FILE.md).\n", encoding="utf-8")
+            original = cc.HMI_GUIDES
+            cc.HMI_GUIDES = Path(guides)
+            try:
+                findings = cc.check_contract_coverage(Path("."), "full")
+            finally:
+                cc.HMI_GUIDES = original
+        messages = [f.where + " " + f.message for f in findings]
+        self.assertTrue(all(f.severity == "error" for f in findings))
+        self.assertTrue(any("no-such-section" in m and "no such heading" in m for m in messages))
+        self.assertTrue(any("NOT_A_FILE.md" in m and "not a file" in m for m in messages))
+        self.assertTrue(any(m.endswith("links this section; explain the task it serves in the guide that owns it")
+                            and "#sequence-flow-chart-313" in m for m in messages))
+        self.assertFalse(any("#discovery " in m for m in messages))
+        self.assertFalse(any("#known-deferred-tracked" in m for m in messages))
+
+    def test_station_guide_links_are_checked_but_do_not_count_as_coverage(self):
+        import tempfile
+        import tools.check_consistency as cc
+        contract = cc.HMI_CONTRACT.resolve().as_posix()
+        with tempfile.TemporaryDirectory() as station, tempfile.TemporaryDirectory() as hmi:
+            Path(station, "SEQUENCES.md").write_text(
+                f"[flow chart]({contract}#sequence-flow-chart-313) and [gone]({contract}#gone).\n",
+                encoding="utf-8")
+            originals = cc.LINKED_GUIDES, cc.HMI_GUIDES
+            cc.LINKED_GUIDES, cc.HMI_GUIDES = (Path(station),), Path(hmi)
+            try:
+                findings = cc.check_contract_coverage(Path("."), "full")
+            finally:
+                cc.LINKED_GUIDES, cc.HMI_GUIDES = originals
+        messages = [f.where + " " + f.message for f in findings]
+        self.assertTrue(any("SEQUENCES.md" in m and "#gone" in m for m in messages))
+        # linked only from a station guide: still reported as not covered by the HMI manual
+        self.assertTrue(any("#sequence-flow-chart-313 no guide" in m for m in messages))
 
 
 class CommandLineTests(unittest.TestCase):
@@ -208,6 +310,7 @@ class CommandLineTests(unittest.TestCase):
 
 
 
+@needs_private_home
 class AbLocalizationTests(unittest.TestCase):
     """The AB station's operator text, which this gate used not to see at all.
 
@@ -254,6 +357,7 @@ class AbLocalizationTests(unittest.TestCase):
             self.assertIn(key, keys)
 
 
+@needs_private_home
 class AbStationSelectionTests(unittest.TestCase):
     """FRAKTAL_AB_DECLARATION selects whose KEYS are checked - a new station's,
     before it ships - and never the binding's read surface."""
@@ -372,6 +476,7 @@ class ReadSurfaceTests(unittest.TestCase):
         self.assertIsNotNone(_absent_reason("Safety/Devices[*]/Name"))
         self.assertIsNone(_absent_reason("GoodCount"))
 
+    @needs_private_home
     def test_a_dropped_publication_is_caught_by_name(self):
         import tools.check_consistency as cc
         published = cc._ab_published()
@@ -384,6 +489,7 @@ class ReadSurfaceTests(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertIn("SupportedModesPublished", findings[0].message)
 
+    @needs_private_home
     def test_background_login_flag_is_consumed_by_repository(self):
         import tools.check_consistency as cc
         published = cc._ab_published()
@@ -396,6 +502,7 @@ class ReadSurfaceTests(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertIn("Access/LoginBusy", findings[0].message)
 
+    @needs_private_home
     def test_a_host_publication_the_projection_dropped_is_stale(self):
         """AB_PUBLISHED_FOR_HOSTS excuses an unread path only while it is
         published; dropped, the excuse is reported, not kept."""
@@ -425,6 +532,7 @@ class ReadSurfaceTests(unittest.TestCase):
         self.assertTrue(findings)
         self.assertIn("nothing was compared", findings[0].message)
 
+    @needs_private_home
     def test_a_fieldbus_absence_is_judged_against_the_fieldbus_surface(self):
         """A 'Topology/...' entry is read through the fieldbus root, so the
         staleness check must look there too - and a publication there makes
@@ -443,6 +551,7 @@ class ReadSurfaceTests(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertIn("the reason is stale", findings[0].message)
 
+    @needs_private_home
     def test_the_tree_agrees_today(self):
         self.assertEqual([str(f) for f in check_read_surface(Path("."))], [])
 
@@ -451,6 +560,76 @@ class FindingTests(unittest.TestCase):
     def test_severity_is_visible_at_a_glance(self):
         self.assertTrue(str(Finding("x", "error", "f", "m")).startswith("ERROR"))
         self.assertTrue(str(Finding("x", "warning", "f", "m")).startswith("warn"))
+
+
+class ProfileTests(unittest.TestCase):
+    """The public profile skips by name and says so; full requires its inputs."""
+
+    def test_public_profile_skips_the_read_surface(self):
+        self.assertEqual(check_read_surface(PLC_ROOT, "public"), [])
+
+    def test_public_profile_does_not_grade_ci_counts(self):
+        import tools.check_consistency as cc
+        calls = []
+        original = cc._check_ci_counts
+        cc._check_ci_counts = lambda *args: calls.append(args) or []
+        try:
+            check_inventory(PLC_ROOT, "public")
+            self.assertEqual(calls, [])
+            check_inventory(PLC_ROOT, "full")
+            self.assertTrue(calls, "the full profile grades the ci.yml counts")
+        finally:
+            cc._check_ci_counts = original
+
+    def _localization_without_ab(self, profile):
+        import tools.check_consistency as cc
+        original = cc.AB_TOOLS
+        cc.AB_TOOLS = Path("no/such/allen-bradley/tools")
+        try:
+            findings, _ = check_localization(PLC_ROOT, profile)
+        finally:
+            cc.AB_TOOLS = original
+        return [f for f in findings if "station declaration is missing" in f.message]
+
+    def test_full_profile_requires_the_ab_station(self):
+        missing = self._localization_without_ab("full")
+        self.assertEqual([f.severity for f in missing], ["error"])
+
+    def test_public_profile_does_not_require_the_ab_station(self):
+        self.assertEqual(self._localization_without_ab("public"), [])
+
+    def test_cli_announces_every_public_skip(self):
+        import contextlib
+        import io
+        import tools.check_consistency as cc
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cc.main(["check_consistency.py", "inventory", "readsurface", "--profile", "public"])
+        text = out.getvalue()
+        self.assertIn("skip  [inventory] public profile", text)
+        self.assertIn("skip  [readsurface] public profile", text)
+        self.assertIn("(profile: public)", text)
+
+    def test_the_environment_sets_the_default_and_unknown_profiles_are_rejected(self):
+        import contextlib
+        import io
+        import tools.check_consistency as cc
+        saved = os.environ.get("FRAKTAL_CHECK_PROFILE")
+        try:
+            os.environ.pop("FRAKTAL_CHECK_PROFILE", None)
+            self.assertEqual(cc.build_parser().parse_args([]).profile, "full")
+            os.environ["FRAKTAL_CHECK_PROFILE"] = "public"
+            self.assertEqual(cc.build_parser().parse_args([]).profile, "public")
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                cc.build_parser().parse_args(["--profile", "partial"])
+            os.environ["FRAKTAL_CHECK_PROFILE"] = "partial"
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                cc.main(["check_consistency.py", "inventory"])
+        finally:
+            if saved is None:
+                os.environ.pop("FRAKTAL_CHECK_PROFILE", None)
+            else:
+                os.environ["FRAKTAL_CHECK_PROFILE"] = saved
 
 
 if __name__ == "__main__":

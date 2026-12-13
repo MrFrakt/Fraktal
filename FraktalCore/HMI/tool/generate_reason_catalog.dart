@@ -7,17 +7,14 @@ final _reasonPattern = RegExp(
 );
 
 const _priorityOrdinal = <String, int>{'LOW': 0, 'MED': 1, 'HIGH': 2};
-const _categoryOrdinal = <String, int>{
-  'PROCESS': 0,
-  'SAFETY': 1,
-  'SYSTEM': 2,
-};
+const _categoryOrdinal = <String, int>{'PROCESS': 0, 'SAFETY': 1, 'SYSTEM': 2};
 
 Future<void> main(List<String> arguments) async {
   final checkOnly = arguments.contains('--check');
   if (arguments.any((argument) => argument != '--check')) {
-    stderr
-        .writeln('Usage: dart run tool/generate_reason_catalog.dart [--check]');
+    stderr.writeln(
+      'Usage: dart run tool/generate_reason_catalog.dart [--check]',
+    );
     exitCode = 64;
     return;
   }
@@ -25,16 +22,27 @@ Future<void> main(List<String> arguments) async {
   final hmiRoot = File.fromUri(Platform.script).parent.parent;
   final repositoryRoot = hmiRoot.parent.parent;
   final sources = <File>[
-    File('${hmiRoot.path}/../PLC/TwinCAT/Framework/Fraktal_Core/'
-        'DUTs/E_Reason.TcDUT'),
-    File('${hmiRoot.path}/../PLC/TwinCAT/Framework/Fraktal_Core/'
-        'Params/PL_TcpDevReasons.TcGVL'),
-    File('${hmiRoot.path}/../PLC/TwinCAT/Framework/Fraktal_Modules/'
-        'Params/PL_ModuleReasons.TcGVL'),
+    File(
+      '${hmiRoot.path}/../PLC/TwinCAT/Framework/Fraktal_Core/'
+      'DUTs/E_Reason.TcDUT',
+    ),
+    File(
+      '${hmiRoot.path}/../PLC/TwinCAT/Framework/Fraktal_Core/'
+      'Params/PL_TcpDevReasons.TcGVL',
+    ),
+    File(
+      '${hmiRoot.path}/../PLC/TwinCAT/Framework/Fraktal_Modules/'
+      'Params/PL_ModuleReasons.TcGVL',
+    ),
   ];
-  final metadataFile =
-      File('${repositoryRoot.path}/Specification/reason_rationalization.json');
+  final metadataFile = File(
+    '${repositoryRoot.path}/Specification/reason_rationalization.json',
+  );
   final metadata = await _readMetadata(metadataFile);
+  final philosophy =
+      (jsonDecode(await metadataFile.readAsString())
+              as Map<String, dynamic>)['philosophy']
+          as Map<String, dynamic>;
   final reasons = <_Reason>[];
   final codes = <int>{};
   final symbols = <String>{};
@@ -43,6 +51,8 @@ Future<void> main(List<String> arguments) async {
       throw StateError('Reason source is missing: ${source.path}');
     }
     final text = await source.readAsString();
+    final declaredIn = source.uri.pathSegments.last.split('.').first;
+    final bands = _bandsOf(text);
     for (final match in _reasonPattern.allMatches(text)) {
       final symbol = match.group(1)!;
       final code = int.parse(match.group(2)!);
@@ -55,12 +65,16 @@ Future<void> main(List<String> arguments) async {
       if (rationalization == null) {
         throw StateError('Missing rationalization for PLC reason $symbol.');
       }
-      reasons.add(_Reason(
-        code,
-        symbol,
-        _defaultText(symbol),
-        rationalization,
-      ));
+      reasons.add(
+        _Reason(
+          code,
+          symbol,
+          _defaultText(symbol),
+          rationalization,
+          declaredIn,
+          _bandFor(bands, match.start, code),
+        ),
+      );
     }
   }
   final unusedMetadata = metadata.keys.toSet()..removeAll(symbols);
@@ -77,19 +91,25 @@ Future<void> main(List<String> arguments) async {
     '${hmiRoot.path}/../PLC/TwinCAT/Framework/Fraktal_Core',
   );
   final outputs = <File, String>{
-    File('${hmiRoot.path}/lib/localization/reason_catalog.g.dart'):
-        _renderDart(reasons),
-    File('${coreRoot.path}/Params/PL_ReasonCatalog.TcGVL'):
-        _renderPlcCount(reasons.length),
+    File('${hmiRoot.path}/lib/localization/reason_catalog.g.dart'): _renderDart(
+      reasons,
+    ),
+    File('${coreRoot.path}/Params/PL_ReasonCatalog.TcGVL'): _renderPlcCount(
+      reasons.length,
+    ),
     File('${coreRoot.path}/Platform/F_ReasonMetaByIndex.TcPOU'):
         _renderPlcByIndex(reasons),
     File('${coreRoot.path}/Platform/F_ReasonMeta.TcPOU'): _renderPlcLookup(),
+    // The published reference page (wiki: Specification and reference).
+    File('${repositoryRoot.path}/Specification/REASON_CATALOG.md'):
+        _renderMarkdown(reasons, philosophy),
   };
   if (checkOnly) {
     final stale = <String>[];
     for (final entry in outputs.entries) {
-      final current =
-          entry.key.existsSync() ? await entry.key.readAsString() : '';
+      final current = entry.key.existsSync()
+          ? await entry.key.readAsString()
+          : '';
       if (current != entry.value) stale.add(entry.key.path);
     }
     if (stale.isNotEmpty) {
@@ -115,7 +135,8 @@ Future<void> main(List<String> arguments) async {
 Future<Map<String, _Rationalization>> _readMetadata(File file) async {
   if (!file.existsSync()) {
     throw StateError(
-        'Reason rationalization registry is missing: ${file.path}');
+      'Reason rationalization registry is missing: ${file.path}',
+    );
   }
   final decoded = jsonDecode(await file.readAsString());
   if (decoded is! Map<String, dynamic> || decoded['schemaVersion'] != 1) {
@@ -164,7 +185,8 @@ String _renderDart(List<_Reason> reasons) {
   final buffer = StringBuffer()
     ..writeln('// GENERATED FILE — DO NOT EDIT.')
     ..writeln(
-        '// Source: PLC reason definitions + Specification/reason_rationalization.json.')
+      '// Source: PLC reason definitions + Specification/reason_rationalization.json.',
+    )
     ..writeln()
     ..writeln('library;')
     ..writeln()
@@ -221,16 +243,38 @@ String _renderDart(List<_Reason> reasons) {
     ..writeln('};')
     ..writeln()
     ..writeln('const generatedReasonHasOperatorAction = <int>{');
-  for (final reason
-      in reasons.where((reason) => reason.meta.action.isNotEmpty)) {
+  for (final reason in reasons.where(
+    (reason) => reason.meta.action.isNotEmpty,
+  )) {
     buffer.writeln('  ${reason.code},');
   }
   buffer
     ..writeln('};')
     ..writeln()
+    ..writeln(
+      "/// Core §7.5.2: a commissioning-gate event's description names WHICH gate.",
+    )
+    ..writeln('bool isCommissioningGateReason(int reasonCode) =>')
+    ..writeln(
+      "    generatedReasonSymbolByCode[reasonCode] == 'COMMISSIONING_GATE_ACTIVE';",
+    )
+    ..writeln()
+    ..writeln(
+      "/// A registered reason's standard text replaces the PLC's description,",
+    )
+    ..writeln(
+      '/// except for a commissioning gate: there the reason text would make every',
+    )
+    ..writeln(
+      '/// gate read the same, and the banner would merge them into one line.',
+    )
     ..writeln('String reasonDescriptionKey(int reasonCode, String fallback) =>')
     ..writeln(
-        '    reasonCode != 0 && generatedReasonSymbolByCode.containsKey(reasonCode)')
+      '    reasonCode != 0 && generatedReasonSymbolByCode.containsKey(reasonCode) &&',
+    )
+    ..writeln(
+      '            !(isCommissioningGateReason(reasonCode) && fallback.isNotEmpty)',
+    )
     ..writeln("        ? 'std.reason.\$reasonCode'")
     ..writeln('        : fallback;')
     ..writeln()
@@ -246,7 +290,8 @@ String _renderDart(List<_Reason> reasons) {
   return buffer.toString();
 }
 
-String _renderPlcCount(int count) => '''<?xml version="1.0" encoding="utf-8"?>
+String _renderPlcCount(int count) =>
+    '''<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
   <GVL Name="PL_ReasonCatalog" Id="{51b77bda-8d2b-4dad-9187-16d040699e35}">
     <Declaration><![CDATA[{attribute 'qualified_only'}
@@ -282,7 +327,8 @@ String _renderPlcByIndex(List<_Reason> reasons) {
       ..writeln('        Meta.Priority := E_Severity.${reason.meta.priority};')
       ..writeln('        Meta.Category := E_Category.${reason.meta.category};')
       ..writeln(
-          '        Meta.Shelvable := ${reason.meta.shelvable.toString().toUpperCase()};');
+        '        Meta.Shelvable := ${reason.meta.shelvable.toString().toUpperCase()};',
+      );
   }
   body
     ..writeln('ELSE')
@@ -386,6 +432,171 @@ final class _Reason {
   final String symbol;
   final String text;
   final _Rationalization meta;
+  final String declaredIn;
+  final String band;
 
-  const _Reason(this.code, this.symbol, this.text, this.meta);
+  const _Reason(
+    this.code,
+    this.symbol,
+    this.text,
+    this.meta,
+    this.declaredIn,
+    this.band,
+  );
+}
+
+/// A code range named in a declaration comment, e.g. `// axis CM 10201-10206`
+/// or `// ── System 10–22: controller & clock health (Core §8.12) ──`.
+final class _Band {
+  final int position;
+  final int first;
+  final int last;
+  final String label;
+
+  const _Band(this.position, this.first, this.last, this.label);
+}
+
+// Up to five words before the range, the range, and an optional ": what".
+final _bandPattern = RegExp(
+  r'((?:[A-Za-z][\w/&.\-]*[ \t]+){0,5})(\d{2,5})[ \t]*[-–][ \t]*(\d{2,5})'
+  r'(?::[ \t]*([^(,─—\n]+))?',
+);
+
+List<_Band> _bandsOf(String text) {
+  final bands = <_Band>[];
+  var offset = 0;
+  for (final line in text.split('\n')) {
+    final comment = line.indexOf('//');
+    if (comment >= 0) {
+      for (final m in _bandPattern.allMatches(line.substring(comment + 2))) {
+        // The comment names the band; the page states the codes it really
+        // holds, because a comment's range can lag a band that grew.
+        var what = m.group(4)?.trim() ?? '';
+        final name = m.group(1)!.trim();
+        if (RegExp(r'\b(FB|E|ST|I)_\w').hasMatch(what))
+          what = ''; // a note, not a name
+        final label = what.toLowerCase().startsWith(name.toLowerCase())
+            ? what
+            : [if (name.isNotEmpty) name, if (what.isNotEmpty) what].join(': ');
+        bands.add(
+          _Band(
+            offset + comment,
+            int.parse(m.group(2)!),
+            int.parse(m.group(3)!),
+            label,
+          ),
+        );
+      }
+    }
+    offset += line.length + 1;
+  }
+  return bands;
+}
+
+/// The band a declaration belongs to: of the bands named above it, the
+/// narrowest whose range contains its code (the nearest on a tie); else the
+/// nearest one opened in the same hundred-block, whose comment has not caught
+/// up with codes added later.
+String _bandFor(List<_Band> bands, int position, int code) {
+  final above = bands.where((b) => b.position < position).toList().reversed;
+  _Band? best;
+  for (final band in above) {
+    if (band.first <= code &&
+        code <= band.last &&
+        (best == null || band.last - band.first < best.last - best.first)) {
+      best = band;
+    }
+  }
+  best ??= above.where((b) => b.first ~/ 100 == code ~/ 100).firstOrNull;
+  return best?.label ?? 'Other';
+}
+
+String _cell(String text) =>
+    text.isEmpty ? '—' : text.replaceAll('|', r'\|').replaceAll('\n', ' ');
+
+const _priorityName = <String, String>{
+  'LOW': 'Low',
+  'MED': 'Medium',
+  'HIGH': 'High',
+};
+const _library = <String, String>{
+  'E_Reason': 'Framework reasons (Fraktal_Core, `E_Reason`)',
+  'PL_TcpDevReasons':
+      'TCP/ASCII device connectors (Fraktal_Core, `PL_TcpDevReasons`)',
+  'PL_ModuleReasons':
+      'Reusable module types (Fraktal_Modules, `PL_ModuleReasons`)',
+};
+
+String _renderMarkdown(List<_Reason> reasons, Map<String, dynamic> philosophy) {
+  final b = StringBuffer()
+    ..writeln('# Reason and alarm codes')
+    ..writeln()
+    ..writeln(
+      '<!-- Generated from the PLC reason declarations and '
+      'Specification/reason_rationalization.json by '
+      'FraktalCore/HMI/tool/generate_reason_catalog.dart. Edit those '
+      'sources, never this file. -->',
+    )
+    ..writeln()
+    ..writeln(
+      'Every diagnostic a Fraktal module raises carries one of these '
+      'codes (Core §8.8). Its rationalization (Core §8.9) is the same on '
+      'the PLC, in the HMI and in this table: the priority that orders the '
+      "operator's response, the category, whether the alarm may be "
+      'shelved, what to do, and what happens if nobody acts. The reset '
+      'class (automatic or manual) is chosen where an event is raised '
+      '(Core §8.3), so it is not a property of the code. A type declares '
+      'its own band of codes (10000 and up) in its library.',
+    )
+    ..writeln()
+    ..writeln('| Priority | Response |')
+    ..writeln('|---|---|')
+    ..writeln('| Low | ${_cell('${philosophy['lowResponse']}')} |')
+    ..writeln('| Medium | ${_cell('${philosophy['mediumResponse']}')} |')
+    ..writeln('| High | ${_cell('${philosophy['highResponse']}')} |')
+    ..writeln()
+    ..writeln('Shelving: ${philosophy['shelving']}')
+    ..writeln()
+    ..writeln('${reasons.length} codes.');
+  for (final source in _library.keys) {
+    final own = reasons.where((r) => r.declaredIn == source).toList();
+    if (own.isEmpty) continue;
+    b
+      ..writeln()
+      ..writeln('## ${_library[source]}');
+    String? band;
+    for (var i = 0; i < own.length; i++) {
+      final r = own[i];
+      if (r.band != band) {
+        band = r.band;
+        var end = i;
+        while (end + 1 < own.length && own[end + 1].band == band) {
+          end++;
+        }
+        final codes = r.code == own[end].code
+            ? '${r.code}'
+            : '${r.code}–${own[end].code}';
+        b
+          ..writeln()
+          ..writeln(
+            '### ${band[0].toUpperCase()}${band.substring(1)} '
+            '($codes)',
+          )
+          ..writeln()
+          ..writeln(
+            '| Code | Reason | Priority | Category | Shelvable | '
+            'Operator action | If nobody acts |',
+          )
+          ..writeln('|---:|---|---|---|---|---|---|');
+      }
+      b.writeln(
+        '| ${r.code} | `${r.symbol}`<br>${_cell(r.text)} | '
+        '${_priorityName[r.meta.priority]} | '
+        '${r.meta.category[0]}${r.meta.category.substring(1).toLowerCase()} | '
+        '${r.meta.shelvable ? 'Yes' : 'No'} | ${_cell(r.meta.action)} | '
+        '${_cell(r.meta.consequence)} |',
+      );
+    }
+  }
+  return b.toString();
 }

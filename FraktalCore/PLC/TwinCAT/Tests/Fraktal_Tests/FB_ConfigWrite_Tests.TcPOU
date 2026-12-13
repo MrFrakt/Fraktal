@@ -26,7 +26,8 @@ Range_type_and_domain_are_enforced();
 RequiresReady_follows_the_root_state();
 Unknown_key_and_foreign_scope_change_nothing();
 Module_invariant_hook_can_refuse();
-Units_and_choices_publish_codes_and_labels();]]></ST>
+Units_and_choices_publish_codes_and_labels();
+Exponent_notation_parses_and_malformed_numbers_do_not();]]></ST>
     </Implementation>
     <Method Name="_M_Arm" Id="{b17e3f04-5a29-4c86-91d3-0e28fa5b7961}">
       <Declaration><![CDATA[// One-time setup, on the first test to run rather than in a constructor: the
@@ -344,6 +345,29 @@ AssertTrue(Condition := _u.WriteConfig(TargetPath := 'Test.CfgUnit.Child',
     Message := 'the same value is accepted once the module stops refusing it');
 AssertEquals_DINT(Expected := 9, Actual := _u.Child.Retries,
     Message := 'and now it applied');
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Exponent_notation_parses_and_malformed_numbers_do_not" Id="{0efb0b37-6edb-4da1-8620-2f98dd13ad70}">
+      <Declaration><![CDATA[METHOD Exponent_notation_parses_and_malformed_numbers_do_not
+VAR
+    v : LREAL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Exponent_notation_parses_and_malformed_numbers_do_not');
+// Bug hunt 2026-12-09: TO_STRING writes a small or large REAL with an exponent
+// ('5E-05'), and the parser refused it, so such a value could not round-trip.
+AssertTrue(Condition := F_TryParseNumber(Text := '5E-05', Value => v), Message := '5E-05 is a number');
+AssertTrue(Condition := ABS(v - 0.00005) < 1.0E-12, Message := 'and reads as 0.00005');
+AssertTrue(Condition := F_TryParseNumber(Text := '1.5e+07', Value => v), Message := '1.5e+07 is a number');
+AssertTrue(Condition := ABS(v - 15000000.0) < 1.0E-3, Message := 'and reads as 15000000');
+AssertTrue(Condition := F_TryParseNumber(Text := '-2E3', Value => v), Message := '-2E3 is a number');
+AssertTrue(Condition := ABS(v + 2000.0) < 1.0E-9, Message := 'and reads as -2000');
+AssertFalse(Condition := F_TryParseNumber(Text := '1E', Value => v), Message := 'an exponent needs digits');
+AssertFalse(Condition := F_TryParseNumber(Text := 'E5', Value => v), Message := 'and a mantissa before it');
+AssertFalse(Condition := F_TryParseNumber(Text := '1E2.5', Value => v), Message := 'and has no point');
+AssertFalse(Condition := F_TryParseNumber(Text := '1E2E3', Value => v), Message := 'and appears once');
+AssertFalse(Condition := F_TryParseNumber(Text := '1-5', Value => v), Message := 'a sign only leads or follows the E');
 TEST_FINISHED();]]></ST>
       </Implementation>
     </Method>

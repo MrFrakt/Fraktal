@@ -18,6 +18,18 @@ void main() {
         'project.error.custom');
   });
 
+  test('a commissioning gate keeps the key that names the gate', () {
+    final gate = generatedReasonSymbolByCode.entries
+        .singleWhere((e) => e.value == 'COMMISSIONING_GATE_ACTIVE')
+        .key;
+    expect(isCommissioningGateReason(gate), isTrue);
+    expect(isCommissioningGateReason(2001), isFalse);
+    expect(reasonDescriptionKey(gate, 'std.engineering.simulation'),
+        'std.engineering.simulation');
+    // A gate event with no key of its own still reads as a gate.
+    expect(reasonDescriptionKey(gate, ''), 'std.reason.$gate');
+  });
+
   test('every generated reason has a standard English fallback', () {
     // This pin was already stale before the §3.8b reasons were added (61 vs the
     // 74 the catalog then held): a count assertion nobody updates stops being a

@@ -6,16 +6,21 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'theme_surfaces.dart' show kInlineItemGap;
 
+import '../content/ids.dart';
 import '../content/module_content_controller.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
 import '../localization/localized_text.dart';
+import 'config_field_editor.dart' show inputVariantFor;
+import 'control_graphics.dart' show publishedControlRange;
+import 'control_readout.dart' show isInstantTag;
 import '../state/app_state.dart';
 import 'app_theme.dart'
     show stateTokenColor, ControlScaleScope, PresetSwitchListTile, PresetChip;
 import 'custom_module_tabs.dart' show moduleGlyphIcon;
 import 'touch_text_field.dart';
 import 'hmi_icons.dart';
+import 'image_overlay.dart' show kOverlayPaletteKinds;
 
 /// [node] supplies the tags a layer condition may read; without it the view's
 /// layers keep the conditions they have.
@@ -42,6 +47,10 @@ Future<ModuleControlDefinition?> showModuleControlEditor(
   required ModuleNode node,
   ModuleControlKind? initialKind,
   ModulePlacement? placement,
+  ModuleTabDefinition? tab,
+  String? groupId,
+  bool fixedKind = false,
+  List<ModuleTabDefinition> Function(ModuleNode)? navigationTabs,
 }) =>
     showDialog<ModuleControlDefinition>(
       context: context,
@@ -50,6 +59,10 @@ Future<ModuleControlDefinition?> showModuleControlEditor(
         node: node,
         initialKind: initialKind,
         placement: placement,
+        tab: tab,
+        groupId: groupId,
+        fixedKind: fixedKind,
+        navigationTabs: navigationTabs,
       ),
     );
 
@@ -179,13 +192,28 @@ class _StationTileDialogState extends State<_StationTileDialog> {
 }
 
 Future<void> exportHmiCustomization(BuildContext context, AppState app) async {
-  await FilePicker.saveFile(
-    dialogTitle: context.tr('std.module.editor.exportTitle'),
-    fileName: 'fraktal_hmi_customization.json',
-    type: FileType.custom,
-    allowedExtensions: const ['json'],
-    bytes: utf8.encode(app.content.exportBundle()),
-  );
+  final current = app.content.requiredSchema;
+  try {
+    final bundle = app.content.exportBundle();
+    final filename = await FilePicker.saveFile(
+      dialogTitle: context.tr('std.module.editor.exportTitle'),
+      fileName: 'fraktal_hmi_customization.json',
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+      bytes: utf8.encode(bundle),
+    );
+    if (!context.mounted || filename == null) return;
+    final written = (jsonDecode(bundle) as Map)['schemaVersion'];
+    if (written > current) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: LText('std.module.custom.exportPacked')));
+    }
+  } on FormatException catch (error) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: LText('std.module.custom.exportFailed',
+            args: {'reason': error.message})));
+  }
 }
 
 Future<void> importHmiCustomization(BuildContext context, AppState app) async {
@@ -704,7 +732,7 @@ class _TabEditorDialogState extends State<_TabEditorDialog> {
     if (!(_form.currentState?.validate() ?? false)) return;
     final existing = widget.existing;
     final id = existing?.id ??
-        'custom-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+        'custom-${newUuidV4()}';
     Navigator.pop(
       context,
       ModuleTabDefinition(
@@ -934,16 +962,31 @@ class _TabEditorDialogState extends State<_TabEditorDialog> {
   }
 }
 
+class _ImageStateDraft {
+  int equals;
+  String imageBase64;
+
+  _ImageStateDraft(this.equals, this.imageBase64);
+}
+
 class _ControlEditorDialog extends StatefulWidget {
   final ModuleControlDefinition? existing;
   final ModuleNode node;
   final ModuleControlKind? initialKind;
   final ModulePlacement? placement;
+  final ModuleTabDefinition? tab;
+  final String? groupId;
+  final bool fixedKind;
+  final List<ModuleTabDefinition> Function(ModuleNode)? navigationTabs;
   const _ControlEditorDialog({
     this.existing,
     required this.node,
     this.initialKind,
     this.placement,
+    this.tab,
+    this.groupId,
+    this.fixedKind = false,
+    this.navigationTabs,
   });
 
   @override
@@ -951,6 +994,49 @@ class _ControlEditorDialog extends StatefulWidget {
 }
 
 class _ControlEditorDialogState extends State<_ControlEditorDialog> {
+  late String? _groupId;
+  late ModuleLevelVariant _levelVariant;
+  late ModuleLevelOrientation _orientation;
+  late bool _showValue;
+  late bool _rangeFromPlc;
+  late final TextEditingController _reference;
+  late ModulePointing _pointing;
+  late ModuleLineDirection _lineDirection;
+  late ModuleArrowheads _arrowheads;
+  late ModuleBackgroundFit _imageFit;
+  late ModuleBackgroundPosition _imagePosition;
+  late final List<_ImageStateDraft> _states;
+
+  Iterable<ModuleControlKind> get _allowedKinds {
+    if (widget.fixedKind) return [_kind];
+    if (widget.placement != null) return kOverlayPaletteKinds;
+    return ModuleControlKind.values.where((kind) =>
+        (kind != ModuleControlKind.group ||
+          (widget.tab != null && widget.groupId == null &&
+            widget.tab?.kind.hostsCards != true &&
+            widget.existing?.placement == null)) &&
+        (kind != ModuleControlKind.image || widget.tab?.kind.hostsCards != true));
+  }
+
+  late ModuleInputVariant _variant;
+  late ModuleValueFormat _formatKind;
+  late ModuleInstantStyle _instantStyle;
+  late ModuleInstantZone _zone;
+  late ModuleTextAlignment _alignment;
+  late ModuleTextRole _textRole;
+  late EngUnit? _unitCode;
+  late bool _invert;
+  late ModuleStateToken _onToken;
+  late final TextEditingController _step;
+  late final TextEditingController _ticks;
+  late final TextEditingController _decimals;
+  late final TextEditingController _enumPrefix;
+  late final TextEditingController _offText;
+
+  ModuleControlDescriptor get _descriptor => ModuleControlDescriptor.of(_kind);
+
+  bool get _stepControl => _kind == ModuleControlKind.textInput &&
+      (_variant == ModuleInputVariant.stepper || _variant == ModuleInputVariant.slider);
   final _form = GlobalKey<FormState>();
   late final TextEditingController _label;
   late final TextEditingController _text;
@@ -958,6 +1044,11 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
   late final TextEditingController _actionValue;
   late final TextEditingController _period;
   late final TextEditingController _points;
+  late final TextEditingController _yMinimum;
+  late final TextEditingController _yMaximum;
+  late final TextEditingController _navigatePath;
+  late final TextEditingController _navigateTab;
+  final _seriesLabels = <String, TextEditingController>{};
   late ModuleControlKind _kind;
   late ModuleActionKind _action;
   late bool _confirmAction;
@@ -998,6 +1089,36 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
   void initState() {
     super.initState();
     final control = widget.existing;
+    final settings = control?.settings ?? const ModuleControlSettings();
+    _groupId = widget.groupId ?? control?.groupId;
+    _levelVariant = settings.levelVariant;
+    _orientation = settings.orientation;
+    _showValue = settings.showValue;
+    _rangeFromPlc = settings.rangeFromPlc;
+    _reference = TextEditingController(text: settings.reference?.toString() ?? '');
+    _pointing = settings.pointing;
+    _lineDirection = settings.lineDirection;
+    _arrowheads = settings.arrowheads;
+    _imageFit = settings.fit;
+    _imagePosition = settings.position;
+    _states = [
+      for (final state in settings.states)
+        _ImageStateDraft(state.equals, state.imageBase64),
+    ];
+    _variant = settings.variant;
+    _formatKind = settings.format.kind;
+    _instantStyle = settings.format.instantStyle;
+    _zone = settings.format.zone;
+    _alignment = settings.alignment;
+    _textRole = settings.textRole;
+    _unitCode = settings.unitCode;
+    _invert = settings.invert;
+    _onToken = settings.onToken;
+    _step = TextEditingController(text: settings.step?.toString() ?? '');
+    _ticks = TextEditingController(text: settings.ticks == 0 ? '' : '${settings.ticks}');
+    _decimals = TextEditingController(text: settings.format.decimals?.toString() ?? '');
+    _enumPrefix = TextEditingController(text: settings.format.labelKeyPrefix);
+    _offText = TextEditingController(text: settings.offText);
     _kind = control?.kind ?? widget.initialKind ?? ModuleControlKind.text;
     _action = control?.action ?? ModuleActionKind.none;
     _label = TextEditingController(text: control?.label ?? '');
@@ -1009,6 +1130,15 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
     _width = control?.width ?? ModuleControlWidth.full;
     _period = TextEditingController(text: '${control?.samplePeriodMs ?? 1000}');
     _points = TextEditingController(text: '${control?.historyPoints ?? 120}');
+    _yMinimum = TextEditingController(text: settings.yMinimum?.toString());
+    _yMaximum = TextEditingController(text: settings.yMaximum?.toString());
+    _navigatePath = TextEditingController(text: settings.navigateTarget?.path);
+    _navigateTab = TextEditingController(text: settings.navigateTarget?.tab);
+    for (final (index, binding) in _bindings.indexed) {
+      if (index < settings.seriesLabels.length) {
+        _seriesLabels[binding] = TextEditingController(text: settings.seriesLabels[index]);
+      }
+    }
     _imageBase64 = control?.imageBase64 ?? '';
     _imageName = control?.imageName ?? '';
     _shape = control?.shape ?? ModuleShape.rectangle;
@@ -1049,6 +1179,17 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
       _actionValue,
       _period,
       _points,
+      _yMinimum,
+      _yMaximum,
+      _navigatePath,
+      _navigateTab,
+      ..._seriesLabels.values,
+      _step,
+      _ticks,
+      _decimals,
+      _enumPrefix,
+      _offText,
+      _reference,
       _minimum,
       _layer,
       _visible.constant,
@@ -1109,9 +1250,9 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                   const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                   labelText: context.tr('std.module.editor.minimum')),
-              validator: (value) => double.tryParse(value?.trim() ?? '') == null
-                  ? context.tr('std.module.editor.required')
-                  : null,
+              validator: (value) => double.tryParse(value?.trim() ?? '')?.isFinite == true
+                  ? null
+                  : context.tr('std.module.editor.required'),
             ),
           ),
           const SizedBox(width: 10),
@@ -1125,10 +1266,11 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
               validator: (value) {
                 final maximum = double.tryParse(value?.trim() ?? '');
                 final minimum = double.tryParse(_minimum.text.trim());
-                if (maximum == null) {
+                if (maximum == null || !maximum.isFinite) {
                   return context.tr('std.module.editor.required');
                 }
-                return minimum != null && maximum <= minimum
+                return minimum != null &&
+                    (maximum <= minimum || !(maximum - minimum).isFinite)
                     ? context.tr('std.module.editor.rangeInvalid')
                     : null;
               },
@@ -1485,7 +1627,8 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
         onChanged: onChanged,
       );
 
-  bool get _usesBinding => ModuleControlDefinition.usesBindings(_kind);
+  bool get _usesBinding => ModuleControlDefinition.usesBindings(_kind) &&
+      (_kind != ModuleControlKind.button || _action != ModuleActionKind.navigate);
 
   int get _maximumBindings => ModuleControlDefinition.maximumBindingsFor(_kind);
 
@@ -1528,13 +1671,13 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                   decoration: InputDecoration(
                       labelText: context.tr('std.module.editor.controlKind')),
                   items: [
-                    for (final kind in ModuleControlKind.values)
+                    for (final kind in {..._allowedKinds, _kind})
                       DropdownMenuItem(
                         value: kind,
                         child: LText(_controlKindLabel(kind)),
                       ),
                   ],
-                  onChanged: (value) => setState(() {
+                  onChanged: widget.fixedKind ? null : (value) => setState(() {
                     if (value != null && value != _kind) {
                       _kind = value;
                       _bindings = [];
@@ -1567,6 +1710,22 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                     helperText: context.tr('std.module.editor.localizedHelp'),
                   ),
                 ),
+                if (_kind != ModuleControlKind.group && widget.groupId == null &&
+                    widget.tab?.kind.hostsCards != true &&
+                    (widget.tab?.controls.any((item) => item.kind == ModuleControlKind.group) ?? false))
+                  DropdownButtonFormField<String>(
+                    initialValue: _groupId ?? '',
+                    decoration: InputDecoration(labelText: context.tr('std.module.editor.controlGroup')),
+                    items: [
+                      const DropdownMenuItem(value: '', child: LText('std.module.custom.option.none')),
+                      for (final group in widget.tab!.controls.where((item) =>
+                          item.kind == ModuleControlKind.group && item.id != widget.existing?.id))
+                        DropdownMenuItem(value: group.id,
+                          child: LText(group.label.isEmpty ? group.id : group.label)),
+                    ],
+                    onChanged: (value) => setState(() =>
+                        _groupId = value == null || value.isEmpty ? null : value),
+                  ),
                 if (_kind == ModuleControlKind.text) ...[
                   TouchTextFormField(
                     controller: _text,
@@ -1605,17 +1764,21 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                       ),
                     ),
                   const SizedBox(height: 10),
-                  TouchTextFormField(
+                  if (_kind != ModuleControlKind.textInput &&
+                      _kind != ModuleControlKind.button && _kind != ModuleControlKind.image)
+                    TouchTextFormField(
                     controller: _unit,
                     maxLength: 40,
                     decoration: InputDecoration(
                         labelText: context.tr('std.module.editor.unit')),
                   ),
                 ],
+                ..._typedSettings(context),
                 if (ModuleControlDefinition.usesRules(_kind))
                   ..._stateEditor(context),
                 ..._presentationEditor(context),
                 if (_kind == ModuleControlKind.chart) ...[
+                  ..._chartSettings(context),
                   Row(children: [
                     Expanded(
                       child: TouchTextFormField(
@@ -1673,6 +1836,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                     ],
                     onChanged: (value) => setState(() {
                       _action = value ?? _action;
+                      _bindingError = null;
                       final catalog = _firstCatalogActionValue(_action);
                       if (catalog != null) _actionValue.text = '$catalog';
                     }),
@@ -1726,7 +1890,8 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                           ? context.tr('std.module.editor.catalogRequired')
                           : null,
                     ),
-                  PresetSwitchListTile(
+                  if (_action != ModuleActionKind.navigate)
+                    PresetSwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const LText('std.module.editor.confirmAction'),
                     subtitle:
@@ -1736,6 +1901,16 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                         setState(() => _confirmAction = value),
                   ),
                 ],
+                if (_kind == ModuleControlKind.shape)
+                  PresetSwitchListTile(
+                    title: const LText('std.module.custom.action.navigate'),
+                    contentPadding: EdgeInsets.zero,
+                    value: _action == ModuleActionKind.navigate,
+                    onChanged: (value) => setState(() =>
+                        _action = value ? ModuleActionKind.navigate : ModuleActionKind.none),
+                  ),
+                if (_supportsNavigation && _action == ModuleActionKind.navigate)
+                  ..._navigationSettings(context),
                 if (_kind == ModuleControlKind.image) ...[
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -1745,11 +1920,12 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                         : _imageName),
                     subtitle: _imageError == null ? null : LText(_imageError!),
                     trailing: OutlinedButton.icon(
-                      onPressed: _pickImage,
+                      onPressed: () => _pickImage(),
                       icon: const Icon(Icons.file_open_outlined),
                       label: const LText('std.module.editor.chooseImage'),
                     ),
                   ),
+                  ..._stateImages(context),
                 ],
               ]),
             ),
@@ -1767,7 +1943,126 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
         ],
       );
 
-  Future<void> _pickImage() async {
+  bool get _supportsNavigation =>
+      _kind == ModuleControlKind.shape || _kind == ModuleControlKind.button;
+
+  List<Widget> _chartSettings(BuildContext context) {
+    String? validateAxis(String? _) {
+      final lower = _yMinimum.text.trim();
+      final upper = _yMaximum.text.trim();
+      if (lower.isEmpty && upper.isEmpty) return null;
+      final min = double.tryParse(lower), max = double.tryParse(upper);
+      return min != null && max != null && min.isFinite && max.isFinite && max > min
+          ? null : context.tr('std.module.editor.rangeInvalid');
+    }
+    return [
+      for (final binding in _bindings)
+        TouchTextFormField(
+          key: ValueKey(('trend-label', binding)),
+          controller: _seriesLabels.putIfAbsent(binding, TextEditingController.new),
+          maxLength: 160,
+          decoration: InputDecoration(
+            labelText: context.tr('std.module.editor.seriesLabel'),
+            helperText: binding.split('/').last,
+          ),
+        ),
+      TouchTextFormField(
+        controller: _yMinimum,
+        decoration: InputDecoration(labelText: context.tr('std.module.editor.yMinimum')),
+        keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
+        validator: validateAxis,
+      ),
+      TouchTextFormField(
+        controller: _yMaximum,
+        decoration: InputDecoration(labelText: context.tr('std.module.editor.yMaximum')),
+        keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
+        validator: validateAxis,
+      ),
+    ];
+  }
+
+  List<Widget> _navigationSettings(BuildContext context) {
+    final path = _navigatePath.text.trim();
+    final destination = path.isEmpty ? widget.node : widget.node.find('${widget.node.path}.$path');
+    final tabs = destination == null ? const <ModuleTabDefinition>[]
+        : widget.navigationTabs?.call(destination) ?? const [];
+    return [
+      TouchTextFormField(
+        controller: _navigatePath,
+        maxLength: 512,
+        decoration: InputDecoration(
+          labelText: context.tr('std.module.editor.navigatePath'),
+          helperText: context.tr('std.module.editor.navigatePathHelp'),
+        ),
+        onChanged: (_) => setState(() {}),
+        validator: (raw) => ModuleNavigateTarget.validPath(raw?.trim() ?? '')
+            ? null : context.tr('std.module.custom.settingInvalid'),
+      ),
+      if (destination == null)
+        const LText('std.module.custom.navigationMissingModule'),
+      TouchTextFormField(
+        controller: _navigateTab,
+        maxLength: 120,
+        decoration: InputDecoration(
+          labelText: context.tr('std.module.editor.navigateTab'),
+          suffixIcon: tabs.isEmpty ? null : PopupMenuButton<String>(
+            tooltip: context.tr('std.module.editor.chooseNavigateTab'),
+            icon: const Icon(Icons.arrow_drop_down),
+            onSelected: (id) => _navigateTab.text = id,
+            itemBuilder: (_) => [
+              for (final tab in tabs)
+                PopupMenuItem(value: tab.id, child: LText(tab.title)),
+            ],
+          ),
+        ),
+        validator: (raw) => ModuleNavigateTarget.validTab(raw?.trim() ?? '')
+            ? null : context.tr('std.module.custom.settingInvalid'),
+      ),
+    ];
+  }
+
+  List<Widget> _stateImages(BuildContext context) => [
+    for (final (index, state) in _states.indexed)
+      Row(key: ObjectKey(state), children: [
+        Expanded(
+          child: TouchTextFormField(
+            initialValue: '${state.equals}',
+            keyboardType: const TextInputType.numberWithOptions(signed: true),
+            decoration: InputDecoration(labelText: context.tr('std.module.editor.imageStateValue')),
+            validator: (raw) {
+              final value = int.tryParse(raw?.trim() ?? '');
+              return value != null && !_states.indexed.any((other) =>
+                  other.$1 != index && other.$2.equals == value)
+                  ? null : context.tr('std.module.custom.settingInvalid');
+            },
+            onChanged: (raw) {
+              final value = int.tryParse(raw.trim());
+              if (value != null && index < _states.length) {
+                state.equals = value;
+              }
+            },
+          ),
+        ),
+        IconButton(
+          tooltip: context.tr('std.module.editor.chooseImage'),
+          onPressed: () => _pickImage(stateIndex: index),
+          icon: const Icon(Icons.image_outlined),
+        ),
+        IconButton(
+          tooltip: context.tr('std.common.delete'),
+          onPressed: () => setState(() => _states.removeAt(index)),
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ]),
+    TextButton.icon(
+      icon: const Icon(Icons.add_photo_alternate_outlined),
+      label: const LText('std.module.editor.addImageState'),
+      onPressed: _bindings.isEmpty || _states.length >= ModuleControlDefinition.maxImageStates
+          ? null : () => _pickImage(stateIndex: _states.length),
+    ),
+  ];
+
+  Future<void> _pickImage({int? stateIndex}) async {
     final picked = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp', 'gif'],
@@ -1775,21 +2070,276 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
     );
     final file = picked?.files.single;
     final bytes = file?.bytes;
-    if (bytes == null) return;
+    if (!mounted || bytes == null) return;
     if (bytes.length > ModuleControlDefinition.maxImageBytes) {
       setState(() => _imageError = 'std.module.editor.imageTooLarge');
       return;
     }
     setState(() {
-      _imageBase64 = base64Encode(bytes);
-      _imageName = file!.name;
+      final encoded = base64Encode(bytes);
+      if (stateIndex == null) {
+        _imageBase64 = encoded;
+        _imageName = file!.name;
+      } else if (stateIndex < _states.length) {
+        _states[stateIndex].imageBase64 = encoded;
+      } else {
+        final used = _states.map((state) => state.equals).toSet();
+        var value = 0;
+        while (used.contains(value)) {
+          value++;
+        }
+        _states.add(_ImageStateDraft(value, encoded));
+      }
       _imageError = null;
     });
   }
 
+  Widget _settingChoice<T extends Enum>(BuildContext context, String key,
+      T selected, Iterable<T> values, ValueChanged<T> change) =>
+      DropdownButtonFormField<T>(
+        key: ValueKey((key, selected)),
+        initialValue: selected,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.$key')),
+        items: [
+          for (final value in values)
+            DropdownMenuItem(value: value,
+              child: LText('std.module.custom.option.${value.name}')),
+        ],
+        onChanged: (value) { if (value != null) setState(() => change(value)); },
+      );
+
+  List<Widget> _typedSettings(BuildContext context) {
+    final allowed = _descriptor.settings;
+    final selectedField = widget.node.configAt(_bindings.firstOrNull ?? '');
+    String? validateInt(String? raw, bool Function(int) valid) {
+      final value = (raw ?? '').trim();
+      if (value.isEmpty) return null;
+      final parsed = int.tryParse(value);
+      return parsed != null && valid(parsed)
+          ? null : context.tr('std.module.custom.settingInvalid');
+    }
+    return [
+      if (_kind == ModuleControlKind.textInput) ...[
+        _settingChoice(context, 'variant', _variant, ModuleInputVariant.values,
+            (value) => _variant = value),
+        if (_variant != ModuleInputVariant.auto && selectedField != null &&
+            inputVariantFor(selectedField, _variant) != _variant)
+          const LText('std.module.custom.variantFallback'),
+      ],
+      if (_stepControl)
+        TouchTextFormField(
+          controller: _step,
+          decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.step')),
+          validator: (raw) {
+            if (raw == null || raw.trim().isEmpty) return null;
+            final value = double.tryParse(raw);
+            final min = selectedField?.minimum;
+            final max = selectedField?.maximum;
+            return value != null && value.isFinite && value > 0 &&
+                (min == null || max == null || value <= max - min)
+                ? null : context.tr('std.module.custom.settingInvalid');
+          },
+        ),
+      if (_kind == ModuleControlKind.level ||
+          (_kind == ModuleControlKind.textInput && _variant == ModuleInputVariant.slider))
+        TouchTextFormField(
+          controller: _ticks,
+          decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.ticks')),
+          validator: (value) => validateInt(value, (n) => n == 0 || (n >= 2 && n <= 11)),
+        ),
+      if (_kind == ModuleControlKind.level) ...[
+        _settingChoice(context, 'levelVariant', _levelVariant, ModuleLevelVariant.values,
+            (value) => _levelVariant = value),
+        if (_levelVariant == ModuleLevelVariant.bar)
+          _settingChoice(context, 'orientation', _orientation, ModuleLevelOrientation.values,
+              (value) => _orientation = value),
+        TouchTextFormField(
+          controller: _reference,
+          decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.reference')),
+          validator: (raw) {
+            if (raw == null || raw.trim().isEmpty) return null;
+            final value = double.tryParse(raw);
+            final min = double.tryParse(_minimum.text);
+            final max = double.tryParse(_maximum.text);
+            return value != null && value.isFinite && min != null && max != null &&
+                value >= min && value <= max
+                ? null : context.tr('std.module.custom.settingInvalid');
+          },
+        ),
+        if (_levelVariant == ModuleLevelVariant.bar)
+          PresetSwitchListTile(
+            title: const LText('std.module.custom.setting.showValue'),
+            value: _showValue,
+            onChanged: (value) => setState(() => _showValue = value),
+          ),
+        PresetSwitchListTile(
+          title: const LText('std.module.custom.setting.rangeFromPlc'),
+          value: _rangeFromPlc,
+          onChanged: (value) => setState(() => _rangeFromPlc = value),
+        ),
+        if (_rangeFromPlc && !_publishedRangeAvailable(selectedField))
+          const LText('std.module.custom.rangeFallback'),
+      ],
+      if (_kind == ModuleControlKind.shape && _shape == ModuleShape.triangle)
+        _settingChoice(context, 'pointing', _pointing, ModulePointing.values,
+            (value) => _pointing = value),
+      if (_kind == ModuleControlKind.shape && _shape == ModuleShape.line) ...[
+        _settingChoice(context, 'lineDirection', _lineDirection, ModuleLineDirection.values,
+            (value) => _lineDirection = value),
+        _settingChoice(context, 'arrowheads', _arrowheads, ModuleArrowheads.values,
+            (value) => _arrowheads = value),
+      ],
+      if (_kind == ModuleControlKind.image) ...[
+        _settingChoice(context, 'fit', _imageFit, ModuleBackgroundFit.values,
+            (value) => _imageFit = value),
+        _settingChoice(context, 'position', _imagePosition, ModuleBackgroundPosition.values,
+            (value) => _imagePosition = value),
+      ],
+      if (_kind == ModuleControlKind.value) ...[
+        _settingChoice(context, 'format', _formatKind, ModuleValueFormat.values,
+            (value) => _formatKind = value),
+        if (_formatKind == ModuleValueFormat.enumLabel)
+          TouchTextFormField(
+            controller: _enumPrefix,
+            maxLength: 120,
+            decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.labelKeyPrefix')),
+            validator: (raw) {
+              final value = (raw ?? '').trim();
+              return value.isEmpty || value.startsWith('std.') || value.startsWith('project.')
+                  ? null : context.tr('std.module.custom.settingInvalid');
+            },
+          ),
+        if (_formatKind == ModuleValueFormat.instant) ...[
+          _settingChoice(context, 'instantStyle', _instantStyle, ModuleInstantStyle.values,
+              (value) => _instantStyle = value),
+          _settingChoice(context, 'zone', _zone, ModuleInstantZone.values,
+              (value) => _zone = value),
+        ],
+      ],
+      if (allowed.contains('format') &&
+          (_kind != ModuleControlKind.textInput || _stepControl))
+        TouchTextFormField(
+          controller: _decimals,
+          decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.decimals')),
+          validator: (value) => validateInt(value, (n) => n >= 0 && n <= 6),
+        ),
+      if (allowed.contains('unitCode'))
+        DropdownButtonFormField<String>(
+          initialValue: _unitCode?.name ?? '',
+          decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.unitCode')),
+          isExpanded: true,
+          items: [
+            const DropdownMenuItem(value: '', child: LText('std.module.custom.option.auto')),
+            for (final code in EngUnit.values)
+              DropdownMenuItem(value: code.name,
+                  child: LText(code == EngUnit.none
+                      ? 'std.module.custom.option.none' : engUnitKey(code, ''))),
+          ],
+          onChanged: (value) => setState(() =>
+              _unitCode = EngUnit.values.where((code) => code.name == value).firstOrNull),
+        ),
+      if (allowed.contains('alignment'))
+        _settingChoice(context, 'alignment', _alignment, ModuleTextAlignment.values,
+            (value) => _alignment = value),
+      if (allowed.contains('textRole'))
+        _settingChoice(context, 'textRole', _textRole, ModuleTextRole.values,
+            (value) => _textRole = value),
+      if (_kind == ModuleControlKind.indicator) ...[
+        TouchTextFormField(
+          controller: _text,
+          maxLength: 160,
+          decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.onText')),
+        ),
+        TouchTextFormField(
+          controller: _offText,
+          maxLength: 160,
+          decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.offText')),
+        ),
+        PresetSwitchListTile(
+          title: const LText('std.module.custom.setting.invert'),
+          value: _invert,
+          onChanged: (value) => setState(() => _invert = value),
+        ),
+        DropdownButtonFormField<ModuleStateToken>(
+          initialValue: _onToken,
+          decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.onToken')),
+          items: [
+            for (final token in ModuleStateToken.values.where((item) => item != ModuleStateToken.off))
+              DropdownMenuItem(value: token, child: LText('std.module.state.${token.name}')),
+          ],
+          onChanged: (value) => setState(() => _onToken = value ?? _onToken),
+        ),
+      ],
+    ];
+  }
+
+  bool _publishedRangeAvailable(CfgField? field) {
+    final tag = widget.node.tagAt(_bindings.firstOrNull ?? '');
+    return publishedControlRange(tag, field) != null;
+  }
+
+  ModuleControlSettings _settings() {
+    final allowed = _descriptor.settings;
+    final formatKind = _kind == ModuleControlKind.value ? _formatKind : ModuleValueFormat.auto;
+    final seriesLabels = [
+      if (_kind == ModuleControlKind.chart)
+        for (final binding in _bindings) _seriesLabels[binding]?.text.trim() ?? '',
+    ];
+    return ModuleControlSettings(
+      seriesLabels: seriesLabels.any((label) => label.isNotEmpty) ? seriesLabels : const [],
+      yMinimum: _kind == ModuleControlKind.chart ? double.tryParse(_yMinimum.text) : null,
+      yMaximum: _kind == ModuleControlKind.chart ? double.tryParse(_yMaximum.text) : null,
+      navigateTarget: _supportsNavigation && _action == ModuleActionKind.navigate
+          ? ModuleNavigateTarget(path: _navigatePath.text.trim(), tab: _navigateTab.text.trim())
+          : null,
+      variant: _kind == ModuleControlKind.textInput ? _variant : ModuleInputVariant.auto,
+      levelVariant: _kind == ModuleControlKind.level ? _levelVariant : ModuleLevelVariant.bar,
+      orientation: _kind == ModuleControlKind.level && _levelVariant == ModuleLevelVariant.bar
+          ? _orientation : ModuleLevelOrientation.auto,
+      reference: _kind == ModuleControlKind.level ? double.tryParse(_reference.text) : null,
+      showValue: _kind != ModuleControlKind.level ||
+          _levelVariant == ModuleLevelVariant.gauge || _showValue,
+      rangeFromPlc: _kind == ModuleControlKind.level && _rangeFromPlc,
+      pointing: _kind == ModuleControlKind.shape && _shape == ModuleShape.triangle
+          ? _pointing : ModulePointing.up,
+      lineDirection: _kind == ModuleControlKind.shape && _shape == ModuleShape.line
+          ? _lineDirection : ModuleLineDirection.horizontal,
+      arrowheads: _kind == ModuleControlKind.shape && _shape == ModuleShape.line
+          ? _arrowheads : ModuleArrowheads.none,
+      states: _kind == ModuleControlKind.image
+          ? List.unmodifiable(_states.map((state) => ModuleImageState(
+              equals: state.equals, imageBase64: state.imageBase64)))
+          : const [],
+      fit: _kind == ModuleControlKind.image ? _imageFit : ModuleBackgroundFit.contain,
+      position: _kind == ModuleControlKind.image ? _imagePosition : ModuleBackgroundPosition.center,
+      step: _stepControl ? double.tryParse(_step.text.trim()) : null,
+      ticks: _kind == ModuleControlKind.level ||
+          (_kind == ModuleControlKind.textInput && _variant == ModuleInputVariant.slider)
+          ? int.tryParse(_ticks.text.trim()) ?? 0 : 0,
+      format: ModuleControlFormat(
+        kind: formatKind,
+        decimals: allowed.contains('format') &&
+            (_kind != ModuleControlKind.textInput || _stepControl)
+            ? int.tryParse(_decimals.text.trim()) : null,
+        labelKeyPrefix: formatKind == ModuleValueFormat.enumLabel ? _enumPrefix.text.trim() : '',
+        instantStyle: formatKind == ModuleValueFormat.instant ? _instantStyle : ModuleInstantStyle.dateTimeSeconds,
+        zone: formatKind == ModuleValueFormat.instant ? _zone : ModuleInstantZone.panel,
+      ),
+      unitCode: allowed.contains('unitCode') ? _unitCode : null,
+      alignment: allowed.contains('alignment') ? _alignment : ModuleTextAlignment.start,
+      textRole: allowed.contains('textRole') ? _textRole : ModuleTextRole.body,
+      invert: allowed.contains('invert') && _invert,
+      offText: allowed.contains('offText') ? _offText.text.trim() : '',
+      onToken: allowed.contains('onToken') ? _onToken : ModuleStateToken.ok,
+    );
+  }
+
   void _save() {
     if (!(_form.currentState?.validate() ?? false)) return;
-    if (_usesBinding && _bindings.isEmpty) {
+    final minimumBindings = _kind == ModuleControlKind.shape &&
+        _action == ModuleActionKind.navigate ? 0 : _descriptor.minimumBindings;
+    if (_usesBinding && _bindings.length < minimumBindings) {
       setState(() => _bindingError = 'std.module.editor.bindingRequired');
       return;
     }
@@ -1797,8 +2347,12 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
       setState(() => _bindingError = 'std.module.editor.tooManyBindings');
       return;
     }
-    if (_kind == ModuleControlKind.image && _imageBase64.isEmpty) {
-      setState(() => _imageError = 'std.module.editor.imageRequired');
+    if (_kind == ModuleControlKind.image &&
+        ((_imageBase64.isEmpty && _states.isEmpty) ||
+            (_states.isNotEmpty != _bindings.isNotEmpty))) {
+      setState(() => _imageError = _imageBase64.isEmpty && _states.isEmpty
+          ? 'std.module.editor.imageRequired'
+          : 'std.module.editor.imageBindingRequired');
       return;
     }
     final existing = widget.existing;
@@ -1806,16 +2360,21 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
       context,
       ModuleControlDefinition(
         id: existing?.id ??
-            'control-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
+            'control-${newUuidV4()}',
         kind: _kind,
+        settings: _settings(),
+        groupId: _kind == ModuleControlKind.group ? null : _groupId,
         label: _label.text.trim(),
         text: _text.text.trim(),
-        binding: _usesBinding ? _bindings.first : '',
+        binding: _usesBinding ? _bindings.firstOrNull ?? '' : '',
         bindings: _usesBinding ? List.unmodifiable(_bindings) : const [],
         unit: _unit.text.trim(),
-        action: _kind == ModuleControlKind.textInput
-            ? ModuleActionKind.writeConfig
-            : _action,
+        action: switch (_kind) {
+          ModuleControlKind.textInput => ModuleActionKind.writeConfig,
+          ModuleControlKind.button => _action,
+          ModuleControlKind.shape when _action == ModuleActionKind.navigate => _action,
+          _ => ModuleActionKind.none,
+        },
         actionValue: int.tryParse(_actionValue.text.trim()) ?? 0,
         confirmation: _confirmAction
             ? ModuleActionConfirmation.confirm
@@ -1845,7 +2404,8 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
         defaultToken: _defaultToken,
         minimum: double.tryParse(_minimum.text.trim()) ?? 0,
         maximum: double.tryParse(_maximum.text.trim()) ?? 100,
-        placement: existing?.placement ?? widget.placement,
+        placement: _kind == ModuleControlKind.group || _groupId != null
+            ? null : existing?.placement ?? widget.placement,
         layer: _layer.text.trim(),
         visibleWhen: _visible.build(),
         enabledWhen: _kind == ModuleControlKind.button ||
@@ -2098,19 +2658,18 @@ Map<String, PublishedTagValue> _bindingCandidates(
 ) {
   final candidates = <String, PublishedTagValue>{};
   if (kind == ModuleControlKind.textInput) {
-    for (final field
-        in node.config.where((item) => item.type == CfgType.text)) {
-      final prefix = field.kind == CfgKind.stationCfg ? 'StationCfg' : 'ParCfg';
-      final path = '$prefix/${field.name}';
-      candidates[path] =
-          node.tagAt(path) ?? PublishedTagValue.good(field.value);
+    for (final field in node.config) {
+      final tag = node.tagAt(field.name);
+      if (field.hasWriteCapability && tag != null) candidates[field.name] = tag;
     }
   } else {
     for (final entry in node.hmiTags.entries) {
       final tag = entry.value;
       final accepted = switch (kind) {
         ModuleControlKind.value => _isScalarTag(tag),
-        ModuleControlKind.indicator => _isBooleanTag(tag),
+        ModuleControlKind.indicator || ModuleControlKind.button => _isBooleanTag(tag),
+        ModuleControlKind.image => _isBooleanTag(tag) ||
+            tag.value is int || tag.typeName.toLowerCase().contains('int'),
         ModuleControlKind.chart ||
         ModuleControlKind.level =>
           _isNumericTag(tag),
@@ -2146,7 +2705,7 @@ String _bindingValueSummary(PublishedTagValue? tag) {
 }
 
 bool _isScalarTag(PublishedTagValue? tag) =>
-    _isBooleanTag(tag) || _isNumericTag(tag) || _isStringTag(tag);
+    _isBooleanTag(tag) || _isNumericTag(tag) || _isStringTag(tag) || isInstantTag(tag);
 
 bool _isBooleanTag(PublishedTagValue? tag) =>
     tag?.value is bool || tag?.typeName.toLowerCase().contains('bool') == true;

@@ -75,36 +75,95 @@ void main() {
     app.dispose();
   });
 
-  testWidgets('authored tag controls request the tables their bindings consume',
-      (tester) async {
-    final repo = _DemandRepository();
-    final localization = LocalizationController(
-        enabledLanguages: {'en'}, activeLanguage: 'en');
-    final content = ModuleContentController(
-        store: MemoryContentStore(), localization: localization);
-    await content.setTabs('StationA', const [
-      ModuleTabDefinition(id: 'probe', title: 'Probe', kind: ModuleTabKind.custom,
-        controls: [
-          ModuleControlDefinition(id: 'cycle', kind: ModuleControlKind.value,
-              binding: 'Profiler/History[1]/CycleNo'),
-        ],
-      ),
-    ]);
-    final app = AppState(repo, content: content, localization: localization);
-    await tester.pumpWidget(FraktalHmiApp(app: app));
-    await tester.pump(const Duration(seconds: 2));
-    app.select('StationA');
-    await tester.pump();
-    expect(repo.containers, {'History'});
-    app.dispose();
-  });
+  testWidgets(
+    'authored tag controls request the tables their bindings consume',
+    (tester) async {
+      final repo = _DemandRepository();
+      final localization = LocalizationController(
+        enabledLanguages: {'en'},
+        activeLanguage: 'en',
+      );
+      final content = ModuleContentController(
+        store: MemoryContentStore(),
+        localization: localization,
+      );
+      await content.setTabs('StationA', const [
+        ModuleTabDefinition(
+          id: 'probe',
+          title: 'Probe',
+          kind: ModuleTabKind.custom,
+          controls: [
+            ModuleControlDefinition(
+              id: 'cycle',
+              kind: ModuleControlKind.value,
+              binding: 'Profiler/History[1]/CycleNo',
+            ),
+          ],
+        ),
+      ]);
+      final app = AppState(repo, content: content, localization: localization);
+      await tester.pumpWidget(FraktalHmiApp(app: app));
+      await tester.pump(const Duration(seconds: 2));
+      app.select('StationA');
+      await tester.pump();
+      expect(repo.containers, {'History'});
+      app.dispose();
+    },
+  );
+
+  testWidgets(
+    'hiding a trend retires its detail demand but keeps visibility reads',
+    (tester) async {
+      final repo = _DemandRepository();
+      final localization = LocalizationController(
+        enabledLanguages: {'en'},
+        activeLanguage: 'en',
+      );
+      final content = ModuleContentController(
+        store: MemoryContentStore(),
+        localization: localization,
+      );
+      await content.setTabs('StationA', const [
+        ModuleTabDefinition(
+          id: 'trend',
+          title: 'Trend',
+          kind: ModuleTabKind.custom,
+          controls: [
+            ModuleControlDefinition(
+              id: 'cycle',
+              kind: ModuleControlKind.chart,
+              binding: 'Profiler/History[1]/CycleNo',
+              layer: 'Trends',
+              visibleWhen: ModuleCondition(binding: 'Oee/OeeTrend[1]/Count'),
+            ),
+          ],
+        ),
+      ]);
+      final app = AppState(repo, content: content, localization: localization);
+      await tester.pumpWidget(FraktalHmiApp(app: app));
+      await tester.pump(const Duration(seconds: 2));
+      app.select('StationA');
+      await tester.pump();
+      expect(repo.containers, {'History', 'OeeTrend'});
+      final layer = find.byKey(const ValueKey('layer-Trends'));
+      await tester.tap(layer);
+      await tester.pump();
+      expect(repo.containers, {'OeeTrend'});
+      await tester.tap(layer);
+      await tester.pump();
+      expect(repo.containers, {'History', 'OeeTrend'});
+      await tester.pumpWidget(const SizedBox.shrink());
+      app.dispose();
+    },
+  );
 
   group('card tab model', () {
     test('the Overview carries every card, with its own-tab ones hidden', () {
       const overview = ModuleTabDefinition(
           id: 'overview', title: 'o', kind: ModuleTabKind.overview);
       final cards = overview.effectiveCards;
-      expect(cards.map((card) => card.kind), ModuleCardKind.values);
+      expect(cards.map((card) => card.kind),
+          ModuleCardKind.values.where((kind) => kind != ModuleCardKind.authored));
       for (final card in cards) {
         expect(card.hidden, ModuleCardKind.ownTab.contains(card.kind),
             reason: '${card.kind} on the Overview');

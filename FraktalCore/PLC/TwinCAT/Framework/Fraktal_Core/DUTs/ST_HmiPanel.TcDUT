@@ -1,0 +1,26 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_HmiPanel" Id="{6d123317-da7d-4fa8-a97d-b0794e14a7d3}">
+    <Declaration><![CDATA[// HMI cluster SPEC §3.1 - one cluster panel's row in the PLC panel registry.
+// A panel has a row only while its Cluster update setting is on (Q15). Keys and
+// hashes are lowercase hexadecimal text, one leaf per value instead of 32 bytes,
+// which keeps the OPC UA item budget proportional (review H1). Written only by
+// FB_PanelRegistry through the owning root's mailbox; published read-only.
+TYPE ST_HmiPanel :
+STRUCT
+    PanelId     : STRING(36);   // UUIDv4 the panel generated once: identity, not address
+    Name        : STRING(32);   // printable ASCII without '|'
+    Address     : STRING(64);   // IP literal or DNS host name the panel reported (§3.3)
+    Port        : UINT;         // its peer service port, 1-65535
+    PeerKey     : STRING(64);   // Ed25519 public key, 64 hex characters: the trust identity
+    ContentHash : STRING(64);   // §5.5 hash of its published customization; advisory, '' = none yet
+    // bit1 PeerServiceUp (advisory, a heartbeat may change it); bit2 ViaGateway,
+    // bit3 StaticEntry (gated: ACCESS_POLICY only). bit0 and the rest are 0.
+    Flags       : DWORD;
+    LastSeen    : DT;           // last register/heartbeat, PLC clock (§2.7)
+    TimeSynchronized : BOOL;    // the clock was synchronized when LastSeen was written
+    KeyChanged  : DT;           // when PeerKey last changed: peers drop a cached TLS pin
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

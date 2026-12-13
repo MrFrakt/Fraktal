@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <DUT Name="E_RenditionLanguage" Id="{a43446e7-b014-4e3c-b63a-e9eb0315b0e9}">
+    <Declaration><![CDATA[// Which language the Cell's AUTO chain runs in. The starter carries AUTO three
+// times (FB_CellAuto, FB_SFC_CellAuto, FB_LD_CellAuto) to show one chain in
+// each sequence language; FB_CellUnit.AUTO_SEQUENCE_LANGUAGE selects one. A real
+// station carries one rendition per chain and needs no selector.
+// The members are spelled out because 'ST' is a reserved word.
+{attribute 'qualified_only'}
+TYPE E_RenditionLanguage :
+(
+    STRUCTURED_TEXT           := 0,   // FB_CellAuto: CASE _step OF + M_Advance
+    SEQUENTIAL_FUNCTION_CHART := 1,   // FB_SFC_CellAuto: native XAE chart
+    LADDER_DIAGRAM            := 2    // FB_LD_CellAuto: rung-per-step machine over _step
+) DINT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

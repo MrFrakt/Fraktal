@@ -24,6 +24,9 @@ VAR
     _sepBad : FB_SeparatorCM;
     _i : INT;
     _w1, _w2, _w3, _w4, _w5, _w6 : BOOL;
+    _halHold : ST_SeparatorHal;
+    _sepHold : FB_SeparatorCM;
+    _w7 : BOOL;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Library_declares_no_interlocks_and_application_conditions_are_fail_closed();
@@ -31,7 +34,8 @@ Interlock_withholds_the_valve_and_holds_rather_than_faults();
 Separate_releases_one_carrier_and_completes();
 No_carrier_at_the_separator_faults_10001();
 Open_close_confirms_feedback_only_when_configured();
-Unsupported_command_is_rejected();]]></ST>
+Unsupported_command_is_rejected();
+A_hold_after_the_carrier_left_does_not_release_another();]]></ST>
     </Implementation>
     <Method Name="Library_declares_no_interlocks_and_application_conditions_are_fail_closed" Id="{556120b1-3a6d-4e31-b91e-016f4db39071}">
       <Declaration><![CDATA[METHOD Library_declares_no_interlocks_and_application_conditions_are_fail_closed]]></Declaration>
@@ -185,6 +189,47 @@ IF NOT _w6 THEN
         Actual := _sepBad.ErrorID, Message := 'with UNSUPPORTED_COMMAND');
     _w6 := TRUE;
 END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_hold_after_the_carrier_left_does_not_release_another" Id="{d516f7cd-6262-4d13-b507-e48be96931f2}">
+      <Declaration><![CDATA[METHOD A_hold_after_the_carrier_left_does_not_release_another]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_hold_after_the_carrier_left_does_not_release_another');
+// Bug hunt 2026-12-08: a hold in steps 30-50 rewound to step 10, so the resume
+// re-opened the stopper and released the NEXT carrier too.
+IF _w7 THEN
+    RETURN;
+END_IF
+_sepHold.Setup(Name := 'SepHold', HalRef := _halHold, Recipe := 0);
+_sepHold.DeclareCondition(Index := 1, DescriptionKey := 'std.interlock.areaSafe',
+    Reason := E_Reason.INTERLOCK_DROPPED, Bypassable := FALSE);
+_sepHold.SetCondition(Index := 1, Ok := TRUE);
+_halHold.CarrierAt := TRUE;
+_sepHold.Command := E_SeparatorCommand.SEPARATE;
+_sepHold.Execute := TRUE;
+_sepHold();                                   // step 10: open, carrier present
+AssertTrue(Condition := _halHold.ValveOpen, Message := 'the stopper opens for the first carrier');
+_halHold.CarrierAt := FALSE;
+_sepHold();                                   // step 20: it has left the stopper
+_sepHold.SetCondition(Index := 1, Ok := FALSE);
+_sepHold();                                   // held in step 30
+AssertTrue(Condition := _sepHold.Held, Message := 'a lost condition holds');
+AssertFalse(Condition := _halHold.ValveOpen, Message := 'with the stopper closed');
+_sepHold.SetCondition(Index := 1, Ok := TRUE);
+_halHold.CarrierAt := TRUE;                   // the next carrier waits at the stopper
+_sepHold();
+AssertFalse(Condition := _halHold.ValveOpen, Message := 'the resume does not open for the next carrier');
+_halHold.CarrierAfter := TRUE;
+_sepHold();                                   // the first carrier arrives past it
+_sepHold();                                   // close (no delay), then wait for it to clear
+_halHold.CarrierAfter := FALSE;
+_sepHold();
+AssertTrue(Condition := _sepHold.Done, Message := 'and the separation completes for the one carrier');
+AssertFalse(Condition := _halHold.ValveOpen, Message := 'with the stopper closed');
+_sepHold.Execute := FALSE;
+_sepHold();
+_w7 := TRUE;
 TEST_FINISHED();]]></ST>
       </Implementation>
     </Method>

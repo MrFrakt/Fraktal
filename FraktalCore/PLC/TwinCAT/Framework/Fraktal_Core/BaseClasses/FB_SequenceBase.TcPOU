@@ -203,6 +203,15 @@ VAR_INPUT
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[_baseStepNo := BaseStepNo;
+// §5.6 the leg index addresses every per-branch array: out of range is refused,
+// never used.
+IF (Branch < 0) OR (Branch > PL_Fraktal.MAX_PARALLEL_BRANCHES) THEN
+    _branchBase := 0;
+    M_ResetBase(FirstStep := 0);
+    M_Fault(Reason := E_Reason.UNSUPPORTED_COMMAND,
+        DescriptionKey := 'std.error.parallelBranchOutOfRange');
+    RETURN;
+END_IF
 _branchBase := Branch;
 M_ResetBase(FirstStep := 0);
 OnChainReset();
@@ -308,6 +317,14 @@ END_VAR]]></Declaration>
     // fork step is what re-arms its legs for a later re-entry.
     FOR Idx := 1 TO PL_Fraktal.MAX_PARALLEL_BRANCHES DO
         _parStarted[Idx] := FALSE;
+        // A native leg of ONE step records the same step number every cycle, so
+        // M_Step alone never sees a new step there and its latches stayed spent
+        // on the second visit. Leaving the fork forgets the legs' last steps.
+        _stepSeen[Idx] := FALSE;
+        // The same holds for a leg's composite-step latch (review M5): a one-step leg
+        // never leaves its step, so M_RunSub would skip the sub-chain reset on the
+        // next visit and resume a Done sub-chain instead of running it again.
+        _subRunning[Idx] := FALSE;
     END_FOR
 ELSE
     _conRetVal[_branch] := E_StepResult.NONE;
@@ -345,8 +362,10 @@ END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[M_Delay := E_StepResult.NONE;
 _delay[_branch](IN := TRUE, PT := PT);
+// The elapsed timer is held until the step is LEFT (M_ClearTransition): resetting
+// it here restarted the delay from zero on the next scan whenever the transition
+// also waited on something else, so such a step never advanced.
 IF _delay[_branch].Q THEN
-    _delay[_branch](IN := FALSE);
     M_Delay := E_StepResult.ADVANCE;
 END_IF]]></ST>
       </Implementation>
@@ -613,6 +632,7 @@ END_VAR]]></Declaration>
 ActiveStep := FirstStep;
 Done := FALSE;
 _restart := FALSE;
+_errorRaised := FALSE;             // a restarted chain no longer owns the fault it raised
 SFCReset := FALSE;
 // §6.12 a reset re-arms EVERY branch, not just the one that happened to run last.
 FOR Idx := 0 TO PL_Fraktal.MAX_PARALLEL_BRANCHES DO
@@ -685,8 +705,10 @@ IF NOT _subRunning[_branch] THEN
     _subRunning[_branch] := TRUE;
 END_IF
 Chain.M_ChainRun();
+// The latch stays set until the step is LEFT (M_ClearTransition). Clearing it here
+// restarted the whole sub-chain - motion included - on the next scan whenever the
+// step's transition also waited on something else (a join, a compound condition).
 IF Chain.Done THEN
-    _subRunning[_branch] := FALSE;
     M_RunSub := E_StepResult.ADVANCE;
 END_IF]]></ST>
       </Implementation>

@@ -77,8 +77,8 @@ class _IoSignalGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bosch = FraktalChromeTheme.of(context) != null;
-    final fill = bosch
+    final hasChrome = FraktalChromeTheme.of(context) != null;
+    final fill = hasChrome
         ? Colors.white
         : theme.colorScheme.surfaceContainerLow;
     final heading = theme.textTheme.bodyMedium;
@@ -91,9 +91,9 @@ class _IoSignalGroup extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(8, captionHeight / 2 + 4, 8, 8),
           decoration: BoxDecoration(
               color: fill,
-              border: Border.all(color: bosch ? const Color(0xFFA7AAAC)
+              border: Border.all(color: hasChrome ? const Color(0xFFA7AAAC)
                   : theme.colorScheme.outline),
-              borderRadius: BorderRadius.circular(bosch ? 0 : 6)),
+              borderRadius: BorderRadius.circular(hasChrome ? 0 : 6)),
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: children)),

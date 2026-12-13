@@ -24,7 +24,8 @@ class ReconnectingOpcUaSessionClient
         OpcUaPathDiscoveryClient,
         OpcUaTieredReadClient,
         OpcUaReadTierBatchClient,
-        OpcUaConfigurationReadPolicyClient {
+        OpcUaConfigurationReadPolicyClient,
+        OpcUaControllerClockClient {
   final OpcUaSessionFactory _factory;
   final Duration baseBackoff;
   final Duration maxBackoff;
@@ -55,8 +56,27 @@ class ReconnectingOpcUaSessionClient
       String root, int modelOrdinal) async {
     final session = _active;
     if (_closed || session is! OpcUaReadOnlyConfigurationClient) return null;
-    return (session as OpcUaReadOnlyConfigurationClient)
-        .readConfigurationPage(root, modelOrdinal);
+    // A transport failure here retires the session like any other (M-30).
+    try {
+      return await (session as OpcUaReadOnlyConfigurationClient)
+          .readConfigurationPage(root, modelOrdinal);
+    } on OpcUaTransportException catch (error) {
+      await _invalidate(session!, error);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<ControllerClockSample?> readControllerClock() async {
+    final session = _active;
+    if (_closed || session is! OpcUaControllerClockClient) return null;
+    try {
+      return await (session as OpcUaControllerClockClient)
+          .readControllerClock();
+    } on OpcUaTransportException catch (error) {
+      await _invalidate(session!, error);
+      rethrow;
+    }
   }
 
   ReconnectingOpcUaSessionClient._({
@@ -187,7 +207,7 @@ class ReconnectingOpcUaSessionClient
   Future<void> setSlowPaths(Iterable<String> browsePaths) async {
     final paths = browsePaths.toList(growable: false);
     _slowPaths = paths;
-    await _active?.setSlowPaths(paths);
+    await _onActive((session) => session.setSlowPaths(paths));
   }
 
   @override
@@ -203,21 +223,41 @@ class ReconnectingOpcUaSessionClient
       throw UnsupportedError('Atomic read tiers are unavailable.');
     final slow = slowPaths.toList(growable: false),
         excluded = excludedPaths.toList(growable: false);
-    await (session as OpcUaReadTierBatchClient).setReadTiers(slow, excluded);
+    try {
+      await (session as OpcUaReadTierBatchClient).setReadTiers(slow, excluded);
+    } on OpcUaTransportException catch (error) {
+      await _invalidate(session!, error);
+      rethrow;
+    }
     _slowPaths = slow;
     _excludedPaths = excluded;
   }
 
   @override
   Future<void> refreshSlowPaths() async {
-    await _active?.refreshSlowPaths();
+    await _onActive((session) => session.refreshSlowPaths());
   }
 
   @override
   Future<void> setExcludedPaths(Iterable<String> browsePaths) async {
     final paths = browsePaths.toList(growable: false);
     _excludedPaths = paths;
-    await _active?.setExcludedPaths(paths);
+    await _onActive((session) => session.setExcludedPaths(paths));
+  }
+
+  /// A tier call on the active session: a transport failure retires it like
+  /// any other read service's (M-30). Without a session there is nothing to
+  /// call; the remembered tiers are applied to the next one.
+  Future<void> _onActive(
+      Future<void> Function(OpcUaSessionClient session) call) async {
+    final session = _active;
+    if (session == null) return;
+    try {
+      await call(session);
+    } on OpcUaTransportException catch (error) {
+      await _invalidate(session, error);
+      rethrow;
+    }
   }
 
   Future<bool> _writeOnce(

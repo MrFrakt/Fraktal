@@ -55,9 +55,11 @@ VAR_INPUT
     Forceable : BOOL;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[M_SetForceable := FALSE;
+// OR_ELSE: IEC OR evaluates every operand, so a plain OR would read the unbound
+// reference and index Nodes[] with the very value it is rejecting (C7).
 IF NOT _attached
-OR (NodeIndex < 1) OR (NodeIndex > _data.NodeCount)
-OR (ChannelIndex < 1) OR (ChannelIndex > _data.Nodes[NodeIndex].ChannelCount) THEN
+OR_ELSE (NodeIndex < 1) OR_ELSE (NodeIndex > _data.NodeCount)
+OR_ELSE (ChannelIndex < 1) OR_ELSE (ChannelIndex > _data.Nodes[NodeIndex].ChannelCount) THEN
     RETURN;
 ELSE
     ;
@@ -181,9 +183,9 @@ VAR_INPUT
     Value : BOOL;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[M_EffectiveBool := Value;
-IF NOT _attached OR NOT _data.ForcesEnabled
-OR (NodeIndex < 1) OR (NodeIndex > _data.NodeCount)
-OR (ChannelIndex < 1) OR (ChannelIndex > _data.Nodes[NodeIndex].ChannelCount) THEN
+IF NOT _attached OR_ELSE NOT _data.ForcesEnabled
+OR_ELSE (NodeIndex < 1) OR_ELSE (NodeIndex > _data.NodeCount)
+OR_ELSE (ChannelIndex < 1) OR_ELSE (ChannelIndex > _data.Nodes[NodeIndex].ChannelCount) THEN
     RETURN;
 ELSE
     ;
@@ -203,9 +205,9 @@ VAR_INPUT
     Value : REAL;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[M_EffectiveAnalog := Value;
-IF NOT _attached OR NOT _data.ForcesEnabled
-OR (NodeIndex < 1) OR (NodeIndex > _data.NodeCount)
-OR (ChannelIndex < 1) OR (ChannelIndex > _data.Nodes[NodeIndex].ChannelCount) THEN
+IF NOT _attached OR_ELSE NOT _data.ForcesEnabled
+OR_ELSE (NodeIndex < 1) OR_ELSE (NodeIndex > _data.NodeCount)
+OR_ELSE (ChannelIndex < 1) OR_ELSE (ChannelIndex > _data.Nodes[NodeIndex].ChannelCount) THEN
     RETURN;
 ELSE
     ;
@@ -320,8 +322,8 @@ VAR_INPUT
     Value : REAL;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[M_SetAnalogValue := FALSE;
-IF _attached AND (NodeIndex >= 1) AND (NodeIndex <= _data.NodeCount)
-AND (ChannelIndex >= 1) AND (ChannelIndex <= _data.Nodes[NodeIndex].ChannelCount) THEN
+IF _attached AND_THEN (NodeIndex >= 1) AND_THEN (NodeIndex <= _data.NodeCount)
+AND_THEN (ChannelIndex >= 1) AND_THEN (ChannelIndex <= _data.Nodes[NodeIndex].ChannelCount) THEN
     _data.Nodes[NodeIndex].Channels[ChannelIndex].AnalogValue := Value;
     M_SetAnalogValue := TRUE;
 ELSE
@@ -378,8 +380,8 @@ VAR_INPUT
     Value : BOOL;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[M_SetDigitalValue := FALSE;
-IF _attached AND (NodeIndex >= 1) AND (NodeIndex <= _data.NodeCount)
-AND (ChannelIndex >= 1) AND (ChannelIndex <= _data.Nodes[NodeIndex].ChannelCount) THEN
+IF _attached AND_THEN (NodeIndex >= 1) AND_THEN (NodeIndex <= _data.NodeCount)
+AND_THEN (ChannelIndex >= 1) AND_THEN (ChannelIndex <= _data.Nodes[NodeIndex].ChannelCount) THEN
     _data.Nodes[NodeIndex].Channels[ChannelIndex].BoolValue := Value;
     M_SetDigitalValue := TRUE;
 ELSE
@@ -430,7 +432,7 @@ VAR
     c : INT;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[M_SetNodeState := FALSE;
-IF _attached AND (NodeIndex >= 1) AND (NodeIndex <= _data.NodeCount) THEN
+IF _attached AND_THEN (NodeIndex >= 1) AND_THEN (NodeIndex <= _data.NodeCount) THEN
     _data.Nodes[NodeIndex].State := State;
     _data.Nodes[NodeIndex].LinkOk := LinkOk;
     FOR c := 1 TO _data.Nodes[NodeIndex].ChannelCount DO
@@ -498,7 +500,7 @@ VAR
     n, c, n2, c2 : INT;
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[M_Validate := FALSE;
-IF NOT _attached OR (_data.NodeCount < 1) THEN
+IF NOT _attached OR_ELSE (_data.NodeCount < 1) THEN
     _M_Reject(Text := 'std.error.fieldbusTopologyEmpty');
     RETURN;
 ELSE

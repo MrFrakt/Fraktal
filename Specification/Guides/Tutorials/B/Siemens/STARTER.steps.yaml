@@ -1,0 +1,3269 @@
+{
+  "schema_version": 1,
+  "tutorial_id": "tia-starter",
+  "title": "Build and run the TIA Portal starter",
+  "track": "B",
+  "brand": "tia",
+  "profile": "tia-v20-plcsim-advanced",
+  "guide": "Specification/Guides/Tutorials/B/Siemens/STARTER.md",
+  "slug": "tutorials/tia-starter",
+  "status": "draft",
+  "fraktal_revision": "f422e8f8b04861d85f953029e28043b7887931b5",
+  "versions": {
+    "starter": "starter-tia-v0.2.1",
+    "ide": "TIA Portal V20",
+    "runtime": "S7-PLCSIM Advanced, CPU 1516-3 PN/DP V3.0",
+    "hmi": "not used in this chapter",
+    "target_class": "isolated S7-PLCSIM Advanced instance (Softbus); simulation; no physical I/O",
+    "libraries": {
+      "Fraktal/TIA runtime": "0.2.0 source library (Library/RuntimeCandidate, 116 sources)"
+    }
+  },
+  "environment": {
+    "profile_id": "tia-capture-clean-v1",
+    "capture_language": "en-US",
+    "window_pixels": [
+      1600,
+      900
+    ],
+    "scale_factor": 1,
+    "theme": "vendor-default",
+    "synthetic_values": [
+      "SN-0001",
+      "192.168.252.1",
+      "255.255.255.0",
+      "192.168.1.1",
+      "0.0.0.0",
+      "SN-OOOI"
+    ],
+    "forbidden_text": []
+  },
+  "introduction": "This chapter builds the TIA starter by hand in TIA Portal V20, downloads it to a simulated CPU, takes a first look in a watch table and prepares the CPU web server for the generic HMI. It does not commission physical I/O or safety.\n\nThis chapter builds starter 0.2.1 from its sources; there is no TIA project archive to download. You need TIA Portal V20 and S7-PLCSIM Advanced, and the repository's `Starter` and `Library/RuntimeCandidate` folders on your disk. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of that copy; replace it with wherever you cloned or unpacked the repository. Keep the TIA project outside the repository.\n\nThe chapter uses PLCSIM Advanced in its PLCSIM (Softbus) mode, which TIA Portal reaches without any network setting. The generic HMI cannot use Softbus: it reaches the CPU web server over the PLCSIM virtual Ethernet adapter (TCP/IP), set up as *Connect the generic HMI* in the starter README describes. Download only to the one simulated instance you identified.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.1 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi); the [illustrated HMI chapter](STARTER_HMI.md) then connects the HMI and operates the starter.\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Siemens/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "troubleshooting": {
+    "label": "TIA starter README",
+    "path": "../../../../../FraktalCore/PLC/Siemens/Starter/README.md"
+  },
+  "source_inputs": {
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_000_ST_CellParCfg.udt": "28194e31df9762d187d0319f56a49e3de6f873bfd7f3e43023656334aa7c62aa",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_001_ST_CellParCmd.udt": "d297f60c2451d528029d9e9f1ef038216a1a9ad6ef43a891bdf69a49d7c11bb6",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_002_ST_CellOutCmd.udt": "cda25cfad2f1b9010f32b2608e862bccfe98788ee97f471471c32f34615059cf",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_003_ST_CellOutImm.udt": "102f75086d4d2072f688e67dcca7ae962da3654bcacf08f65181ccac0966934e",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_10_FB_GRAPH_CellAuto.xml": "00091b85fa92eff397b1cc9f106554ffb6af19833d9ff0a24ec7905dc7f4baee",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_20_FB_CellAutoGraph.scl": "43c06e675c68c6a67c4fbaa7ef0b9178cab4bc54b5b645fa6f1103820c00a3c5",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_30_FB_LD_CellAuto.xml": "94123afada3b4cf9bf6cd49793550b6a85d48e21aab099b1dd5a5d69d0a63761",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_CellChains.scl": "42550eedbec739567da0cf26b2032544a6085eb62fade94769d18167919ed893",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/29_FB_CellUnit.scl": "aad70047cc94f2ca0acd267be3580843006699423cedc752432fa777751e9a53",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_000_ST_PusherParCfg.udt": "904dbc7e8bc115b410ae99781098f1b3d93accfc79e191e3239b765edc24fabc",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_001_ST_PusherParCmd.udt": "c50e6c56a25e0b5a92f89f7321ccab02991a3ada1267656e497f7acbb13532cf",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_002_ST_PusherOutCmd.udt": "ffc6333de2d23d1b53b58e1a5c713d61c91ab6fb48134987bd6cc44d74ef701e",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_003_ST_PusherOutImm.udt": "d0feb6282f6039198cdaafa003e0ddf2607f16a21f68f01dad7a852b578dd813",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/27_FB_PusherEM.scl": "95b3062bb98a1edbe1b003e56576205555583c2f01f32f539bacf1dccf413070",
+    "FraktalCore/PLC/Siemens/Starter/src/System/25_F_StarterIo.scl": "a8b8eeba149517c4b05a2047f9effd860c1616b535550f7f552e1ad98e11f13a",
+    "FraktalCore/PLC/Siemens/Starter/src/System/26_FB_CylinderSim.scl": "aac5e51ba9e2a67e52f0e39d55821b5ee1b983150e0860da13e48bf7cbfd0e4f",
+    "FraktalCore/PLC/Siemens/Starter/src/System/30_CellAutoChart.db": "c6982b5000b788e61c69c70cc779f01fbbe292b88e78c0dfa2086f015955ea24",
+    "FraktalCore/PLC/Siemens/Starter/src/System/30_Station.db": "7a10562c56cb2b20c3ec28dd620932e209614e04f8565e2acb876a71b772a3b5",
+    "FraktalCore/PLC/Siemens/Starter/src/System/31_Cell.db": "33138ee53c70d0e11e17cc1443154086562e716149d6dce5233476eb4921c6fd",
+    "FraktalCore/PLC/Siemens/Starter/src/System/32_Sim.db": "70f6d8a806c233ba92571d3ebee9848b4aabd9f81c0ad2b6015703babf9b59af",
+    "FraktalCore/PLC/Siemens/Starter/src/System/40_Main.scl": "b31fdf86797b21fc26e3ad1fbcfeab85761646926a244288112636eb2b112d32",
+    "FraktalCore/PLC/Siemens/Starter/src/System/StarterIO.xml": "7aac9256116f467b250812190667053d126702b249c022df7fd58c1bedf5d350",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_000_ST_Diagnostic.udt": "835b5df9834c449b0c80d59095282aad9ef9f7cfe95867a9a031b4d2446051e9",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_001_ST_ModuleStatus.udt": "5d2f48c83c6435c7576d70345aaa1e3f33ff205e33ff5c698a1f62bc1b675a9b",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_002_ST_TimingRow.udt": "b4631634bd082c8fc71e3c1f9cb094e9ce77941a570054b89dfd09a33550df84",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_003_ST_ModuleTiming.udt": "3468f1a62c7b50a38db591a36248f810464d69052c7e9d0997bccca75d711eeb",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_004_ST_StepTiming.udt": "c605cd2ae94f765c11af2cb65c379dc3cd65c39ebd8ae47fee503ffc32b1bf1a",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_005_ST_CycleSummary.udt": "749ef0a5a59b5c46ac1b2679574001ae52cb3ac0554150760b8d93612f7f1c8e",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_006_ST_CylinderParCfg.udt": "1503aef87736aa3fccc7b730a4014e8a8d335e7cc27dcb674b90e1f91ea92b9f",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_007_ST_CylinderParCmd.udt": "c5eeaae5b2f889608e69f3452ce2728a81dda4cb3cf413a443f66dc8aec85f03",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_008_ST_CylinderOutCmd.udt": "a1034da21b97a1dba175324f6b3c57e7b31fa49114cc4be9a3a4c95266cd90be",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_009_ST_CylinderOutImm.udt": "d7628c3c87e71d010ecd446a0b25525541e184caf44e1a35a6034a9af04b9016",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_010_ST_SequenceCommandLease.udt": "f79e12df05fb156aa0146bd5eb8e1ae31280f937e2d7b70650cba5562d44a84c",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_011_ST_CylinderDevice.udt": "ab9adb58d0fe0c7b85b2f1f46cab3cc777bdcc879a7f0ababbc26edabc3d4f5e",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_012_ST_CylinderHal.udt": "51da099ef6e0544a51803464d7dc730fcd9153f3932f1b5650baae053c2c0e0d",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_023_ST_HmiRequest.udt": "e60cf0524e97f9d577f6344ce8f0df4187bfd0e8716364a521b7582e5f2a47d2",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_024_ST_ReleaseReason.udt": "ab21913a0b893a98e66362005598a9aaa1cd200c2427b8f8ed5be3a041431e57",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_025_ST_ReleaseReport.udt": "959e7c7a1be8b7d68d8a98e05eea4ee6b55bcd3fdefb3f7ac264b52a6535b360",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_026_ST_ConfigEntry.udt": "4c2ba73bca7d793b9f4a0947433de7e6a11bbf36123feec5e707569ad21bfe7c",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_027_ST_ConfigPage.udt": "4a831f3a1af7326dea468e4dd313f386495e3d81b55319c8f7984f0a9e7433b4",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_028_ST_HmiResponse.udt": "abe47cb85c6c1dca748a5309e04ad001ea8b70b7741e072624cde8c285276679",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_029_ST_ModePolicy.udt": "31c007c0227671490088ac9a6b65b20cc66ce35fcb2d83ad70d5f736e9f738dc",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_030_ST_AccessPolicy.udt": "cbaa283e5a92a3b9681a96a077ea980cd42008c2cb886c16ad113f3e3df62ee3",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_031_ST_MeasRecord.udt": "324b2437470d9318b54ff16778324d0a6b8d9c263141c6ec155300d252fc2b37",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_032_ST_PartResult.udt": "d41ee7082358ee50a8262666e4ff4588ed01ca3efe9de97380d354936be523ce",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_033_ST_PartContext.udt": "751bf9a261b40a77381ca9c6fbc3417870bf5479cd8508bc442fbe0cf27ec5b3",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_034_ST_UserRecord.udt": "2f168c71f93aa95f34fe441570cbbb33e9f2ac7e9368c526d1e8e68c92ea56cd",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_035_ST_AlarmEvent.udt": "6a29297eab77e7b855d80e16a45a2545b7f26a4e03ba710587e843c72abaac3a",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_036_ST_DecisionRequest.udt": "0ba0db687e96e08f25796f879377411c594e622e0237d7dc40c1649cd1457dfb",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_039_ST_CommandInfo.udt": "d002d7bd0d4908f5738b2e6528b9636af5c232a5b49f32d04451b4d12ac68255",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_040_ST_Nameplate.udt": "71b33888592d25c123a4521652c0d0588ba85e63a5437507cb3bcdbabc883c5c",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_041_ST_HostEvent.udt": "de3973cbcb7c18cc64ba730271ddcfb01838f9537232864e0f825572129194ff",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_042_ST_ConfigRecord.udt": "11763e5c210d04dc66302a9478d1d325e1c25bc72fb6c0ab7b7abf625d2b7165",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_043_ST_ConfigPersistStatus.udt": "ee04e1091ead8066da6ef17a13dbb384fc33e2bb28f0d8a16afe48e53cd07b04",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_044_ST_ModelField.udt": "dea73a13c1043ae0cf357a15f124ae43b9a7eb3b1e7ea83a0c433a565e02aac4",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_045_ST_ModelId.udt": "448ee7a1de46df808c039e793bf331214bbe7a0e428e6c78c191e0f886338dfd",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_046_ST_StateFlag.udt": "e9349c8b4580741e336af3c3c0a6d607e7fb9622aec16d566cba64e3d90a77a0",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_047_ST_SequenceStepDef.udt": "499a6e1eba976bbc646e6514804c46417382a0072db4aaabe84db7c9ef891169",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_048_ST_SequenceStep.udt": "225f711c27986fddb858995f17b05f21c7180b53aa91473574018d32a2815710",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_049_ST_SequenceCursor.udt": "f2b797a7ee584f4593f55211ad3f75c62f27fc2b2959b4dc183225340c97a38c",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_050_ST_SequenceAnnotation.udt": "24c29a76835e4fc0c51dcae284acf3be9e8f41093250b809653286d549611266",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_051_ST_CondRecord.udt": "51fb09178dd727980e6a862313c26023e87400bd3088dd54e8226d7198586988",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_052_ST_StepRecord.udt": "0ce8e1a696c5e8a2f41c04709cba01683db9b7bf1c7d218e9458bf8f6ecc9020",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_053_ST_DigitalInputParCfg.udt": "cbe5c9395dcba170a6ae596be0bab4a56bbf4fbe34977b110fbda66dfa0d7849",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_054_ST_DigitalInputParCmd.udt": "c31d9c4cd30ac13eab00809edded5930a6deab11865b01e06d21a8b9cf09e44e",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_055_ST_DigitalInputOutCmd.udt": "ca84fdc3913575cb7779c5e41d060fc848bcb5afa22215ad74752f3f89187aa1",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_056_ST_DigitalInputOutImm.udt": "b767d06d1c30b048cb8afdf1c148763085821c1493761af530503cf97d3c4958",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_057_ST_DigitalInputHal.udt": "0a993bc048336e0a72a021f667561c69c4a78320db9b835b0b0a0865aa3e7892",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/01_FRK_RegistryRow.udt": "de766edcb81c89832f7bd1df67292f44f604a4f464fd6b16da6db52f89136e92",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_Access.udt": "6c916d6912ba1c5b88aa9e9b264eab6ac4ae61483309e4bed7d493b087ad7dec",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_AccessPolicyImage.udt": "b93fe4a6e09b494168e4f5b1385be8b3a1ee31de39a948fe449118e91055e8a7",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_AlarmLog.udt": "30a113c3de66f791e80b1da698c7a7f8886a484ece3914e7eb693647e8cb1cf3",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_Carrier.udt": "94b93ec2cfdea09fab0c91701196deece4587a8bedc0eb08d5fc87b0536bec6f",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ConfigCursor.udt": "68095452230e9dd2a4e8cc8fff8160330c9dc563c78a373fca38dc7cb1db9a5e",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ConfigInteger.udt": "6961a1bda277d4e940e5acffb0a532e907bfd6d0d5771077f27938c36a9abf7c",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ConfigSlot.udt": "e50dc175902f58b6ec3ef16fc01684b96c7ac87957b0d33f9a09b5a49929009f",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ConfigValue.udt": "951eb27cd3374eafdbdbd90a920c77e372b02df84b7e9ddc220051390ba343cb",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_Core.udt": "949ce40575f0acf3a1d7e2d2668afa8fc28df23b8656871a17868a2b7a160ba9",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_DecisionSlot.udt": "eda2bed3fef4e455c102f935f8c45c7da660489698730b258b8a6484807eaa15",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_EngineeringGateRow.udt": "91e4039605dd6d0c974e89f51f8b5cb60536bfce6b919262cabc77828ecffa36",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_HostEvents.udt": "a6e2a07564763c4974b4a1909b1d8ae2f4ac3237f9f2a231a0c1e01a67f9bf08",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_HostStoreBook.udt": "f823f586dd369239d3e0186d34f9fe49eef2da0d54ab6d23224d19855aabfc5d",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ManualConditionRow.udt": "1c33992f6abca42f490b6f5694014923ef8c0897b24989c4458a927fa5e4d62f",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ModuleRow.udt": "881ea152c2969d05e3ef0a84789fe49b1eb0d3ab257486966e2addd818815ca6",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_Unit.udt": "560d3ec32f13289fa512244e02c0453eae81e67b11987a0c6684146d9686d4e0",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/03_FRK_Clock.db": "d57ec67dca249ec8e083ce99a738533daec11cc3ee9112efed69782d379a8608",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/04_FRK_Registry.db": "95b11e0fefa4cc119b39c60ee6b86ad0fd304aa4ae35b125fa63540059d9abf3",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_AccessPolicies.db": "a86094a40af1b2953a13ba5bc25950506fb5be059bd4128b615599f394d59a7e",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_AccessStorage.db": "1c968a3ce294f6c8ebd5657420d2489c5be6cea120b43ef7bdccf0553e70c79f",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Carriers.db": "b95f63fae89d88edc9a11d3f7c20a64d90a131530ba55f063b81db85ba82e7bc",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_CfgRoute.db": "a1e759dd50e77a540b4081331c51abe433c74df84460ca5e7b3e70ac62835e98",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ConfigRuntime.db": "ec230cf5de1fdfa59f4ac4dae116ec80285c242f77ba0e5feec9ddeac3fe83e2",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ConfigScratch.db": "31609783c03dc8568266a2a64f1c0eff9fc0742606c85a5d19135d0eeacb8365",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ConfigStore.db": "08ee394e2d99a081d6fe808665990b1d0f813356591d1b1038af737a43ff6d58",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Decisions.db": "6d5f9de4de783d13c63e11ce2ff6f7d2cf77ae53b6d62dee96130d42bfc81e5b",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Engineering.db": "ca59a452248c7f49c8e75ba360cb0fd0ba0eb04fd14acba94091725f9e7973e2",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_HostDefaults.db": "3457630d7bfa0e3b4de42402ce85c303d378163e35538d601cd1249816168baf",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_HostStore.db": "da05c77b340f0767b93d9ace7458fecd2237e8757146626e47a203e4ab9075f4",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_LocalUsers.db": "065f6d770a374e39db5a9968f79e7253973e214f147ef4d9ae9a0f467d5c79d6",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ManualRoute.db": "d20bbe63a7d406d507685ab3e8b2f06815738d2f2a68e645a3b7a64b2e4edb2b",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Modules.db": "50aca85505003a883f64d9a53a4d5905bf196209560a3bbc26947d3b0780c7b6",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_UnitScratch.db": "7de1386a9b7c2b001a34313c775f9db877883ae50014d240d9d8421160e1f9b8",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_ProfileBook.udt": "c6ff586605bf77af1f5f9bfc1e61aba07499fb456bd40a3db56830e8a5031a3b",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_SequenceCtx.udt": "eb60cf1ef90448c3f8979de7b88178cf55cc5a2e273e5e29813195026a2a3d80",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_SequenceLifecycle.udt": "293a2cc0d2fe139cf6787d0fe8687138717b95a61ff0c33503da09796f94aa1f",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_SequenceRow.udt": "e2516debf3f76a92a1a719bcb93cd93889216c0826edf7cc5754304f7abe4f69",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_ViewBook.udt": "462f669c8be12268fb2fc13cb97d41e0edb231fb12336fa96a3771d8a81df9fb",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_CycleProfile.udt": "3a409303404f4b7d8acc990d8970e98eae310b804af8a66fea5b86a278ed0d71",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_DiagSample.udt": "71ca5142516e1518a71aefff45a6e05e763fcba58916552bcbceb66a5a23c500",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_DiagSummary.udt": "7de266069ce6ee35d3a10af3229f358315f913550e12ac36089e6c746570b575",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_ProfileOwned.udt": "283c57f1caaa4d74787c7146feab93087ea1b43d7e551c727d2dc71e3dec9115",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_Profiler.udt": "b3617398686d2cd3674ecfb13c0e008e868601a6adaa6a2e94cfa32587b20bce",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_ProfileScratch.db": "5cec7d414299ba03c4d04288617b8237b17984386d4fc88523f468454fd8aed4",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_ViewOwned.udt": "24ab336ba47916b3b16eca7fff36844a2448b6ba2cdd1d80041f29f4f4fae268",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_ViewScratch.db": "59fa029e659cbdd9a061a6567fa7798296e37a073729bec93dd40bcd80a0cb4a",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_Diagnostics.db": "dbd2c8bd591d280c6a4a798cadd50444b21761d7113f67d97725482f5f3a8ea6",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_Profiles.db": "0fc4d06323e8321f32e733e5530b3c0f5509c3dfceecb976dd4d263249a71e34",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_SequenceOwners.db": "d5d47be6e371f12181216b835c40abdf01ea850df886f41206444efd1a97d6d3",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_Views.db": "01aab4e3b73230a6e1bff2ddd0dda2894a70ea18f7d97ebd95de0abc3f76ac74",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/10_Registry.scl": "e36a7a2e210544343fea6c15de0fdd50f998a28b15725356d2895a2d4335ac2e",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12_CommandKernel.scl": "014cc193f1606ef24b80691242c8cce9de23d8adcce47ac94be3da867bad75bd",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12a_StateServices.scl": "6a0526aace7aac4b0eca801ad8f701b1bb950f26441c789a930a3e9d291d91c9",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/13_UnitServices.scl": "295998ac10285b0f904ec81dd9c2783536ffa6e7075808defc59b1f146fed3b3",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ConfigServices.scl": "fef634d4c1ced7b6651f755a0f334ffe31c61188ee45c8628e36ecb01a90fdae",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_EngineeringGates.scl": "e73914c83a4b2459ed492bc7397be98f987830e33c0a8de646497bbccebce174",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ModuleRows.scl": "a2c07f165b00bf8ea40c061e2020f7f7019d04e654bf59afb78f956b5b89ef84",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_RegistryFaults.scl": "986bdc30e3f8986b1594aa466d039f60f808bf13bbdd8091982356e1e78cdc6f",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitConfig.scl": "582f8f9ff55d72366fe62cf78aa8642ddc8800bb651691c3a4a9a4fef069fd85",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitFrame.scl": "c216ba02aa5bdc84e76521f90eec028ccfc02bc66ac08ad4a2660dc8014054e4",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/16_SequenceServices.scl": "8e78eb9f398ca02979274ad5c86bf81225f2a29edad979986dffa6b8feefb337",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/16b_ConditionEvents.scl": "50140d7a429f0eb9ee5aa74f99a53a10e65685346e4835b7951a47806e124ee6",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/17_SequenceRecovery.scl": "a0ab62847f1edfd2a38d0606a8b6f3272bbebe8e4e83bff200f24f06c80a49f2",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/17_SequenceView.scl": "1defc1ced2bdbc32fc3d8f10a703e97a196c437831f97d11a68fc2caa86e7e87",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/18_DiagnosticServices.scl": "f0ba9e2b5dde733a03b804d66726e981f108d4400becd266a9e03ab75fef6c51",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/18a_CycleProfile.scl": "86cf7e2496b226a4f9ee513c2d3d8490097095caa184f1e1700bb247974aea80",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/20_000_FB_CylinderCM.scl": "85f85a907bf12e2db54beb4df77e0512fe6c1c3dfec208f6fb3aee8deab6a2e5",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/20_002_FB_DigitalInputCM.scl": "1f6a63aa62920ddc302afa2fe594a2ec1c9e479620b27eb504776fadcc7ad6bc",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/22_CylinderApi.scl": "ad40cef135c1386423eadd635ffad5bac0c91e6b75609d0cb68dfd8a327cbe95"
+  },
+  "steps": [
+    {
+      "step_id": "tia-starter-001",
+      "page_anchor": "tia-starter-001",
+      "action": "In the Portal view click Create new project. Enter the project name and a folder outside the repository.",
+      "starting_state": "Prerequisites complete",
+      "input_values": {
+        "Project name": "Starter",
+        "Path": "C:\\Fraktal\\Projects"
+      },
+      "expected_result": "The form holds the name, the path and version V20. The author field shows your Windows account name.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In the Portal view click Create new project. Enter the project name and a folder outside the repository."
+      },
+      "expect_text": [
+        "Create new project",
+        "Project name"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Create the project",
+      "alt_text": "Create the project: The form holds the name, the path and version V20. The author field shows your Windows account name.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            645,
+            141,
+            933,
+            94
+          ]
+        },
+        {
+          "box": [
+            1495,
+            328,
+            92,
+            22
+          ]
+        },
+        {
+          "box": [
+            271,
+            190,
+            160,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-002",
+      "page_anchor": "tia-starter-002",
+      "action": "Click Create. On the First steps page click Open the project view.",
+      "starting_state": "Expected result of tia-starter-001",
+      "input_values": {},
+      "expected_result": "Portal reports that the project Starter was opened successfully.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Create. On the First steps page click Open the project view."
+      },
+      "expect_text": [
+        "First steps",
+        "Project view"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the project view",
+      "alt_text": "Open the project view: Portal reports that the project Starter was opened successfully.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            634,
+            780,
+            443,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-003",
+      "page_anchor": "tia-starter-003",
+      "action": "In the project tree double-click Add new device.",
+      "starting_state": "Expected result of tia-starter-002",
+      "input_values": {},
+      "expected_result": "The project view shows the empty project Starter.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In the project tree double-click Add new device."
+      },
+      "expect_text": [
+        "Add new device",
+        "Project tree"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add a device",
+      "alt_text": "Add a device: The project view shows the empty project Starter.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            60,
+            195,
+            114,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-004",
+      "page_anchor": "tia-starter-004",
+      "action": "Open Controllers > SIMATIC S7-1500 > CPU > CPU 1516-3 PN/DP and select the article. Change Version to V3.0, then click OK.",
+      "starting_state": "Expected result of tia-starter-003",
+      "input_values": {
+        "Article no.": "6ES7 516-3AP03-0AB0",
+        "Version": "V3.0"
+      },
+      "expected_result": "Portal proposes V4.0 for this article. V3.0 is the version the starter is qualified on.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Controllers > SIMATIC S7-1500 > CPU > CPU 1516-3 PN/DP and select the article. Change Version to V3.0, then click OK."
+      },
+      "expect_text": [
+        "Add new device",
+        "Version"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Pick the CPU and its firmware",
+      "alt_text": "Pick the CPU and its firmware: Portal proposes V4.0 for this article. V3.0 is the version the starter is qualified on.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            661,
+            390,
+            146,
+            18
+          ]
+        },
+        {
+          "box": [
+            939,
+            374,
+            191,
+            20
+          ]
+        },
+        {
+          "box": [
+            942,
+            751,
+            93,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-005",
+      "page_anchor": "tia-starter-005",
+      "action": "In PLC security settings untick Protects the PLC configuration data, then click Next.",
+      "starting_state": "Expected result of tia-starter-004",
+      "input_values": {},
+      "expected_result": "The password fields are disabled. A simulated starter does not need this protection.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In PLC security settings untick Protects the PLC configuration data, then click Next."
+      },
+      "expect_text": [
+        "PLC security settings",
+        "confidential"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Skip the confidential-data password",
+      "alt_text": "Skip the confidential-data password: The password fields are disabled. A simulated starter does not need this protection.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            846,
+            456,
+            300,
+            19
+          ]
+        },
+        {
+          "box": [
+            760,
+            752,
+            92,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-006",
+      "page_anchor": "tia-starter-006",
+      "action": "Leave Only allow secure PG/PC and HMI communication ticked and click Next.",
+      "starting_state": "Expected result of tia-starter-005",
+      "input_values": {},
+      "expected_result": "Only secure PG/PC and HMI communication is allowed.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Leave Only allow secure PG/PC and HMI communication ticked and click Next."
+      },
+      "expect_text": [
+        "PLC security settings",
+        "Only secure"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Keep secure communication",
+      "alt_text": "Keep secure communication: Only secure PG/PC and HMI communication is allowed.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            820,
+            437,
+            292,
+            19
+          ]
+        },
+        {
+          "box": [
+            760,
+            752,
+            92,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-007",
+      "page_anchor": "tia-starter-007",
+      "action": "Open the Access level without password list.",
+      "starting_state": "Expected result of tia-starter-006",
+      "input_values": {},
+      "expected_result": "The default is No access (complete protection), which would need a password.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the Access level without password list."
+      },
+      "expect_text": [
+        "Access level without password",
+        "Full access"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the access levels",
+      "alt_text": "Open the access levels: The default is No access (complete protection), which would need a password.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            907,
+            508,
+            251,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-008",
+      "page_anchor": "tia-starter-008",
+      "action": "Select Full access (no protection) and click Next.",
+      "starting_state": "Expected result of tia-starter-007",
+      "input_values": {},
+      "expected_result": "No password is required. Choose a protection level and passwords before connecting a real machine.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select Full access (no protection) and click Next."
+      },
+      "expect_text": [
+        "Full access (no protection)"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Choose Full access",
+      "alt_text": "Choose Full access: No password is required. Choose a protection level and passwords before connecting a real machine.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            905,
+            488,
+            253,
+            22
+          ]
+        },
+        {
+          "box": [
+            760,
+            752,
+            92,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-009",
+      "page_anchor": "tia-starter-009",
+      "action": "Check the overview and click Finish.",
+      "starting_state": "Expected result of tia-starter-008",
+      "input_values": {},
+      "expected_result": "Confidential data protection is disabled, only secure communication is allowed and access is Full access (no protection).",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Check the overview and click Finish."
+      },
+      "expect_text": [
+        "Overview",
+        "Full access"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Finish the security wizard",
+      "alt_text": "Finish the security wizard: Confidential data protection is disabled, only secure communication is allowed and access is Full access (no protection).",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            662,
+            250,
+            520,
+            160
+          ]
+        },
+        {
+          "box": [
+            992,
+            752,
+            92,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-010",
+      "page_anchor": "tia-starter-010",
+      "action": "Look at the device view that opens.",
+      "starting_state": "Expected result of tia-starter-009",
+      "input_values": {},
+      "expected_result": "The CPU sits in slot 1 and PLC_1 appears in the project tree.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at the device view that opens."
+      },
+      "expect_text": [
+        "Device view",
+        "Device configuration"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "See the CPU in the rack",
+      "alt_text": "See the CPU in the rack: The CPU sits in slot 1 and PLC_1 appears in the project tree.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            721,
+            284,
+            82,
+            180
+          ]
+        },
+        {
+          "box": [
+            61,
+            234,
+            170,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-011",
+      "page_anchor": "tia-starter-011",
+      "action": "Click the CPU, then Properties > General > Protection & Security > Access control.",
+      "starting_state": "Expected result of tia-starter-010",
+      "input_values": {},
+      "expected_result": "Full access (no protection) is selected. A higher level without a password stops the hardware compile.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click the CPU, then Properties > General > Protection & Security > Access control."
+      },
+      "expect_text": [
+        "Access control",
+        "Full access"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Confirm the access level",
+      "alt_text": "Confirm the access level: Full access (no protection) is selected. A higher level without a password stops the hardware compile.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            573,
+            790,
+            84,
+            19
+          ]
+        },
+        {
+          "box": [
+            807,
+            734,
+            202,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-012",
+      "page_anchor": "tia-starter-012",
+      "action": "Right-click the project node Starter and click Properties.",
+      "starting_state": "Expected result of tia-starter-011",
+      "input_values": {},
+      "expected_result": "The project context menu lists Properties.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click the project node Starter and click Properties."
+      },
+      "expect_text": [
+        "Properties"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the project properties",
+      "alt_text": "Open the project properties: The project context menu lists Properties.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            86,
+            470,
+            203,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-013",
+      "page_anchor": "tia-starter-013",
+      "action": "On the Protection tab tick Support simulation during block compilation, then click OK.",
+      "starting_state": "Expected result of tia-starter-012",
+      "input_values": {},
+      "expected_result": "PLCSIM Advanced accepts a download only with this option.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "On the Protection tab tick Support simulation during block compilation, then click OK."
+      },
+      "expect_text": [
+        "Support simulation during block compilation"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Allow simulation",
+      "alt_text": "Allow simulation: PLCSIM Advanced accepts a download only with this option.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            338,
+            182,
+            101,
+            22
+          ]
+        },
+        {
+          "box": [
+            481,
+            283,
+            270,
+            18
+          ]
+        },
+        {
+          "box": [
+            1168,
+            715,
+            92,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-014",
+      "page_anchor": "tia-starter-014",
+      "action": "Select the CPU's first PROFINET interface: PROFINET interface_1 in the device overview, or the green X1 port on the CPU. Open Properties > Ethernet addresses and set the IP address and subnet mask.",
+      "starting_state": "Expected result of tia-starter-013",
+      "input_values": {
+        "IP address": "192.168.252.1",
+        "Subnet mask": "255.255.255.0"
+      },
+      "expected_result": "The interface uses the address your PLCSIM Advanced instance will take with the first download.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select the CPU's first PROFINET interface: PROFINET interface_1 in the device overview, or the green X1 port on the CPU. Open Properties > Ethernet addresses and set the IP address and subnet mask."
+      },
+      "expect_text": [
+        "Ethernet addresses",
+        "IP address"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Set the CPU address",
+      "alt_text": "Set the CPU address: The interface uses the address your PLCSIM Advanced instance will take with the first download.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            1409,
+            222,
+            150,
+            18
+          ]
+        },
+        {
+          "box": [
+            558,
+            582,
+            112,
+            18
+          ]
+        },
+        {
+          "box": [
+            1089,
+            766,
+            142,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-015",
+      "page_anchor": "tia-starter-015",
+      "action": "In the Hardware catalog open DI > DI 16x24VDC BA and select its article. Under Information at the bottom of the catalog, check Article no. and set Version to V1.0.",
+      "starting_state": "Expected result of tia-starter-014",
+      "input_values": {
+        "Article no.": "6ES7 521-1BH10-0AA0",
+        "Version": "V1.0"
+      },
+      "expected_result": "Information shows the full article number 6ES7 521-1BH10-0AA0 and version V1.0. Slots 2 and 3 are still free.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In the Hardware catalog open DI > DI 16x24VDC BA and select its article. Under Information at the bottom of the catalog, check Article no. and set Version to V1.0."
+      },
+      "expect_text": [
+        "Information",
+        "Article no."
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Choose the input module",
+      "alt_text": "Choose the input module: Information shows the full article number 6ES7 521-1BH10-0AA0 and version V1.0. Slots 2 and 3 are still free.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            1238,
+            364,
+            145,
+            18
+          ]
+        },
+        {
+          "box": [
+            1276,
+            772,
+            273,
+            18
+          ]
+        },
+        {
+          "box": [
+            1284,
+            802,
+            273,
+            18
+          ]
+        },
+        {
+          "box": [
+            733,
+            286,
+            84,
+            176
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-016",
+      "page_anchor": "tia-starter-016",
+      "action": "Drag the selected DI article into slot 2. Then open DQ > DQ 16x24VDC/0.5A BA, select its article and set its Version to V1.0 the same way.",
+      "starting_state": "Expected result of tia-starter-015",
+      "input_values": {
+        "Article no.": "6ES7 522-1BH10-0AA0",
+        "Version": "V1.0"
+      },
+      "expected_result": "The DI module occupies slot 2. Information shows 6ES7 522-1BH10-0AA0, version V1.0; drag it into slot 3 next.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Drag the selected DI article into slot 2. Then open DQ > DQ 16x24VDC/0.5A BA, select its article and set its Version to V1.0 the same way."
+      },
+      "expect_text": [
+        "Information",
+        "Article no."
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Insert the input module, choose the output module",
+      "alt_text": "Insert the input module, choose the output module: The DI module occupies slot 2. Information shows 6ES7 522-1BH10-0AA0, version V1.0; drag it into slot 3 next.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            1238,
+            345,
+            145,
+            18
+          ]
+        },
+        {
+          "box": [
+            1276,
+            772,
+            273,
+            18
+          ]
+        },
+        {
+          "box": [
+            1284,
+            802,
+            273,
+            18
+          ]
+        },
+        {
+          "box": [
+            721,
+            286,
+            30,
+            176
+          ]
+        },
+        {
+          "box": [
+            752,
+            286,
+            30,
+            176
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-017",
+      "page_anchor": "tia-starter-017",
+      "action": "Drag the DQ article into slot 3. Select the DQ module and open Properties > Output 0 - 15 > I/O addresses.",
+      "starting_state": "Expected result of tia-starter-016",
+      "input_values": {},
+      "expected_result": "The outputs start at address 0, so the first channel is Q0.0. The DI module starts at I0.0 the same way.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Drag the DQ article into slot 3. Select the DQ module and open Properties > Output 0 - 15 > I/O addresses."
+      },
+      "expect_text": [
+        "Output",
+        "Start address"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the I/O addresses",
+      "alt_text": "Check the I/O addresses: The outputs start at address 0, so the first channel is Q0.0. The DI module starts at I0.0 the same way.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            752,
+            284,
+            31,
+            180
+          ]
+        },
+        {
+          "box": [
+            574,
+            639,
+            80,
+            18
+          ]
+        },
+        {
+          "box": [
+            963,
+            639,
+            182,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-018",
+      "page_anchor": "tia-starter-018",
+      "action": "Save the project with Ctrl+S. Under PLC tags double-click Add new tag table.",
+      "starting_state": "Expected result of tia-starter-017",
+      "input_values": {},
+      "expected_result": "The project is saved and PLC tags is expanded.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Save the project with Ctrl+S. Under PLC tags double-click Add new tag table."
+      },
+      "expect_text": [
+        "Add new tag table",
+        "PLC tags"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add a tag table",
+      "alt_text": "Add a tag table: The project is saved and PLC tags is expanded.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            405,
+            122,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-019",
+      "page_anchor": "tia-starter-019",
+      "action": "Rename the new table with F2. Enter each tag in its own row, pressing Enter after every cell.",
+      "starting_state": "Expected result of tia-starter-018",
+      "input_values": {
+        "Table name": "StarterIO",
+        "_CylinderExtended": "Bool %I0.0",
+        "_CylinderRetracted": "Bool %I0.1",
+        "_CylinderExtend": "Bool %Q0.0",
+        "_CylinderRetract": "Bool %Q0.1"
+      },
+      "expected_result": "Four Bool tags on the first channels of the DI and DQ modules. The table name is free.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Rename the new table with F2. Enter each tag in its own row, pressing Enter after every cell."
+      },
+      "expect_text": [
+        "Bool",
+        "Address"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Enter the cylinder tags",
+      "alt_text": "Enter the cylinder tags: Four Bool tags on the first channels of the DI and DQ modules. The table name is free.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            117,
+            443,
+            73,
+            18
+          ]
+        },
+        {
+          "box": [
+            597,
+            196,
+            402,
+            76
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-020",
+      "page_anchor": "tia-starter-020",
+      "action": "Under External source files double-click Add new external file.",
+      "starting_state": "Expected result of tia-starter-019",
+      "input_values": {},
+      "expected_result": "A file dialog opens.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Under External source files double-click Add new external file."
+      },
+      "expect_text": [
+        "External source files",
+        "Add new external file"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add external source files",
+      "alt_text": "Add external source files: A file dialog opens.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            367,
+            136,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-021",
+      "page_anchor": "tia-starter-021",
+      "action": "In File name type the library source folder of your copy of the repository and press Enter. Click a file, press Ctrl+A to select all files, then click Open. If the dialog lists only some file types, set the filter at the right of File name to All sources.",
+      "starting_state": "Expected result of tia-starter-020",
+      "input_values": {
+        "Folder (example; use your copy)": "C:\\Fraktal\\Source\\Fraktal\\FraktalCore\\PLC\\Siemens\\Library\\RuntimeCandidate\\src"
+      },
+      "expected_result": "The address bar shows the src folder and File name lists the selected files: all 116, with .udt, .db and .scl shown.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In File name type the library source folder of your copy of the repository and press Enter. Click a file, press Ctrl+A to select all files, then click Open. If the dialog lists only some file types, set the filter at the right of File name to All sources."
+      },
+      "expect_text": [
+        "File name",
+        "RuntimeCandidate"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Select the 116 library sources",
+      "alt_text": "Select the 116 library sources: The address bar shows the src folder and File name lists the selected files: all 116, with .udt, .db and .scl shown.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "blur": [
+            160,
+            182,
+            145,
+            452
+          ]
+        },
+        {
+          "box": [
+            255,
+            107,
+            975,
+            22
+          ]
+        },
+        {
+          "box": [
+            321,
+            198,
+            600,
+            546
+          ]
+        },
+        {
+          "box": [
+            337,
+            756,
+            898,
+            22
+          ]
+        },
+        {
+          "box": [
+            1247,
+            756,
+            188,
+            22
+          ]
+        },
+        {
+          "box": [
+            1246,
+            784,
+            91,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-022",
+      "page_anchor": "tia-starter-022",
+      "action": "Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (97 files). Right-click the selection and click Generate blocks from source.",
+      "starting_state": "Expected result of tia-starter-021",
+      "input_values": {},
+      "expected_result": "The selection ends at 08_FRK_Views.db; the rows above it, scrolled up to 00_000_ST_Diagnostic.udt, are selected as well.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (97 files). Right-click the selection and click Generate blocks from source."
+      },
+      "expect_text": [
+        "Generate blocks from source"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Generate the first batch",
+      "alt_text": "Generate the first batch: The selection ends at 08_FRK_Views.db; the rows above it, scrolled up to 00_000_ST_Diagnostic.udt, are selected as well.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            177,
+            422,
+            341
+          ]
+        },
+        {
+          "box": [
+            187,
+            707,
+            162,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-023",
+      "page_anchor": "tia-starter-023",
+      "action": "Click OK.",
+      "starting_state": "Expected result of tia-starter-022",
+      "input_values": {},
+      "expected_result": "Portal warns that generation may overwrite existing blocks. Nothing exists yet.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click OK."
+      },
+      "expect_text": [
+        "overwritten"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Confirm the generation",
+      "alt_text": "Confirm the generation: Portal warns that generation may overwrite existing blocks. Nothing exists yet.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            886,
+            512,
+            72,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-024",
+      "page_anchor": "tia-starter-024",
+      "action": "Look at Info > Compile.",
+      "starting_state": "Expected result of tia-starter-023",
+      "input_values": {},
+      "expected_result": "Every import ends with 0 errors, 0 warnings. Filtering the list to errors shows none.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at Info > Compile."
+      },
+      "expect_text": [
+        "Generating block"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the first result",
+      "alt_text": "Read the first result: Every import ends with 0 errors, 0 warnings. Filtering the list to errors shows none.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            545,
+            641,
+            800,
+            210
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-025",
+      "page_anchor": "tia-starter-025",
+      "action": "Select 10_Registry.scl down to 22_CylinderApi.scl (19 files), right-click and click Generate blocks from source, then OK.",
+      "starting_state": "Expected result of tia-starter-024",
+      "input_values": {},
+      "expected_result": "The 19 service sources starting 10_ to 22_ are selected.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select 10_Registry.scl down to 22_CylinderApi.scl (19 files), right-click and click Generate blocks from source, then OK."
+      },
+      "expect_text": [
+        "Generate blocks from source"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Generate the second batch",
+      "alt_text": "Generate the second batch: The 19 service sources starting 10_ to 22_ are selected.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            234,
+            422,
+            361
+          ]
+        },
+        {
+          "box": [
+            197,
+            518,
+            170,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-026",
+      "page_anchor": "tia-starter-026",
+      "action": "Show only errors in Info > Compile: switch off the yellow warning and blue info buttons, keep the red error button on.",
+      "starting_state": "Expected result of tia-starter-025",
+      "input_values": {},
+      "expected_result": "Blocks call blocks that come later in the same batch, so the first pass reports tags that are not defined yet.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Show only errors in Info > Compile: switch off the yellow warning and blue info buttons, keep the red error button on."
+      },
+      "expect_text": [
+        "not defined",
+        "External source files"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Expect errors on the first pass",
+      "alt_text": "Expect errors on the first pass: Blocks call blocks that come later in the same batch, so the first pass reports tags that are not defined yet.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            545,
+            563,
+            70,
+            21
+          ]
+        },
+        {
+          "box": [
+            545,
+            626,
+            805,
+            19
+          ]
+        },
+        {
+          "box": [
+            545,
+            683,
+            800,
+            76
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-027",
+      "page_anchor": "tia-starter-027",
+      "action": "Keep the same selection and generate it once more. Then switch the blue info button back on so the result lines show.",
+      "starting_state": "Expected result of tia-starter-026",
+      "input_values": {},
+      "expected_result": "External source files reports 0 errors and 0 warnings.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Keep the same selection and generate it once more. Then switch the blue info button back on so the result lines show."
+      },
+      "expect_text": [
+        "External source files",
+        "succeeded"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Generate the second batch again",
+      "alt_text": "Generate the second batch again: External source files reports 0 errors and 0 warnings.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            545,
+            626,
+            805,
+            19
+          ]
+        },
+        {
+          "box": [
+            770,
+            702,
+            350,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-028",
+      "page_anchor": "tia-starter-028",
+      "action": "Use Add new external file again. Open the folder src\\System of the starter, select all seven files and click Open.",
+      "starting_state": "Expected result of tia-starter-027",
+      "input_values": {
+        "Folder (example; use your copy)": "C:\\Fraktal\\Source\\Fraktal\\FraktalCore\\PLC\\Siemens\\Starter\\src\\System"
+      },
+      "expected_result": "The All sources filter shows the seven System sources, 30_CellAutoChart.db among them, and hides StarterIO.xml.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Use Add new external file again. Open the folder src\\System of the starter, select all seven files and click Open."
+      },
+      "expect_text": [
+        "File name",
+        "System"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add the System sources",
+      "alt_text": "Add the System sources: The All sources filter shows the seven System sources, 30_CellAutoChart.db among them, and hides StarterIO.xml.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "blur": [
+            160,
+            182,
+            145,
+            452
+          ]
+        },
+        {
+          "box": [
+            255,
+            107,
+            975,
+            22
+          ]
+        },
+        {
+          "box": [
+            321,
+            199,
+            600,
+            148
+          ]
+        },
+        {
+          "box": [
+            337,
+            756,
+            898,
+            22
+          ]
+        },
+        {
+          "box": [
+            1246,
+            784,
+            91,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-029",
+      "page_anchor": "tia-starter-029",
+      "action": "Use Add new external file once more and open src\\Cell. Click 24_000_ST_CellParCfg.udt, Shift+click 29_FB_CellUnit.scl and click Open. Do not use Ctrl+A here: it also selects the Pusher folder, and Open would then open that folder instead.",
+      "starting_state": "Expected result of tia-starter-028",
+      "input_values": {
+        "Folder (example; use your copy)": "C:\\Fraktal\\Source\\Fraktal\\FraktalCore\\PLC\\Siemens\\Starter\\src\\Cell"
+      },
+      "expected_result": "Seven files are selected: the four Cell types, 28_20_FB_CellAutoGraph.scl, 28_CellChains.scl and 29_FB_CellUnit.scl. The All sources filter hides the two .xml blocks; the Pusher folder is not selected.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Use Add new external file once more and open src\\Cell. Click 24_000_ST_CellParCfg.udt, Shift+click 29_FB_CellUnit.scl and click Open. Do not use Ctrl+A here: it also selects the Pusher folder, and Open would then open that folder instead."
+      },
+      "expect_text": [
+        "File name",
+        "Cell"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add the Cell sources",
+      "alt_text": "Add the Cell sources: Seven files are selected: the four Cell types, 28_20_FB_CellAutoGraph.scl, 28_CellChains.scl and 29_FB_CellUnit.scl. The All sources filter hides the two .xml blocks; the Pusher folder is not selected.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "blur": [
+            160,
+            182,
+            145,
+            452
+          ]
+        },
+        {
+          "box": [
+            255,
+            107,
+            975,
+            22
+          ]
+        },
+        {
+          "box": [
+            323,
+            220,
+            597,
+            148
+          ]
+        },
+        {
+          "box": [
+            337,
+            756,
+            898,
+            22
+          ]
+        },
+        {
+          "box": [
+            1246,
+            784,
+            91,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-030",
+      "page_anchor": "tia-starter-030",
+      "action": "Use Add new external file a last time and open src\\Cell\\Pusher. Select all five files and click Open.",
+      "starting_state": "Expected result of tia-starter-029",
+      "input_values": {
+        "Folder (example; use your copy)": "C:\\Fraktal\\Source\\Fraktal\\FraktalCore\\PLC\\Siemens\\Starter\\src\\Cell\\Pusher"
+      },
+      "expected_result": "Five files are selected. With System and Cell that makes the 19 starter sources.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Use Add new external file a last time and open src\\Cell\\Pusher. Select all five files and click Open."
+      },
+      "expect_text": [
+        "File name",
+        "Pusher"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add the Pusher sources",
+      "alt_text": "Add the Pusher sources: Five files are selected. With System and Cell that makes the 19 starter sources.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "blur": [
+            160,
+            182,
+            145,
+            452
+          ]
+        },
+        {
+          "box": [
+            255,
+            107,
+            975,
+            22
+          ]
+        },
+        {
+          "box": [
+            323,
+            198,
+            597,
+            105
+          ]
+        },
+        {
+          "box": [
+            337,
+            756,
+            898,
+            22
+          ]
+        },
+        {
+          "box": [
+            1246,
+            784,
+            91,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-031",
+      "page_anchor": "tia-starter-031",
+      "action": "Select 23_000 to 24_003 (8 files) and generate them, then OK.",
+      "starting_state": "Expected result of tia-starter-030",
+      "input_values": {},
+      "expected_result": "The four data contracts of the Pusher and of the Cell are generated.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select 23_000 to 24_003 (8 files) and generate them, then OK."
+      },
+      "expect_text": [
+        "Generate blocks from source"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Generate the starter types",
+      "alt_text": "Generate the starter types: The four data contracts of the Pusher and of the Cell are generated.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            480,
+            422,
+            153
+          ]
+        },
+        {
+          "box": [
+            197,
+            727,
+            170,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-032",
+      "page_anchor": "tia-starter-032",
+      "action": "Select 25_F_StarterIo.scl, 26_FB_CylinderSim.scl, 27_FB_PusherEM.scl and 28_CellChains.scl with Ctrl+click, leaving out 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl. Right-click, click Generate blocks from source, then OK.",
+      "starting_state": "Expected result of tia-starter-031",
+      "input_values": {},
+      "expected_result": "Info > Compile reports no errors. FB_CellAutoGraph and FB_CellUnit are generated after the GRAPH and LAD blocks are imported.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select 25_F_StarterIo.scl, 26_FB_CylinderSim.scl, 27_FB_PusherEM.scl and 28_CellChains.scl with Ctrl+click, leaving out 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl. Right-click, click Generate blocks from source, then OK."
+      },
+      "expect_text": [
+        "Generate blocks from source"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Generate the chains",
+      "alt_text": "Generate the chains: Info > Compile reports no errors. FB_CellAutoGraph and FB_CellUnit are generated after the GRAPH and LAD blocks are imported.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            404,
+            422,
+            57
+          ]
+        },
+        {
+          "box": [
+            99,
+            480,
+            422,
+            19
+          ]
+        },
+        {
+          "box": [
+            192,
+            651,
+            162,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "source_kind": "native-ide",
+      "driver": "manual",
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "action": "In the project tree open Version control interface and double-click Add new workspace. In Workspace_1 click the configure button at the top of the workspace pane, enter the folder src\\Cell of your copy of the repository as Workspace path and click OK.",
+      "input_values": {
+        "Workspace folder (example; use your copy)": "C:\\Fraktal\\Source\\Fraktal\\FraktalCore\\PLC\\Siemens\\Starter\\src\\Cell"
+      },
+      "expected_result": "The workspace lists 28_10_FB_GRAPH_CellAuto.xml and 28_30_FB_LD_CellAuto.xml. TIA Portal keeps its workspace data in a .vci folder that it creates in src\\Cell.",
+      "selector": {
+        "instruction": "In the project tree open Version control interface and double-click Add new workspace. In Workspace_1 click the configure button at the top of the workspace pane, enter the folder src\\Cell of your copy of the repository as Workspace path and click OK."
+      },
+      "expect_text": [
+        "Version control interface",
+        "workspace"
+      ],
+      "caption": "Open the version control interface",
+      "step_id": "tia-starter-033",
+      "page_anchor": "tia-starter-033",
+      "starting_state": "Expected result of tia-starter-032",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "alt_text": "Open the version control interface: The workspace lists 28_10_FB_GRAPH_CellAuto.xml and 28_30_FB_LD_CellAuto.xml. TIA Portal keeps its workspace data in a .vci folder that it creates in src\\Cell.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            81,
+            405,
+            170,
+            18
+          ]
+        },
+        {
+          "box": [
+            903,
+            132,
+            24,
+            22
+          ]
+        },
+        {
+          "box": [
+            903,
+            155,
+            384,
+            20
+          ]
+        },
+        {
+          "box": [
+            927,
+            308,
+            345,
+            19
+          ]
+        },
+        {
+          "box": [
+            927,
+            346,
+            345,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "source_kind": "native-ide",
+      "driver": "manual",
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "action": "Drag 28_30_FB_LD_CellAuto.xml from the workspace onto Program blocks.",
+      "input_values": {},
+      "expected_result": "TIA Portal reports Import has been completed successfully. FB_LD_CellAuto is in Program blocks.",
+      "selector": {
+        "instruction": "Drag 28_30_FB_LD_CellAuto.xml from the workspace onto Program blocks."
+      },
+      "expect_text": [
+        "Version control interface",
+        "Import has been completed"
+      ],
+      "caption": "Import the LAD block",
+      "step_id": "tia-starter-034",
+      "page_anchor": "tia-starter-034",
+      "starting_state": "Expected result of tia-starter-033",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "alt_text": "Import the LAD block: TIA Portal reports Import has been completed successfully. FB_LD_CellAuto is in Program blocks.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            595,
+            327,
+            198,
+            19
+          ]
+        },
+        {
+          "box": [
+            927,
+            346,
+            345,
+            19
+          ]
+        },
+        {
+          "box": [
+            1251,
+            874,
+            240,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "source_kind": "native-ide",
+      "driver": "manual",
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "action": "Drag 28_10_FB_GRAPH_CellAuto.xml from the workspace onto Program blocks.",
+      "input_values": {},
+      "expected_result": "TIA Portal reports Import has been completed successfully. FB_GRAPH_CellAuto is in Program blocks.",
+      "selector": {
+        "instruction": "Drag 28_10_FB_GRAPH_CellAuto.xml from the workspace onto Program blocks."
+      },
+      "expect_text": [
+        "Version control interface",
+        "Import has been completed"
+      ],
+      "caption": "Import the GRAPH block",
+      "step_id": "tia-starter-035",
+      "page_anchor": "tia-starter-035",
+      "starting_state": "Expected result of tia-starter-034",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "alt_text": "Import the GRAPH block: TIA Portal reports Import has been completed successfully. FB_GRAPH_CellAuto is in Program blocks.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            595,
+            327,
+            198,
+            19
+          ]
+        },
+        {
+          "box": [
+            927,
+            308,
+            345,
+            19
+          ]
+        },
+        {
+          "box": [
+            1251,
+            874,
+            240,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "source_kind": "native-ide",
+      "driver": "manual",
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "action": "Under External source files select 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl, right-click, click Generate blocks from source, then OK.",
+      "input_values": {},
+      "expected_result": "Info > Compile reports no errors. FB_CellUnit selects the SCL rendition of AUTO by default (AUTO_RENDITION = 0).",
+      "selector": {
+        "instruction": "Under External source files select 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl, right-click, click Generate blocks from source, then OK."
+      },
+      "expect_text": [
+        "28_20_FB_CellAutoGraph.scl",
+        "FB_CellUnit"
+      ],
+      "caption": "Generate the GRAPH wrapper and the Unit",
+      "step_id": "tia-starter-036",
+      "page_anchor": "tia-starter-036",
+      "starting_state": "Expected result of tia-starter-035",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "alt_text": "Generate the GRAPH wrapper and the Unit: Info > Compile reports no errors. FB_CellUnit selects the SCL rendition of AUTO by default (AUTO_RENDITION = 0).",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            215,
+            422,
+            19
+          ]
+        },
+        {
+          "box": [
+            99,
+            253,
+            422,
+            19
+          ]
+        },
+        {
+          "box": [
+            595,
+            251,
+            140,
+            19
+          ]
+        },
+        {
+          "box": [
+            595,
+            289,
+            140,
+            19
+          ]
+        },
+        {
+          "box": [
+            545,
+            646,
+            812,
+            115
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-037",
+      "page_anchor": "tia-starter-037",
+      "action": "Select 30_CellAutoChart.db, 30_Station.db, 31_Cell.db and 32_Sim.db and generate them, then OK.",
+      "starting_state": "Expected result of tia-starter-036",
+      "input_values": {},
+      "expected_result": "The four data blocks are generated without errors.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Select 30_CellAutoChart.db, 30_Station.db, 31_Cell.db and 32_Sim.db and generate them, then OK."
+      },
+      "expect_text": [
+        "Generate blocks from source"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Generate the data blocks",
+      "alt_text": "Generate the data blocks: The four data blocks are generated without errors.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            271,
+            422,
+            76
+          ]
+        },
+        {
+          "box": [
+            192,
+            499,
+            162,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-038",
+      "page_anchor": "tia-starter-038",
+      "action": "Generate 40_Main.scl on its own and confirm with OK.",
+      "starting_state": "Expected result of tia-starter-037",
+      "input_values": {},
+      "expected_result": "Main replaces the empty OB1 of the new project: 0 errors, 0 warnings.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Generate 40_Main.scl on its own and confirm with OK."
+      },
+      "expect_text": [
+        "Generating",
+        "succeeded"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Generate Main",
+      "alt_text": "Generate Main: Main replaces the empty OB1 of the new project: 0 errors, 0 warnings.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            347,
+            422,
+            19
+          ]
+        },
+        {
+          "box": [
+            192,
+            556,
+            162,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-039",
+      "page_anchor": "tia-starter-039",
+      "action": "Right-click PLC_1 and click Compile > Software (rebuild all).",
+      "starting_state": "Expected result of tia-starter-038",
+      "input_values": {},
+      "expected_result": "Use rebuild all. Software (only changes) lists only changes and can hide blocks that were never generated.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click PLC_1 and click Compile > Software (rebuild all)."
+      },
+      "expect_text": [
+        "Compile",
+        "rebuild all"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Rebuild all software",
+      "alt_text": "Rebuild all software: Use rebuild all. Software (only changes) lists only changes and can hide blocks that were never generated.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            171,
+            477,
+            207,
+            18
+          ]
+        },
+        {
+          "box": [
+            398,
+            549,
+            237,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-040",
+      "page_anchor": "tia-starter-040",
+      "action": "Look at Info > Compile when the compile finishes.",
+      "starting_state": "Expected result of tia-starter-039",
+      "input_values": {},
+      "expected_result": "Compiling finished (errors: 0; warnings: 0). FB_PusherEM, FB_CellHome, FB_CellAuto, FB_CellAutoGraph, FB_CellUnit, Main, Sim, CellAutoChart and Cell are in the list.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at Info > Compile when the compile finishes."
+      },
+      "expect_text": [
+        "Compiling finished",
+        "successfully compiled"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the software result",
+      "alt_text": "Read the software result: Compiling finished (errors: 0; warnings: 0). FB_PusherEM, FB_CellHome, FB_CellAuto, FB_CellAutoGraph, FB_CellUnit, Main, Sim, CellAutoChart and Cell are in the list.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            551,
+            589,
+            236,
+            17
+          ]
+        },
+        {
+          "box": [
+            550,
+            664,
+            410,
+            172
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-041",
+      "page_anchor": "tia-starter-041",
+      "action": "Right-click PLC_1 and click Compile > Hardware (rebuild all).",
+      "starting_state": "Expected result of tia-starter-040",
+      "input_values": {},
+      "expected_result": "The Compile submenu lists Hardware (rebuild all) beside Software (rebuild all).",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click PLC_1 and click Compile > Hardware (rebuild all)."
+      },
+      "expect_text": [
+        "Compile",
+        "rebuild all"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Rebuild all hardware",
+      "alt_text": "Rebuild all hardware: The Compile submenu lists Hardware (rebuild all) beside Software (rebuild all).",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            178,
+            478,
+            208,
+            18
+          ]
+        },
+        {
+          "box": [
+            409,
+            514,
+            230,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-042",
+      "page_anchor": "tia-starter-042",
+      "action": "Look at Info > Compile when the compile finishes.",
+      "starting_state": "Expected result of tia-starter-041",
+      "input_values": {},
+      "expected_result": "Compiling finished with 0 errors and 2 warnings: the CPU has no protection level and its display no password.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at Info > Compile when the compile finishes."
+      },
+      "expect_text": [
+        "Compiling finished",
+        "protection level"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the hardware result",
+      "alt_text": "Read the hardware result: Compiling finished with 0 errors and 2 warnings: the CPU has no protection level and its display no password.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            552,
+            588,
+            240,
+            18
+          ]
+        },
+        {
+          "box": [
+            550,
+            740,
+            580,
+            57
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-043",
+      "page_anchor": "tia-starter-043",
+      "action": "Open the S7-PLCSIM Advanced Control Panel from the notification area. Keep Online Access on PLCSIM. Under Start Simulated PLC Instance enter an instance name, keep PLC family S7-1500 and click Start.",
+      "starting_state": "Expected result of tia-starter-042",
+      "input_values": {},
+      "expected_result": "The instance is listed under Active PLC Instance(s). A new instance takes its IP address from the first download; this one already runs at 192.168.252.1. PLCSIM (Softbus) is reachable from TIA Portal only: the generic HMI later needs TCP/IP, see the starter README.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the S7-PLCSIM Advanced Control Panel from the notification area. Keep Online Access on PLCSIM. Under Start Simulated PLC Instance enter an instance name, keep PLC family S7-1500 and click Start."
+      },
+      "expect_text": [
+        "Control Panel",
+        "Instance name"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start the simulated CPU",
+      "alt_text": "Start the simulated CPU: The instance is listed under Active PLC Instance(s). A new instance takes its IP address from the first download; this one already runs at 192.168.252.1. PLCSIM (Softbus) is reachable from TIA Portal only: the generic HMI later needs TCP/IP, see the starter README.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            652,
+            210,
+            70,
+            19
+          ]
+        },
+        {
+          "box": [
+            655,
+            415,
+            306,
+            20
+          ]
+        },
+        {
+          "box": [
+            655,
+            464,
+            306,
+            20
+          ]
+        },
+        {
+          "box": [
+            637,
+            540,
+            330,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-044",
+      "page_anchor": "tia-starter-044",
+      "action": "Right-click PLC_1 and click Download to device > Hardware and software (only changes).",
+      "starting_state": "Expected result of tia-starter-043",
+      "input_values": {},
+      "expected_result": "Download to device lists Hardware and software (only changes).",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click PLC_1 and click Download to device > Hardware and software (only changes)."
+      },
+      "expect_text": [
+        "Download to device",
+        "Hardware and software"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start the download",
+      "alt_text": "Start the download: Download to device lists Hardware and software (only changes).",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            178,
+            496,
+            208,
+            18
+          ]
+        },
+        {
+          "box": [
+            409,
+            496,
+            230,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-045",
+      "page_anchor": "tia-starter-045",
+      "action": "(1) Set Type of the PG/PC interface to PN/IE, PG/PC interface to PLCSIM, never a network card, and Connection to interface/subnet to Direct at slot '1 X1'. (2) Click Start search. (3) Check the result. (4) Click Load.",
+      "starting_state": "Expected result of tia-starter-044",
+      "input_values": {
+        "Type of the PG/PC interface": "PN/IE",
+        "PG/PC interface": "PLCSIM",
+        "Connection to interface/subnet": "Direct at slot '1 X1'"
+      },
+      "expected_result": "Exactly one device is listed: PLC_1, CPU 1516-3 PN/DP, at 192.168.252.1 (a new instance shows no address yet). Never load to a controller you have not identified.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "(1) Set Type of the PG/PC interface to PN/IE, PG/PC interface to PLCSIM, never a network card, and Connection to interface/subnet to Direct at slot '1 X1'. (2) Click Start search. (3) Check the result. (4) Click Load."
+      },
+      "expect_text": [
+        "PN/IE",
+        "Start search",
+        "compatible devices"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find exactly one device",
+      "alt_text": "Find exactly one device: Exactly one device is listed: PLC_1, CPU 1516-3 PN/DP, at 192.168.252.1 (a new instance shows no address yet). Never load to a controller you have not identified.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            829,
+            290,
+            289,
+            90
+          ]
+        },
+        {
+          "box": [
+            559,
+            457,
+            622,
+            18
+          ]
+        },
+        {
+          "box": [
+            416,
+            650,
+            750,
+            58
+          ]
+        },
+        {
+          "box": [
+            999,
+            751,
+            90,
+            21
+          ]
+        },
+        {
+          "box": [
+            1093,
+            598,
+            88,
+            20
+          ]
+        },
+        {
+          "mark": [
+            1150,
+            300
+          ],
+          "n": 1
+        },
+        {
+          "mark": [
+            1075,
+            608
+          ],
+          "n": 2
+        },
+        {
+          "mark": [
+            1195,
+            466
+          ],
+          "n": 3
+        },
+        {
+          "mark": [
+            985,
+            761
+          ],
+          "n": 4
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-046",
+      "page_anchor": "tia-starter-046",
+      "action": "Click Connect.",
+      "starting_state": "Expected result of tia-starter-045",
+      "input_values": {},
+      "expected_result": "On the first connection the CPU presents a self-signed certificate. Connect only after the one-device check.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Connect."
+      },
+      "expect_text": [
+        "trustworthy",
+        "Connect"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Trust the identified CPU",
+      "alt_text": "Trust the identified CPU: On the first connection the CPU presents a self-signed certificate. Connect only after the one-device check.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            620,
+            360,
+            420,
+            22
+          ]
+        },
+        {
+          "box": [
+            839,
+            533,
+            92,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-047",
+      "page_anchor": "tia-starter-047",
+      "action": "Only if this dialog appears, click Continue without synchronization.",
+      "starting_state": "Expected result of tia-starter-046",
+      "input_values": {},
+      "expected_result": "It appears when the simulated CPU still holds another project. A fresh instance skips it.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Only if this dialog appears, click Continue without synchronization."
+      },
+      "expect_text": [
+        "Software synchronization",
+        "Continue without"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Replace an older program",
+      "alt_text": "Replace an older program: It appears when the simulated CPU still holds another project. A fresh instance skips it.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            833,
+            418,
+            388,
+            18
+          ]
+        },
+        {
+          "box": [
+            1224,
+            814,
+            240,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-048",
+      "page_anchor": "tia-starter-048",
+      "action": "Keep Stop all for Stop modules and click Load.",
+      "starting_state": "Expected result of tia-starter-047",
+      "input_values": {},
+      "expected_result": "The preview confirms that the target is a simulated PLC and that the modules stop for loading.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Keep Stop all for Stop modules and click Load."
+      },
+      "expect_text": [
+        "Load preview",
+        "simulated PLC"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the load preview",
+      "alt_text": "Check the load preview: The preview confirms that the target is a simulated PLC and that the modules stop for loading.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            878,
+            474,
+            515,
+            19
+          ]
+        },
+        {
+          "box": [
+            1393,
+            626,
+            148,
+            19
+          ]
+        },
+        {
+          "box": [
+            1374,
+            814,
+            90,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-049",
+      "page_anchor": "tia-starter-049",
+      "action": "Keep Start module for Start modules and click Finish.",
+      "starting_state": "Expected result of tia-starter-048",
+      "input_values": {},
+      "expected_result": "Downloading to device completed without error.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Keep Start module for Start modules and click Finish."
+      },
+      "expect_text": [
+        "Load results",
+        "Start module"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Start the CPU",
+      "alt_text": "Start the CPU: Downloading to device completed without error.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            1028,
+            474,
+            365,
+            19
+          ]
+        },
+        {
+          "box": [
+            1393,
+            512,
+            148,
+            19
+          ]
+        },
+        {
+          "box": [
+            1278,
+            814,
+            90,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-050",
+      "page_anchor": "tia-starter-050",
+      "action": "Under Watch and force tables double-click Add new watch table.",
+      "starting_state": "Expected result of tia-starter-049",
+      "input_values": {},
+      "expected_result": "A watch table is added below Force table.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Under Watch and force tables double-click Add new watch table."
+      },
+      "expect_text": [
+        "Add new watch table"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Add a watch table",
+      "alt_text": "Add a watch table: A watch table is added below Force table.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            99,
+            423,
+            140,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-051",
+      "page_anchor": "tia-starter-051",
+      "action": "Look at the editor and at Info > General.",
+      "starting_state": "Expected result of tia-starter-050",
+      "input_values": {},
+      "expected_result": "Watch table_1 is open and empty. Info still reads Loading completed (errors: 0; warnings: 0).",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Look at the editor and at Info > General."
+      },
+      "expect_text": [
+        "Loading completed",
+        "Monitor value"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the watch table",
+      "alt_text": "Open the watch table: Watch table_1 is open and empty. Info still reads Loading completed (errors: 0; warnings: 0).",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            590,
+            817,
+            250,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-052",
+      "page_anchor": "tia-starter-052",
+      "action": "Type one entry per row in the Name column. Press Enter until the row is accepted.",
+      "starting_state": "Expected result of tia-starter-051",
+      "input_values": {
+        "Row 1": "\"Cell\".ModeActivePublished",
+        "Row 2": "\"Cell\".Status.State",
+        "Row 3": "\"Cell\".Pusher.Status.State",
+        "Row 4": "\"Cell\".Pusher.Cylinder.Status.State",
+        "Row 5": "\"Cell\".OutImm.Homed",
+        "Row 6": "\"Cell\".AlarmLog.NActive",
+        "Row 7": "\"Cell\".Nameplate.SerialNumber",
+        "Row 8": "\"Cell\".Nameplate.SoftwareVersion"
+      },
+      "expected_result": "Eight rows. The serial number and the software version use display format String.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Type one entry per row in the Name column. Press Enter until the row is accepted."
+      },
+      "expect_text": [
+        "Monitor value",
+        "Cell"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Enter the watch entries",
+      "alt_text": "Enter the watch entries: Eight rows. The serial number and the software version use display format String.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            611,
+            176,
+            318,
+            151
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-053",
+      "page_anchor": "tia-starter-053",
+      "action": "(1) Click Monitor all, the glasses on the watch table toolbar (enlarged). (2) Read the values. (3) Check the CPU operator panel.",
+      "starting_state": "Expected result of tia-starter-052",
+      "input_values": {},
+      "expected_result": "Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.2.1'. The CPU is in RUN.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "(1) Click Monitor all, the glasses on the watch table toolbar (enlarged). (2) Read the values. (3) Check the CPU operator panel."
+      },
+      "expect_text": [
+        "TRUE",
+        "Monitor value",
+        "starter-tia"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Monitor the values",
+      "alt_text": "Monitor the values: Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.2.1'. The CPU is in RUN.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            757,
+            131,
+            22,
+            20
+          ]
+        },
+        {
+          "box": [
+            1150,
+            176,
+            110,
+            151
+          ]
+        },
+        {
+          "box": [
+            1375,
+            227,
+            195,
+            20
+          ]
+        },
+        {
+          "zoom": {
+            "from": [
+              748,
+              124,
+              40,
+              34
+            ],
+            "to": [
+              640,
+              330
+            ],
+            "scale": 3
+          }
+        },
+        {
+          "mark": [
+            820,
+            141
+          ],
+          "n": 1
+        },
+        {
+          "mark": [
+            1280,
+            240
+          ],
+          "n": 2
+        },
+        {
+          "mark": [
+            1349,
+            236
+          ],
+          "n": 3
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-054",
+      "page_anchor": "tia-starter-054",
+      "action": "Click Go offline on the toolbar (Ctrl+M), then double-click Device configuration under PLC_1 and click the CPU.",
+      "starting_state": "Expected result of tia-starter-053",
+      "input_values": {},
+      "expected_result": "The toolbar offers Go online again and the device view is open. The web server settings that follow can be edited only offline.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Go offline on the toolbar (Ctrl+M), then double-click Device configuration under PLC_1 and click the CPU."
+      },
+      "expect_text": [
+        "Go online",
+        "Device configuration"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Go offline",
+      "alt_text": "Go offline: The toolbar offers Go online again and the device view is open. The web server settings that follow can be edited only offline.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            489,
+            53,
+            160,
+            20
+          ]
+        },
+        {
+          "box": [
+            80,
+            253,
+            135,
+            18
+          ]
+        },
+        {
+          "box": [
+            722,
+            284,
+            78,
+            180
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-055",
+      "page_anchor": "tia-starter-055",
+      "action": "Open Properties > Web server > General and tick Activate web server on this module. Click OK on the security note.",
+      "starting_state": "Expected result of tia-starter-054",
+      "input_values": {},
+      "expected_result": "Portal notes that the web server reduces protection from unauthorized access.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Properties > Web server > General and tick Activate web server on this module. Click OK on the security note."
+      },
+      "expect_text": [
+        "Activate web server on this module",
+        "Security note"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Activate the web server",
+      "alt_text": "Activate the web server: Portal notes that the web server reduces protection from unauthorized access.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            573,
+            772,
+            50,
+            18
+          ]
+        },
+        {
+          "box": [
+            963,
+            621,
+            214,
+            18
+          ]
+        },
+        {
+          "box": [
+            964,
+            505,
+            78,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-056",
+      "page_anchor": "tia-starter-056",
+      "action": "Leave Permit access only with HTTPS ticked.",
+      "starting_state": "Expected result of tia-starter-055",
+      "input_values": {},
+      "expected_result": "The web server is active and answers HTTPS only.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Leave Permit access only with HTTPS ticked."
+      },
+      "expect_text": [
+        "Activate web server",
+        "HTTPS"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Keep HTTPS only",
+      "alt_text": "Keep HTTPS only: The web server is active and answers HTTPS only.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            963,
+            644,
+            216,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-057",
+      "page_anchor": "tia-starter-057",
+      "action": "Open Web server > Overview of interfaces.",
+      "starting_state": "Expected result of tia-starter-056",
+      "input_values": {},
+      "expected_result": "Portal enabled the web server on PROFINET interface_1 by itself when it was activated. Leave the other interface off.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Web server > Overview of interfaces."
+      },
+      "expect_text": [
+        "Overview of interfaces",
+        "Enabled"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Check the interface",
+      "alt_text": "Check the interface: Portal enabled the web server on PROFINET interface_1 by itself when it was activated. Leave the other interface off.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            573,
+            829,
+            126,
+            18
+          ]
+        },
+        {
+          "box": [
+            777,
+            642,
+            436,
+            38
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-058",
+      "page_anchor": "tia-starter-058",
+      "action": "Open Web server > User management.",
+      "starting_state": "Expected result of tia-starter-057",
+      "input_values": {},
+      "expected_result": "Only Everybody with Minimum rights exists until you add a user.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Web server > User management."
+      },
+      "expect_text": [
+        "User management",
+        "Everybody"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the user management",
+      "alt_text": "Open the user management: Only Everybody with Minimum rights exists until you add a user.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            573,
+            734,
+            110,
+            18
+          ]
+        },
+        {
+          "box": [
+            803,
+            661,
+            130,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-059",
+      "page_anchor": "tia-starter-059",
+      "action": "In Add new user type a user name. Open its Access level list and, under Tag access, tick Read tags and Write tags.",
+      "starting_state": "Expected result of tia-starter-058",
+      "input_values": {},
+      "expected_result": "Read tags and Write tags are ticked; the Access level column then reads Restricted.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "In Add new user type a user name. Open its Access level list and, under Tag access, tick Read tags and Write tags."
+      },
+      "expect_text": [
+        "Web server access rights",
+        "Read tags"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Give the user tag rights",
+      "alt_text": "Give the user tag rights: Read tags and Write tags are ticked; the Access level column then reads Restricted.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            932,
+            410,
+            130,
+            19
+          ]
+        },
+        {
+          "box": [
+            953,
+            627,
+            150,
+            96
+          ]
+        },
+        {
+          "blur": [
+            1063,
+            410,
+            138,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-060",
+      "page_anchor": "tia-starter-060",
+      "action": "Close the list. In the Password cell click the button, enter the password twice and click OK.",
+      "starting_state": "Expected result of tia-starter-059",
+      "input_values": {},
+      "expected_result": "The row shows the user, Restricted and a masked password. Keep the password out of the folders you share.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Close the list. In the Password cell click the button, enter the password twice and click OK."
+      },
+      "expect_text": [
+        "User management",
+        "Password"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Set the user password",
+      "alt_text": "Set the user password: The row shows the user, Restricted and a masked password. Keep the password out of the folders you share.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            803,
+            409,
+            400,
+            19
+          ]
+        },
+        {
+          "blur": [
+            1063,
+            410,
+            138,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-061",
+      "page_anchor": "tia-starter-061",
+      "action": "Open Web server > Security.",
+      "starting_state": "Expected result of tia-starter-060",
+      "input_values": {},
+      "expected_result": "Portal created the server certificate PLC-1/Webserver-2 when the web server was activated.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open Web server > Security."
+      },
+      "expect_text": [
+        "Server certificate",
+        "Security"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find the server certificate",
+      "alt_text": "Find the server certificate: Portal created the server certificate PLC-1/Webserver-2 when the web server was activated.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            573,
+            502,
+            48,
+            18
+          ]
+        },
+        {
+          "box": [
+            956,
+            440,
+            202,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-062",
+      "page_anchor": "tia-starter-062",
+      "action": "Right-click PLC_1 and click Compile > Hardware (rebuild all).",
+      "starting_state": "Expected result of tia-starter-061",
+      "input_values": {},
+      "expected_result": "Compiling finished (errors: 0; warnings: 2): the same two protection warnings as before.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click PLC_1 and click Compile > Hardware (rebuild all)."
+      },
+      "expect_text": [
+        "Compiling finished",
+        "protection level"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Compile the hardware again",
+      "alt_text": "Compile the hardware again: Compiling finished (errors: 0; warnings: 2): the same two protection warnings as before.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            552,
+            337,
+            240,
+            18
+          ]
+        },
+        {
+          "box": [
+            550,
+            490,
+            580,
+            57
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "tia-starter-063",
+      "page_anchor": "tia-starter-063",
+      "action": "Right-click PLC_1 and click Download to device > Hardware and software (only changes). If Portal goes straight to asking whether PLC_1 is trustworthy, without a search, it is reconnecting to a previous target: cancel, click Online > Extended download to device and search with the same settings as step 45. Click Connect only after the search lists exactly the one instance. In the load preview click Load; in the results set Start modules to Start module and click Finish.",
+      "starting_state": "Expected result of tia-starter-062",
+      "input_values": {},
+      "expected_result": "Downloading to device completed without error. The Info list shows the hardware configuration, with the web server settings, loaded with the software, and the CPU goes to RUN with its web server on. To read the certificate fingerprint and connect the HMI, continue with Connect the generic HMI in the starter README; that needs the PLCSIM instance in TCP/IP mode, not Softbus. The chapter Operate the TIA starter with the generic HMI then shows a first session.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tia-v0.2.1",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Right-click PLC_1 and click Download to device > Hardware and software (only changes). If Portal goes straight to asking whether PLC_1 is trustworthy, without a search, it is reconnecting to a previous target: cancel, click Online > Extended download to device and search with the same settings as step 45. Click Connect only after the search lists exactly the one instance. In the load preview click Load; in the results set Start modules to Start module and click Finish."
+      },
+      "expect_text": [
+        "Status and actions",
+        "completed without error",
+        "Hardware configuration"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Download the web server settings",
+      "alt_text": "Download the web server settings: Downloading to device completed without error. The Info list shows the hardware configuration, with the web server settings, loaded with the software, and the CPU goes to RUN with its web server on. To read the certificate fingerprint and connect the HMI, continue with Connect the generic HMI in the starter README; that needs the PLCSIM instance in TCP/IP mode, not Softbus. The chapter Operate the TIA starter with the generic HMI then shows a first session.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "annotations": [
+        {
+          "box": [
+            1028,
+            474,
+            365,
+            19
+          ]
+        },
+        {
+          "box": [
+            1393,
+            512,
+            148,
+            19
+          ]
+        },
+        {
+          "box": [
+            1278,
+            814,
+            90,
+            20
+          ]
+        },
+        {
+          "box": [
+            570,
+            755,
+            210,
+            19
+          ]
+        }
+      ]
+    }
+  ]
+}

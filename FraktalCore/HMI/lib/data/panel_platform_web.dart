@@ -43,7 +43,7 @@ class _WebPanelPlatform extends PanelPlatform {
 
   /// Keeping a browser tab awake needs the Screen Wake Lock API, which
   /// `dart:html` does not expose in typed form. Rather than pull in a JS-interop
-  /// dependency for one call (AGENTS.md §4 keeps the dependency set narrow), the
+  /// dependency for one call (ENGINEERING_RULES.md §4 keeps the dependency set narrow), the
   /// Web build relies on **fullscreen**: browsers suppress the screensaver while
   /// a page is fullscreen, which is exactly the kiosk posture a panel runs in.
   /// A windowed browser tab may still let the OS blank the screen — documented

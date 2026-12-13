@@ -11,7 +11,8 @@ VAR
     _x : FB_ProbeUnitRaise;   // custom-message path, entered at step 30 cleanly
     _v : FB_ProbeUnitRaise;   // warning path, kept off the fault path's state
     _r : FB_ProbeUnitRaise;   // report-without-adopting path (press AUTO N200)
-    _w1, _w2, _w3, _w4, _w5 : BOOL;
+    _h : FB_ProbeUnitRaise;   // the reset arrives through the HMI mailbox
+    _w1, _w2, _w3, _w4, _w5, _w6 : BOOL;
     _ringBefore : INT;
 END_VAR]]></Declaration>
     <Implementation>
@@ -19,7 +20,8 @@ END_VAR]]></Declaration>
 Cleared_error_re_evaluates_the_command_at_the_same_step();
 Custom_message_carries_its_own_severity_and_link();
 Warning_is_recorded_once_per_visit_and_stops_nothing();
-Reported_child_failure_is_visible_without_stopping_the_chain();]]></ST>
+Reported_child_failure_is_visible_without_stopping_the_chain();
+Hmi_reset_recovers_with_one_request();]]></ST>
     </Implementation>
     <Method Name="Guarded_child_fault_is_raised_with_its_drilldown_link" Id="{38144c65-f2f7-412a-bec6-793c53d15210}">
       <Declaration><![CDATA[METHOD Guarded_child_fault_is_raised_with_its_drilldown_link
@@ -208,6 +210,45 @@ IF NOT _w5 THEN
     AssertEquals_INT(Expected := 30, Actual := _r.M_TestChainStep(),
         Message := 'the chain took its own recovery branch instead of stopping');
     _w5 := TRUE;
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Hmi_reset_recovers_with_one_request" Id="{ee7efade-f6b7-41a6-a458-35d0a7a666bf}">
+      <Declaration><![CDATA[// Core §8.3(b) - ONE operator reset makes the Unit restartable, also when it arrives
+// through the HMI mailbox. That request is served inside OnCyclic, after Cyclic's
+// Execute-drop reset and before the fault capture, so the Unit is still in ERROR
+// when the capture runs. It used to re-raise the fault the reset had just closed,
+// leaving a MANUAL_RESET event in WAIT_RESET: Start stayed blocked until a second
+// reset (found by the starter's illustrated HMI walkthrough, step 027). The tests
+// above call OperatorReset() between scans, where the drop runs first.
+METHOD Hmi_reset_recovers_with_one_request]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Hmi_reset_recovers_with_one_request');
+IF NOT _w6 THEN
+    _w6 := TRUE;
+    AssertTrue(Condition := _h.Setup(Name := 'Test.HmiReset'), Message := 'Unit sets up');
+    _h.Enable := TRUE;
+    AssertTrue(Condition := _h.Start(), Message := 'Unit starts');
+    _h();                                // edge -> BUSY; chain step 10 -> 20
+    _h();                                // step 20 issues the guarded command
+    _h.M_TestSetChild(ChildDone := FALSE, ChildFault := TRUE);
+    _h();                                // the step raises: Unit ERROR
+    _h();                                // a real Unit sits in ERROR until someone acts
+    AssertTrue(Condition := _h.Error, Message := 'faulted before the reset');
+    AssertTrue(Condition := _h.AlarmLog.Blocking,
+        Message := 'the fault is a blocking MANUAL_RESET event');
+    _h.M_TestSetChild(ChildDone := TRUE, ChildFault := FALSE);   // cause removed
+    _h.HmiRequest.Kind := E_HmiRequestKind.OPERATOR_RESET;
+    _h.HmiRequest.Sequence := 1;
+    _h();                                // served this scan, before the fault capture
+    AssertTrue(Condition := _h.HmiResponse.Accepted, Message := 'the HMI reset is accepted');
+    AssertFalse(Condition := _h.AlarmLog.Blocking,
+        Message := 'the capture does not re-raise the fault the reset just closed');
+    _h();                                // Execute low -> READY
+    AssertFalse(Condition := _h.Error, Message := 'READY after the Execute-drop reset');
+    AssertFalse(Condition := _h.AlarmLog.Blocking,
+        Message := 'no event left in WAIT_RESET: one reset suffices');
 END_IF
 TEST_FINISHED();]]></ST>
       </Implementation>

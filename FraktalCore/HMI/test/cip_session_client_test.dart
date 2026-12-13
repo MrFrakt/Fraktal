@@ -8,6 +8,7 @@ import 'package:fraktal_opcua_client/src/cip_read_coherence.dart';
 import 'package:fraktal_opcua_client/src/cip_session_client.dart';
 import 'package:fraktal_opcua_client/src/cip_transport.dart';
 import 'package:fraktal_opcua_client/src/cip_slow_acquisition.dart';
+import 'package:fraktal_opcua_client/src/opcua_session_client.dart';
 
 import 'cip_publication_test.dart' as golden;
 import 'cip_read_plan_test.dart' as planGolden;
@@ -220,6 +221,18 @@ void main() {
       expect((walk['phases'] as Map).containsKey('main'), true);
       expect(walk.containsKey('multiAttemptGroups'), true);
     }
+  });
+
+  test('an over-budget targeted read is the request\'s refusal (H-28)',
+      () async {
+    final engine = replayEngine(golden.fixtures().last['capture'] as Map);
+    await expectLater(
+        engine.readValues(['x' * 2049]),
+        throwsA(allOf(isA<CipRequestRefused>(), isA<FormatException>(),
+            isNot(isA<OpcUaTransportException>()))));
+    // The engine is untouched: the next request reads as before.
+    final document = await engine.snapshot();
+    expect(document['values'], isNotEmpty);
   });
 
   test('a replayed snapshot reproduces the golden values and types', () async {

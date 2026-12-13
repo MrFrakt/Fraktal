@@ -61,7 +61,7 @@ function Test-FraktalEndpoint([string]$Endpoint) {
   $scheme = $uri.Scheme.ToLowerInvariant()
   if ($scheme -notin @('ws', 'wss', 'http', 'https', 'opc.tcp', 'ads', 's7web', 'cip')) { return $false }
   if ($scheme -eq 'ads' -and ($uri.Host.Split('.') | Measure-Object).Count -ne 6) { return $false }
-  if ($scheme -eq 's7web' -and -not (Get-FraktalS7WebPin $Endpoint)) { return $false }
+  if ($scheme -eq 's7web' -and ($uri.UserInfo -or -not (Get-FraktalS7WebPin $Endpoint))) { return $false }
   if ($scheme -eq 'cip') {
     $authority = (($uri.OriginalString -split '://', 2)[1] -split '[/?#]', 2)[0]
     $declaredPortMatch = [regex]::Match($authority, ':([0-9]*)$')
@@ -417,7 +417,7 @@ function Get-FraktalInstanceSetError([object[]]$Instances) {
     }
     $names += $name.ToLowerInvariant()
     if (-not (Test-FraktalEndpoint $instance.Endpoint)) {
-      return "Instance '$name' has an invalid PLC endpoint: $($instance.Endpoint)"
+      return "Instance '$name' has an invalid PLC endpoint."
     }
     $port = 0
     if (-not [int]::TryParse("$($instance.Port)", [ref]$port) -or

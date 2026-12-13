@@ -1,5 +1,8 @@
 param(
-  [string]$PlcEndpoint = 'opc.tcp://127.0.0.1:4840',
+  # Empty = licence-free TwinCAT ADS to this host's own runtime, using the AMS
+  # Net ID the local router reports (the installer's discovery). Pass
+  # opc.tcp://<host>:4840 to use TF6100 instead.
+  [string]$PlcEndpoint = '',
   [int]$Port = 8080,
   [string]$WebRoot = '',
   [string[]]$AllowOrigin = @(),
@@ -21,6 +24,13 @@ param(
 $gateway = Join-Path $PSScriptRoot 'fraktal_gateway.exe'
 if (-not (Test-Path -LiteralPath $gateway)) {
   throw "fraktal_gateway.exe is not beside this script."
+}
+
+if (-not $PlcEndpoint) {
+  . (Join-Path $PSScriptRoot 'fraktal_instances.ps1')
+  $localAds = Get-LocalAdsEndpoint
+  $PlcEndpoint = $localAds.Endpoint
+  Write-Output "PLC endpoint: $PlcEndpoint ($($localAds.Detail))"
 }
 
 $gatewayArguments = @(

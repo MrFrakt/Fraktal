@@ -273,6 +273,24 @@ final class CipReply {
   }
 }
 
+/// The Logix WallClockTime object's UTC value: class 0x8B, instance 1,
+/// attribute 0x0B, microseconds since 1970 as 8 little-endian bytes. This is
+/// the addressing pylogix GetPLCTime uses and S1 measured against host UTC
+/// (AB_S1_CIP_DATA_PATH_EVIDENCE section 7); read with Get_Attribute_Single.
+final Uint8List cipWallClockUtcPath = cipObjectPath(0x8b, 1, 0x0b);
+
+int cipWallClockUtcMicros(CipReply reply) {
+  reply.requireSuccess();
+  if (reply.data.length != 8) {
+    throw const FormatException('Invalid CIP wall clock reply.');
+  }
+  final micros = ByteData.sublistView(reply.data).getInt64(0, Endian.little);
+  // Microseconds since 1970: a negative value is no controller clock, and
+  // an offset computed from it would claim decades of drift (L-13).
+  if (micros < 0) throw const FormatException('Invalid CIP wall clock value.');
+  return micros;
+}
+
 Uint8List cipWords(List<int> values) {
   final bytes = ByteData(values.length * 2);
   for (var i = 0; i < values.length; i++) {
@@ -452,10 +470,15 @@ final class CipSocketTransport implements CipBatchReadTransport {
     data = data == null ? null : Uint8List.fromList(data);
     final result = Completer<CipReply>();
     _tail = _tail.then((_) async {
+      // A request still queued when close() begins fails as closed (M-28),
+      // and only its own future fails: starting it would collide with the
+      // Forward Close exchange, and _fail would destroy the socket under it.
+      if (_closed || _closing != null) {
+        result.completeError(
+            _failure ?? const OpcUaTransportException('CIP connection closed.'));
+        return;
+      }
       try {
-        if (_closed)
-          throw _failure ??
-              const OpcUaTransportException('CIP connection closed.');
         _sequence = (_sequence + 1) & 0xffff;
         final request = Uint8List.fromList([
           ...cipWords([_sequence]),
@@ -688,8 +711,14 @@ final class CipSocketTransport implements CipBatchReadTransport {
   void abort() =>
       _fail(const OpcUaTransportException('CIP connection aborted.'));
 
+  Future<void>? _closing;
+
+  /// One shutdown however many callers ask (M-28): a second close() shares
+  /// the first, rather than aborting its Forward Close mid-exchange.
   @override
-  Future<void> close() async {
+  Future<void> close() => _closing ??= _closeOnce();
+
+  Future<void> _closeOnce() async {
     if (_closed) return;
     // Never wait for a hung/queued read when shutting down.
     if (_pending != null) {

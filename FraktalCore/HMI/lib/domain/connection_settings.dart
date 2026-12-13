@@ -3,6 +3,8 @@ library;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, kReleaseMode, TargetPlatform;
 
+import '../content/ids.dart' show isUuidV4;
+
 /// Transport selected by the connection wizard. The gateway option is the
 /// deployment seam for OPC UA/ADS on native platforms and WebSocket/REST on Web.
 enum ConnectionTransport { gateway, simulation }
@@ -111,6 +113,29 @@ class ConnectionSettings {
   /// step, so it is offered once on first setup and afterwards only on demand.
   final bool appearanceSetupComplete;
 
+  /// Panel-local opt-ins of the HMI cluster spec §2, both off by default and
+  /// never part of the customization bundle, a cluster push or a peer
+  /// response. They are optional keys of schema 4, not a schema bump: an older
+  /// HMI ignores them and keeps the rest of its settings on downgrade.
+  ///
+  /// This panel may open its camera for photo and video notes.
+  final bool mediaCaptureEnabled;
+
+  /// This panel accepts cluster pushes and pushes its own publishes.
+  final bool clusterUpdateEnabled;
+
+  /// This panel's identity in the notes it writes (cluster spec §5.7): a
+  /// UUIDv4 created on first start, never exported. Empty until then.
+  final String panelId;
+
+  /// This panel's media quota in MiB (cluster spec §6.4; default 2 GiB,
+  /// configurable per panel, owner decision 2026-12-08).
+  final int mediaQuotaMiB;
+
+  static const int defaultMediaQuotaMiB = 2048;
+  static const int minMediaQuotaMiB = 256;
+  static const int maxMediaQuotaMiB = 64 * 1024;
+
   const ConnectionSettings({
     this.transport = ConnectionTransport.gateway,
     this.endpoint = kDefaultEndpoint,
@@ -128,6 +153,10 @@ class ConnectionSettings {
     this.manualMinLevelIndex = 0, // defer entirely to the PLC
     this.alarmResetMinLevelIndex = 0,
     this.appearanceSetupComplete = false,
+    this.mediaCaptureEnabled = false,
+    this.clusterUpdateEnabled = false,
+    this.panelId = '',
+    this.mediaQuotaMiB = defaultMediaQuotaMiB,
   });
 
   ConnectionSettings copyWith({
@@ -147,6 +176,10 @@ class ConnectionSettings {
     int? manualMinLevelIndex,
     int? alarmResetMinLevelIndex,
     bool? appearanceSetupComplete,
+    bool? mediaCaptureEnabled,
+    bool? clusterUpdateEnabled,
+    String? panelId,
+    int? mediaQuotaMiB,
   }) =>
       ConnectionSettings(
         transport: transport ?? this.transport,
@@ -170,6 +203,11 @@ class ConnectionSettings {
             alarmResetMinLevelIndex ?? this.alarmResetMinLevelIndex,
         appearanceSetupComplete:
             appearanceSetupComplete ?? this.appearanceSetupComplete,
+        mediaCaptureEnabled: mediaCaptureEnabled ?? this.mediaCaptureEnabled,
+        clusterUpdateEnabled:
+            clusterUpdateEnabled ?? this.clusterUpdateEnabled,
+        panelId: panelId ?? this.panelId,
+        mediaQuotaMiB: mediaQuotaMiB ?? this.mediaQuotaMiB,
       );
 
   Map<String, Object> toJson() => {
@@ -190,6 +228,10 @@ class ConnectionSettings {
         'manualMinLevelIndex': manualMinLevelIndex,
         'alarmResetMinLevelIndex': alarmResetMinLevelIndex,
         'appearanceSetupComplete': appearanceSetupComplete,
+        'mediaCaptureEnabled': mediaCaptureEnabled,
+        'clusterUpdateEnabled': clusterUpdateEnabled,
+        if (panelId.isNotEmpty) 'panelId': panelId,
+        if (mediaQuotaMiB != defaultMediaQuotaMiB) 'mediaQuotaMiB': mediaQuotaMiB,
       };
 
   static ConnectionSettings? fromJson(Object? value) {
@@ -244,6 +286,11 @@ class ConnectionSettings {
     final rawManualLevel = value['manualMinLevelIndex'];
     final rawResetLevel = value['alarmResetMinLevelIndex'];
     final rawAppearanceDone = value['appearanceSetupComplete'];
+    // Cluster spec §2: optional, absent or malformed reads as off.
+    final rawCapture = value['mediaCaptureEnabled'];
+    final rawCluster = value['clusterUpdateEnabled'];
+    final rawPanelId = value['panelId'];
+    final rawQuota = value['mediaQuotaMiB'];
     return ConnectionSettings(
       transport: transport,
       endpoint: endpoint,
@@ -267,6 +314,12 @@ class ConnectionSettings {
       alarmResetMinLevelIndex:
           rawResetLevel is int ? rawResetLevel.clamp(0, 4) : 0,
       appearanceSetupComplete: rawAppearanceDone == true,
+      mediaCaptureEnabled: rawCapture == true,
+      clusterUpdateEnabled: rawCluster == true,
+      panelId: rawPanelId is String && isUuidV4(rawPanelId) ? rawPanelId : '',
+      mediaQuotaMiB: rawQuota is int
+          ? rawQuota.clamp(minMediaQuotaMiB, maxMediaQuotaMiB)
+          : defaultMediaQuotaMiB,
     );
   }
 }

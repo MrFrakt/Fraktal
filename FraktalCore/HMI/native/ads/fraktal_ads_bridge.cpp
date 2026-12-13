@@ -3,9 +3,19 @@
 // Discovery: SYM_UPLOADINFO2 (0xF00F) -> sizes; SYM_UPLOAD (0xF00B) -> top-level
 // symbols; SYM_DT_UPLOAD (0xF00E) -> datatype table. Each datatype entry carries
 // its members as nested sub-entries (recursively), referencing member types by
-// name. We build a datatype map, then expand every top-level symbol's type into
-// leaf scalars, accumulating byte offsets and dotted names. Leaves get a value
-// handle (SYM_HNDBYNAME 0xF003) and are read (SYM_VALBYHND 0xF005).
+// name. We build a datatype map, then expand the published top-level symbols'
+// types into leaf scalars, accumulating dotted names. Leaves get a value handle
+// (SYM_HNDBYNAME 0xF003) and are read (SYM_VALBYHND 0xF005).
+//
+// Publication scope is the PLC's own TF6100 marking, so ADS and OPC UA discover
+// the same tree (Part II §3.10): a top-level symbol is expanded when it carries
+// {attribute 'OPC.UA.DA' := '1'}, and a member carrying 'OPC.UA.DA' := '0' is
+// pruned with its subtree. An image with no DA=1 symbol at all keeps the
+// pre-attribute scope (MAIN.* and *Fieldbus* symbols), still pruned by DA=0.
+// A path outside the snapshot is still readable/writable by explicit path,
+// resolved on demand, within that same pre-attribute reach plus the published
+// roots - engineering injections such as MAIN.SimHoldCylinder are deliberately
+// unpublished, and narrowing discovery must not widen or remove that reach.
 //
 // All ADS index groups are pinned against Beckhoff TcAdsDef.h; the datatype
 // upload pair (0xF00F/0xF00E) is verified live against the pinned runtime.
@@ -36,6 +46,21 @@ constexpr uint32_t kSymDtUpload = 0xF00E;      // datatype entries
 constexpr uint32_t kSymHndByName = ADSIGRP_SYM_HNDBYNAME;    // 0xF003
 constexpr uint32_t kSymValByHnd = ADSIGRP_SYM_VALBYHND;      // 0xF005
 constexpr uint32_t kSymReleaseHnd = ADSIGRP_SYM_RELEASEHND;  // 0xF006
+constexpr uint32_t kSymInfoByNameEx = ADSIGRP_SYM_INFOBYNAMEEX;  // 0xF009
+
+// Optional trailer sections of AdsSymbolEntry / AdsDatatypeEntry (TwinCAT 3).
+// The TcAdsDef.h shipped with this TcAdsDll predates them, so they are pinned
+// here and verified live: the parsed OPC.UA.DA markers must match the ones the
+// Beckhoff .NET symbol loader reports for the same image.
+constexpr uint32_t kSymFlagTypeGuid = 0x0008;   // ADSSYMBOLFLAG_TYPEGUID
+constexpr uint32_t kSymFlagAttributes = 0x1000; // ADSSYMBOLFLAG_ATTRIBUTES
+constexpr uint32_t kDtFlagTypeGuid = 0x0080;    // ADSDATATYPEFLAG_TYPEGUID
+constexpr uint32_t kDtFlagCopyMask = 0x0200;    // ADSDATATYPEFLAG_COPYMASK
+constexpr uint32_t kDtFlagMethodInfos = 0x0800; // ADSDATATYPEFLAG_METHODINFOS
+constexpr uint32_t kDtFlagAttributes = 0x1000;  // ADSDATATYPEFLAG_ATTRIBUTES
+
+// The TF6100 publication marker {attribute 'OPC.UA.DA' := '0'|'1'}.
+enum : int8_t { kDaUnset = -1, kDaHidden = 0, kDaPublished = 1 };
 // ADS sum-command index groups (Beckhoff well-known; pin-verify per runtime):
 // read N symbols by handle in ONE round trip. Request is N x {iGroup,iOffs,len};
 // reply is N x errorCode (uint32) followed by N data blocks in order.
@@ -59,6 +84,7 @@ enum : uint32_t {
   ADST_INT8 = 16, ADST_UINT8 = 17, ADST_INT16 = 2, ADST_UINT16 = 18,
   ADST_INT32 = 3, ADST_UINT32 = 19, ADST_INT64 = 20, ADST_UINT64 = 21,
   ADST_REAL32 = 4, ADST_REAL64 = 5, ADST_BIT = 33, ADST_STRING = 30,
+  ADST_BIGTYPE = 65,  // struct / array / FB: never a leaf
 };
 
 std::string jsonEscape(const std::string& s) {
@@ -108,6 +134,7 @@ struct Member {
   uint32_t size;
   uint16_t subItems;     // >0 means inline-expanded (rare); usually resolves by typeName
   std::vector<ArrayDim> arrays;  // non-empty: this member is an array of typeName
+  int8_t da = kDaUnset;  // OPC.UA.DA on this member; kDaHidden prunes the subtree
 };
 
 // A datatype: its scalar type (if terminal) and its members (if a struct), or its
@@ -140,6 +167,10 @@ struct Reader {
     p += 2;
     return v;
   }
+  uint8_t u8() {
+    if (p + 1 > end) { ok = false; return 0; }
+    return *p++;
+  }
   std::string str(size_t n) {
     if (p + n > end) { ok = false; return {}; }
     std::string s(reinterpret_cast<const char*>(p), n);
@@ -159,6 +190,17 @@ struct ClientContext {
   std::vector<Leaf> leaves;
   std::unordered_map<std::string, size_t> leafByPath;  // path -> index in leaves
   std::unordered_set<std::string> excluded;            // on-demand paths
+  // Explicitly named paths outside the snapshot (see the header): resolved once
+  // by SYM_INFOBYNAMEEX, then read/written by handle like any leaf.
+  std::unordered_map<std::string, Leaf> unpublished;
+  std::unordered_set<std::string> unresolved;          // asked for, not a scalar
+  std::unordered_set<std::string> publishedRoots;      // DA=1 top-level symbols
+
+  template <typename F>
+  void forEachLeaf(F f) {
+    for (auto& lf : leaves) f(lf);
+    for (auto& kv : unpublished) f(kv.second);
+  }
 
   ~ClientContext() { closePort(); }
 
@@ -172,22 +214,22 @@ struct ClientContext {
   void releaseHandles() {
     if (!port) return;
     uint32_t n = 0;
-    for (const auto& lf : leaves) if (lf.handle) ++n;
+    forEachLeaf([&](Leaf& lf) { if (lf.handle) ++n; });
     if (n == 0) return;
     // Sum-write request: n x {iGroup=SYM_RELEASEHND, iOffs=0, size=4} header,
     // then the 4-byte handle values concatenated.
     std::vector<uint8_t> req(static_cast<size_t>(n) * 12 + static_cast<size_t>(n) * 4);
     const uint32_t ig = kSymReleaseHnd, io = 0, sz = 4;
     size_t h = 0, d = static_cast<size_t>(n) * 12;
-    for (const auto& lf : leaves) {
-      if (!lf.handle) continue;
+    forEachLeaf([&](Leaf& lf) {
+      if (!lf.handle) return;
       std::memcpy(&req[h + 0], &ig, 4);
       std::memcpy(&req[h + 4], &io, 4);
       std::memcpy(&req[h + 8], &sz, 4);
       h += 12;
       std::memcpy(&req[d], &lf.handle, 4);
       d += 4;
-    }
+    });
     // Best-effort: ignore the reply/error codes. The port closes next regardless.
     AdsSyncWriteReqEx(port, &server, kSumWrite, n,
                       static_cast<uint32_t>(req.size()), req.data());
@@ -204,7 +246,7 @@ struct ClientContext {
       AdsPortCloseEx(port);
       port = 0;
     }
-    for (auto& lf : leaves) lf.handle = 0;
+    forEachLeaf([](Leaf& lf) { lf.handle = 0; });
   }
 };
 
@@ -218,6 +260,49 @@ void readArrays(Reader& r, uint16_t arrayDim, std::vector<ArrayDim>& out) {
   }
 }
 
+// An attribute list: u16 count, then per attribute u8 nameLen, u8 valueLen,
+// name\0, value\0. Returns the OPC.UA.DA marker, kDaUnset when absent.
+int8_t readDaAttribute(Reader& r) {
+  int8_t da = kDaUnset;
+  const uint16_t n = r.u16();
+  for (uint16_t i = 0; i < n && r.ok; ++i) {
+    const uint8_t nameLen = r.u8();
+    const uint8_t valueLen = r.u8();
+    const std::string name = r.str(nameLen); r.skip(1);
+    const std::string value = r.str(valueLen); r.skip(1);
+    if (name == "OPC.UA.DA")
+      da = value == "0" ? kDaHidden : value == "1" ? kDaPublished : kDaUnset;
+  }
+  return r.ok ? da : kDaUnset;
+}
+
+// The OPC.UA.DA marker of a datatype entry, read from the sections that follow
+// its array info. `r` must be bounded to this entry, so a layout this parser
+// does not know loses the marker (kDaUnset) instead of reading the next entry.
+int8_t readEntryDa(Reader r, uint32_t flags, uint32_t size, uint16_t subItems) {
+  for (uint16_t s = 0; s < subItems && r.ok; ++s) {  // inline sub-entries
+    const uint8_t* sub = r.p;
+    const uint32_t len = r.u32();
+    if (len < 4) return kDaUnset;
+    r.p = sub;
+    if (r.p + len > r.end) return kDaUnset;
+    r.p += len;
+  }
+  if (flags & kDtFlagTypeGuid) r.str(16);
+  if (flags & kDtFlagCopyMask) r.str(size);
+  if (flags & kDtFlagMethodInfos) {
+    const uint16_t n = r.u16();
+    for (uint16_t i = 0; i < n && r.ok; ++i) {
+      const uint8_t* method = r.p;
+      const uint32_t len = r.u32();
+      if (len < 4 || method + len > r.end) return kDaUnset;
+      r.p = method + len;
+    }
+  }
+  if (!r.ok || !(flags & kDtFlagAttributes)) return kDaUnset;
+  return readDaAttribute(r);
+}
+
 // Parse a datatype sub-entry (a Member). Returns the total bytes consumed via
 // the entry's own entryLength; fills `m`. Layout mirrors AdsDatatypeEntry.
 bool parseMember(Reader& r, Member& m) {
@@ -229,7 +314,7 @@ bool parseMember(Reader& r, Member& m) {
   uint32_t size = r.u32();
   uint32_t offs = r.u32();
   uint32_t adsType = r.u32();
-  r.u32();  // flags
+  const uint32_t flags = r.u32();
   uint16_t nameLen = r.u16();
   uint16_t typeLen = r.u16();
   uint16_t commentLen = r.u16();
@@ -246,6 +331,9 @@ bool parseMember(Reader& r, Member& m) {
   m.adsType = adsType;
   m.size = size;
   m.subItems = subItems;
+  const uint8_t* entryEnd = start + entryLength;
+  if (entryEnd <= r.end && r.p <= entryEnd)
+    m.da = readEntryDa(Reader{r.p, entryEnd}, flags, size, subItems);
   // Advance to the entry end (skips any inline sub-entries we do not need,
   // because members resolve by typeName in the datatype map).
   r.p = start + entryLength;
@@ -351,6 +439,7 @@ void expand(ClientContext& ctx,
   auto it = types.find(typeName);
   if (it != types.end() && !it->second.members.empty()) {
     for (const auto& m : it->second.members) {
+      if (m.da == kDaHidden) continue;  // unpublished, exactly as over TF6100
       expand(ctx, types, symbol + "." + m.name, path + "/" + m.name,
              m.typeName, m.adsType, m.size, m.arrays, depth + 1);
     }
@@ -369,6 +458,91 @@ void expand(ClientContext& ctx,
   ctx.leaves.push_back(std::move(lf));
 }
 
+// The pre-attribute reach, matched on the top-level symbol (MAIN.x or GVL.x).
+bool inLegacyScope(const std::string& topSymbol) {
+  return topSymbol.rfind("MAIN.", 0) == 0 ||
+         topSymbol.find("Fieldbus") != std::string::npos;
+}
+
+// Inverse of expand()'s naming: "PLC1/MAIN/Foo/Foo[2]/Bar" -> "MAIN.Foo[2].Bar"
+// (an array element repeats its array's segment with the index appended).
+std::string symbolForPath(const std::string& path) {
+  static const std::string kRoot = "PLC1/";
+  if (path.compare(0, kRoot.size(), kRoot) != 0) return {};
+  std::string out, prev;
+  size_t start = kRoot.size();
+  while (true) {
+    const size_t slash = path.find('/', start);
+    const std::string seg = path.substr(
+        start, slash == std::string::npos ? std::string::npos : slash - start);
+    if (seg.empty()) return {};
+    if (!prev.empty() && seg.size() > prev.size() &&
+        seg.compare(0, prev.size(), prev) == 0 && seg[prev.size()] == '[') {
+      out.resize(out.size() - prev.size());
+    } else if (!out.empty()) {
+      out += '.';
+    }
+    out += seg;
+    prev = seg;
+    if (slash == std::string::npos) break;
+    start = slash + 1;
+  }
+  return out;
+}
+
+// "MAIN.Cell.Pusher" -> "MAIN.Cell"; "GVL_X.Topology.Nodes[1]" -> "GVL_X.Topology".
+std::string topSymbol(const std::string& symbol) {
+  const size_t dot = symbol.find('.');
+  if (dot == std::string::npos) return symbol;
+  return symbol.substr(0, symbol.find_first_of(".[", dot + 1));
+}
+
+// A leaf by browse path: a discovered one, or an explicitly named path outside
+// the snapshot, resolved on demand within the reach described in the header.
+// Only scalars resolve, so a struct or array can never be written raw.
+Leaf* findLeaf(ClientContext& ctx, const std::string& path) {
+  auto it = ctx.leafByPath.find(path);
+  if (it != ctx.leafByPath.end()) return &ctx.leaves[it->second];
+  auto known = ctx.unpublished.find(path);
+  if (known != ctx.unpublished.end()) return &known->second;
+  if (ctx.unresolved.count(path)) return nullptr;
+  const std::string symbol = symbolForPath(path);
+  const std::string top = topSymbol(symbol);
+  if (symbol.empty() ||
+      (!inLegacyScope(top) && !ctx.publishedRoots.count(top))) {
+    ctx.unresolved.insert(path);
+    return nullptr;
+  }
+  std::vector<uint8_t> info(16384);  // AdsSymbolEntry with its strings
+  unsigned long read = 0;
+  const long err = AdsSyncReadWriteReqEx2(
+      ctx.port, &ctx.server, kSymInfoByNameEx, 0,
+      static_cast<uint32_t>(info.size()), info.data(),
+      static_cast<uint32_t>(symbol.size() + 1), const_cast<char*>(symbol.c_str()),
+      &read);
+  constexpr long kSymbolNotFound = 0x710;  // ADSERR_DEVICE_SYMBOLNOTFOUND
+  if (err && err != kSymbolNotFound) {
+    ctx.lastError = "symbol info failed: " + std::to_string(err);
+    return nullptr;  // transient: ask again next time
+  }
+  Reader r{info.data(), info.data() + (err ? 0 : read)};
+  r.u32();  // entryLength
+  r.u32();  // iGroup
+  r.u32();  // iOffs
+  const uint32_t size = r.u32();
+  const uint32_t adsType = r.u32();
+  if (!r.ok || size == 0 || adsType == ADST_VOID || adsType == ADST_BIGTYPE) {
+    ctx.unresolved.insert(path);
+    return nullptr;
+  }
+  Leaf lf;
+  lf.symbol = symbol;
+  lf.path = path;
+  lf.adsType = adsType;
+  lf.size = size;
+  return &ctx.unpublished.emplace(path, std::move(lf)).first->second;
+}
+
 // Drop unused fixed-array fieldbus elements once the active counts are known.
 void pruneFieldbus(ClientContext& ctx);
 
@@ -379,6 +553,9 @@ bool discover(ClientContext& ctx) {
   // (see frk_ads_connect). Leaves are therefore empty on entry; just reset.
   ctx.leaves.clear();
   ctx.leafByPath.clear();
+  ctx.unpublished.clear();
+  ctx.unresolved.clear();
+  ctx.publishedRoots.clear();
 
   uint32_t info[6] = {0};
   unsigned long read = 0;
@@ -403,6 +580,13 @@ bool discover(ClientContext& ctx) {
     ctx.lastError = "SYM_UPLOAD failed: " + std::to_string(err);
     return false;
   }
+  struct TopSymbol {
+    std::string name, typeName;
+    uint32_t adsType, size;
+    int8_t da;
+  };
+  std::vector<TopSymbol> symbols;
+  bool anyPublished = false;
   Reader r{symBlob.data(), symBlob.data() + read};
   for (uint32_t i = 0; i < nSym && r.ok && r.p < r.end; ++i) {
     const uint8_t* start = r.p;
@@ -411,7 +595,7 @@ bool discover(ClientContext& ctx) {
     r.u32();  // iOffs
     uint32_t size = r.u32();
     uint32_t adsType = r.u32();
-    r.u32();  // flags
+    const uint32_t flagWord = r.u32();  // TC3: u16 flags, u16 arrayDim
     uint16_t nameLen = r.u16();
     uint16_t typeLen = r.u16();
     uint16_t commentLen = r.u16();
@@ -419,16 +603,31 @@ bool discover(ClientContext& ctx) {
     std::string typeName = r.str(typeLen); r.skip(1);
     r.skip(commentLen + 1);
     if (!r.ok) break;
-    // Only Fraktal application symbols under MAIN or the fieldbus GVL matter;
-    // the mapper ignores everything without a Status.Name, but expanding the
-    // whole PLC is wasteful, so scope to MAIN.* and *Fieldbus* roots.
-    if (name.rfind("MAIN.", 0) == 0 || name.find("Fieldbus") != std::string::npos) {
-      std::string path = "PLC1/" + name;
-      for (auto& c : path) if (c == '.') c = '/';
-      expand(ctx, types, name, path, typeName, adsType, size, {}, 0);
+    const uint8_t* entryEnd = start + entryLength;
+    int8_t da = kDaUnset;
+    if (entryEnd <= r.end && r.p <= entryEnd) {
+      Reader tr{r.p, entryEnd};
+      const uint16_t flags = static_cast<uint16_t>(flagWord & 0xFFFF);
+      std::vector<ArrayDim> ignored;
+      readArrays(tr, static_cast<uint16_t>(flagWord >> 16), ignored);
+      if (flags & kSymFlagTypeGuid) tr.str(16);
+      if (tr.ok && (flags & kSymFlagAttributes)) da = readDaAttribute(tr);
     }
-    r.p = start + entryLength;
+    anyPublished = anyPublished || da == kDaPublished;
+    symbols.push_back({std::move(name), std::move(typeName), adsType, size, da});
+    r.p = entryEnd;
     if (r.p > r.end) break;
+  }
+  // Discover what the PLC publishes (DA=1 roots, as TF6100 does). An image that
+  // marks nothing keeps the pre-attribute MAIN.* / *Fieldbus* scope.
+  for (const auto& s : symbols) {
+    const bool selected =
+        anyPublished ? s.da == kDaPublished : inLegacyScope(s.name);
+    if (!selected) continue;
+    if (s.da == kDaPublished) ctx.publishedRoots.insert(s.name);
+    std::string path = "PLC1/" + s.name;
+    for (auto& c : path) if (c == '.') c = '/';
+    expand(ctx, types, s.name, path, s.typeName, s.adsType, s.size, {}, 0);
   }
   pruneFieldbus(ctx);  // shrink fixed-size bus arrays to the active nodes/channels
   ctx.discovered = true;
@@ -493,15 +692,16 @@ void pruneFieldbus(ClientContext& ctx) {
   if (topo.empty()) return;
   const std::string nodesPrefix = topo + "/Nodes/Nodes[";
   const std::string chPrefix = "/Channels/Channels[";
-  auto nc = ctx.leafByPath.find(topo + "/NodeCount");
-  if (nc == ctx.leafByPath.end()) return;
-  const long long nodeCount = readIntLeaf(ctx, ctx.leaves[nc->second]);
+  // The counts are read by path: ChannelCount is OPC.UA.DA=0 (manifest-served),
+  // so it is not a discovered leaf.
+  Leaf* nc = findLeaf(ctx, topo + "/NodeCount");
+  if (!nc) return;
+  const long long nodeCount = readIntLeaf(ctx, *nc);
   if (nodeCount < 0) return;
   std::unordered_map<int, long long> chan;  // active node index -> channel count
   for (int i = 1; i <= nodeCount; ++i) {
-    auto it = ctx.leafByPath.find(nodesPrefix + std::to_string(i) + "]/ChannelCount");
-    if (it != ctx.leafByPath.end())
-      chan[i] = readIntLeaf(ctx, ctx.leaves[it->second]);
+    Leaf* cc = findLeaf(ctx, nodesPrefix + std::to_string(i) + "]/ChannelCount");
+    if (cc) chan[i] = readIntLeaf(ctx, *cc);
   }
   std::vector<Leaf> kept;
   kept.reserve(ctx.leaves.size());
@@ -735,6 +935,9 @@ int32_t frk_ads_connect(FrkAdsHandle handle, const char* ams_net_id,
   }
   ctx->leaves.clear();
   ctx->leafByPath.clear();
+  ctx->unpublished.clear();
+  ctx->unresolved.clear();
+  ctx->publishedRoots.clear();
   ctx->discovered = false;
   ctx->port = AdsPortOpenEx();
   if (!ctx->port) { ctx->lastError = "AdsPortOpenEx failed"; return 0; }
@@ -841,8 +1044,7 @@ char* frk_ads_read_values_json(FrkAdsHandle handle, const char* paths) {
       size_t nl = blob.find('\n', start);
       std::string path = blob.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
       if (!path.empty()) {
-        auto it = ctx->leafByPath.find(path);
-        if (it != ctx->leafByPath.end()) want.push_back(&ctx->leaves[it->second]);
+        if (Leaf* lf = findLeaf(*ctx, path)) want.push_back(lf);
       }
       if (nl == std::string::npos) break;
       start = nl + 1;
@@ -886,12 +1088,12 @@ namespace {
 int32_t writeByPath(ClientContext* ctx, const char* path, const void* data,
                     uint32_t len) {
   if (!ctx || !ctx->connected || !path) return 0;
-  auto it = ctx->leafByPath.find(path);
-  if (it == ctx->leafByPath.end()) {
+  Leaf* found = findLeaf(*ctx, path);
+  if (!found) {
     ctx->lastError = std::string("unknown path: ") + path;
     return 0;
   }
-  Leaf& lf = ctx->leaves[it->second];
+  Leaf& lf = *found;
   if (!ensureHandle(*ctx, lf)) return 0;
   long err = AdsSyncWriteReqEx(ctx->port, &ctx->server, kSymValByHnd, lf.handle,
                                len, const_cast<void*>(data));

@@ -51,7 +51,6 @@ abstract final class PlcLoginFile {
     temp.writeAsStringSync(
         jsonEncode({'version': _version, 'login': base64Encode(sealed)}),
         flush: true);
-    if (file.existsSync()) file.deleteSync();
     temp.renameSync(file.path);
   }
 

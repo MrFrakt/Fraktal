@@ -165,6 +165,10 @@ END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[M_UseWindowsTime := (NOT Enabled)
     OR ((FilePath <> '') AND (MaximumSampleAge >= T#1S)
         AND (MaximumSyncAgeSeconds > 0) AND (MaximumOffsetUs >= 0));
+// A refused configuration changes nothing: the probe keeps the one it had.
+IF NOT M_UseWindowsTime THEN
+    RETURN;
+END_IF
 _useWindowsTime := Enabled;
 _clockFile := FilePath;
 _clockMaximumAge := MaximumSampleAge;

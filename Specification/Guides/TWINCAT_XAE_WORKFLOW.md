@@ -62,6 +62,9 @@ Use these wrappers independently:
 | 3 | Internal Press feature bench | `FraktalCore/PLC/TwinCAT/Examples/PressDemo/PressDemo.slnx` |
 | 4 | Core/Modules test gate | `FraktalCore/PLC/TwinCAT/Tests/FraktalTests.slnx` |
 | 5 | Internal Press integration gate | `FraktalCore/PLC/TwinCAT/Examples/PressDemo/PressTests.slnx` |
+| 6 | Official three-module starter | `FraktalCore/PLC/TwinCAT/Starter/Starter.slnx` |
+| 7 | Starter integration gate | `FraktalCore/PLC/TwinCAT/Starter/StarterTests.slnx` |
+| 8 | Two-root Core demo | `FraktalCore/PLC/TwinCAT/Examples/CoreDemo/CoreDemo.slnx` |
 
 Close one wrapper before opening the next when source-library and consuming
 projects would otherwise coexist. In particular:
@@ -70,6 +73,8 @@ projects would otherwise coexist. In particular:
   their installed versions;
 - never load `Fraktal_Press_Demo.plcproj` beside `PressTests.plcproj`, because the
   test project links the same physical Press Unit/sequence/release objects;
+- never load `Fraktal_Starter.plcproj` beside `StarterTests.plcproj`; the starter
+  tests link the shipping Cell objects and require their separate solution;
 - after installing a changed library or editing a `.plcproj` reference, close and
   reopen the consumer solution so XAE discards its in-memory resolution.
 
@@ -448,7 +453,8 @@ Expect these counts for the next run:
 
 | Gate | Required runner in the log | Expected from current source |
 |---|---|---:|
-| Core/Modules | `PRG_TcUnitRunner` | 355 tests / 54 suites (current inventory) |
+| Core/Modules | `PRG_TcUnitRunner` | 405 tests / 55 suites (current inventory) |
+| Starter | `PRG_StarterTestRunner` | 15 tests / 2 suites (current inventory) |
 | Internal Press integration | `PRG_PressTestRunner` | 9 tests / 2 suites / 0 failed |
 
 Derive them from source rather than trusting this table — the suite count is the

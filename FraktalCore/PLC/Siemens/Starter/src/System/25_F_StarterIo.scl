@@ -1,0 +1,24 @@
+// The only block that touches the cylinder's process tags (tag table "StarterIO").
+// Inputs are read before the Cell runs, outputs written after it. With real I/O not
+// selected the outputs are held FALSE, so the simulation never drives a terminal.
+FUNCTION "F_StarterIo" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    WriteOutputs : Bool;
+    RealIo : Bool;
+END_VAR
+VAR_IN_OUT
+    Hal : "ST_CylinderHal";
+END_VAR
+BEGIN
+    IF NOT #WriteOutputs THEN
+        IF #RealIo THEN
+            #Hal.FeedbackExtended := "_CylinderExtended";
+            #Hal.FeedbackRetracted := "_CylinderRetracted";
+        END_IF;
+        RETURN;
+    END_IF;
+    "_CylinderExtend" := #RealIo AND #Hal.CoilExtend;
+    "_CylinderRetract" := #RealIo AND #Hal.CoilRetract;
+END_FUNCTION

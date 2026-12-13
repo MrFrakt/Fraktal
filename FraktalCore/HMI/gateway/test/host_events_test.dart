@@ -22,6 +22,12 @@ import 'package:fraktal_opcua_client/src/cip_publication.dart' show CipPublicati
 import 'package:test/test.dart';
 
 const _evidence = '../../../Specification/AllenBradley/Evidence/AB_S6_HOST_SESSION_03_RUNTIME_2026-11-04';
+// The sealed evidence lives only in the private development home. The public
+// export runs with FRAKTAL_CHECK_PROFILE=public and skips this one provenance
+// check by name; everywhere else a missing evidence folder fails it.
+final Object _sealedEvidence = Platform.environment['FRAKTAL_CHECK_PROFILE'] == 'public'
+    ? 'the sealed AB evidence is kept in the private home, which checks these fixtures against it'
+    : false;
 final _tools = Directory('../../PLC/Allen-Bradley/tools');
 final _python = Platform.environment['FRAKTAL_PYTHON'] ?? 'python';
 
@@ -129,7 +135,7 @@ const source = '601FC87B:0DBD9CEA8EE6BC59';
 
 bool get _python3 {
   try {
-    return _tools.existsSync() && Process.runSync(_python, ['--version']).exitCode == 0;
+    return File('${_tools.path}/fraktal_ab_host_bench_server.py').existsSync() && Process.runSync(_python, ['--version']).exitCode == 0;
   } on ProcessException {
     return false;
   }
@@ -148,7 +154,7 @@ void main() {
           files['Session/capture_canonical.json.gz']);
       expect(_sha(File('test/fixtures/host_events_session03_legacy.json').readAsBytesSync()),
           files['Session/capture_legacy.json']);
-    });
+    }, skip: _sealedEvidence);
 
     test('the canonical ring decodes to the legacy batch read natively', () {
       final r = reader(unused);

@@ -40,7 +40,10 @@ END_IF
 IF NOT _schedule.M_Validate(Calendar := CalendarV3) THEN
     // Reject a real incompatible image visibly; keep the schedule empty.
     found := CalendarV3.SchemaVersion;
-    IF found = 0 THEN found := 65535; END_IF
+    // A V3 image whose rows fail validation is a lost image too: passed as 3 it
+    // matched the expected version, M_RestoreStationCfg reported a clean restore,
+    // and the calendar below was wiped with no CONFIG_RESTORE_LOST.
+    IF (found = 0) OR (found = 3) THEN found := 65535; END_IF
     M_RestoreStationCfg(pVersion := ADR(found), SchemaVersion := 3);
     CalendarV3.SchemaVersion := 3;
     CalendarV3.UtcOffsetMin := 0;

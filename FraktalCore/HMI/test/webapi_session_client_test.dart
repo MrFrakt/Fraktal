@@ -43,6 +43,8 @@ class _FakeCpu implements WebApiTransport {
   String validToken = 'T1';
   int logins = 0;
   bool expireNextCall = false;
+  int? nextLoginError;
+  String? deniedWrite;
   bool revoked = false; // the user lost the right: every data call answers 2
 
   @override
@@ -63,6 +65,11 @@ class _FakeCpu implements WebApiTransport {
     final params = (r['params'] as Map?) ?? const {};
     if (method == 'Api.Login') {
       if (token != null) return _err(101, 'Already authenticated');
+      final loginError = nextLoginError;
+      if (loginError != null) {
+        nextLoginError = null;
+        return _err(loginError, 'Login refusal');
+      }
       logins++;
       validToken = 'T$logins';
       return {'result': {'token': validToken}};
@@ -89,6 +96,7 @@ class _FakeCpu implements WebApiTransport {
         if (node.readError != null) return _err(node.readError!, 'Unsupported address');
         return {'result': node.value};
       case 'PlcProgram.Write':
+        if (varName == deniedWrite) return _err(2, 'Permission denied');
         final node = _resolve(varName!);
         if (node is! _Leaf) return _err(200, 'Address does not exist');
         if (!node.writable) return _err(205, 'Address is read-only');
@@ -339,9 +347,74 @@ void main() {
     final cpu = _FakeCpu();
     final client = await _connect(cpu);
     cpu.revoked = true;
-    final values = await client.readValues(['PLC1/Unit/Status/Name']);
-    expect(values, isEmpty);
+    Future<Object?> read() => client.readValues(['PLC1/Unit/Status/Name']);
+    await expectLater(read(), throwsA(isA<OpcUaRemoteException>()));
+    await expectLater(read(), throwsA(isA<OpcUaRemoteException>()));
     expect(cpu.logins, 2);
+  });
+
+  test('a failed renewal is retried by the next operation', () async {
+    final cpu = _FakeCpu();
+    final client = await _connect(cpu);
+    cpu.validToken = 'expired';
+    cpu.nextLoginError = 101;
+    Future<Map<String, Object?>> read() => client.readValues(['PLC1/Unit/Status/Name']);
+    await expectLater(read(), throwsA(isA<OpcUaRemoteException>()));
+    expect(await read(), {'PLC1/Unit/Status/Name': 'Unit'});
+  });
+
+  test('concurrent requests with a stale token share one renewal', () async {
+    final cpu = _FakeCpu();
+    final client = await _connect(cpu);
+    cpu.validToken = 'expired';
+    final reads = await Future.wait([
+      client.readValues(['PLC1/Unit/Status/Name']),
+      client.readValues(['PLC1/Unit/Status/Name']),
+      client.readValues(['PLC1/Unit/Status/Name']),
+    ]);
+    expect(reads.every((r) => r['PLC1/Unit/Status/Name'] == 'Unit'), isTrue);
+    expect(cpu.logins, 2);
+  });
+
+  test('login rejection stops repeated login attempts', () async {
+    final cpu = _FakeCpu();
+    final client = await _connect(cpu);
+    cpu.validToken = 'expired';
+    cpu.nextLoginError = 100;
+    final rejected = isA<OpcUaRemoteException>().having(
+        (error) => error.code, 'code', WebApiSessionClient.loginRejectedCode);
+    await expectLater(client.snapshot(), throwsA(rejected));
+    final requestCount = cpu.requests.length;
+    await expectLater(client.snapshot(), throwsA(rejected));
+    expect(cpu.requests.length, requestCount);
+  });
+
+  test('a partly denied mailbox batch is never replayed or committed', () async {
+    final cpu = _FakeCpu()..deniedWrite = '"Unit"."HmiRequest"."IntValue"';
+    final client = await _connect(cpu);
+    expect(await client.writeBatch([
+      const OpcUaWrite('PLC1/Unit/HmiRequest/Kind', OpcUaWriteType.int32, 3),
+      const OpcUaWrite('PLC1/Unit/HmiRequest/IntValue', OpcUaWriteType.int32, 2),
+      const OpcUaWrite('PLC1/Unit/HmiRequest/Sequence', OpcUaWriteType.uint32, 6),
+    ]), isFalse);
+    final writes = cpu.requests.expand((batch) => batch)
+        .where((request) => request['method'] == 'PlcProgram.Write').toList();
+    expect(writes.length, 2);
+    expect(cpu.logins, 1);
+  });
+
+  test('wide S7 integers preserve their range and use decimal writes', () async {
+    final cpu = _FakeCpu();
+    final unit = cpu.dbs['Unit']! as Map<String, Object>;
+    unit['Wide'] = _Leaf('ulint', '18446744073709551615', writable: true);
+    unit['LongTime'] = _Leaf('ltime', '-9223372036854775808');
+    final client = await _connect(cpu);
+    final snapshot = await client.snapshot();
+    expect((snapshot['dataValues'] as Map)['PLC1/Unit/LongTime']['type'], 'Int64');
+    expect((snapshot['values'] as Map)['PLC1/Unit/LongTime'], '-9223372036854775808');
+    expect((snapshot['values'] as Map)['PLC1/Unit/Wide'], '18446744073709551615');
+    expect(await client.write('PLC1/Unit/Wide', OpcUaWriteType.int64, '18446744073709551614'), isTrue);
+    expect((unit['Wide'] as _Leaf).value, '18446744073709551614');
   });
 
   test('excluded paths are never read; slow paths are cached until due', () async {

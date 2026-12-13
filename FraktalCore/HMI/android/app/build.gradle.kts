@@ -19,7 +19,9 @@ android {
         applicationId = "org.fraktal.fraktal_hmi"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // camera_android_camerax (field-note capture) needs API 24. Flutter
+        // 3.47 defaults to 24 already; the floor keeps it if that default moves.
+        minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

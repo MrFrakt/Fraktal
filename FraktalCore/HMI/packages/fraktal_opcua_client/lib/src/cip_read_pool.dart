@@ -31,6 +31,13 @@ final class CipReadPool implements CipBatchedGroupReadTransport {
   CipReadPool.fromConnected(List<CipReadTransport> transports)
       : this._(transports, null);
 
+  /// Connected transports, and how to open one more to the same controller,
+  /// as [connect] builds them: a connection a pool closes or loses can be
+  /// replaced.
+  CipReadPool.reopening(List<CipReadTransport> transports,
+      Future<CipReadTransport> Function() open)
+      : this._(transports, open);
+
   CipReadPool._(List<CipReadTransport> transports, this._open)
       : _transports = List.of(transports),
         _available = List.of(transports) {
@@ -125,7 +132,15 @@ final class CipReadPool implements CipBatchedGroupReadTransport {
   }
 
   @override
-  Future<CipReply> request(int service, Uint8List path, [Uint8List? data]) {
+  Future<CipReply> request(int service, Uint8List path, [Uint8List? data]) =>
+      _boundedRequest(service, path, data, withGroup);
+
+  static Future<CipReply> _boundedRequest(
+      int service,
+      Uint8List path,
+      Uint8List? data,
+      Future<CipReply> Function(Future<CipReply> Function(CipReadTransport))
+          lease) {
     if (path.length > 510 || (data?.length ?? 0) > 4000)
       return Future.error(
           const FormatException('CIP read request exceeds bounds.'));
@@ -135,7 +150,69 @@ final class CipReadPool implements CipBatchedGroupReadTransport {
       return Future.error(const FormatException(
           'Only bounded CIP read services are available.'));
     }
-    return withGroup((transport) => transport.request(service, path, data));
+    return lease((transport) => transport.request(service, path, data));
+  }
+
+  /// A view of this pool for one startup concurrency trial (review Wave 6).
+  CipReadPoolTrial trial() => CipReadPoolTrial._(this);
+
+  /// Keeps [count] connections and closes the rest (review Wave 6).
+  ///
+  /// Startup qualification calls it, before any sample is published, when
+  /// parallel rows read no faster or failed outright: a controller that
+  /// serializes its connections (Logix Echo) gains nothing from them, and an
+  /// idle extra contends with the session's own requests. A connection in
+  /// [failed], aborted by a failed trial, is never kept: one is opened, to
+  /// the controller serial the pool was discovered with, in its place.
+  /// While any connection is leased nothing changes, and the answer is false.
+  Future<bool> retainConnections(int count,
+      {Set<CipReadTransport> failed = const {}}) async {
+    if (_closed) throw const OpcUaTransportException('CIP read pool closed.');
+    if (count < 1 || count > _maximumConnections) {
+      throw ArgumentError('One to four read connections required.');
+    }
+    if (_available.length != _transports.length || _waiting.isNotEmpty) {
+      return false;
+    }
+    final keep = [
+      for (final transport in _transports)
+        if (!failed.contains(transport)) transport
+    ].take(count).toList();
+    final drop = [
+      for (final transport in _transports)
+        if (!keep.contains(transport)) transport
+    ];
+    _available.clear(); // a lease waits while the pool changes
+    try {
+      while (keep.length < count) {
+        final open = _open;
+        if (open == null) {
+          throw const OpcUaTransportException(
+              'No CIP read connection survived qualification.');
+        }
+        final replacement = await open();
+        if (_closed) {
+          await replacement.close();
+          throw const OpcUaTransportException('CIP read pool closed.');
+        }
+        keep.add(replacement);
+      }
+    } on Object {
+      for (final transport in keep) {
+        if (!_transports.contains(transport)) transport.abort();
+      }
+      abort();
+      rethrow;
+    }
+    _transports
+      ..clear()
+      ..addAll(keep);
+    _available.addAll(keep);
+    while (_waiting.isNotEmpty && _available.isNotEmpty) {
+      _waiting.removeAt(0).complete(_available.removeAt(0));
+    }
+    await Future.wait(drop.map((transport) => transport.close()));
+    return true;
   }
 
   void _stop() {
@@ -163,4 +240,79 @@ final class CipReadPool implements CipBatchedGroupReadTransport {
     _stop();
     await Future.wait(_transports.map((transport) => transport.close()));
   }
+}
+
+/// One startup concurrency trial over a [CipReadPool] (review Wave 6).
+///
+/// Its rows lease the pool's connections as a plan's rows do, but its abort
+/// ends only the trial: the connections its rows hold are aborted - a
+/// timed-out read may still be in flight on them - and no row of the trial
+/// leases again. The pool stays open, so a controller that serializes its
+/// connections, whose parallel rows time out (Logix Echo), keeps the session
+/// a one-connection trial has just proved instead of losing it whole.
+final class CipReadPoolTrial implements CipBatchedGroupReadTransport {
+  final CipReadPool _pool;
+  final Set<CipReadTransport> _leased = {};
+  final List<Future<void>> _work = [];
+  bool _ended = false;
+
+  /// The connections this trial aborted: never kept by the pool.
+  final Set<CipReadTransport> aborted = {};
+
+  CipReadPoolTrial._(this._pool);
+
+  @override
+  int get groupConcurrency => _pool.groupConcurrency;
+
+  @override
+  int? get groupBatchBytes => _pool.groupBatchBytes;
+
+  @override
+  Future<T> withGroup<T>(Future<T> Function(CipReadTransport) work) {
+    if (_ended) {
+      return Future.error(
+          const OpcUaTransportException('CIP qualification trial ended.'));
+    }
+    final run = _pool.withGroup((transport) async {
+      if (_ended) {
+        throw const OpcUaTransportException('CIP qualification trial ended.');
+      }
+      _leased.add(transport);
+      try {
+        return await work(transport);
+      } on Object {
+        // A row that failed on this connection (a timeout, a broken frame)
+        // leaves it in no known state, and the pool takes it back as soon as
+        // this lease ends, before the trial is aborted: it is recorded now,
+        // so the pool never keeps it (review Wave 6 follow-up).
+        aborted.add(transport);
+        transport.abort();
+        rethrow;
+      } finally {
+        _leased.remove(transport);
+      }
+    });
+    _work.add(run.then((_) {}, onError: (Object _) {}));
+    return run;
+  }
+
+  @override
+  Future<CipReply> request(int service, Uint8List path, [Uint8List? data]) =>
+      CipReadPool._boundedRequest(service, path, data, withGroup);
+
+  @override
+  void abort() {
+    _ended = true;
+    for (final transport in List.of(_leased)) {
+      aborted.add(transport);
+      transport.abort();
+    }
+  }
+
+  /// A trial never closes its pool: closing it ends the trial.
+  @override
+  Future<void> close() async => abort();
+
+  /// Completes once no row of this trial holds or awaits a connection.
+  Future<void> settle() => Future.wait(List.of(_work));
 }
