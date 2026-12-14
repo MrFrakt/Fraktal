@@ -160,8 +160,23 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   String _rootChildren = '';
   String _namespaceUris = '';
   String _aliasSignature = '';
-  Future<void> _requestQueue = Future<void>.value();
+  final List<_MailboxOperation<dynamic>> _mailboxPending = [];
+  bool _mailboxDraining = false;
   int _mailboxGeneration = 0;
+  final Set<String> _activeHoldRunPaths = {};
+  final Set<String> _pendingHoldRunReleases = {};
+  final Set<({String unitPath, String targetPath, int value})>
+      _activeManualHolds = {};
+  final Set<({String unitPath, String targetPath, int value})>
+      _pendingManualReleases = {};
+  // One counter per hold target, bumped by every press and release. Only the
+  // newest call may change that target's pending-release bookkeeping: a stale
+  // acknowledgement from an earlier release must never clear a release that a
+  // later press/release pair still owes the controller.
+  final Map<String, int> _holdRunEpoch = {};
+  final Map<({String unitPath, String targetPath, int value}), int>
+      _manualHoldEpoch = {};
+  bool _flushingReleases = false;
 
   OpcUaRepository._(this._client, this._mapper, this.refreshInterval);
 
@@ -317,7 +332,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       _refreshStarted = started;
       var document = await _client.snapshot();
       final snapshotReturned = _clock.elapsed;
-      _readServices = [
+      final readServices = [
         for (final row in document['readServices'] as List? ?? const [])
           Map<String, Object?>.from(row as Map)
       ];
@@ -341,29 +356,29 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       }
       final raw = document['values'];
       if (raw is! Map) throw const FormatException('Snapshot values missing.');
-      _values = {for (final entry in raw.entries) '${entry.key}': entry.value};
+      var incomingValues = {
+        for (final entry in raw.entries) '${entry.key}': entry.value,
+      };
       // The bridge emits the full discovered `paths` once per (re)discovery;
       // subsequent snapshots carry an empty list. Keep the last non-empty set so
       // path-tier classification and the topology-base lookup stay valid between
       // discoveries. A rediscovery (reconnect/online change) always re-emits.
       final paths = document['paths'];
+      var discoveredPaths = _discoveredPaths;
       if (paths is List && paths.isNotEmpty) {
-        _discoveredPaths = [for (final p in paths) '$p'];
+        discoveredPaths = [for (final p in paths) '$p'];
       }
       final root = document['rootChildren'];
-      _rootChildren = root is List ? root.join(', ') : '';
+      final rootChildren = root is List ? root.join(', ') : '';
       final namespaces = document['namespaces'];
-      _namespaceUris = namespaces is List ? namespaces.join(', ') : '';
+      final namespaceUris = namespaces is List ? namespaces.join(', ') : '';
       // On-demand (view-gated) data: target-read only active scopes' paths and
       // overlay under the live snapshot so the mapper sees a complete tree.
       final onDemandOverlay =
           freshness == null ? await _readActiveOnDemand() : null;
       if (_disposed) return;
       if (freshness != null) {
-        _freshness = freshness;
-        _sampleTick = receivedTick;
-        _receivedAge = receivedAge;
-        final effectiveAge = _sampleAge;
+        final effectiveAge = receivedAge + _clock.elapsed - receivedTick;
         if (effectiveAge >= freshness.fastGood) {
           debugPrint('[Fraktal/Freshness] stage=complete-sample-rejected '
               'snapshotAwaitUs=${(snapshotReturned - started).inMicroseconds} '
@@ -387,8 +402,8 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
         document =
             freshness.ageDocument(document, _clock.elapsed - receivedTick);
         final current = document['values'] as Map;
-        _values = {
-          for (final item in current.entries) '${item.key}': item.value
+        incomingValues = {
+          for (final item in current.entries) '${item.key}': item.value,
         };
       }
       // §3.10.2 — overlay the hydrated config manifest UNDER the live snapshot
@@ -401,25 +416,41 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
         if (onDemandOverlay != null) ...onDemandOverlay,
         if (detail != null)
           ...(detail['values'] as Map).cast<String, Object?>(),
-        ..._values,
+        ...incomingValues,
       };
-      _projection = _mapper.map(
-          onDemandOverlay == null && _manifestValues.isEmpty && detail == null
-              ? document
-              : <String, Object?>{
-                  ...document,
-                  'values': merged,
-                  if (detail != null)
-                    'dataValues': {
-                      ...(detail['dataValues'] as Map),
-                      ...(document['dataValues'] as Map),
-                    },
-                },
-          configByModulePath: _manifestConfigByModule);
-      if (freshness != null && _projection.forest.isEmpty) {
+      final projection = _mapper.map(
+        onDemandOverlay == null && _manifestValues.isEmpty && detail == null
+            ? document
+            : <String, Object?>{
+                ...document,
+                'values': merged,
+                if (detail != null)
+                  'dataValues': {
+                    ...(detail['dataValues'] as Map),
+                    ...(document['dataValues'] as Map),
+                  },
+              },
+        configByModulePath: _manifestConfigByModule,
+      );
+      if (freshness != null && projection.forest.isEmpty) {
         throw const FormatException(
-            'No current Good root Unit in the complete sample.');
+          'No current Good root Unit in the complete sample.',
+        );
       }
+      // Commit one coherent sample only after every rejection check and the
+      // complete mapping have succeeded. Rejected samples retain the previous
+      // timestamps, allowing the normal freshness deadline to reach DOWN.
+      _readServices = readServices;
+      _values = incomingValues;
+      _discoveredPaths = discoveredPaths;
+      _rootChildren = rootChildren;
+      _namespaceUris = namespaceUris;
+      if (freshness != null) {
+        _freshness = freshness;
+        _sampleTick = receivedTick;
+        _receivedAge = receivedAge;
+      }
+      _projection = projection;
       if (freshness != null &&
           const bool.fromEnvironment('fraktal.cip.trace')) {
         // Qualification needs successful ages as well as refusals. Observe
@@ -654,9 +685,12 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       final nodeByIndex = <String, Map<int, String>>{};
       final parents = <String, int>{};
       for (final entry in source.entries) {
+        // A non-finite index is not a parent; toInt() would throw after the
+        // refresh has already committed its sample time (H4).
         if (!entry.key.contains('/Topology/') ||
             !entry.key.endsWith('/ParentIdx') ||
-            entry.value is! num) continue;
+            entry.value is! num ||
+            !(entry.value as num).isFinite) continue;
         final base = entry.key.substring(0, entry.key.lastIndexOf('/'));
         final index = RegExp(r'(?:\[|/)(\d+)\]?$').firstMatch(base);
         if (index == null) continue;
@@ -706,7 +740,14 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     final base = _fieldbusScanFlagPath();
     if (base == null) return;
     try {
-      await _write(base, OpcUaWriteType.boolean, active);
+      await _write(
+        base,
+        OpcUaWriteType.boolean,
+        active,
+        // Disposal marks the link down before releasing this demand gate. The
+        // shutdown OFF write must still reach the still-open transport.
+        allowUnavailable: _disposed && !active,
+      );
     } on Object catch (error) {
       debugPrint('[Fraktal/Connection] stage=fieldbus-gate-write-skipped '
           'active=$active error=$error');
@@ -878,6 +919,8 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
             if (age is! num ||
                 !age.isFinite ||
                 age < 0 ||
+                // Beyond what a Duration holds (and a JS-safe integer).
+                age > opcUaMaxDurationMicroseconds / 1000 ||
                 quality is! int ||
                 quality < 0 ||
                 quality > 0xffffffff) {
@@ -1138,7 +1181,13 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   List<ConfigManifestEntry> _readConfigPage(
       String pageBase, Map<String, Object?> values) {
     final entries = <ConfigManifestEntry>[];
-    final entryCount = _integer(values['$pageBase/EntryCount']);
+    // Never trust the published count for the loop bound: a page holds at most
+    // one entry per published Scope leaf (H5).
+    final capacity = values.keys
+        .where((path) =>
+            path.startsWith('$pageBase/Entries') && path.endsWith('/Scope'))
+        .length;
+    final entryCount = min(_integer(values['$pageBase/EntryCount']), capacity);
     for (var i = 1; i <= entryCount; i++) {
       final prefix = _indexedPrefix(values, '$pageBase/Entries', i);
       if (prefix == null) continue;
@@ -1202,9 +1251,13 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   }
 
   void _setLink(LinkState value) {
+    final previous = _link;
     if (_link != value) _mailboxGeneration++;
     if (_link == value) return;
     _link = value;
+    if (value == LinkState.live && previous != LinkState.live) {
+      unawaited(_flushMissedReleases());
+    }
     // A refresh is async, so dispose() can close the controllers while one is
     // still in flight (e.g. the user leaves the page mid-request). The
     // _disposed check when the refresh STARTS cannot cover that — the state can
@@ -1279,10 +1332,15 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   String? _browseBase(String modulePath) =>
       _projection.browsePathByModulePath[modulePath];
 
-  Future<bool> _write(String path, OpcUaWriteType type, Object value) async {
+  Future<bool> _write(
+    String path,
+    OpcUaWriteType type,
+    Object value, {
+    bool allowUnavailable = false,
+  }) async {
     if (readOnly) return false;
-    _checkFreshness();
-    if (_link != LinkState.live) return false;
+    if (!allowUnavailable) _checkFreshness();
+    if (!allowUnavailable && _link != LinkState.live) return false;
     try {
       final written = await _client.write(path, type, value);
       if (!written) {
@@ -1296,12 +1354,16 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     }
   }
 
-  Future<bool> _writeBatch(List<OpcUaWrite> writes) async {
+  Future<bool> _writeBatch(
+    List<OpcUaWrite> writes, {
+    bool allowUnavailable = false,
+    void Function(String)? onRefusal,
+  }) async {
     // A refusal explains only the request that drew it.
-    _lastRefusal = '';
+    onRefusal?.call('');
     if (readOnly) return false;
-    _checkFreshness();
-    if (_link != LinkState.live) return false;
+    if (!allowUnavailable) _checkFreshness();
+    if (!allowUnavailable && _link != LinkState.live) return false;
     try {
       final written = await _client.writeBatch(writes);
       if (!written) {
@@ -1314,7 +1376,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       // it: a configuration answer, not a transport fault (OPCUA_TRANSPORT,
       // "WebSocket gateway protocol").
       if (error.code == 'writeScope') {
-        _lastRefusal = 'std.release.gatewayReadOnly';
+        onRefusal?.call('std.release.gatewayReadOnly');
       }
       debugPrint('[Fraktal/Connection] stage=opcua-write-batch-failed '
           'commit=${writes.last.path} error=$error');
@@ -1338,9 +1400,13 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     bool boolValue = false,
     int durationMs = 0,
     bool serialized = true,
+    bool priority = false,
+    bool allowUnavailable = false,
     Duration ackTimeout = const Duration(seconds: 2),
     void Function(int)? onSequenceReserved,
     void Function(Map<String, Object?>)? onResponseValues,
+    void Function(String)? onRefusal,
+    void Function()? onUnconfirmed,
   }) {
     if (readOnly) return Future.value(false);
     Future<bool> perform() => _performRequest(
@@ -1355,34 +1421,66 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
           boolValue: boolValue,
           durationMs: durationMs,
           ackTimeout: ackTimeout,
+          allowUnavailable: allowUnavailable,
           onSequenceReserved: onSequenceReserved,
           onResponseValues: onResponseValues,
+          onRefusal: onRefusal,
+          onUnconfirmed: onUnconfirmed,
         );
     if (!serialized) return perform();
-    return _queueMailbox(perform,
-        interactive: kind != _HmiRequestKind.queryConfig || durationMs != 0);
+    return _queueMailbox(
+      perform,
+      interactive: kind != _HmiRequestKind.queryConfig || durationMs != 0,
+      priority: priority,
+    );
   }
 
-  Future<T> _queueMailbox<T>(Future<T> Function() operation,
-      {required bool interactive}) {
+  Future<T> _queueMailbox<T>(
+    Future<T> Function() operation, {
+    required bool interactive,
+    bool priority = false,
+  }) {
     if (interactive) _interactiveInFlight++;
-    final result = Completer<T>();
-    _requestQueue = _requestQueue.then((_) async {
-      try {
-        result.complete(await operation());
-      } on Object catch (error, stackTrace) {
-        result.completeError(error, stackTrace);
-      } finally {
-        if (interactive) _interactiveInFlight--;
-        if (interactive &&
-            _interactiveInFlight == 0 &&
-            _link == LinkState.live &&
-            _client is OpcUaBulkReadClient) {
-          _refresh();
+    final queued = _MailboxOperation<T>(operation, interactive, priority);
+    if (priority) {
+      final lastPriority = _mailboxPending.lastIndexWhere(
+        (operation) => operation.priority,
+      );
+      _mailboxPending.insert(lastPriority + 1, queued);
+    } else {
+      _mailboxPending.add(queued);
+    }
+    // Match the former Future-chain boundary: callers may finish committing the
+    // refresh (including LinkState.live) before the operation examines state.
+    scheduleMicrotask(_drainMailbox);
+    return queued.result.future;
+  }
+
+  Future<void> _drainMailbox() async {
+    if (_mailboxDraining) return;
+    _mailboxDraining = true;
+    try {
+      while (_mailboxPending.isNotEmpty) {
+        final queued = _mailboxPending.removeAt(0);
+        try {
+          queued.complete(await queued.operation());
+        } on Object catch (error, stackTrace) {
+          queued.completeError(error, stackTrace);
+        } finally {
+          if (queued.interactive) _interactiveInFlight--;
+          if (queued.interactive &&
+              _interactiveInFlight == 0 &&
+              _link == LinkState.live &&
+              _client is OpcUaBulkReadClient) {
+            _refresh();
+          }
         }
       }
-    });
-    return result.future;
+    } finally {
+      _mailboxDraining = false;
+      // An operation may have been queued between the empty check and here.
+      if (_mailboxPending.isNotEmpty) scheduleMicrotask(_drainMailbox);
+    }
   }
 
   Future<bool> _performRequest(
@@ -1397,14 +1495,19 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     required bool boolValue,
     required int durationMs,
     required Duration ackTimeout,
+    required bool allowUnavailable,
     void Function(int)? onSequenceReserved,
     void Function(Map<String, Object?>)? onResponseValues,
+    void Function(String)? onRefusal,
+    void Function()? onUnconfirmed,
   }) async {
     _checkFreshness();
     final base = _browseBase(unitPath);
-    if (base == null || _link != LinkState.live) {
-      debugPrint('[Fraktal/Connection] stage=opcua-request-unavailable '
-          'kind=${kind.name} unit=$unitPath link=${_link.name}');
+    if (base == null || (!allowUnavailable && _link != LinkState.live)) {
+      debugPrint(
+        '[Fraktal/Connection] stage=opcua-request-unavailable '
+        'kind=${kind.name} unit=$unitPath link=${_link.name}',
+      );
       return false;
     }
     final request = '$base/HmiRequest';
@@ -1446,10 +1549,24 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       // Sequence is the commit marker and is deliberately written last.
       OpcUaWrite('$request/Sequence', OpcUaWriteType.uint32, sequence),
     ];
-    if (!await _writeBatch(writes)) {
-      debugPrint('[Fraktal/Connection] stage=opcua-request-commit-failed '
-          'kind=${kind.name} sequence=$sequence');
+    if (!await _writeBatch(
+      writes,
+      allowUnavailable: allowUnavailable,
+      onRefusal: onRefusal,
+    )) {
+      debugPrint(
+        '[Fraktal/Connection] stage=opcua-request-commit-failed '
+        'kind=${kind.name} sequence=$sequence',
+      );
       return false;
+    }
+    // A degraded-link release is best-effort: once the commit is written its
+    // purpose is achieved, but no acknowledgement can be collected until LIVE.
+    // The caller is told the commit was not acknowledged, so a hold release
+    // stays pending and is confirmed again once the link is LIVE.
+    if (allowUnavailable && (_link != LinkState.live || _disposed)) {
+      onUnconfirmed?.call();
+      return true;
     }
 
     // A bulk-read-capable client polls the three ack leaves in one targeted
@@ -1462,7 +1579,9 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     final acceptedPath = '$base/HmiResponse/Accepted';
     final diagnosticPath = '$base/HmiResponse/Diagnostic';
     final deadline = DateTime.now().add(ackTimeout);
-    while (DateTime.now().isBefore(deadline) && _link == LinkState.live) {
+    while (DateTime.now().isBefore(deadline) &&
+        _link == LinkState.live &&
+        !_disposed) {
       int ack;
       bool accepted;
       String diagnostic;
@@ -1510,7 +1629,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
         // carries a reason, and reporting "the transport is unavailable" for a
         // request the controller answered promptly sends everyone looking at
         // the network instead of reading the answer.
-        _lastRefusal = accepted ? '' : diagnostic;
+        onRefusal?.call(accepted ? '' : diagnostic);
         await _write(
             '$request/Kind', OpcUaWriteType.int32, _HmiRequestKind.none.index);
         return accepted;
@@ -1521,7 +1640,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     debugPrint('[Fraktal/Connection] stage=opcua-request-timeout '
         'kind=${kind.name} sequence=$sequence');
     // No acknowledgement at all: this one really is a transport answer.
-    _lastRefusal = '';
+    onRefusal?.call('');
     return false;
   }
 
@@ -1563,7 +1682,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
         : 6000;
     final budget = Duration(milliseconds: timeoutMs);
     final elapsed = Stopwatch()..start();
-    while (elapsed.elapsed < budget && _link == LinkState.live) {
+    while (elapsed.elapsed < budget && _link == LinkState.live && !_disposed) {
       await Future<void>.delayed(const Duration(milliseconds: 30));
       final remaining = budget - elapsed.elapsed;
       if (remaining <= Duration.zero) break;
@@ -1630,7 +1749,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
 
   @override
   Future<bool> stop(String unitPath) =>
-      _request(unitPath, _HmiRequestKind.stop);
+      _request(unitPath, _HmiRequestKind.stop, priority: true);
 
   @override
   Future<bool> controlOn(String unitPath) =>
@@ -1638,7 +1757,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
 
   @override
   Future<bool> controlOff(String unitPath) =>
-      _request(unitPath, _HmiRequestKind.controlOff);
+      _request(unitPath, _HmiRequestKind.controlOff, priority: true);
 
   @override
   Future<bool> operatorReset(String unitPath) async {
@@ -1688,9 +1807,72 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
 
   @override
   Future<bool> manualHeld(
-          String unitPath, String targetPath, int value, bool held) =>
-      _request(unitPath, _HmiRequestKind.manualHeld,
-          targetPath: targetPath, intValue: value, boolValue: held);
+    String unitPath,
+    String targetPath,
+    int value,
+    bool held,
+  ) =>
+      _manualHeld(unitPath, targetPath, value, held);
+
+  Future<bool> _manualHeld(
+    String unitPath,
+    String targetPath,
+    int value,
+    bool held, {
+    bool serialized = true,
+  }) async {
+    // A read-only HMI never commands, so it never owes a release either.
+    if (readOnly) return false;
+    final hold = (unitPath: unitPath, targetPath: targetPath, value: value);
+    final epoch = (_manualHoldEpoch[hold] ?? 0) + 1;
+    _manualHoldEpoch[hold] = epoch;
+    if (held) {
+      _activeManualHolds.add(hold);
+      _pendingManualReleases.remove(hold);
+    } else {
+      _activeManualHolds.remove(hold);
+      _pendingManualReleases.add(hold);
+    }
+    var unconfirmed = false;
+    final accepted = await _request(
+      unitPath,
+      _HmiRequestKind.manualHeld,
+      targetPath: targetPath,
+      intValue: value,
+      boolValue: held,
+      priority: true,
+      serialized: serialized,
+      allowUnavailable: !held,
+      onUnconfirmed: () => unconfirmed = true,
+    );
+    if (_manualHoldEpoch[hold] == epoch) {
+      _settleHoldRelease(
+        _pendingManualReleases,
+        hold,
+        held: held,
+        confirmed: accepted && !unconfirmed,
+      );
+    }
+    return accepted;
+  }
+
+  /// Settles a target's pending release after the NEWEST call for it answered.
+  /// A press that may have latched, or a release that was not acknowledged,
+  /// leaves a release owed; only an acknowledged release clears it.
+  void _settleHoldRelease<T>(
+    Set<T> pending,
+    T target, {
+    required bool held,
+    required bool confirmed,
+  }) {
+    if (!confirmed) {
+      // A press: the latch outcome is ambiguous. A release: it may not have
+      // reached the controller.
+      pending.add(target);
+    } else if (!held) {
+      pending.remove(target);
+    }
+  }
 
   @override
   Future<bool> setRunStyle(String unitPath, RunStyle style) =>
@@ -1702,37 +1884,130 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   }
 
   @override
-  Future<void> setHoldRun(String unitPath, bool held) async {
-    await _request(unitPath, _HmiRequestKind.setHoldRun, boolValue: held);
+  Future<void> setHoldRun(String unitPath, bool held) =>
+      _setHoldRun(unitPath, held);
+
+  Future<void> _setHoldRun(
+    String unitPath,
+    bool held, {
+    bool serialized = true,
+  }) async {
+    if (readOnly) return;
+    final epoch = (_holdRunEpoch[unitPath] ?? 0) + 1;
+    _holdRunEpoch[unitPath] = epoch;
+    if (held) {
+      _activeHoldRunPaths.add(unitPath);
+      _pendingHoldRunReleases.remove(unitPath);
+    } else {
+      _activeHoldRunPaths.remove(unitPath);
+      _pendingHoldRunReleases.add(unitPath);
+    }
+    var unconfirmed = false;
+    final accepted = await _request(
+      unitPath,
+      _HmiRequestKind.setHoldRun,
+      boolValue: held,
+      priority: true,
+      serialized: serialized,
+      allowUnavailable: !held,
+      onUnconfirmed: () => unconfirmed = true,
+    );
+    // A failed acknowledgement has an ambiguous commit outcome. Remember a
+    // release rather than assuming the request never reached the controller.
+    if (_holdRunEpoch[unitPath] == epoch) {
+      _settleHoldRelease(
+        _pendingHoldRunReleases,
+        unitPath,
+        held: held,
+        confirmed: accepted && !unconfirmed,
+      );
+    }
+  }
+
+  // One failed target does not abandon the rest, and a target the operator
+  // pressed again since the snapshot is skipped: its new hold owns it now.
+  Future<void> _flushMissedReleases() async {
+    if (_flushingReleases || _disposed || _link != LinkState.live) return;
+    _flushingReleases = true;
+    try {
+      for (final path in _pendingHoldRunReleases.toList()) {
+        if (_disposed || _link != LinkState.live) return;
+        if (!_pendingHoldRunReleases.contains(path) ||
+            _activeHoldRunPaths.contains(path)) {
+          continue;
+        }
+        await setHoldRun(path, false);
+      }
+      for (final hold in _pendingManualReleases.toList()) {
+        if (_disposed || _link != LinkState.live) return;
+        if (!_pendingManualReleases.contains(hold) ||
+            _activeManualHolds.contains(hold)) {
+          continue;
+        }
+        await manualHeld(hold.unitPath, hold.targetPath, hold.value, false);
+      }
+    } finally {
+      _flushingReleases = false;
+    }
   }
 
   @override
   Future<ReleaseReport> releaseReportStart(String unitPath) async {
     Map<String, Object?>? response;
-    final accepted = await _request(unitPath, _HmiRequestKind.releaseStart,
-        onResponseValues: (values) => response = Map.unmodifiable(values));
-    return _readReleaseReport(unitPath, accepted, values: response);
+    var refusal = '';
+    final accepted = await _request(
+      unitPath,
+      _HmiRequestKind.releaseStart,
+      onResponseValues: (values) => response = Map.unmodifiable(values),
+      onRefusal: (value) => refusal = value,
+    );
+    return _readReleaseReport(
+      unitPath,
+      accepted,
+      values: response,
+      refusal: refusal,
+    );
   }
 
   @override
   Future<ReleaseReport> releaseReportManual(
       String unitPath, String targetPath, int commandValue) async {
     Map<String, Object?>? response;
-    final accepted = await _request(unitPath, _HmiRequestKind.releaseManual,
-        targetPath: targetPath,
-        intValue: commandValue,
-        onResponseValues: (values) => response = Map.unmodifiable(values));
-    return _readReleaseReport(unitPath, accepted, values: response);
+    var refusal = '';
+    final accepted = await _request(
+      unitPath,
+      _HmiRequestKind.releaseManual,
+      targetPath: targetPath,
+      intValue: commandValue,
+      onResponseValues: (values) => response = Map.unmodifiable(values),
+      onRefusal: (value) => refusal = value,
+    );
+    return _readReleaseReport(
+      unitPath,
+      accepted,
+      values: response,
+      refusal: refusal,
+    );
   }
 
   @override
   Future<ReleaseReport> releaseReportAction(
       String unitPath, GatedAction action) async {
     Map<String, Object?>? response;
-    final accepted = await _request(unitPath, _HmiRequestKind.releaseAction,
-        intValue: action.index,
-        onResponseValues: (values) => response = Map.unmodifiable(values));
-    return _readReleaseReport(unitPath, accepted, values: response);
+    var refusal = '';
+    final accepted = await _request(
+      unitPath,
+      _HmiRequestKind.releaseAction,
+      intValue: action.index,
+      onResponseValues: (values) => response = Map.unmodifiable(values),
+      onRefusal: (value) => refusal = value,
+    );
+    return _readReleaseReport(
+      unitPath,
+      accepted,
+      values: response,
+      refusal: refusal,
+    );
   }
 
   /// Response payloads follow the exact discovered subtree. Bindings may use
@@ -1768,28 +2043,26 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     ];
   }
 
-  /// What the controller answered when it refused the last request, or ''
-  /// when it did not answer at all. The two are different facts and the
-  /// operator needs the first one.
-  String _lastRefusal = '';
-
-  ReleaseReport _readReleaseReport(String unitPath, bool requestAccepted,
-      {Map<String, Object?>? values}) {
+  ReleaseReport _readReleaseReport(
+    String unitPath,
+    bool requestAccepted, {
+    Map<String, Object?>? values,
+    String refusal = '',
+  }) {
     final base = _browseBase(unitPath);
     if (base == null || !requestAccepted) {
       // A station that answered and refused told us why. Saying "the
       // transport is unavailable" there is not a vaguer version of the truth,
       // it is a different and wrong claim - the PLC is reachable and
       // answering, and the operator is sent to look at the network.
-      final reason = _lastRefusal.isNotEmpty
-          ? _lastRefusal
-          : 'std.release.transportUnavailable';
+      final reason =
+          refusal.isNotEmpty ? refusal : 'std.release.transportUnavailable';
       return ReleaseReport(false, [ReleaseReason(reason, ReleaseKind.other)]);
     }
     final payload = values ?? const <String, Object?>{};
     final response = '$base/HmiResponse/Report';
     final released = payload['$response/Released'] == true;
-    final count = _integer(payload['$response/Count']);
+    final count = _integer(payload['$response/Count']).clamp(0, payload.length);
     final reasons = <ReleaseReason>[];
     for (var i = 1; i <= count; i++) {
       final prefix = _indexedPrefix(payload, '$response/Reasons', i);
@@ -1911,8 +2184,12 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       String rootPath, List<String> leaves) async {
     final base = _browseBase(rootPath);
     if (base == null) return const {};
+    final candidates = <String>{
+      ..._onDemandByScope[base] ?? const <String>[],
+      ..._values.keys,
+    };
     final paths = [
-      for (final path in _onDemandByScope[base] ?? const <String>[])
+      for (final path in candidates)
         if (leaves.any((leaf) => path.startsWith('$base/$leaf'))) path,
     ];
     if (paths.isEmpty) return const {};
@@ -1928,32 +2205,47 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   }
 
   @override
-  Future<List<ConfigSetInfo>?> listConfigSets(String rootPath) async {
-    final base = _browseBase(rootPath);
-    if (base == null) return null;
-    if (!await _request(rootPath, _HmiRequestKind.listConfigSets)) return null;
-    final values = await _readRootLeaves(rootPath, const ['ConfigSet']);
-    final count = _integer(values['$base/ConfigSetCount']);
-    if (count < 0)
-      return null; // the answer was not readable: say so, not "none"
-    final sets = <ConfigSetInfo>[];
-    for (var i = 1; i <= count; i++) {
-      final prefix = _indexedPrefix(values, '$base/ConfigSets', i);
-      if (prefix == null) continue;
-      final created = values['$prefix/CreatedAt'];
-      sets.add(ConfigSetInfo(
-        name: '${values['$prefix/SetName'] ?? ''}',
-        rootIdentity: '${values['$prefix/RootIdentity'] ?? ''}',
-        kind: _enumAt(CfgKind.values, _integer(values['$prefix/Kind']),
-            CfgKind.stationCfg),
-        modelCode: '${values['$prefix/ModelCode'] ?? ''}',
-        recordCount: _integer(values['$prefix/RecordCount']),
-        configRev: _integer(values['$prefix/ConfigRev']),
-        createdAt: parsePlcDateTime(created),
-        timeSynchronized: values['$prefix/TimeSynchronized'] == true,
-      ));
-    }
-    return sets;
+  Future<List<ConfigSetInfo>?> listConfigSets(String rootPath) {
+    return _queueMailbox(() async {
+      final base = _browseBase(rootPath);
+      if (base == null) return null;
+      if (!await _request(
+        rootPath,
+        _HmiRequestKind.listConfigSets,
+        serialized: false,
+      )) {
+        return null;
+      }
+      final values = await _readRootLeaves(rootPath, const ['ConfigSet']);
+      final reportedCount = _integer(values['$base/ConfigSetCount']);
+      if (reportedCount < 0) {
+        return null; // the answer was not readable: say so, not "none"
+      }
+      final count = reportedCount.clamp(0, values.length);
+      final sets = <ConfigSetInfo>[];
+      for (var i = 1; i <= count; i++) {
+        final prefix = _indexedPrefix(values, '$base/ConfigSets', i);
+        if (prefix == null) continue;
+        final created = values['$prefix/CreatedAt'];
+        sets.add(
+          ConfigSetInfo(
+            name: '${values['$prefix/SetName'] ?? ''}',
+            rootIdentity: '${values['$prefix/RootIdentity'] ?? ''}',
+            kind: _enumAt(
+              CfgKind.values,
+              _integer(values['$prefix/Kind']),
+              CfgKind.stationCfg,
+            ),
+            modelCode: '${values['$prefix/ModelCode'] ?? ''}',
+            recordCount: _integer(values['$prefix/RecordCount']),
+            configRev: _integer(values['$prefix/ConfigRev']),
+            createdAt: parsePlcDateTime(created),
+            timeSynchronized: values['$prefix/TimeSynchronized'] == true,
+          ),
+        );
+      }
+      return sets;
+    }, interactive: true);
   }
 
   @override
@@ -2035,7 +2327,10 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       final text = '${values['$base/ConfigSetDocument'] ?? ''}';
       if (text.isEmpty) return null;
       if (line == 0) total = _integer(values['$base/ConfigSetDocumentLines']);
-      if (total < 0) return null;
+      // A defensive bound, not a binding's set size: TwinCAT ships
+      // PL_Fraktal.MAX_SET_RECORDS = 32 but a station may raise it, and the
+      // Allen-Bradley host adapter serves up to 64 records.
+      if (total < 0 || total > _maxConfigSetDocumentLines) return null;
       lines.add(text);
     }
     return lines.join('\n');
@@ -2123,42 +2418,92 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   Future<void> _close() async {
     if (_disposed) return;
     _disposed = true;
+    _link = LinkState.down;
+    _mailboxGeneration++;
     _invalidateOnDemand();
     _timer?.cancel();
     _freshnessTimer?.cancel();
+    // Releases are the only writes allowed after disposal begins. They go
+    // straight to the transport, not behind a slow mailbox request that is
+    // still in flight, inside a bounded best-effort window; the controller
+    // deadline remains the backstop if the transport is already gone.
+    try {
+      await Future.wait<void>([
+        for (final path in {..._activeHoldRunPaths, ..._pendingHoldRunReleases})
+          _setHoldRun(path, false, serialized: false),
+        for (final hold in {..._activeManualHolds, ..._pendingManualReleases})
+          _manualHeld(hold.unitPath, hold.targetPath, hold.value, false,
+              serialized: false),
+      ]).timeout(const Duration(seconds: 2));
+    } on Object {
+      // Disposal must continue even when the release transport fails.
+    }
     _forestController.close();
     _fieldbusController.close();
     _linkController.close();
     _fieldbusViewActive = false;
     _moduleIoPath = null;
     if (_fieldbusScanRequested == true) _syncFieldbusScanRequest();
-    await _fieldbusGateUpdate;
+    try {
+      await _fieldbusGateUpdate.timeout(const Duration(seconds: 2));
+    } on Object {
+      // A stalled gate write must not keep the session open.
+    }
     await _client.close();
   }
 }
 
-int _integer(Object? value) => value is num ? value.toInt() : -1;
-double _real(Object? value) => value is num ? value.toDouble() : 0;
+class _MailboxOperation<T> {
+  final Future<T> Function() operation;
+  final bool interactive;
+  final bool priority;
+  final Completer<T> result = Completer<T>();
+
+  _MailboxOperation(this.operation, this.interactive, this.priority);
+
+  void complete(T value) {
+    if (!result.isCompleted) result.complete(value);
+  }
+
+  void completeError(Object error, StackTrace stackTrace) {
+    if (!result.isCompleted) result.completeError(error, stackTrace);
+  }
+}
+
+/// A defensive upper bound on one exported parameter-set document's lines.
+const _maxConfigSetDocumentLines = 1024;
+
+int _integer(Object? value) =>
+    value is num && value.isFinite ? value.toInt() : -1;
+double _real(Object? value) =>
+    value is num && value.isFinite ? value.toDouble() : 0;
 T _enumAt<T>(List<T> values, int index, T fallback) =>
     index >= 0 && index < values.length ? values[index] : fallback;
 
 String? _indexedPrefix(
-    Map<String, Object?> values, String base, int oneBasedIndex) {
-  final separator = base.lastIndexOf('/');
-  final member = separator < 0 ? base : base.substring(separator + 1);
-  for (final candidate in [
-    '$base/$oneBasedIndex',
-    '$base[$oneBasedIndex]',
-    // TF6100 inserts an ARRAY container before repeating the member browse
-    // name on each element: Entries/Entries[1], Reasons/Reasons[1], and so on.
-    '$base/$member[$oneBasedIndex]',
-    '$base/$member/$oneBasedIndex',
-    '$base/${oneBasedIndex - 1}',
-    '$base[${oneBasedIndex - 1}]',
-    '$base/$member[${oneBasedIndex - 1}]',
-  ]) {
-    if (values.keys.any((key) => key.startsWith('$candidate/')))
-      return candidate;
+  Map<String, Object?> values,
+  String base,
+  int oneBasedIndex,
+) {
+  bool hasChildren(String candidate) =>
+      values.keys.any((key) => key.startsWith('$candidate/'));
+  final zeroBased = _repositoryIndexedAlternatives(base, 0).any(hasChildren);
+  final index = zeroBased ? oneBasedIndex - 1 : oneBasedIndex;
+  for (final candidate in _repositoryIndexedAlternatives(base, index)) {
+    if (hasChildren(candidate)) return candidate;
   }
   return null;
+}
+
+List<String> _repositoryIndexedAlternatives(String base, int index) {
+  final separator = base.lastIndexOf('/');
+  final member = separator < 0 ? base : base.substring(separator + 1);
+  return [
+    '$base/$index',
+    '$base[$index]',
+    // TF6100 inserts an ARRAY container before repeating the member browse
+    // name on each element: Entries/Entries[1], Reasons/Reasons[1], and so on.
+    '$base/$member[$index]',
+    '$base/$member/$index',
+  ];
 }

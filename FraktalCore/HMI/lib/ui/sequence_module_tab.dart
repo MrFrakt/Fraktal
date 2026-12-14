@@ -78,10 +78,22 @@ class _SequenceModuleTabState extends State<SequenceModuleTab>
     super.initState();
     // One controller drives every timed-out row, so the blink stays in phase
     // and costs one animation regardless of chain length.
+    // It runs only while some row blinks: a chain with nothing timed out or
+    // in error costs no frames at all (L5).
     _blink = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
-    )..repeat(reverse: true);
+    );
+  }
+
+  void _blinkWhile(bool blinking) {
+    if (blinking && !_blink.isAnimating) {
+      _blink.repeat(reverse: true);
+    } else if (!blinking && _blink.isAnimating) {
+      _blink
+        ..stop()
+        ..value = 0;
+    }
   }
 
   @override
@@ -95,6 +107,8 @@ class _SequenceModuleTabState extends State<SequenceModuleTab>
     final node = widget.node;
     final steps = node.sequenceSteps;
     if (steps.isEmpty) {
+      // A mode change clears the chart: stop the 60 fps blink with it.
+      _blinkWhile(false);
       return const Center(child: LText('std.module.sequence.empty'));
     }
     final metrics = ControlScaleScope.of(context);
@@ -103,6 +117,9 @@ class _SequenceModuleTabState extends State<SequenceModuleTab>
     // (an older PLC, or a Unit whose rows were never marked) still renders from
     // the single current step, so the tab never goes blank on an old runtime.
     final rowsAreLive = steps.any((s) => s.active);
+    _blinkWhile(steps.any((s) =>
+        s.errorActive ||
+        SequenceRowState.of(node, s, rowsAreLive: rowsAreLive).timedOut));
 
     return ListView.builder(
       padding: EdgeInsets.all(gap),
@@ -179,8 +196,11 @@ class _StepRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final gap = 8.0 * metrics.textScale;
 
+    // Only a blinking row listens to the blink; the rest never rebuild on it.
     return AnimatedBuilder(
-      animation: blink,
+      animation: timedOut || errored
+          ? blink
+          : const AlwaysStoppedAnimation<double>(0),
       builder: (context, _) {
         Color fill;
         if (timedOut || errored) {

@@ -42,6 +42,13 @@ class LibsecretS7WebVault implements S7WebVault {
     if (secret == null) return null;
     try {
       return decodeS7WebLogins(secret.lookup());
+    } on FormatException catch (error) {
+      // The keyring works; only the stored item is unreadable. Start from an
+      // empty vault so the next save replaces it, instead of disabling
+      // "Remember" for good.
+      debugPrint('[Fraktal/Connection] stage=s7web-vault-reset '
+          'platform=linux detail=$error');
+      return {};
     } on _SecretError catch (error) {
       debugPrint('[Fraktal/Connection] stage=s7web-vault-unavailable '
           'platform=linux detail=${error.message}');
@@ -196,9 +203,12 @@ class _Libsecret {
   String? lookup() => _call((attributes, error) {
         final value = _lookup(_schema, attributes, nullptr, error);
         if (value == nullptr) return null;
-        final text = value.toDartString();
-        _passwordFree(value);
-        return text;
+        try {
+          return value.toDartString();
+        } finally {
+          // Also wipe/free the native secret when malformed UTF-8 throws.
+          _passwordFree(value);
+        }
       });
 
   void store(String label, String value) {

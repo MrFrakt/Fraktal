@@ -66,28 +66,95 @@ class _CameraScreen extends StatefulWidget {
   State<_CameraScreen> createState() => _CameraScreenState();
 }
 
-class _CameraScreenState extends State<_CameraScreen> {
+class _CameraScreenState extends State<_CameraScreen>
+    with WidgetsBindingObserver {
   CameraController? _controller;
+
+  /// The controller a picture or a stop is in flight on. Releasing it then
+  /// would dispose it under the plugin's own call, so the release is left to
+  /// the call that is running (H27). Each names its controller: a call left
+  /// running on a released controller must not clear the flag of the one
+  /// opened after it.
+  CameraController? _shootingOn;
+  CameraController? _stoppingOn;
+
+  /// Whether the app is in the foreground. A camera opened while it is not
+  /// is given straight back.
+  bool _inForeground = true;
+
+  /// Bumped by every open and every release, so an open that completes
+  /// after the screen went to the background (or after a newer open)
+  /// disposes its own controller instead of installing it.
+  int _openGeneration = 0;
+  bool _opening = false;
   String? _error;
   bool _busy = false;
   bool _recording = false;
 
-  /// A recording is being started. Leaving now hands the controller to the
-  /// start path, which stops it, deletes its file and disposes it.
-  bool _starting = false;
+  /// The controller a recording is being started on. Leaving now hands it to
+  /// the start path, which stops it, deletes its file and disposes it.
+  CameraController? _startingOn;
   final Stopwatch _clock = Stopwatch();
   Timer? _tick;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_open());
   }
 
+  /// The camera is a shared device: a panel that goes to the background
+  /// gives it up, and takes it again when it returns (H27).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _inForeground = false;
+      // An open still in flight (the OS permission prompt makes the app
+      // inactive) must not install its controller in the background.
+      _openGeneration++;
+      if (_controller != null) {
+        _release();
+        setState(() {
+          _controller = null;
+          _busy = false;
+          _recording = false;
+        });
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      _inForeground = true;
+      if (_controller == null && _error == null) unawaited(_open());
+    }
+  }
+
+  /// One open at a time. When the one in flight was overtaken (released
+  /// for the background, then resumed) it reopens once it has finished.
   Future<void> _open() async {
+    if (_opening) return;
+    _opening = true;
+    final generation = ++_openGeneration;
+    try {
+      await _openCamera(generation);
+    } finally {
+      _opening = false;
+      if (mounted &&
+          _inForeground &&
+          _controller == null &&
+          _error == null &&
+          generation != _openGeneration) {
+        unawaited(_open());
+      }
+    }
+  }
+
+  Future<void> _openCamera(int generation) async {
+    bool current() =>
+        mounted && _inForeground && generation == _openGeneration;
     try {
       final cameras = await availableCameras();
-      if (!mounted) return;
+      if (!current()) return;
       if (cameras.isEmpty) {
         setState(() => _error = 'No camera found on this panel.');
         return;
@@ -101,25 +168,42 @@ class _CameraScreenState extends State<_CameraScreen> {
         enableAudio: false,
         videoBitrate: kNoteVideoBitrate,
       );
-      await controller.initialize();
-      if (!mounted) {
+      try {
+        await controller.initialize();
+      } on Object {
+        // A camera that fails to open still holds the device (H27).
+        unawaited(controller.dispose());
+        rethrow;
+      }
+      if (!current()) {
         await controller.dispose();
         return;
       }
       setState(() => _controller = controller);
     } on Object catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (current()) setState(() => _error = '$error');
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _release();
+    super.dispose();
+  }
+
+  /// Gives the controller up: whatever runs on it finishes the job, and a
+  /// recording in progress is stopped and its file thrown away.
+  void _release() {
     _tick?.cancel();
     final controller = _controller;
     if (controller != null) {
-      if (_starting) {
-        // _startRecording finishes the job once the start completes.
+      if (identical(_startingOn, controller) ||
+          identical(_shootingOn, controller) ||
+          identical(_stoppingOn, controller)) {
+        // The call in flight disposes it once it completes.
       } else if (_recording) {
+        _recording = false;
         // Leaving mid-recording: stop and throw the file away.
         unawaited(controller
             .stopVideoRecording()
@@ -130,19 +214,35 @@ class _CameraScreenState extends State<_CameraScreen> {
         unawaited(controller.dispose());
       }
     }
-    super.dispose();
   }
+
+  /// The controller in hand is no longer the screen's (left, or released
+  /// for the background): the call that used it disposes it.
+  bool _abandoned(CameraController controller) =>
+      !mounted || !identical(_controller, controller);
 
   Future<void> _shoot() async {
     final controller = _controller;
     if (controller == null || _busy) return;
     setState(() => _busy = true);
+    _shootingOn = controller;
     try {
       final file = await controller.takePicture();
+      _shootingOn = null;
+      if (_abandoned(controller)) {
+        unawaited(controller.dispose());
+        unawaited(takeCaptureBytes(file).then((_) {}, onError: (Object _) {}));
+        return;
+      }
       final bytes = await takeCaptureBytes(file);
       if (mounted) Navigator.of(context).pop(bytes);
     } on Object catch (error) {
-      if (mounted) {
+      if (identical(_shootingOn, controller)) {
+        _shootingOn = null;
+        if (_abandoned(controller)) unawaited(controller.dispose());
+      }
+      // An abandoned capture's failure belongs to no camera on screen.
+      if (!_abandoned(controller)) {
         setState(() {
           _busy = false;
           _error = '$error';
@@ -156,13 +256,13 @@ class _CameraScreenState extends State<_CameraScreen> {
     if (controller == null || _busy) return;
     setState(() => _busy = true);
     try {
-      _starting = true;
+      _startingOn = controller;
       try {
         await controller.startVideoRecording();
       } finally {
-        _starting = false;
+        if (identical(_startingOn, controller)) _startingOn = null;
       }
-      if (!mounted) {
+      if (_abandoned(controller)) {
         // Left while the recording started: throw it away, as dispose would.
         unawaited(controller
             .stopVideoRecording()
@@ -188,8 +288,9 @@ class _CameraScreenState extends State<_CameraScreen> {
       });
     } on Object catch (error) {
       // dispose left the controller to this path while the start ran.
-      if (!mounted) unawaited(controller.dispose());
-      if (mounted) {
+      if (_abandoned(controller)) {
+        unawaited(controller.dispose());
+      } else {
         setState(() {
           _busy = false;
           _error = '$error';
@@ -203,8 +304,15 @@ class _CameraScreenState extends State<_CameraScreen> {
     if (controller == null || !_recording || _busy) return;
     _tick?.cancel();
     setState(() => _busy = true);
+    _stoppingOn = controller;
     try {
       final file = await controller.stopVideoRecording();
+      _stoppingOn = null;
+      if (_abandoned(controller)) {
+        unawaited(controller.dispose());
+        unawaited(takeCaptureBytes(file).then((_) {}, onError: (Object _) {}));
+        return;
+      }
       _clock.stop();
       _recording = false;
       final bytes = await takeCaptureBytes(file);
@@ -220,7 +328,11 @@ class _CameraScreenState extends State<_CameraScreen> {
       Navigator.of(context).pop(CapturedVideo(bytes,
           _clock.elapsedMilliseconds.clamp(0, MediaLimits.maxVideoDurationMs)));
     } on Object catch (error) {
-      if (mounted) {
+      if (identical(_stoppingOn, controller)) {
+        _stoppingOn = null;
+        if (_abandoned(controller)) unawaited(controller.dispose());
+      }
+      if (!_abandoned(controller)) {
         setState(() {
           _busy = false;
           _recording = false;

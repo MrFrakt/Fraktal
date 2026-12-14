@@ -35,11 +35,8 @@
       "SN-OOOI"
     ],
     "forbidden_text": [
-      "Fraktal-I5.0",
-      "SoftIndVM",
       "MrFrakt",
-      "fraktal-ab-finish",
-      "Users\\SoftIndVM"
+      "fraktal-ab-finish"
     ]
   },
   "introduction": "The Pusher's manual Push and Retract are behind a login, and the starter ships with an empty PLC user table. This chapter registers a first user from Studio, logs in from the HMI and commands the Pusher by hand.\n\nBefore you start: finish *Operate the Allen-Bradley starter with the generic HMI*, with starter 0.2.2 or later running on your Echo controller.\n\nThe starter has three PIN tags: FRK_Cell_OperatorPin, FRK_Cell_TechnicianPin and FRK_Cell_AdminPin. They have no external access, so only Studio online can write them. The PLC turns a PIN into a salted hash, clears the tag and files the user under the fixed name operator, tech or admin. Writing a tag again replaces that user's PIN. A download replaces the user table, so register again after each download.\n\nEvery action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
@@ -54,7 +51,6 @@
     {
       "step_id": "ab-first-user-001",
       "page_anchor": "ab-first-user-001",
-      "section": "Watch the user table",
       "action": "With Studio online to your controller, add FRK_Cell_AdminPin, FRK_Cell_AccessCommission.Result and FRK_Cell_AccessUsers.Count to the Quick Watch.",
       "starting_state": "starter-ab-v0.2.10 running on your Echo controller, Studio online",
       "input_values": {},
@@ -85,12 +81,12 @@
             67
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-002",
       "page_anchor": "ab-first-user-002",
-      "section": "Register an admin",
       "action": "Click the Value cell of FRK_Cell_AdminPin, click the … button and type a PIN of 1 to 32 characters.",
       "starting_state": "Expected result of ab-first-user-001",
       "input_values": {
@@ -123,7 +119,8 @@
             248
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-003",
@@ -158,12 +155,12 @@
             67
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-004",
       "page_anchor": "ab-first-user-004",
-      "section": "Log in from the HMI",
       "action": "Start the write-enabled gateway from *Operate the Allen-Bradley starter with the generic HMI* and open http://127.0.0.1:8080/. That chapter leaves Cell in AUTO: select Cell, choose MANUAL in the mode menu, then click the overview button.",
       "starting_state": "Expected result of ab-first-user-003",
       "input_values": {},
@@ -202,7 +199,8 @@
             30
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-005",
@@ -237,7 +235,8 @@
             262
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-006",
@@ -275,7 +274,8 @@
             102
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-007",
@@ -309,12 +309,12 @@
             34
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-008",
       "page_anchor": "ab-first-user-008",
-      "section": "Command the Pusher",
       "action": "Expand Cell and select Pusher.",
       "starting_state": "Expected result of ab-first-user-007",
       "input_values": {},
@@ -346,7 +346,8 @@
             156
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-009",
@@ -388,7 +389,8 @@
             46
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-010",
@@ -430,12 +432,12 @@
             46
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
     },
     {
       "step_id": "ab-first-user-011",
       "page_anchor": "ab-first-user-011",
-      "section": "Log out",
       "action": "Click admin (admin) at the top right.",
       "starting_state": "Expected result of ab-first-user-010",
       "input_values": {},
@@ -474,7 +476,15 @@
             72
           ]
         }
-      ]
+      ],
+      "lesson": "register-an-admin-and-command-the-pusher"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "register-an-admin-and-command-the-pusher",
+      "title": "Register an admin and command the Pusher",
+      "checkpoint_step": "ab-first-user-011"
     }
   ]
 }

@@ -7,7 +7,7 @@ import 'package:fraktal_opcua_client/fraktal_opcua_client.dart';
 
 Future<void> main(List<String> a) async {
   final c = await AdsSessionClient.connect(
-      amsNetId: a.isNotEmpty ? a[0] : '192.168.1.6.1.1',
+      amsNetId: a.isNotEmpty ? a[0] : _requireNetId(),
       amsPort: a.length > 1 ? int.parse(a[1]) : 851);
   try {
     const base = 'PLC1/MAIN/PneumaticPress';
@@ -46,4 +46,11 @@ Future<void> main(List<String> a) async {
   } finally {
     await c.close();
   }
+}
+
+/// The target runtime's AmsNetId is always named on the command line: a probe
+/// never connects to a default target.
+Never _requireNetId() {
+  stderr.writeln('Pass the target AmsNetId as the first argument, e.g. 5.1.2.3.1.1.');
+  exit(64);
 }

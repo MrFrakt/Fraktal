@@ -11,7 +11,10 @@ String parameterSetFileName(String name) =>
 
 Future<void> showParameterSetExport(
     BuildContext context, String name, Future<String?> document) async {
-  final text = await document;
+  // A failed request shows the same refusal as a refused one, never an
+  // unhandled error (M14).
+  final text = await document.then<String?>((value) => value,
+      onError: (Object _) => null);
   if (!context.mounted) return;
   if (text == null) {
     ScaffoldMessenger.of(context).showSnackBar(

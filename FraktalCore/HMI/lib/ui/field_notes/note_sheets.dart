@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -416,7 +417,8 @@ class _MediaTile extends StatelessWidget {
       if (bytes == null) return;
       await FilePicker.saveFile(
         dialogTitle: context.mounted ? context.tr('Save video to file') : null,
-        fileName: 'field-note-${entry.id.substring(0, 8)}.mp4',
+        // A peer-synced id can be shorter than eight characters (L3).
+        fileName: 'field-note-${entry.id.substring(0, math.min(8, entry.id.length))}.mp4',
         bytes: bytes,
       );
       return;
@@ -539,7 +541,14 @@ class _VideoScreenState extends State<_VideoScreen> {
         setState(() => _error = 'This panel cannot play the video.');
         return;
       }
-      await video.controller.initialize();
+      try {
+        await video.controller.initialize();
+      } on Object {
+        // A video that fails to open still holds its player and, on the
+        // Web, its object URL (H28).
+        await video.dispose();
+        rethrow;
+      }
       if (!mounted) {
         await video.dispose();
         return;

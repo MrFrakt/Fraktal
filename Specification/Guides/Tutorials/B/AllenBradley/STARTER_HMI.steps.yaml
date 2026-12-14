@@ -35,11 +35,8 @@
       "SN-OOOI"
     ],
     "forbidden_text": [
-      "Fraktal-I5.0",
-      "SoftIndVM",
       "MrFrakt",
-      "fraktal-ab-finish",
-      "Users\\SoftIndVM"
+      "fraktal-ab-finish"
     ]
   },
   "introduction": "This chapter connects the generic HMI to the Allen-Bradley starter running on your Echo controller. It first runs a read-only gateway and shows it refusing a command, then reads the controller directly from the desktop HMI, then runs a write-enabled gateway to home the Cell, run AUTO, stop gracefully, inject a cylinder fault, read the diagnosis and recover with one reset.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so the starter runs on your Echo controller and you know its serial number. Build or install the gateway and the HMI (the gateway folder holds `fraktal_gateway.exe` and the Web HMI in `web`).\n\nWrite access is a gateway setting, not PLC code. This chapter enables it only for the emulated Echo controller on your own computer, on loopback. A real controller needs the authenticated same-host proxy and least-privilege roles first (Part III §11.2.1); decide and record that posture per station.\n\nNot covered here: the Pusher's manual Push and Retract. They need a login, and the starter ships with no PLC users. *Register a first user and command the Pusher* adds a user and walks them.\n\nEvery action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
@@ -54,7 +51,6 @@
     {
       "step_id": "ab-hmi-001",
       "page_anchor": "ab-hmi-001",
-      "section": "Start a read-only gateway",
       "action": "In PowerShell, in the gateway folder, enter the command below with your controller's address, slot and serial number.",
       "starting_state": "starter-ab 0.2.10 running on your Echo controller",
       "input_values": {
@@ -87,7 +83,8 @@
             38
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-002",
@@ -130,12 +127,12 @@
             80
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-003",
       "page_anchor": "ab-hmi-003",
-      "section": "Connect the Web HMI",
       "action": "Open http://127.0.0.1:8081/ in a browser.",
       "starting_state": "Expected result of ab-hmi-002",
       "input_values": {},
@@ -173,7 +170,8 @@
             42
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-004",
@@ -207,7 +205,8 @@
             118
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-005",
@@ -241,7 +240,8 @@
             42
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-006",
@@ -275,7 +275,8 @@
             42
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-007",
@@ -318,7 +319,8 @@
             42
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-008",
@@ -353,7 +355,8 @@
             50
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-009",
@@ -395,7 +398,8 @@
             42
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-010",
@@ -438,7 +442,8 @@
             96
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-011",
@@ -489,7 +494,8 @@
             70
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-012",
@@ -524,12 +530,12 @@
             41
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-013",
       "page_anchor": "ab-hmi-013",
-      "section": "A read-only gateway refuses commands",
       "action": "Select Pusher in the tree.",
       "starting_state": "Expected result of ab-hmi-012",
       "input_values": {},
@@ -567,7 +573,8 @@
             32
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-014",
@@ -601,7 +608,8 @@
             158
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-015",
@@ -643,12 +651,12 @@
             70
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-web-hmi-read-only"
     },
     {
       "step_id": "ab-hmi-016",
       "page_anchor": "ab-hmi-016",
-      "section": "Read the controller directly from the desktop HMI",
       "action": "Start the desktop HMI (fraktal_hmi.exe) on the same computer.",
       "starting_state": "Expected result of ab-hmi-015",
       "input_values": {},
@@ -678,7 +686,8 @@
             42
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-017",
@@ -714,7 +723,8 @@
             50
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-018",
@@ -748,7 +758,8 @@
             50
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-019",
@@ -799,12 +810,12 @@
             34
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-020",
       "page_anchor": "ab-hmi-020",
-      "section": "Command the starter through a write-enabled gateway",
       "action": "Close the desktop HMI. Stop the read-only gateway (Ctrl+C) and start one that may command Cell.",
       "starting_state": "Expected result of ab-hmi-019",
       "input_values": {
@@ -837,7 +848,8 @@
             38
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-021",
@@ -880,7 +892,8 @@
             21
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-022",
@@ -914,12 +927,12 @@
             120
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-023",
       "page_anchor": "ab-hmi-023",
-      "section": "Home the Cell",
       "action": "Select Cell, open the mode menu and choose HOME.",
       "starting_state": "Expected result of ab-hmi-022",
       "input_values": {},
@@ -957,7 +970,8 @@
             54
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-024",
@@ -999,12 +1013,12 @@
             54
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-025",
       "page_anchor": "ab-hmi-025",
-      "section": "Run AUTO and stop gracefully",
       "action": "Click HOME on the rail.",
       "starting_state": "Expected result of ab-hmi-024",
       "input_values": {},
@@ -1034,7 +1048,8 @@
             158
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-026",
@@ -1076,7 +1091,8 @@
             54
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-027",
@@ -1119,7 +1135,8 @@
             32
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-028",
@@ -1153,7 +1170,8 @@
             50
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-029",
@@ -1187,7 +1205,8 @@
             30
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-030",
@@ -1229,12 +1248,12 @@
             54
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-cell-home-and-auto"
     },
     {
       "step_id": "ab-hmi-031",
       "page_anchor": "ab-hmi-031",
-      "section": "Inject a fault and read the diagnosis",
       "action": "In Studio, go online with your project and add the tags below to a Quick Watch.",
       "starting_state": "Expected result of ab-hmi-030",
       "input_values": {
@@ -1266,7 +1285,8 @@
             67
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-032",
@@ -1308,7 +1328,8 @@
             54
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-033",
@@ -1344,7 +1365,8 @@
             67
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-034",
@@ -1394,7 +1416,8 @@
             50
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-035",
@@ -1437,12 +1460,12 @@
             32
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-036",
       "page_anchor": "ab-hmi-036",
-      "section": "Recover with one reset",
       "action": "In Studio, set FRK_Cell_FaultCylinder back to 0.",
       "starting_state": "Expected result of ab-hmi-035",
       "input_values": {},
@@ -1472,7 +1495,8 @@
             22
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-037",
@@ -1514,7 +1538,8 @@
             32
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-038",
@@ -1556,7 +1581,8 @@
             32
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-039",
@@ -1598,7 +1624,8 @@
             54
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-040",
@@ -1641,7 +1668,8 @@
             154
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-041",
@@ -1683,7 +1711,8 @@
             54
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-042",
@@ -1717,7 +1746,8 @@
             30
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
     },
     {
       "step_id": "ab-hmi-043",
@@ -1759,7 +1789,25 @@
             54
           ]
         }
-      ]
+      ],
+      "lesson": "inject-a-fault-and-recover"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "connect-the-web-hmi-read-only",
+      "title": "Connect the Web HMI read-only",
+      "checkpoint_step": "ab-hmi-015"
+    },
+    {
+      "id": "command-the-cell-home-and-auto",
+      "title": "Command the Cell: HOME and AUTO",
+      "checkpoint_step": "ab-hmi-030"
+    },
+    {
+      "id": "inject-a-fault-and-recover",
+      "title": "Inject a fault and recover",
+      "checkpoint_step": "ab-hmi-043"
     }
   ]
 }

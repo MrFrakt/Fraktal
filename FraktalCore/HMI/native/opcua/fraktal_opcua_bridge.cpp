@@ -7,9 +7,15 @@
 #include "open62541.h"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
+#include <limits>
+#include <new>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -22,6 +28,10 @@
 namespace {
 
 constexpr size_t kMaxBrowseNodes = 20000;
+// BrowseNext pages followed for one node. A server that keeps answering with
+// a continuation point and no references would otherwise be followed forever:
+// the node cap only counts references that arrive.
+constexpr size_t kMaxBrowsePages = 1024;
 constexpr unsigned kMaxBrowseDepth = 20;
 constexpr size_t kBrowseBatchSize = 128;
 constexpr size_t kReadBatchSize = 256;
@@ -199,9 +209,53 @@ std::string uaString(const UA_String& value) {
   return std::string(reinterpret_cast<const char*>(value.data), value.length);
 }
 
+// Length of the well-formed UTF-8 sequence starting at value[at], or 0.
+size_t utf8SequenceLength(const std::string& value, size_t at) {
+  const auto byte = [&](size_t i) {
+    return static_cast<unsigned char>(value[i]);
+  };
+  const unsigned char lead = byte(at);
+  size_t length = 0;
+  unsigned char low = 0x80;
+  unsigned char high = 0xbf;
+  if(lead >= 0xc2 && lead <= 0xdf) {
+    length = 2;
+  } else if(lead >= 0xe0 && lead <= 0xef) {
+    length = 3;
+    if(lead == 0xe0) low = 0xa0;
+    if(lead == 0xed) high = 0x9f;
+  } else if(lead >= 0xf0 && lead <= 0xf4) {
+    length = 4;
+    if(lead == 0xf0) low = 0x90;
+    if(lead == 0xf4) high = 0x8f;
+  } else {
+    return 0;
+  }
+  if(at + length > value.size()) return 0;
+  const unsigned char second = byte(at + 1);
+  if(second < low || second > high) return 0;
+  for(size_t i = 2; i < length; ++i) {
+    if((byte(at + i) & 0xc0) != 0x80) return 0;
+  }
+  return length;
+}
+
+// Writes a JSON string. A server string that is not well-formed UTF-8 would
+// make the whole snapshot undecodable, so each invalid byte becomes U+FFFD.
 void jsonEscaped(std::ostringstream& out, const std::string& value) {
   out << '"';
-  for(const unsigned char ch : value) {
+  for(size_t at = 0; at < value.size(); ++at) {
+    const unsigned char ch = static_cast<unsigned char>(value[at]);
+    if(ch >= 0x80) {
+      const size_t length = utf8SequenceLength(value, at);
+      if(length == 0) {
+        out << "\\ufffd";
+      } else {
+        out.write(value.data() + at, static_cast<std::streamsize>(length));
+        at += length - 1;
+      }
+      continue;
+    }
     switch(ch) {
       case '"': out << "\\\""; break;
       case '\\': out << "\\\\"; break;
@@ -236,6 +290,66 @@ std::string nodeKey(const UA_NodeId& id) {
 bool nodeGone(UA_StatusCode status) {
   return status == UA_STATUSCODE_BADNODEIDUNKNOWN ||
          status == UA_STATUSCODE_BADNODEIDINVALID;
+}
+
+// JSON has no NaN or infinity; a non-finite value is published as null.
+// Otherwise the shortest decimal that reads back as the same IEEE value is
+// used (stream output defaults to 6 digits, which loses precision).
+// std::to_chars ignores the C locale: snprintf/strtod follow it, and a Linux
+// panel running under de_DE (GTK calls setlocale) would print "1,5" - invalid
+// JSON that fails the whole station's decode.
+void realJson(std::ostringstream& out, double value, bool single) {
+  if(!std::isfinite(value)) {
+    out << "null";
+    return;
+  }
+  char text[64];
+  const std::to_chars_result result =
+      single ? std::to_chars(text, text + sizeof text,
+                             static_cast<float>(value))
+             : std::to_chars(text, text + sizeof text, value);
+  if(result.ec != std::errc()) {
+    out << "null";
+    return;
+  }
+  out.write(text, result.ptr - text);
+}
+
+void realJson(std::ostringstream& out, UA_Float value) {
+  realJson(out, static_cast<double>(value), true);
+}
+
+void realJson(std::ostringstream& out, UA_Double value) {
+  realJson(out, value, false);
+}
+
+template <typename T>
+void realArray(std::ostringstream& out, const UA_Variant& variant) {
+  const auto* values = static_cast<const T*>(variant.data);
+  out << '[';
+  for(size_t i = 0; i < variant.arrayLength; ++i) {
+    if(i != 0) out << ',';
+    realJson(out, values[i]);
+  }
+  out << ']';
+}
+
+// A ByteString is binary, not text: publish it as a base64 JSON string.
+void base64Json(std::ostringstream& out, const UA_ByteString& value) {
+  static const char alphabet[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  out << '"';
+  const size_t length = value.data == nullptr ? 0 : value.length;
+  for(size_t i = 0; i < length; i += 3) {
+    const uint32_t a = value.data[i];
+    const uint32_t b = i + 1 < length ? value.data[i + 1] : 0;
+    const uint32_t c = i + 2 < length ? value.data[i + 2] : 0;
+    const uint32_t triple = (a << 16) | (b << 8) | c;
+    out << alphabet[(triple >> 18) & 0x3f] << alphabet[(triple >> 12) & 0x3f]
+        << (i + 1 < length ? alphabet[(triple >> 6) & 0x3f] : '=')
+        << (i + 2 < length ? alphabet[triple & 0x3f] : '=');
+  }
+  out << '"';
 }
 
 template <typename T>
@@ -274,8 +388,8 @@ bool scalarJson(std::ostringstream& out, const UA_Variant& value) {
     if(value.type == &UA_TYPES[UA_TYPES_UINT32]) { numberArray<UA_UInt32>(out, value); return true; }
     if(value.type == &UA_TYPES[UA_TYPES_INT64]) { numberArray<UA_Int64>(out, value); return true; }
     if(value.type == &UA_TYPES[UA_TYPES_UINT64]) { numberArray<UA_UInt64>(out, value); return true; }
-    if(value.type == &UA_TYPES[UA_TYPES_FLOAT]) { numberArray<UA_Float>(out, value); return true; }
-    if(value.type == &UA_TYPES[UA_TYPES_DOUBLE]) { numberArray<UA_Double>(out, value); return true; }
+    if(value.type == &UA_TYPES[UA_TYPES_FLOAT]) { realArray<UA_Float>(out, value); return true; }
+    if(value.type == &UA_TYPES[UA_TYPES_DOUBLE]) { realArray<UA_Double>(out, value); return true; }
     if(value.type == &UA_TYPES[UA_TYPES_STRING]) {
       const auto* values = static_cast<const UA_String*>(value.data);
       out << '[';
@@ -308,18 +422,21 @@ bool scalarJson(std::ostringstream& out, const UA_Variant& value) {
   } else if(value.type == &UA_TYPES[UA_TYPES_UINT64]) {
     out << *static_cast<const UA_UInt64*>(value.data);
   } else if(value.type == &UA_TYPES[UA_TYPES_FLOAT]) {
-    out << *static_cast<const UA_Float*>(value.data);
+    realJson(out, *static_cast<const UA_Float*>(value.data));
   } else if(value.type == &UA_TYPES[UA_TYPES_DOUBLE]) {
-    out << *static_cast<const UA_Double*>(value.data);
-  } else if(value.type == &UA_TYPES[UA_TYPES_STRING] ||
-            value.type == &UA_TYPES[UA_TYPES_BYTESTRING]) {
+    realJson(out, *static_cast<const UA_Double*>(value.data));
+  } else if(value.type == &UA_TYPES[UA_TYPES_STRING]) {
     jsonEscaped(out, uaString(*static_cast<const UA_String*>(value.data)));
+  } else if(value.type == &UA_TYPES[UA_TYPES_BYTESTRING]) {
+    base64Json(out, *static_cast<const UA_ByteString*>(value.data));
   } else if(value.type == &UA_TYPES[UA_TYPES_LOCALIZEDTEXT]) {
     jsonEscaped(out, uaString(static_cast<const UA_LocalizedText*>(value.data)->text));
   } else if(value.type == &UA_TYPES[UA_TYPES_QUALIFIEDNAME]) {
     jsonEscaped(out, uaString(static_cast<const UA_QualifiedName*>(value.data)->name));
   } else if(value.type == &UA_TYPES[UA_TYPES_DATETIME]) {
-    out << *static_cast<const UA_DateTime*>(value.data);
+    // The raw 100 ns count exceeds a JavaScript number's exact range, so it
+    // travels as a decimal string (the Dart mapper parses both forms).
+    jsonEscaped(out, std::to_string(*static_cast<const UA_DateTime*>(value.data)));
   } else if(value.type == &UA_TYPES[UA_TYPES_STATUSCODE]) {
     out << *static_cast<const UA_StatusCode*>(value.data);
   } else {
@@ -354,8 +471,10 @@ const char* variantTypeName(const UA_Variant& value) {
 // JSON carries Unix microseconds as a string so Web clients do not lose
 // precision by passing the 64-bit value through a JavaScript number.
 void jsonTimestamp(std::ostringstream& out, UA_DateTime value) {
-  constexpr UA_Int64 kUnixEpochOffset = 116444736000000000LL;
-  const UA_Int64 unixMicroseconds = (value - kUnixEpochOffset) / 10;
+  // Divide first: the offset is a whole number of microseconds, and
+  // subtracting it from a value near INT64_MIN would overflow.
+  constexpr UA_Int64 kUnixEpochOffsetUs = 11644473600000000LL;
+  const UA_Int64 unixMicroseconds = value / 10 - kUnixEpochOffsetUs;
   jsonEscaped(out, std::to_string(unixMicroseconds));
 }
 
@@ -374,8 +493,10 @@ bool readPublishedCount(UA_Client* client,
   UA_Variant value;
   UA_Variant_init(&value);
   const UA_StatusCode status = UA_Client_readValueAttribute(client, node, &value);
-  if(status != UA_STATUSCODE_GOOD || value.data == nullptr ||
-     value.arrayLength != 0) {
+  // An empty array carries UA_EMPTY_ARRAY_SENTINEL as data, so only a real
+  // scalar may be dereferenced below.
+  if(status != UA_STATUSCODE_GOOD || !UA_Variant_isScalar(&value) ||
+     value.data == nullptr) {
     UA_Variant_clear(&value);
     return false;
   }
@@ -491,6 +612,124 @@ struct PendingBrowseNode {
       : node(source), path(std::move(browsePath)), depth(browseDepth) {}
 };
 
+// Owned copies of every reference of one browsed node, across BrowseNext pages.
+struct ReferenceList {
+  std::vector<UA_ReferenceDescription> items;
+
+  ReferenceList() = default;
+  ReferenceList(const ReferenceList&) = delete;
+  ReferenceList& operator=(const ReferenceList&) = delete;
+  ~ReferenceList() {
+    for(auto& item : items) UA_ReferenceDescription_clear(&item);
+  }
+
+  bool append(const UA_ReferenceDescription* references, size_t count) {
+    if(references == nullptr) return count == 0;
+    items.reserve(items.size() + count);
+    for(size_t i = 0; i < count; ++i) {
+      UA_ReferenceDescription copy;
+      UA_ReferenceDescription_init(&copy);
+      if(UA_ReferenceDescription_copy(&references[i], &copy) !=
+         UA_STATUSCODE_GOOD) {
+        return false;
+      }
+      items.push_back(copy);
+    }
+    return true;
+  }
+};
+
+// Returns a continuation point the client will not follow, so the server can
+// free it now instead of holding it until the session ends.
+void releaseContinuationPoint(UA_Client* client, UA_ByteString& point) {
+  if(point.length == 0) return;
+  UA_BrowseNextRequest request;
+  UA_BrowseNextRequest_init(&request);
+  request.releaseContinuationPoints = true;
+  request.continuationPointsSize = 1;
+  request.continuationPoints = &point;
+  UA_BrowseNextResponse response =
+      UA_Client_Service_browseNext(client, request);
+  UA_BrowseNextResponse_clear(&response);
+}
+
+// Collects the first page of a browse result and every following page. A
+// server may return fewer references than exist; ignoring the continuation
+// point silently drops children and leaks the point on the server.
+bool collectReferences(ClientContext& context,
+                       const UA_BrowseResult& first,
+                       ReferenceList& references) {
+  if(!references.append(first.references, first.referencesSize)) {
+    context.lastError = "Out of memory while browsing";
+    return false;
+  }
+  UA_ByteString point;
+  UA_ByteString_init(&point);
+  if(UA_ByteString_copy(&first.continuationPoint, &point) !=
+     UA_STATUSCODE_GOOD) {
+    context.lastError = "Out of memory while browsing";
+    return false;
+  }
+  size_t pages = 0;
+  while(point.length > 0) {
+    if(references.items.size() >= kMaxBrowseNodes ||
+       ++pages > kMaxBrowsePages) {
+      releaseContinuationPoint(context.client, point);
+      UA_ByteString_clear(&point);
+      context.discoveryTruncated = true;
+      return true;
+    }
+    UA_BrowseNextRequest request;
+    UA_BrowseNextRequest_init(&request);
+    request.releaseContinuationPoints = false;
+    request.continuationPointsSize = 1;
+    request.continuationPoints = &point;
+    UA_BrowseNextResponse response =
+        UA_Client_Service_browseNext(context.client, request);
+    UA_ByteString_clear(&point);
+    const UA_StatusCode serviceResult = response.responseHeader.serviceResult;
+    if(serviceResult != UA_STATUSCODE_GOOD) {
+      context.lastError = std::string("BrowseNext failed: ") +
+                          UA_StatusCode_name(serviceResult);
+      UA_BrowseNextResponse_clear(&response);
+      return false;
+    }
+    if(response.resultsSize < 1 ||
+       response.results[0].statusCode != UA_STATUSCODE_GOOD) {
+      // The point expired or was refused: keep what was read and say so.
+      context.discoveryTruncated = true;
+      UA_BrowseNextResponse_clear(&response);
+      return true;
+    }
+    const UA_BrowseResult& page = response.results[0];
+    if(page.referencesSize == 0 && page.continuationPoint.length > 0) {
+      // No progress, yet another point: stop following it, release it and
+      // keep what was read.
+      UA_ByteString stalled;
+      UA_ByteString_init(&stalled);
+      const bool held = UA_ByteString_copy(&page.continuationPoint,
+                                           &stalled) == UA_STATUSCODE_GOOD;
+      UA_BrowseNextResponse_clear(&response);
+      if(held) releaseContinuationPoint(context.client, stalled);
+      UA_ByteString_clear(&stalled);
+      context.discoveryTruncated = true;
+      return true;
+    }
+    const bool copied =
+        references.append(page.references, page.referencesSize) &&
+        UA_ByteString_copy(&page.continuationPoint, &point) ==
+            UA_STATUSCODE_GOOD;
+    UA_BrowseNextResponse_clear(&response);
+    if(!copied) {
+      releaseContinuationPoint(context.client, point);
+      UA_ByteString_clear(&point);
+      context.lastError = "Out of memory while browsing";
+      return false;
+    }
+  }
+  return true;
+}
+
 uint64_t steadyMs() {
   return static_cast<uint64_t>(
       std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -544,6 +783,10 @@ bool discover(ClientContext& context) {
     request.requestedMaxReferencesPerNode = 0;
     request.nodesToBrowse = static_cast<UA_BrowseDescription*>(
         UA_Array_new(batchSize, &UA_TYPES[UA_TYPES_BROWSEDESCRIPTION]));
+    if(request.nodesToBrowse == nullptr) {
+      context.lastError = "Out of memory while browsing";
+      return false;
+    }
     request.nodesToBrowseSize = batchSize;
     for(size_t i = 0; i < batchSize; ++i) {
       UA_BrowseDescription& description = request.nodesToBrowse[i];
@@ -577,14 +820,23 @@ bool discover(ClientContext& context) {
       // into the vector while processing this result.
       const std::string parentPath = pending[cursor + resultIndex].path;
       const unsigned parentDepth = pending[cursor + resultIndex].depth;
-      const UA_BrowseResult& result = response.results[resultIndex];
+      UA_BrowseResult& result = response.results[resultIndex];
       if(result.statusCode != UA_STATUSCODE_GOOD) continue;
+      if(context.discoveredNodeCount >= kMaxBrowseNodes) {
+        releaseContinuationPoint(context.client, result.continuationPoint);
+        continue;
+      }
+      ReferenceList references;
+      if(!collectReferences(context, result, references)) {
+        UA_BrowseResponse_clear(&response);
+        return false;
+      }
 
       // NodeCount and ChannelCount bound the otherwise large fixed TwinCAT
       // arrays. Read these siblings before enqueueing array elements so unused
       // Nodes[7..64] and Channels[n+1..16] never consume the namespace budget.
-      for(size_t i = 0; i < result.referencesSize; ++i) {
-        const UA_ReferenceDescription& ref = result.references[i];
+      for(size_t i = 0; i < references.items.size(); ++i) {
+        const UA_ReferenceDescription& ref = references.items[i];
         if(ref.nodeClass != UA_NODECLASS_VARIABLE ||
            ref.nodeId.serverIndex != 0) {
           continue;
@@ -601,10 +853,10 @@ bool discover(ClientContext& context) {
       }
 
       for(size_t i = 0;
-          i < result.referencesSize &&
+          i < references.items.size() &&
           context.discoveredNodeCount < kMaxBrowseNodes;
           ++i) {
-        const UA_ReferenceDescription& ref = result.references[i];
+        const UA_ReferenceDescription& ref = references.items[i];
         if(!shouldTraverse(ref, parentDepth)) continue;
         const std::string name = uaString(ref.browseName.name);
         if(name.empty()) continue;
@@ -630,8 +882,9 @@ bool discover(ClientContext& context) {
     cursor += batchSize;
   }
 
-  context.discoveryTruncated =
-      context.discoveredNodeCount >= kMaxBrowseNodes || cursor < pending.size();
+  context.discoveryTruncated = context.discoveryTruncated ||
+                               context.discoveredNodeCount >= kMaxBrowseNodes ||
+                               cursor < pending.size();
   context.discoveryComplete = true;
   context.discoveryJustRan = true;
   repartition(context);
@@ -648,17 +901,44 @@ bool readValuesInto(ClientContext& context,
                     bool& firstDataValue) {
   size_t cursor = 0;
   size_t batchLimit = kReadBatchSize;
+  std::vector<const NodeIdOwner*> batchNodes;
+  std::vector<size_t> batchPaths;
   while(cursor < paths.size()) {
-    const size_t batchSize = std::min(batchLimit, paths.size() - cursor);
+    // A path that was never discovered has no NodeId. Sending a zeroed
+    // ReadValueId for it would ask the server for an invalid node, so it is
+    // left out and simply absent from the result.
+    batchNodes.clear();
+    batchPaths.clear();
+    size_t scanned = 0;
+    while(cursor + scanned < paths.size() && batchNodes.size() < batchLimit) {
+      const auto found = context.nodes.find(paths[cursor + scanned]);
+      if(found != context.nodes.end()) {
+        batchNodes.push_back(&found->second);
+        batchPaths.push_back(cursor + scanned);
+      }
+      ++scanned;
+    }
+    if(batchNodes.empty()) {
+      cursor += scanned;
+      continue;
+    }
+    const size_t batchSize = batchNodes.size();
     UA_ReadRequest request;
     UA_ReadRequest_init(&request);
     request.nodesToRead = static_cast<UA_ReadValueId*>(
         UA_Array_new(batchSize, &UA_TYPES[UA_TYPES_READVALUEID]));
+    if(request.nodesToRead == nullptr) {
+      context.lastError = "Out of memory while reading";
+      return false;
+    }
     request.nodesToReadSize = batchSize;
     for(size_t i = 0; i < batchSize; ++i) {
-      const auto found = context.nodes.find(paths[cursor + i]);
-      if(found == context.nodes.end()) continue;
-      UA_NodeId_copy(&found->second.value, &request.nodesToRead[i].nodeId);
+      if(UA_NodeId_copy(&batchNodes[i]->value,
+                        &request.nodesToRead[i].nodeId) != UA_STATUSCODE_GOOD) {
+        UA_ReadRequest_clear(&request);
+        context.lastError = "Out of memory while reading";
+        return false;
+      }
       request.nodesToRead[i].attributeId = UA_ATTRIBUTEID_VALUE;
     }
 
@@ -690,7 +970,8 @@ bool readValuesInto(ClientContext& context,
           dataValue.hasValue && scalarJson(encoded, dataValue.value);
       if(!firstDataValue) dataValues << ',';
       firstDataValue = false;
-      jsonEscaped(dataValues, paths[cursor + i]);
+      const std::string& path = paths[batchPaths[i]];
+      jsonEscaped(dataValues, path);
       dataValues << ":{\"status\":" << dataValue.status
                  << ",\"type\":";
       jsonEscaped(dataValues,
@@ -713,11 +994,11 @@ bool readValuesInto(ClientContext& context,
       if(!UA_StatusCode_isGood(dataValue.status) || !hasEncodedValue) continue;
       if(!firstValue) values << ',';
       firstValue = false;
-      jsonEscaped(values, paths[cursor + i]);
+      jsonEscaped(values, path);
       values << ':' << encoded.str();
     }
     UA_ReadResponse_clear(&response);
-    cursor += batchSize;
+    cursor += scanned;
   }
   return true;
 }
@@ -729,6 +1010,7 @@ void describeRootChildren(ClientContext& context, std::ostringstream& out) {
   UA_BrowseRequest_init(&request);
   request.requestedMaxReferencesPerNode = 0;
   request.nodesToBrowse = UA_BrowseDescription_new();
+  if(request.nodesToBrowse == nullptr) return;
   request.nodesToBrowseSize = 1;
   request.nodesToBrowse[0].nodeId = UA_NODEID_NUMERIC(0, UA_NS0ID_OBJECTSFOLDER);
   request.nodesToBrowse[0].browseDirection = UA_BROWSEDIRECTION_FORWARD;
@@ -790,6 +1072,20 @@ UA_StatusCode configureClient(ClientContext& context, UA_ClientConfig* config) {
      context.securityProfile != FRK_OPCUA_SECURITY_SIGN_ENCRYPT_ANONYMOUS) {
     context.lastError = "Unsupported OPC UA security profile";
     return UA_STATUSCODE_BADCONFIGURATIONERROR;
+  }
+  // The profile fixes the identity token: never fall back to anonymous when
+  // the profile demands a user, nor send credentials the profile excludes.
+  if(context.securityProfile == FRK_OPCUA_SECURITY_SIGN_ENCRYPT_USER &&
+     context.username.empty()) {
+    context.lastError =
+        "The signed and encrypted user profile requires a user name";
+    return UA_STATUSCODE_BADIDENTITYTOKENINVALID;
+  }
+  if(context.securityProfile == FRK_OPCUA_SECURITY_SIGN_ENCRYPT_ANONYMOUS &&
+     (!context.username.empty() || !context.password.empty())) {
+    context.lastError =
+        "The signed and encrypted anonymous profile takes no credentials";
+    return UA_STATUSCODE_BADIDENTITYTOKENINVALID;
   }
   if(context.securityPolicyUri.empty() || context.applicationUri.empty() ||
      context.clientCertificatePath.empty() ||
@@ -912,6 +1208,18 @@ bool reconnect(ClientContext& context) {
   return connectStored(context, "Reconnect");
 }
 
+// Reconnect after a failed service call without losing why it failed: the
+// caller reports that error, followed by the reconnect's own if it failed too.
+void reconnectAfterFailure(ClientContext& context) {
+  const std::string cause = context.lastError;
+  reconnect(context);
+  if(context.lastError.empty()) {
+    context.lastError = cause;
+  } else if(!cause.empty()) {
+    context.lastError = cause + "; " + context.lastError;
+  }
+}
+
 // Recover transparently from a dropped session. A PLC online change reloads the
 // TF6100 namespace and tears the session down; open62541 only auto-reconnects
 // when its event loop is pumped, and this client is driven by explicit service
@@ -951,21 +1259,21 @@ int32_t writeScalar(ClientContext* context,
 
 }  // namespace
 
-extern "C" {
+// Implementations of the C exports; the guarded wrappers follow.
 
-FrkOpcUaHandle frk_opcua_create(void) {
+static FrkOpcUaHandle create_impl(void) {
   return new ClientContext();
 }
 
-void frk_opcua_destroy(FrkOpcUaHandle handle) {
+static void destroy_impl(FrkOpcUaHandle handle) {
   delete static_cast<ClientContext*>(handle);
 }
 
-int32_t frk_opcua_connect(FrkOpcUaHandle handle,
-                          const char* endpoint,
-                          const char* username,
-                          const char* password,
-                          uint32_t timeout_ms) {
+static int32_t connect_impl(FrkOpcUaHandle handle,
+                            const char* endpoint,
+                            const char* username,
+                            const char* password,
+                            uint32_t timeout_ms) {
   auto* context = static_cast<ClientContext*>(handle);
   if(context == nullptr || endpoint == nullptr) return 0;
   context->endpoint = endpoint;
@@ -986,19 +1294,19 @@ int32_t frk_opcua_connect(FrkOpcUaHandle handle,
   return connectStored(*context, "Connect") ? 1 : 0;
 }
 
-int32_t frk_opcua_connect_secure(FrkOpcUaHandle handle,
-                                 const char* endpoint,
-                                 const char* username,
-                                 const char* password,
-                                 uint32_t timeout_ms,
-                                 int32_t security_profile,
-                                 const char* security_policy_uri,
-                                 const char* application_uri,
-                                 const char* client_certificate_path,
-                                 const char* client_private_key_path,
-                                 const char* client_private_key_password,
-                                 const char* trust_list_path,
-                                 const char* revocation_list_path) {
+static int32_t connect_secure_impl(FrkOpcUaHandle handle,
+                                   const char* endpoint,
+                                   const char* username,
+                                   const char* password,
+                                   uint32_t timeout_ms,
+                                   int32_t security_profile,
+                                   const char* security_policy_uri,
+                                   const char* application_uri,
+                                   const char* client_certificate_path,
+                                   const char* client_private_key_path,
+                                   const char* client_private_key_password,
+                                   const char* trust_list_path,
+                                   const char* revocation_list_path) {
   auto* context = static_cast<ClientContext*>(handle);
   if(context == nullptr || endpoint == nullptr) return 0;
   context->endpoint = endpoint;
@@ -1028,11 +1336,15 @@ int32_t frk_opcua_connect_secure(FrkOpcUaHandle handle,
   return connectStored(*context, "Connect") ? 1 : 0;
 }
 
-void frk_opcua_disconnect(FrkOpcUaHandle handle) {
+static void disconnect_impl(FrkOpcUaHandle handle) {
   auto* context = static_cast<ClientContext*>(handle);
-  if(context == nullptr || context->client == nullptr) return;
-  UA_Client_disconnect(context->client);
+  if(context == nullptr) return;
+  // Wipe the stored session even when no client exists (a failed connect
+  // leaves one null): nothing may reconnect with these credentials later.
+  if(context->client != nullptr) UA_Client_disconnect(context->client);
   context->connected = false;
+  context->endpoint.clear();
+  context->username.clear();
   std::fill(context->password.begin(), context->password.end(), '\0');
   context->password.clear();
   std::fill(context->clientPrivateKeyPassword.begin(),
@@ -1045,17 +1357,17 @@ void frk_opcua_disconnect(FrkOpcUaHandle handle) {
   context->discoveredNodeCount = 0;
 }
 
-int32_t frk_opcua_is_connected(FrkOpcUaHandle handle) {
+static int32_t is_connected_impl(FrkOpcUaHandle handle) {
   const auto* context = static_cast<const ClientContext*>(handle);
   return context != nullptr && context->connected ? 1 : 0;
 }
 
-const char* frk_opcua_last_error(FrkOpcUaHandle handle) {
+static const char* last_error_impl(FrkOpcUaHandle handle) {
   const auto* context = static_cast<const ClientContext*>(handle);
   return context == nullptr ? "Invalid OPC UA client handle" : context->lastError.c_str();
 }
 
-char* frk_opcua_snapshot_json(FrkOpcUaHandle handle) {
+static char* snapshot_json_impl(FrkOpcUaHandle handle) {
   auto* context = static_cast<ClientContext*>(handle);
   if(context == nullptr) return nullptr;
   context->lastError.clear();
@@ -1081,7 +1393,7 @@ char* frk_opcua_snapshot_json(FrkOpcUaHandle handle) {
   bool firstFastData = true;
   if(!readValuesInto(*context, context->fastPathList, fastValues, firstFastValue,
                      fastData, firstFastData)) {
-    reconnect(*context);
+    reconnectAfterFailure(*context);
     return nullptr;
   }
   const uint64_t nowMs = steadyMs();
@@ -1093,7 +1405,7 @@ char* frk_opcua_snapshot_json(FrkOpcUaHandle handle) {
     bool firstSlowData = true;
     if(!readValuesInto(*context, context->slowPathList, slowValues,
                        firstSlowValue, slowData, firstSlowData)) {
-      reconnect(*context);
+      reconnectAfterFailure(*context);
       return nullptr;
     }
     context->slowValuesCache = slowValues.str();
@@ -1161,9 +1473,9 @@ char* frk_opcua_snapshot_json(FrkOpcUaHandle handle) {
   return result;
 }
 
-void frk_opcua_free_string(char* value) { std::free(value); }
+static void free_string_impl(char* value) { std::free(value); }
 
-int32_t frk_opcua_set_slow_paths(FrkOpcUaHandle handle, const char* paths) {
+static int32_t set_slow_paths_impl(FrkOpcUaHandle handle, const char* paths) {
   auto* context = static_cast<ClientContext*>(handle);
   if(context == nullptr) return 0;
   context->slowPathSet.clear();
@@ -1184,7 +1496,7 @@ int32_t frk_opcua_set_slow_paths(FrkOpcUaHandle handle, const char* paths) {
   return 1;
 }
 
-int32_t frk_opcua_set_excluded_paths(FrkOpcUaHandle handle, const char* paths) {
+static int32_t set_excluded_paths_impl(FrkOpcUaHandle handle, const char* paths) {
   auto* context = static_cast<ClientContext*>(handle);
   if(context == nullptr) return 0;
   context->excludedPathSet.clear();
@@ -1205,12 +1517,12 @@ int32_t frk_opcua_set_excluded_paths(FrkOpcUaHandle handle, const char* paths) {
   return 1;
 }
 
-void frk_opcua_refresh_slow(FrkOpcUaHandle handle) {
+static void refresh_slow_impl(FrkOpcUaHandle handle) {
   auto* context = static_cast<ClientContext*>(handle);
   if(context != nullptr) context->slowDirty = true;
 }
 
-char* frk_opcua_read_values_json(FrkOpcUaHandle handle, const char* paths) {
+static char* read_values_json_impl(FrkOpcUaHandle handle, const char* paths) {
   auto* context = static_cast<ClientContext*>(handle);
   if(context == nullptr) return nullptr;
   context->lastError.clear();
@@ -1247,52 +1559,219 @@ char* frk_opcua_read_values_json(FrkOpcUaHandle handle, const char* paths) {
   return result;
 }
 
-int32_t frk_opcua_write_bool(FrkOpcUaHandle handle,
-                             const char* browse_path,
-                             int32_t value) {
+static int32_t write_bool_impl(FrkOpcUaHandle handle,
+                               const char* browse_path,
+                               int32_t value) {
   const UA_Boolean converted = value != 0;
   return writeScalar(static_cast<ClientContext*>(handle), browse_path, converted,
                      UA_TYPES[UA_TYPES_BOOLEAN]);
 }
 
-int32_t frk_opcua_write_int64(FrkOpcUaHandle handle,
-                              const char* browse_path,
-                              int64_t value) {
+static int32_t write_int64_impl(FrkOpcUaHandle handle,
+                                const char* browse_path,
+                                int64_t value) {
   const UA_Int64 converted = value;
   return writeScalar(static_cast<ClientContext*>(handle), browse_path, converted,
                      UA_TYPES[UA_TYPES_INT64]);
 }
 
-int32_t frk_opcua_write_int32(FrkOpcUaHandle handle,
-                              const char* browse_path,
-                              int32_t value) {
+static int32_t write_int32_impl(FrkOpcUaHandle handle,
+                                const char* browse_path,
+                                int32_t value) {
   const UA_Int32 converted = value;
   return writeScalar(static_cast<ClientContext*>(handle), browse_path, converted,
                      UA_TYPES[UA_TYPES_INT32]);
 }
 
-int32_t frk_opcua_write_uint32(FrkOpcUaHandle handle,
-                               const char* browse_path,
-                               uint32_t value) {
+static int32_t write_uint32_impl(FrkOpcUaHandle handle,
+                                 const char* browse_path,
+                                 uint32_t value) {
   const UA_UInt32 converted = value;
   return writeScalar(static_cast<ClientContext*>(handle), browse_path, converted,
                      UA_TYPES[UA_TYPES_UINT32]);
 }
 
-int32_t frk_opcua_write_double(FrkOpcUaHandle handle,
-                               const char* browse_path,
-                               double value) {
+static int32_t write_double_impl(FrkOpcUaHandle handle,
+                                 const char* browse_path,
+                                 double value) {
   const UA_Double converted = value;
   return writeScalar(static_cast<ClientContext*>(handle), browse_path, converted,
                      UA_TYPES[UA_TYPES_DOUBLE]);
 }
 
-int32_t frk_opcua_write_string(FrkOpcUaHandle handle,
-                               const char* browse_path,
-                               const char* value) {
+static int32_t write_string_impl(FrkOpcUaHandle handle,
+                                 const char* browse_path,
+                                 const char* value) {
   UA_String converted = UA_STRING(const_cast<char*>(value == nullptr ? "" : value));
   return writeScalar(static_cast<ClientContext*>(handle), browse_path, converted,
                      UA_TYPES[UA_TYPES_STRING]);
+}
+
+
+// Every export is a C boundary: a C++ exception (std::bad_alloc, a
+// filesystem_error from a configured path) must not unwind into the caller,
+// which would terminate the HMI process. It becomes a failed call instead.
+namespace {
+
+template <typename Result, typename Function>
+Result guarded(FrkOpcUaHandle handle, Result failure, Function function) {
+  try {
+    return function();
+  } catch(const std::exception& exception) {
+    if(auto* context = static_cast<ClientContext*>(handle)) {
+      try {
+        context->lastError = std::string("Internal error: ") + exception.what();
+      } catch(...) {
+      }
+    }
+  } catch(...) {
+    if(auto* context = static_cast<ClientContext*>(handle)) {
+      try {
+        context->lastError = "Internal error";
+      } catch(...) {
+      }
+    }
+  }
+  return failure;
+}
+
+template <typename Function>
+void guardedVoid(FrkOpcUaHandle handle, Function function) {
+  guarded<int32_t>(handle, 0, [&] {
+    function();
+    return 0;
+  });
+}
+
+}  // namespace
+
+extern "C" {
+
+FrkOpcUaHandle frk_opcua_create(void) {
+  try {
+    return create_impl();
+  } catch(...) {
+    return nullptr;
+  }
+}
+
+void frk_opcua_destroy(FrkOpcUaHandle handle) {
+  try {
+    destroy_impl(handle);
+  } catch(...) {
+  }
+}
+
+int32_t frk_opcua_connect(FrkOpcUaHandle handle,
+                          const char* endpoint,
+                          const char* username,
+                          const char* password,
+                          uint32_t timeout_ms) {
+  return guarded<int32_t>(handle, 0, [&] {
+    return connect_impl(handle, endpoint, username, password, timeout_ms);
+  });
+}
+
+int32_t frk_opcua_connect_secure(FrkOpcUaHandle handle,
+                                 const char* endpoint,
+                                 const char* username,
+                                 const char* password,
+                                 uint32_t timeout_ms,
+                                 int32_t security_profile,
+                                 const char* security_policy_uri,
+                                 const char* application_uri,
+                                 const char* client_certificate_path,
+                                 const char* client_private_key_path,
+                                 const char* client_private_key_password,
+                                 const char* trust_list_path,
+                                 const char* revocation_list_path) {
+  return guarded<int32_t>(handle, 0, [&] {
+    return connect_secure_impl(
+        handle, endpoint, username, password, timeout_ms, security_profile,
+        security_policy_uri, application_uri, client_certificate_path,
+        client_private_key_path, client_private_key_password, trust_list_path,
+        revocation_list_path);
+  });
+}
+
+void frk_opcua_disconnect(FrkOpcUaHandle handle) {
+  guardedVoid(handle, [&] { disconnect_impl(handle); });
+}
+
+int32_t frk_opcua_is_connected(FrkOpcUaHandle handle) {
+  return is_connected_impl(handle);
+}
+
+const char* frk_opcua_last_error(FrkOpcUaHandle handle) {
+  return last_error_impl(handle);
+}
+
+char* frk_opcua_snapshot_json(FrkOpcUaHandle handle) {
+  return guarded<char*>(handle, nullptr,
+                        [&] { return snapshot_json_impl(handle); });
+}
+
+void frk_opcua_free_string(char* value) { free_string_impl(value); }
+
+int32_t frk_opcua_set_slow_paths(FrkOpcUaHandle handle, const char* paths) {
+  return guarded<int32_t>(handle, 0,
+                          [&] { return set_slow_paths_impl(handle, paths); });
+}
+
+int32_t frk_opcua_set_excluded_paths(FrkOpcUaHandle handle, const char* paths) {
+  return guarded<int32_t>(
+      handle, 0, [&] { return set_excluded_paths_impl(handle, paths); });
+}
+
+void frk_opcua_refresh_slow(FrkOpcUaHandle handle) {
+  refresh_slow_impl(handle);
+}
+
+char* frk_opcua_read_values_json(FrkOpcUaHandle handle, const char* paths) {
+  return guarded<char*>(handle, nullptr,
+                        [&] { return read_values_json_impl(handle, paths); });
+}
+
+int32_t frk_opcua_write_bool(FrkOpcUaHandle handle,
+                             const char* browse_path,
+                             int32_t value) {
+  return guarded<int32_t>(
+      handle, 0, [&] { return write_bool_impl(handle, browse_path, value); });
+}
+
+int32_t frk_opcua_write_int64(FrkOpcUaHandle handle,
+                              const char* browse_path,
+                              int64_t value) {
+  return guarded<int32_t>(
+      handle, 0, [&] { return write_int64_impl(handle, browse_path, value); });
+}
+
+int32_t frk_opcua_write_int32(FrkOpcUaHandle handle,
+                              const char* browse_path,
+                              int32_t value) {
+  return guarded<int32_t>(
+      handle, 0, [&] { return write_int32_impl(handle, browse_path, value); });
+}
+
+int32_t frk_opcua_write_uint32(FrkOpcUaHandle handle,
+                               const char* browse_path,
+                               uint32_t value) {
+  return guarded<int32_t>(
+      handle, 0, [&] { return write_uint32_impl(handle, browse_path, value); });
+}
+
+int32_t frk_opcua_write_double(FrkOpcUaHandle handle,
+                               const char* browse_path,
+                               double value) {
+  return guarded<int32_t>(
+      handle, 0, [&] { return write_double_impl(handle, browse_path, value); });
+}
+
+int32_t frk_opcua_write_string(FrkOpcUaHandle handle,
+                               const char* browse_path,
+                               const char* value) {
+  return guarded<int32_t>(
+      handle, 0, [&] { return write_string_impl(handle, browse_path, value); });
 }
 
 }  // extern "C"

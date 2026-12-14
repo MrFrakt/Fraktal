@@ -3,6 +3,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'opcua_session_client.dart';
 import 'sha256.dart';
@@ -748,6 +749,12 @@ final class HttpsWebApiTransport implements WebApiTransport {
   final Duration _timeout;
   final Duration? _keepAlive;
 
+  /// Bounds on what the CPU may send back. A reply beyond them is not a Web
+  /// API reply; reading it would hold memory without limit.
+  static const int maxHeaderLineBytes = 8 * 1024;
+  static const int maxHeaderLines = 64;
+  static const int maxBodyBytes = 16 * 1024 * 1024;
+
   SecureSocket? _socket;
   StreamIterator<List<int>>? _incoming;
   List<int> _buffer = const [];
@@ -848,7 +855,18 @@ final class HttpsWebApiTransport implements WebApiTransport {
     });
   }
 
+  // A header value written into the request: CR, LF or any other control or
+  // non-ASCII byte would end the header and let the value inject its own.
+  static final _headerUnsafe = RegExp(r'[^\x20-\x7e]');
+
   Future<Object?> _exchange(List<int> body, String? token) async {
+    if (_headerUnsafe.hasMatch(_host) || _host.contains(' ')) {
+      throw const OpcUaTransportException('Web API host is not a valid host.');
+    }
+    if (token != null && _headerUnsafe.hasMatch(token)) {
+      throw const OpcUaTransportException(
+          'Web API session token is not a valid header value.');
+    }
     final socket = _socket ?? await _connect();
     final host = _host.contains(':') ? '[$_host]' : _host;
     final authority = _port == 443 ? host : '$host:$_port';
@@ -876,9 +894,13 @@ final class HttpsWebApiTransport implements WebApiTransport {
       final parts = statusLine.split(' ');
       status = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
       final headers = <String, String>{};
+      var headerLines = 0;
       while (true) {
         final line = latin1.decode(await _readLine());
         if (line.isEmpty) break;
+        if (++headerLines > maxHeaderLines) {
+          throw const FormatException('too many reply headers');
+        }
         final colon = line.indexOf(':');
         if (colon > 0) {
           headers[line.substring(0, colon).trim().toLowerCase()] = line.substring(colon + 1).trim();
@@ -892,11 +914,24 @@ final class HttpsWebApiTransport implements WebApiTransport {
           final size = int.parse(sizeLine.split(';').first.trim(), radix: 16);
           if (size < 0) throw const FormatException('negative chunk size');
           if (size == 0) {
-            while ((await _readLine()).isNotEmpty) {} // trailers, then the blank line
+            var trailers = 0;
+            // Trailers, then the blank line.
+            while ((await _readLine()).isNotEmpty) {
+              if (++trailers > maxHeaderLines) {
+                throw const FormatException('too many reply trailers');
+              }
+            }
             break;
           }
+          if (size > maxBodyBytes - out.length) {
+            throw const FormatException('reply body exceeds its bound');
+          }
           out.addAll(await _readExactly(size));
-          await _readLine();
+          // Each chunk ends with an empty line; anything else means the
+          // stream is out of step and the connection cannot be reused.
+          if ((await _readLine()).isNotEmpty) {
+            throw const FormatException('chunk is not terminated');
+          }
         }
         responseBody = out;
       } else {
@@ -904,14 +939,19 @@ final class HttpsWebApiTransport implements WebApiTransport {
         if (length == null || length < 0) {
           throw const FormatException('invalid Content-Length');
         }
+        if (length > maxBodyBytes) {
+          throw const FormatException('reply body exceeds its bound');
+        }
         responseBody = await _readExactly(length);
       }
     } on TimeoutException {
       _drop(); // the connection's state is unknown: never reuse it
       throw const OpcUaTransportException('Web API request timed out (reply).');
-    } on IOException catch (error) {
-      _drop();
-      throw OpcUaTransportException('Web API connection lost while reading reply.', error);
+    } on IOException {
+      // A dead keep-alive socket fails here as often as on send: report it as
+      // a lost connection so a read-only request is retried once on a fresh
+      // socket (H35). _postWithRetry drops the socket.
+      throw const _ConnectionLost();
     } on FormatException catch (error) {
       _drop();
       throw OpcUaTransportException('Web API reply is not valid HTTP', error);
@@ -958,7 +998,12 @@ final class HttpsWebApiTransport implements WebApiTransport {
         timedOut = true;
         throw TimeoutException('Web API TLS timed out', _timeout);
       });
-      socket.setOption(SocketOption.tcpNoDelay, true);
+      try {
+        socket.setOption(SocketOption.tcpNoDelay, true);
+      } on Object {
+        socket.destroy();
+        rethrow;
+      }
       _socket = socket;
       _incoming = StreamIterator(socket);
       _buffer = const [];
@@ -985,12 +1030,19 @@ final class HttpsWebApiTransport implements WebApiTransport {
 
   Future<List<int>> _readLine() async {
     while (true) {
-      for (var i = _offset; i + 1 < _buffer.length; i++) {
+      // The bound applies to the line, not only to what is still unscanned:
+      // a long line arriving in one read must not pass because its CR LF
+      // came with it.
+      final end = math.min(_buffer.length, _offset + maxHeaderLineBytes + 2);
+      for (var i = _offset; i + 1 < end; i++) {
         if (_buffer[i] == 13 && _buffer[i + 1] == 10) {
           final line = _buffer.sublist(_offset, i);
           _offset = i + 2;
           return line;
         }
+      }
+      if (_buffer.length - _offset > maxHeaderLineBytes) {
+        throw const FormatException('reply line exceeds its bound');
       }
       if (!await _fill()) throw const _ConnectionLost();
     }

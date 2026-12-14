@@ -816,8 +816,14 @@ class CfgField {
       case CfgType.time:
         final parsed = double.tryParse(text);
         if (parsed == null || !parsed.isFinite) return false;
-        if (minimum != null && parsed < minimum!) return false;
-        if (maximum != null && parsed > maximum!) return false;
+        // A NaN bound compares false both ways and would admit anything, so
+        // it admits nothing; an infinite bound still compares correctly (L11).
+        if (minimum != null && (minimum!.isNaN || parsed < minimum!)) {
+          return false;
+        }
+        if (maximum != null && (maximum!.isNaN || parsed > maximum!)) {
+          return false;
+        }
         return true;
     }
   }

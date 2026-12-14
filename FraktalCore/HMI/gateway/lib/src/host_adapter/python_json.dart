@@ -176,8 +176,12 @@ final class _StrictJson {
         case 't':
           out.write('\t');
         case 'u':
+          // Exactly four hex digits: int.parse also takes a sign, and a
+          // negative code unit threw RangeError past every handler (M42).
           if (i + 4 > s.length) throw const FormatException('escape');
-          out.writeCharCode(int.parse(s.substring(i, i + 4), radix: 16));
+          final hex = s.substring(i, i + 4);
+          if (!_hex4.hasMatch(hex)) throw const FormatException('escape');
+          out.writeCharCode(int.parse(hex, radix: 16));
           i += 4;
         default:
           throw const FormatException('escape');
@@ -192,8 +196,14 @@ final class _StrictJson {
     i = match.end;
     final text = match.group(0)!;
     // A fraction or exponent is a float in Python: never an integer field.
-    return match.group(1) != null || match.group(2) != null
-        ? double.parse(text)
-        : int.parse(text);
+    if (match.group(1) != null || match.group(2) != null) {
+      // 1e400 parses to infinity, which no document may carry (M42).
+      final value = double.parse(text);
+      if (!value.isFinite) throw const FormatException('value');
+      return value;
+    }
+    return int.parse(text);
   }
+
+  static final _hex4 = RegExp(r'^[0-9A-Fa-f]{4}$');
 }

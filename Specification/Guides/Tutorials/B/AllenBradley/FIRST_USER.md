@@ -8,7 +8,9 @@ The starter has three PIN tags: FRK_Cell_OperatorPin, FRK_Cell_TechnicianPin and
 
 Every action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
-## Watch the user table
+**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
+
+## Register an admin and command the Pusher
 
 <a id="ab-first-user-001"></a>
 
@@ -17,10 +19,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** With Studio online to your controller, add FRK_Cell_AdminPin, FRK_Cell_AccessCommission.Result and FRK_Cell_AccessUsers.Count to the Quick Watch.
 
 **Expect:** FRK_Cell_AdminPin is empty, Result is 0 and Count is 0: the starter ships with no PLC users.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Register an admin
 
 <a id="ab-first-user-002"></a>
 
@@ -38,8 +36,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** The String Browser shows the PIN you typed. It travels no further than this controller.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-first-user-003"></a>
 
 ### 3. Read the result
@@ -47,10 +43,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Click OK, then click another row.
 
 **Expect:** FRK_Cell_AdminPin is empty again: the PLC copied the PIN and cleared the tag in the same scan. Result is 1 and Count is 1: user admin is registered at level Admin. The PLC keeps only a salted hash.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Log in from the HMI
 
 <a id="ab-first-user-004"></a>
 
@@ -60,8 +52,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** Cell is in MANUAL. Login is at the top right.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-first-user-005"></a>
 
 ### 5. Open the Login dialog
@@ -69,8 +59,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Click Login.
 
 **Expect:** The Login dialog asks for a user and a PIN.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-first-user-006"></a>
 
@@ -94,8 +82,6 @@ the PIN you registered
 
 **Expect:** The PIN is masked.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-first-user-007"></a>
 
 ### 7. Log in
@@ -103,10 +89,6 @@ the PIN you registered
 **Do:** Click Login.
 
 **Expect:** The dialog closes and the top bar shows admin (admin). The PLC checked the PIN against its hash.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Command the Pusher
 
 <a id="ab-first-user-008"></a>
 
@@ -116,8 +98,6 @@ the PIN you registered
 
 **Expect:** Overview now shows Manual commands with Push and Retract. Without a login the card is not shown.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-first-user-009"></a>
 
 ### 9. Push
@@ -125,8 +105,6 @@ the PIN you registered
 **Do:** Click Push.
 
 **Expect:** The HMI reports Manual command accepted and logged. The cylinder extends, waits the Dwell (250 ms) and retracts; Pusher is READY again about a second later.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-first-user-010"></a>
 
@@ -136,10 +114,6 @@ the PIN you registered
 
 **Expect:** Manual command accepted and logged again. The cylinder is already retracted, so Pusher completes at once.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Log out
-
 <a id="ab-first-user-011"></a>
 
 ### 11. Log out
@@ -147,5 +121,3 @@ the PIN you registered
 **Do:** Click admin (admin) at the top right.
 
 **Expect:** The session ends at once. Login is back and Pusher shows only its description: Manual commands need a logged-in Operator or above.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).

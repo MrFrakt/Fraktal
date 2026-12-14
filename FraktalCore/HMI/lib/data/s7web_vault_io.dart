@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:fraktal_opcua_client/user_seal.dart';
 
 import '../content/hmi_data_dir_io.dart';
+import '../content/atomic_file_io.dart';
 import 's7web_vault_base.dart';
 import 's7web_vault_libsecret.dart';
 
@@ -74,13 +75,30 @@ class DpapiS7WebVault implements S7WebVault {
 
   @override
   Future<Map<String, S7WebLogin>?> load() async {
+    // The newest generation first; the previous one survives an update that
+    // was interrupted between the two renames of the atomic write.
+    for (final generation in [file, atomicBackupFile(file)]) {
+      final logins = _readLogins(generation);
+      if (logins != null) return _unseal(logins);
+    }
+    return <String, S7WebLogin>{};
+  }
+
+  static Map<Object?, Object?>? _readLogins(File generation) {
+    try {
+      if (!generation.existsSync()) return null;
+      final document = jsonDecode(generation.readAsStringSync());
+      if (document is! Map || document['version'] != _version) return null;
+      final logins = document['logins'];
+      return logins is Map ? logins : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  Map<String, S7WebLogin> _unseal(Map<Object?, Object?> logins) {
     final result = <String, S7WebLogin>{};
     try {
-      if (!file.existsSync()) return result;
-      final document = jsonDecode(file.readAsStringSync());
-      if (document is! Map || document['version'] != _version) return result;
-      final logins = document['logins'];
-      if (logins is! Map) return result;
       for (final entry in logins.entries) {
         final key = entry.key;
         final sealed = entry.value;
@@ -94,8 +112,9 @@ class DpapiS7WebVault implements S7WebVault {
               login['password'] is String) {
             result[key] = (user: login['user'], password: login['password']);
           }
-        } on FormatException {
-          // Continue loading other targets when one entry is corrupt.
+        } on Object {
+          // Continue loading other targets when one entry is corrupt or has
+          // malformed UTF-8, rather than abandoning every valid login.
         }
       }
     } on Object {
@@ -115,15 +134,26 @@ class DpapiS7WebVault implements S7WebVault {
       sealed[entry.key] = base64Encode(blob);
     }
     if (sealed.isEmpty) {
-      if (file.existsSync()) file.deleteSync();
+      // Forgetting the last login forgets every generation of it.
+      for (final generation in [file, atomicBackupFile(file)]) {
+        if (generation.existsSync()) generation.deleteSync();
+      }
       return;
     }
-    file.parent.createSync(recursive: true);
-    final temp = File('${file.path}.tmp');
-    temp.writeAsStringSync(
-        jsonEncode({'version': _version, 'logins': sealed}),
-        flush: true);
-    temp.renameSync(file.path);
+    writeFileAtomicallySync(
+        file, jsonEncode({'version': _version, 'logins': sealed}));
+    // The previous generation may hold a login the operator just forgot; it
+    // is only needed while the replacement is in flight.
+    // The new generation is already committed, so a failure here must not
+    // be reported as a failed save (the store would roll back memory that
+    // now matches the disk).
+    final backup = atomicBackupFile(file);
+    try {
+      if (backup.existsSync()) backup.deleteSync();
+    } on Object catch (error) {
+      debugPrint('[Fraktal/Connection] stage=s7web-vault-backup-kept '
+          'detail=$error');
+    }
   }
 }
 

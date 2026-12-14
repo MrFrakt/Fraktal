@@ -520,4 +520,122 @@ void main() {
     expect(master.channels.single.address, 'EL1809 Ch5');
     expect(master.children.single.name, 'EL1809');
   });
+
+  test('zero-based catalog arrays retain every command without an index shift',
+      () {
+    const base = 'PLC1/MAIN/ZeroBased';
+    final unit = OpcUaSnapshotMapper()
+        .map({
+          'values': {
+            '$base/Status/Name': 'ZeroBased',
+            '$base/Status/ModuleType': ModuleType.unit.index,
+            '$base/CatalogCount': 2,
+            '$base/Catalog/Catalog[0]/Value': 10,
+            '$base/Catalog/Catalog[0]/Label': 'std.cmd.open',
+            '$base/Catalog/Catalog[1]/Value': 11,
+            '$base/Catalog/Catalog[1]/Label': 'std.cmd.close',
+          },
+        })
+        .forest
+        .single;
+    expect(unit.commands.map((command) => command.value), [10, 11]);
+    expect(unit.commands.map((command) => command.label),
+        ['std.cmd.open', 'std.cmd.close']);
+  });
+
+  test('non-finite values, statuses, durations and timestamps never throw', () {
+    const base = 'PLC1/MAIN/NonFinite';
+    final unit = OpcUaSnapshotMapper()
+        .map({
+          'values': {
+            '$base/Status/Name': 'NonFinite',
+            '$base/Status/ModuleType': ModuleType.unit.index,
+            '$base/Status/State': double.nan,
+            '$base/Status/Diagnostic/Since': double.infinity,
+            '$base/Profiler/LastCycleTime': double.nan,
+            '$base/Profiler/MinCycleTime': double.infinity,
+            '$base/SystemHealth/Present': true,
+            '$base/SystemHealth/TaskCycleUs': double.infinity,
+            '$base/SystemHealth/CpuLoadPct': double.nan,
+            '$base/OutImm/Pressure': double.nan,
+            '$base/OutImm/OtherPressure': double.infinity,
+          },
+          'dataValues': {
+            '$base/OutImm/Pressure': {
+              'status': double.nan,
+              'value': double.nan,
+              'sourceTimestampUs': 'not-a-number',
+            },
+            '$base/OutImm/OtherPressure': {
+              'status': double.infinity,
+              'value': double.infinity,
+              'sourceTimestampUs': '999999999999999999999999999999',
+            },
+          },
+        })
+        .forest
+        .single;
+    expect(unit.lastCycleTime, Duration.zero);
+    expect(unit.systemHealth?.taskCycleUs, 0);
+    expect(unit.systemHealth?.cpuLoadPct, 0);
+    expect(unit.tagAt('OutImm/Pressure')?.quality, PublishedTagQuality.bad);
+    expect(unit.tagAt('OutImm/Pressure')?.sourceTimestamp, isNull);
+    expect(unit.tagAt('OutImm/OtherPressure')?.sourceTimestamp, isNull);
+  });
+
+  test('corrupt huge dynamic counts remain bounded by the actual sample', () {
+    const base = 'PLC1/MAIN/CorruptCounts';
+    final unit = OpcUaSnapshotMapper()
+        .map({
+          'values': {
+            '$base/Status/Name': 'CorruptCounts',
+            '$base/Status/ModuleType': ModuleType.unit.index,
+            '$base/CatalogCount': 0x7fffffff,
+            '$base/AvailableModelCount': 0x7fffffff,
+            '$base/StateFlagCount': 0x7fffffff,
+            '$base/SequenceStepCount': 0x7fffffff,
+            '$base/SequenceAnnotationCount': 0x7fffffff,
+            '$base/AlarmLog/MetaCount': 0x7fffffff,
+            '$base/Profiler/LastCycle/CycleNo': 1,
+            '$base/Profiler/LastCycle/NSteps': 0x7fffffff,
+            '$base/Profiler/StepStatsCount': 0x7fffffff,
+            '$base/Profiler/CommandTimingCount': 0x7fffffff,
+            '$base/Safety/DeviceCount': 0x7fffffff,
+          },
+        })
+        .forest
+        .single;
+    expect(unit.commands, isEmpty);
+    expect(unit.availableModels, isEmpty);
+    expect(unit.sequenceSteps, isEmpty);
+    expect(unit.cycle?.steps, isEmpty);
+  });
+
+  test('live Boolean configuration overlays use canonical IEC text', () {
+    const field = CfgField(
+      'ParCfg/Enabled',
+      CfgKind.parCfg,
+      CfgType.boolean,
+      'FALSE',
+      writeKey: 'enabled',
+      writeRevision: 1,
+      writable: true,
+    );
+    for (final measured in [true, false]) {
+      final config = OpcUaSnapshotMapper()
+          .map({
+            'values': {
+              'PLC1/Unit/Status/Name': 'Unit',
+              'PLC1/Unit/Status/ModuleType': ModuleType.unit.index,
+              'PLC1/Unit/ParCfg/Enabled': measured,
+            },
+          }, configByModulePath: {
+            'Unit': [field]
+          })
+          .forest
+          .single
+          .config;
+      expect(config.single.value, measured ? 'TRUE' : 'FALSE');
+    }
+  });
 }

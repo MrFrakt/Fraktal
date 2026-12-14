@@ -400,6 +400,7 @@ class _GanttPainter extends CustomPainter {
     // Keep the first and last labels inside the track instead of clipping them.
     final dx = _fit(centerX - tp.width / 2, 0, math.max(0, maxW - tp.width));
     tp.paint(canvas, Offset(dx, top));
+    tp.dispose(); // M12
   }
 
   /// `num.clamp` widens to `num`; these are all canvas coordinates.

@@ -3,8 +3,10 @@ library;
 import 'dart:convert';
 import 'dart:io';
 import '../diagnostics/hmi_log.dart';
+import 'atomic_file_io.dart';
 import 'content_store_base.dart';
 import 'hmi_data_dir_io.dart';
+import 'write_queue.dart';
 
 ContentStore createContentStore() => _FileContentStore(
     primary: hmiDataFile('module_content.v5.json'),
@@ -23,7 +25,7 @@ class _FileContentStore implements ContentStore {
   final File _file;
   final File? _legacyFile;
 
-  File get _backup => File('${_file.path}.bak');
+  File get _backup => atomicBackupFile(_file);
 
   Future<Map<String, Object?>> _read(File file) async {
     if (!await file.exists()) return {};
@@ -49,37 +51,16 @@ class _FileContentStore implements ContentStore {
     return {};
   }
 
-  Future<void> _saving = Future<void>.value();
+  final WriteQueue _saving = WriteQueue();
 
   @override
   Future<void> save(Map<String, Object?> value) {
-    final next = _saving.then((_) => _save(value));
-    _saving = next.then((_) {}, onError: (Object _, StackTrace __) {});
-    return next;
+    return _saving.run(() => _save(value));
   }
 
-  Future<void> _save(Map<String, Object?> value) async {
-    await _file.parent.create(recursive: true);
-    final temp = File(
-        '${_file.path}.${pid}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+  Future<void> _save(Map<String, Object?> value) {
     final text = hmiTimedSync('content: encode', () => jsonEncode(value));
-    await hmiTimed('content: write ${text.length ~/ 1024} KiB',
-        () => temp.writeAsString(text, flush: true));
-    var movedPrimary = false;
-    try {
-      if (await _file.exists()) {
-        if (await _backup.exists()) await _backup.delete();
-        await _file.rename(_backup.path);
-        movedPrimary = true;
-      }
-      await temp.rename(_file.path);
-    } on Object {
-      if (movedPrimary && !await _file.exists() && await _backup.exists()) {
-        await _backup.rename(_file.path);
-      }
-      rethrow;
-    } finally {
-      if (await temp.exists()) await temp.delete();
-    }
+    return hmiTimed('content: write ${text.length ~/ 1024} KiB',
+        () => writeFileAtomically(_file, text));
   }
 }

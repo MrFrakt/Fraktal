@@ -10,9 +10,146 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  // 'fraktal/panel' (lib/data/panel_platform_io.dart): quit, fullscreen and
+  // the idle inhibitor of an unattended panel (H46).
+  FlMethodChannel* panel_channel;
+  GtkWindow* window;
+  gboolean fullscreen;
+  guint inhibit_cookie;
+  // A setFullscreen answered once the window manager applied it, or when
+  // the wait times out with whatever state the window then has.
+  FlMethodCall* pending_fullscreen;
+  guint pending_timeout;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+// Answers a waiting setFullscreen. Only while the engine is alive: after the
+// window (and with it the FlView and its engine) is destroyed there is no one
+// to answer, so the call is just released.
+static void panel_answer_fullscreen(MyApplication* self) {
+  if (self->pending_timeout != 0) {
+    g_source_remove(self->pending_timeout);
+    self->pending_timeout = 0;
+  }
+  if (self->pending_fullscreen == nullptr) return;
+  if (self->window == nullptr) {
+    g_clear_object(&self->pending_fullscreen);
+    return;
+  }
+  g_autoptr(FlValue) reached = fl_value_new_bool(self->fullscreen);
+  g_autoptr(FlMethodResponse) response =
+      FL_METHOD_RESPONSE(fl_method_success_response_new(reached));
+  fl_method_call_respond(self->pending_fullscreen, response, nullptr);
+  g_clear_object(&self->pending_fullscreen);
+}
+
+static gboolean panel_fullscreen_timeout(gpointer data) {
+  MyApplication* self = MY_APPLICATION(data);
+  self->pending_timeout = 0;
+  panel_answer_fullscreen(self);
+  return G_SOURCE_REMOVE;
+}
+
+static gboolean panel_window_state_cb(GtkWidget* widget,
+                                      GdkEventWindowState* event,
+                                      gpointer data) {
+  MyApplication* self = MY_APPLICATION(data);
+  if (event->changed_mask & GDK_WINDOW_STATE_FULLSCREEN) {
+    self->fullscreen =
+        (event->new_window_state & GDK_WINDOW_STATE_FULLSCREEN) != 0;
+    panel_answer_fullscreen(self);
+  }
+  return FALSE;
+}
+
+// The window is going away, and the FlView and engine with it: answer what
+// is still waiting while the channel can deliver it, release the inhibitor,
+// and forget every pointer into the window so nothing later touches it.
+static void panel_window_destroy_cb(GtkWidget* widget, gpointer data) {
+  MyApplication* self = MY_APPLICATION(data);
+  panel_answer_fullscreen(self);
+  if (self->inhibit_cookie != 0) {
+    gtk_application_uninhibit(GTK_APPLICATION(self), self->inhibit_cookie);
+    self->inhibit_cookie = 0;
+  }
+  if (self->panel_channel != nullptr) {
+    fl_method_channel_set_method_call_handler(self->panel_channel, nullptr,
+                                              nullptr, nullptr);
+  }
+  g_clear_object(&self->panel_channel);
+  self->window = nullptr;
+}
+
+static void panel_set_keep_awake(MyApplication* self, gboolean enable) {
+  if (enable && self->inhibit_cookie == 0 && self->window != nullptr) {
+    self->inhibit_cookie = gtk_application_inhibit(
+        GTK_APPLICATION(self), self->window,
+        static_cast<GtkApplicationInhibitFlags>(GTK_APPLICATION_INHIBIT_IDLE |
+                                                GTK_APPLICATION_INHIBIT_SUSPEND),
+        "Fraktal operator panel");
+  } else if (!enable && self->inhibit_cookie != 0) {
+    gtk_application_uninhibit(GTK_APPLICATION(self), self->inhibit_cookie);
+    self->inhibit_cookie = 0;
+  }
+}
+
+static gboolean panel_bool_arg(FlMethodCall* call) {
+  FlValue* args = fl_method_call_get_args(call);
+  if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP)
+    return FALSE;
+  FlValue* value = fl_value_lookup_string(args, "value");
+  return value != nullptr && fl_value_get_type(value) == FL_VALUE_TYPE_BOOL &&
+         fl_value_get_bool(value);
+}
+
+static void panel_method_call_cb(FlMethodChannel* channel,
+                                 FlMethodCall* call,
+                                 gpointer data) {
+  MyApplication* self = MY_APPLICATION(data);
+  const gchar* method = fl_method_call_get_name(call);
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(method, "closeApp") == 0) {
+    // An orderly GTK quit: the engine and the Dart isolates shut down, so
+    // native sessions are closed instead of cut off by exit(0).
+    panel_set_keep_awake(self, FALSE);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    fl_method_call_respond(call, response, nullptr);
+    g_application_quit(G_APPLICATION(self));
+    return;
+  } else if (g_strcmp0(method, "isFullscreen") == 0) {
+    g_autoptr(FlValue) state = fl_value_new_bool(self->fullscreen);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(state));
+  } else if (g_strcmp0(method, "setFullscreen") == 0) {
+    const gboolean wanted = panel_bool_arg(call);
+    // Already there only when nothing is in flight: a true-then-false
+    // toggle sends the false while the true is still pending, and the
+    // window must still be asked to leave fullscreen.
+    if (self->window == nullptr ||
+        (self->pending_fullscreen == nullptr && wanted == self->fullscreen)) {
+      g_autoptr(FlValue) state = fl_value_new_bool(self->fullscreen);
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(state));
+    } else {
+      // A newer request supersedes one still waiting.
+      panel_answer_fullscreen(self);
+      self->pending_fullscreen = FL_METHOD_CALL(g_object_ref(call));
+      self->pending_timeout =
+          g_timeout_add(1000, panel_fullscreen_timeout, self);
+      if (wanted) {
+        gtk_window_fullscreen(self->window);
+      } else {
+        gtk_window_unfullscreen(self->window);
+      }
+      return;
+    }
+  } else if (g_strcmp0(method, "setKeepAwake") == 0) {
+    panel_set_keep_awake(self, panel_bool_arg(call));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(call, response, nullptr);
+}
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
@@ -86,6 +223,20 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  self->window = window;
+  g_signal_connect(window, "window-state-event",
+                   G_CALLBACK(panel_window_state_cb), self);
+  // Connected before the view's own teardown runs: GtkWidget::destroy runs
+  // user handlers before the class handler destroys the children.
+  g_signal_connect(window, "destroy", G_CALLBACK(panel_window_destroy_cb),
+                   self);
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->panel_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "fraktal/panel", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->panel_channel, panel_method_call_cb, self, nullptr);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -121,9 +272,11 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application shutdown.
+  MyApplication* self = MY_APPLICATION(application);
+  // Release the idle inhibitor and answer a fullscreen request still
+  // waiting, before the engine the channel belongs to goes away.
+  panel_set_keep_awake(self, FALSE);
+  panel_answer_fullscreen(self);
 
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
@@ -131,7 +284,14 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  // A timeout still armed holds a raw pointer to this object.
+  if (self->pending_timeout != 0) {
+    g_source_remove(self->pending_timeout);
+    self->pending_timeout = 0;
+  }
+  g_clear_object(&self->pending_fullscreen);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->panel_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

@@ -33,8 +33,34 @@ $instanceRoot = Get-FraktalInstanceRoot
 $programsRoot = Join-Path ([Environment]::GetFolderPath('Programs')) 'Fraktal Gateway'
 $startupRoot = [Environment]::GetFolderPath('Startup')
 
+# An install that fails after it has stopped the tray must not leave the
+# gateways down until someone notices: start the tray again on the way out,
+# with whatever configuration is then on disk. Only a tray that was running
+# is restarted, so a failed first install starts nothing. A trap covers the
+# whole script without moving the steps below into one try block.
+$script:restartTrayOnFailure = $false
+trap {
+  if ($script:restartTrayOnFailure) {
+    $script:restartTrayOnFailure = $false
+    $trayToRestart = Join-Path $installRoot 'fraktal_gateway_tray.exe'
+    if (Test-Path -LiteralPath $trayToRestart) {
+      Write-Output 'step: install failed; restarting the tray that was running'
+      # A half-copied or locked tray must not replace the install's own
+      # error: warn, and let `break` rethrow the original failure.
+      try {
+        Start-Process -FilePath $trayToRestart -WorkingDirectory $installRoot
+      } catch {
+        Write-Warning "Could not restart the tray: $($_.Exception.Message)"
+      }
+    }
+  }
+  break
+}
+
 Write-Output 'step: stopping any running gateway/tray'
 $existingTray = Join-Path $installRoot 'fraktal_gateway_tray.exe'
+$script:restartTrayOnFailure =
+  $null -ne (Get-Process -Name 'fraktal_gateway_tray' -ErrorAction SilentlyContinue)
 if (Test-Path -LiteralPath $existingTray) {
   Start-Process -FilePath $existingTray -ArgumentList '--stop' -Wait -WindowStyle Hidden
   Start-Sleep -Milliseconds 500
@@ -47,6 +73,11 @@ Get-Process -Name 'fraktal_gateway' -ErrorAction SilentlyContinue |
   Where-Object { $_.Path -like "$installRoot*" } |
   Stop-Process -Force -ErrorAction SilentlyContinue
 Get-Process -Name 'caddy' -ErrorAction SilentlyContinue |
+  Where-Object { $_.Path -like "$installRoot*" } |
+  Stop-Process -Force -ErrorAction SilentlyContinue
+# The host adapter is started by the tray as well and locks its executable,
+# so an upgrade that skipped it failed to replace the file (M46).
+Get-Process -Name 'fraktal_host_adapter' -ErrorAction SilentlyContinue |
   Where-Object { $_.Path -like "$installRoot*" } |
   Stop-Process -Force -ErrorAction SilentlyContinue
 
@@ -346,6 +377,24 @@ if ($EnableRemoteAccess) {
   }
 }
 
+# The operator chose the instance set (wizard or -InstancesFile) without
+# remote access: take remote access down rather than leave the previous
+# proxy and browser origins serving (M46). A plain upgrade with no
+# arguments keeps whatever is installed. The proxy configuration is
+# retired, not deleted, so the site account survives a later re-enable.
+if ($authoritative -and -not $EnableRemoteAccess) {
+  $proxyConfig = Join-Path $dataRoot 'proxy\Caddyfile'
+  if (Test-Path -LiteralPath $proxyConfig) {
+    Move-Item -LiteralPath $proxyConfig -Destination "$proxyConfig.disabled" -Force
+    Write-Output 'Secure remote access disabled: the HTTPS proxy configuration was retired.'
+    Write-Output 'The local-subnet firewall rule FraktalHmiHttpsProxy, if any, is left for an administrator to remove.'
+  }
+  foreach ($instance in $instances) {
+    Remove-FraktalArgument -Path (Get-FraktalInstanceConfigPath $instance.Name) `
+      -Option '--allow-origin'
+  }
+}
+
 Write-Output 'step: shortcuts and uninstall entry'
 $shell = New-Object -ComObject WScript.Shell
 function Set-Shortcut(
@@ -401,6 +450,15 @@ if ($EnableRemoteAccess) {
     -Target "$env:SystemRoot\explorer.exe" `
     -WorkingDirectory $proxyRoot `
     -Arguments ('/select,"' + (Join-Path $proxyRoot 'FraktalGatewayRootCA.crt') + '"')
+} else {
+  # Remote access turned off: its shortcuts would open a proxy that no
+  # longer runs.
+  foreach ($name in 'Edit HTTPS Proxy Configuration.lnk', 'Exported Gateway Root CA.lnk') {
+    $shortcut = Join-Path $programsRoot $name
+    if (Test-Path -LiteralPath $shortcut) {
+      Remove-Item -LiteralPath $shortcut -Force
+    }
+  }
 }
 
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FraktalGateway'
@@ -426,6 +484,7 @@ Set-ItemProperty -Path $uninstallKey -Name UninstallString -Value $uninstallComm
 # detach here instead (e.g. `cmd /c start`) does NOT help — job membership is
 # inherited and cannot be shed without CREATE_BREAKAWAY_FROM_JOB.
 Write-Output 'step: starting tray'
+$script:restartTrayOnFailure = $false
 Start-Process -FilePath $trayExe -WorkingDirectory $installRoot
 
 # Only pop Notepad for a direct/standalone run of a single-instance install.

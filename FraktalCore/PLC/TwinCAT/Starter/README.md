@@ -8,7 +8,7 @@ Cell                         FB_CellUnit : FB_UnitBase
    └─ Cylinder               FB_CylinderCM (Fraktal_Modules)
 ```
 
-The native application is `Starter.slnx`. Its integration gate is the separate `StarterTests.slnx`. The test project links the shipping Cell sources; it carries no duplicate application implementation. Open these solutions separately.
+The native application is `Starter.slnx`, with a legacy `Starter.sln` wrapper for the TwinCAT XAE Shell. Its integration gate is the separate `StarterTests.slnx`. The test project links the shipping Cell sources; it carries no duplicate application implementation. Open these solutions separately.
 
 The initial profile is TwinCAT XAE/XAR **3.1.4026.24, x64**, with one **10 ms** cyclic task. The 0.2.3 project pins Core 0.28.0.0 and Modules 0.18.5.0 in `Fraktal_Starter/Fraktal_Starter.plcproj`. Source lint also checks the 4024 compatibility profile; native 4024 qualification is separate.
 
@@ -16,22 +16,23 @@ The initial profile is TwinCAT XAE/XAR **3.1.4026.24, x64**, with one **10 ms** 
 
 1. Install TwinCAT XAE/XAR at the profile above. The [XAE workflow](../../../../Specification/Guides/TWINCAT_XAE_WORKFLOW.md) covers library installation and build mechanics.
 2. Install the release's `Fraktal_Core.library`, then `Fraktal_Modules.library`, using XAE's Library Repository. If building from source, use the [library installation procedure](../../../../Specification/Guides/TWINCAT_XAE_WORKFLOW.md) in the same order.
-3. Identify an isolated simulator with no linked physical I/O. Record its runtime identity, ADS port and boot policy before downloading anything. Keep simulation and physical commissioning as separate checkpoints.
-4. Have the generic Windows HMI ready; its platforms and build are described in the [HMI README](../../../HMI/README.md#platforms).
+3. Show step comments in SFC charts, so `FB_SFC_CellAuto` reads N000 *Initialize*, N100 *Push*, N999 *Cycle Complete*: **Tools → Options → TwinCAT → PLC Environment → SFC editor**, **View** tab, **Property Visibility**: under **Step → Common → Comment**, tick **Value**. XAE stores this per user; see the [XAE workflow §2.1](../../../../Specification/Guides/TWINCAT_XAE_WORKFLOW.md#21-editor-setting-step-comments-in-sfc-charts).
+4. Identify an isolated simulator with no linked physical I/O. Record its runtime identity, ADS port and boot policy before downloading anything. Keep simulation and physical commissioning as separate checkpoints.
+5. Have the generic Windows HMI ready; its platforms and build are described in the [HMI README](../../../HMI/README.md#platforms).
 
 The [first-project guide](../../../../Specification/Guides/FIRST_PROJECT_GUIDE.md) lists the checks a project records.
 
 ## Open and build the starter
 
 1. Copy this `Starter` folder (`FraktalCore/PLC/TwinCAT/Starter` in the Fraktal repository) into your machine project's repository. Copy the source files only: leave out `.vs`, `_Boot`, `_CompileInfo` and `_Libraries`, which XAE generates in a built copy. Keep `Fraktal_Starter` and the `StarterTests.*` files side by side, because the test project links the application sources by relative path.
-2. Open `Starter.slnx` in XAE. The native PLC project is `Fraktal_Starter/Fraktal_Starter.plcproj`.
+2. Open `Starter.slnx` in Visual Studio with the TwinCAT integration, or `Starter.sln` in the TwinCAT XAE Shell, which cannot read `.slnx`. Both wrap the same `Starter.tsproj`. The native PLC project is `Fraktal_Starter/Fraktal_Starter.plcproj`.
 3. Under **Fraktal_Starter Project**, open **References**. In the Library Manager, the **Effective Version** column must show the pinned versions: Fraktal_Core 0.28.0.0 and Fraktal_Modules 0.18.5.0. If you install a library while the solution is open, close and reopen the solution so the references resolve again.
 4. Inspect where the module tree is built. `MAIN` declares `Cell` and calls `Cell.Setup`. `FB_CellUnit.Setup` sets up and registers `Pusher`, and `FB_PusherEM.Setup` sets up and registers `Cylinder`. Add a new module the same way, at the level that owns it.
 5. On the toolbar, select **Debug** and **TwinCAT OS (x64)**; the solution can open on Release. Right-click **Fraktal_Starter Project** (the PLC project node, not the solution) and choose **Check all objects**. Then choose **Build › Build Solution**. The Error List must show 0 errors and 0 warnings. In **Output**, set **Show output from** to **Build**: the result line must report 0 failed.
 
 Opening or building the solution in XAE rewrites `Starter.tsproj` and drops `BootProjectAutostart="false"`, because false is XAE's default. Autostart stays off. If you commit the explicit setting, restore it before committing your first checkpoint.
 
-Illustrated (draft): steps 1–54 of the [starter chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/STARTER.md#tc3-starter-001) open the solution, select the platform, check the libraries, walk through the source and build it.
+Illustrated (draft): steps 1–59 of the [starter chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/STARTER.md#tc3-starter-001) open the solution, select the platform, check the libraries, walk through the source and build it.
 
 ## Run it on a simulated target
 
@@ -39,16 +40,16 @@ Illustrated (draft): steps 1–54 of the [starter chapter](../../../../Specifica
 2. Check that boot-project autostart is disabled. No fieldbus devices or physical links are included.
 3. Activate the configuration and start the PLC application on that identified runtime. Recheck autostart after activation.
 
-Compiler success and runtime execution are separate checks. Illustrated (draft): steps 55–66 of the [starter chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/STARTER.md#tc3-starter-035).
+Compiler success and runtime execution are separate checks. Illustrated (draft): steps 60–71 of the [starter chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/STARTER.md#tc3-starter-035).
 
 ## Connect the generic HMI
 
 1. Connect the generic Windows HMI to `ads://<target-AmsNetId>:851`. Confirm the actual target's six-component AMS Net ID; IP reachability alone does not identify an ADS runtime.
-2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, SN-0001, `starter-tc3-v0.2.2`.
+2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, SN-0001, `starter-tc3-v0.2.3`.
 3. Confirm MANUAL, READY, a retracted cylinder and the simulation notice before issuing a command.
 4. Provision a user before you operate. In XAE's online view, write a PIN to `GVL_StarterCommissioning.OperatorPin`. Use `TechnicianPin` or `AdminPin` for the other levels. In the same scan, `MAIN` registers user `operator` (or `tech`, or `admin`), stores only a salted hash of the PIN, and clears the variable. The user table is retained across restarts. Log in on the HMI with that user and PIN. Until a user logs in, the HMI only displays: a module's operations and diagnostics need OPERATOR.
 
-TF6100 OPC UA is an additional commissioning path, described in the [first-project guide](../../../../Specification/Guides/FIRST_PROJECT_GUIDE.md). It is not required for the Windows ADS checkpoint. Illustrated (draft): steps 1–7 of the [shared HMI chapter](../../../../Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md#hmi-starter-001).
+TF6100 OPC UA is an additional commissioning path, described in the [first-project guide](../../../../Specification/Guides/FIRST_PROJECT_GUIDE.md). It is not required for the Windows ADS checkpoint. Illustrated (draft): steps 1–9 of the [shared HMI chapter](../../../../Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md#hmi-starter-001).
 
 ## Operate the example
 
@@ -67,7 +68,7 @@ TF6100 OPC UA is an additional commissioning path, described in the [first-proje
 
 For the fault/recovery checkpoint, set `MAIN.SimFeedbackBlocked` to TRUE in XAE's online view **during an extending AUTO stroke**. It is an engineering injection outside the published module tree. Both simulated end-position feedbacks are withheld; travel timeout names `Cell.Pusher.Cylinder`, Pusher and Cell adopt that first-out, and the awaited PUSH chart row is marked. Clear the flag, reset once, run HOME, then AUTO. Reset releases the command latches and keeps the position condition authoritative.
 
-Illustrated (draft): steps 8–36 of the [shared HMI chapter](../../../../Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md#hmi-starter-008) show the manual commands, HOME, AUTO, graceful Stop, the simulated feedback fault and one-reset recovery.
+Illustrated (draft): steps 10–54 of the [shared HMI chapter](../../../../Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md#hmi-starter-004c) register and log in an operator, then show the manual commands, HOME, AUTO, graceful Stop, the simulated feedback fault and one-reset recovery.
 
 ## Start your own station
 

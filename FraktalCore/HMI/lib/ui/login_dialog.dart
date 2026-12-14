@@ -58,7 +58,15 @@ class _LoginDialogState extends State<_LoginDialog> {
     });
     try {
       final root = widget.app.rootOf(widget.app.selectedPath ?? '')?.path ??
-          widget.app.forest.first.path;
+          widget.app.forest.firstOrNull?.path;
+      // No station to log in to is not a PLC that failed to answer (L7).
+      if (root == null) {
+        setState(() {
+          _busy = false;
+          _errorKey = 'std.login.noStation';
+        });
+        return;
+      }
       final ok = await widget.app.repo.login(root, user, _pin.text);
       if (!mounted) return;
       if (ok) {

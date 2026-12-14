@@ -59,13 +59,11 @@ class _SettingsDialog extends StatefulWidget {
 }
 
 class _SettingsDialogState extends State<_SettingsDialog> {
-  late String _language;
   bool _fullscreen = false;
 
   @override
   void initState() {
     super.initState();
-    _language = widget.app.localization.activeLanguage;
     // The browser may already be fullscreen (F11) — reflect reality, not a guess.
     widget.app.panel.isFullscreen().then((value) {
       if (mounted) setState(() => _fullscreen = value);
@@ -96,9 +94,20 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     if (confirmed == true) await app.closeApp();
   }
 
+  // The dialog follows the app and the catalogs while it is open: the
+  // keyboard switch, the access gates and the language list all change
+  // under it (H22).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: Listenable.merge([widget.app, widget.app.localization]),
+      builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final app = widget.app;
+    // The active language is read, never cached: disabling it elsewhere
+    // moves the active language, and a cached one would name a language
+    // the list no longer carries.
+    final language = app.localization.activeLanguage;
     final themeOk = app.session.level.index >= app.config.themeMinLevel.index;
     final isAdmin = app.session.level == AccessLevel.admin;
     final root = app.rootOf(app.selectedPath ?? '') ??
@@ -130,7 +139,14 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                     const SizedBox(height: 24),
                     _sectionLabel('std.settings.language'),
                     DropdownButtonFormField<String>(
-                      initialValue: _language,
+                      // initialValue is read once; a new key re-reads it
+                      // when the language or the list changes.
+                      key: ValueKey(
+                          '$language/${app.localization.enabledLanguages.join(',')}'),
+                      initialValue: app.localization.enabledLanguages
+                              .contains(language)
+                          ? language
+                          : null,
                       decoration: InputDecoration(
                         labelText: context.tr('std.common.language'),
                         border: const OutlineInputBorder(),
@@ -142,8 +158,8 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                               child: LText(availableLanguages[code] ?? code)),
                       ],
                       onChanged: (value) {
-                        final code = value ?? _language;
-                        setState(() => _language = code);
+                        if (value == null) return;
+                        final code = value;
                         app.localization.setActiveLanguage(code);
                         widget.onLanguageChanged?.call(code);
                       },

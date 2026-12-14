@@ -375,52 +375,72 @@ class _FieldbusTreeState extends State<FieldbusTree> {
       return;
     }
     bool boolVal = !c.boolValue;
-    final analogCtrl =
-        TextEditingController(text: c.analogValue.toStringAsFixed(2));
-    final confirmed = await showDialog<bool>(
+    // A value the field cannot parse is refused in the dialog; it used to be
+    // forced as 0.0. A non-finite reading starts the field empty, never as
+    // "NaN", and the dialog owns (and disposes) its controller (H20).
+    double? parse(String text) {
+      final value = double.tryParse(text.trim().replaceAll(',', '.'));
+      return value != null && value.isFinite ? value : null;
+    }
+
+    final initial =
+        c.analogValue.isFinite ? c.analogValue.toStringAsFixed(2) : '';
+    final analog = await showDialog<double>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: LText('${context.tr('std.fieldbus.forceTitle')} — ${c.name}'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          // Two sentences, both load-bearing: WHY this control exists at all
-          // (a commissioning gate, §7.5) and HOW FAR the force reaches (idle
-          // MANUAL only, §10.5.1 rule 3). An operator who reads neither should
-          // still not be able to mistake this for a manual command.
-          const LText('std.fieldbus.forceWhy'),
-          const SizedBox(height: 8),
-          const LText('std.fieldbus.forceScope'),
-          const SizedBox(height: 12),
-          if (c.kind == ChannelKind.digital)
-            StatefulBuilder(
-                builder: (_, set) => PresetSwitchListTile(
+      builder: (ctx) => WithTextController(
+        initialText: initial,
+        builder: (ctx, analogCtrl) => StatefulBuilder(builder: (ctx, set) {
+          final value = parse(analogCtrl.text);
+          final valid = c.kind == ChannelKind.digital || value != null;
+          return AlertDialog(
+            title:
+                LText('${ctx.tr('std.fieldbus.forceTitle')} — ${c.name}'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              // Two sentences, both load-bearing: WHY this control exists at
+              // all (a commissioning gate, §7.5) and HOW FAR the force reaches
+              // (idle MANUAL only, §10.5.1 rule 3). An operator who reads
+              // neither should still not be able to mistake this for a manual
+              // command.
+              const LText('std.fieldbus.forceWhy'),
+              const SizedBox(height: 8),
+              const LText('std.fieldbus.forceScope'),
+              const SizedBox(height: 12),
+              if (c.kind == ChannelKind.digital)
+                PresetSwitchListTile(
                     title: LText(
-                        '${context.tr('std.fieldbus.forceValue')}: ${boolVal ? 'ON' : 'OFF'}'),
+                        '${ctx.tr('std.fieldbus.forceValue')}: ${boolVal ? 'ON' : 'OFF'}'),
                     value: boolVal,
-                    onChanged: (v) => set(() => boolVal = v)))
-          else
-            TouchTextField(
-                controller: analogCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                    labelText: context.tr('std.fieldbus.forceValue'),
-                    suffixText:
-                        c.unitKey.isEmpty ? null : context.tr(c.unitKey))),
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const LText('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const LText('std.fieldbus.forceApply')),
-        ],
+                    onChanged: (v) => set(() => boolVal = v))
+              else
+                TouchTextField(
+                    controller: analogCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                        signed: true, decimal: true),
+                    onChanged: (_) => set(() {}),
+                    decoration: InputDecoration(
+                        labelText: ctx.tr('std.fieldbus.forceValue'),
+                        errorText: valid
+                            ? null
+                            : ctx.tr('std.fieldbus.forceInvalid'),
+                        suffixText:
+                            c.unitKey.isEmpty ? null : ctx.tr(c.unitKey))),
+            ]),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const LText('Cancel')),
+              FilledButton(
+                  onPressed:
+                      valid ? () => Navigator.pop(ctx, value ?? 0) : null,
+                  child: const LText('std.fieldbus.forceApply')),
+            ],
+          );
+        }),
       ),
     );
-    if (confirmed != true) return;
+    if (analog == null) return;
     final ok = await widget.app.repo.forceChannel(root, c.path,
-        force: true,
-        boolValue: boolVal,
-        analogValue: double.tryParse(analogCtrl.text) ?? 0);
+        force: true, boolValue: boolVal, analogValue: analog);
     if (context.mounted) {
       _snack(context,
           ok ? 'std.fieldbus.forceApplied' : 'std.fieldbus.forceDenied');

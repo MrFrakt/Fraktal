@@ -9,6 +9,8 @@
 /// controller at the cursor.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'on_screen_keyboard.dart';
@@ -29,7 +31,8 @@ TextInputType? _platformKeyboardType(
     keyboard != null && keyboard.enabled ? TextInputType.none : requested;
 
 /// Rebuilds [build] when the keyboard is switched on or off in settings.
-Widget _withKeyboard(OnScreenKeyboardController? keyboard, WidgetBuilder build) =>
+Widget _withKeyboard(
+        OnScreenKeyboardController? keyboard, WidgetBuilder build) =>
     keyboard == null
         ? Builder(builder: build)
         : ListenableBuilder(
@@ -95,6 +98,33 @@ class _TouchTextFieldState extends State<TouchTextField> {
   }
 
   @override
+  void didUpdateWidget(covariant TouchTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A new focus node or controller from the parent: move the listener and
+    // release the keyboard from the old controller, or the old node keeps
+    // calling back into this state and the keyboard feeds a dropped
+    // controller (H23).
+    final oldFocus = oldWidget.focusNode ?? _ownedFocus;
+    final focusSwapped = !identical(oldFocus, _focus);
+    if (focusSwapped) {
+      oldFocus?.removeListener(_focusChanged);
+      _focus.addListener(_focusChanged);
+    }
+    final oldController = oldWidget.controller ?? _owned;
+    final controllerSwapped = !identical(oldController, _effective);
+    if (controllerSwapped) _keyboard?.detach(oldController);
+    // Neither swap fires a focus event: re-attach a focused field to its new
+    // controller, or hide the keyboard a now-unfocused node left behind.
+    // Deferred: attach/hideIf notify the keyboard's listeners, and this runs
+    // during build, where a synchronous notification is an error.
+    if (focusSwapped || controllerSwapped) {
+      scheduleMicrotask(() {
+        if (mounted) _focusChanged();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _focus.removeListener(_focusChanged);
     // A field disposed while it has focus never reports losing it (the
@@ -115,9 +145,13 @@ class _TouchTextFieldState extends State<TouchTextField> {
         widget.keyboardType ?? TextInputType.text,
         obscure: widget.obscureText,
         onSubmit: () => widget.onSubmitted?.call(_effective.text),
+        onChanged: (text) => widget.onChanged?.call(text),
+        maxLength: widget.maxLength,
       );
     } else {
-      kb.hide();
+      // Only this field's own keyboard: focus moving to another field may
+      // already have attached that one (H23).
+      kb.hideIf(_effective);
     }
   }
 
@@ -217,6 +251,33 @@ class _TouchTextFormFieldState extends State<TouchTextFormField> {
   }
 
   @override
+  void didUpdateWidget(covariant TouchTextFormField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A new focus node or controller from the parent: move the listener and
+    // release the keyboard from the old controller, or the old node keeps
+    // calling back into this state and the keyboard feeds a dropped
+    // controller (H23).
+    final oldFocus = oldWidget.focusNode ?? _ownedFocus;
+    final focusSwapped = !identical(oldFocus, _focus);
+    if (focusSwapped) {
+      oldFocus?.removeListener(_focusChanged);
+      _focus.addListener(_focusChanged);
+    }
+    final oldController = oldWidget.controller ?? _owned;
+    final controllerSwapped = !identical(oldController, _effective);
+    if (controllerSwapped) _keyboard?.detach(oldController);
+    // Neither swap fires a focus event: re-attach a focused field to its new
+    // controller, or hide the keyboard a now-unfocused node left behind.
+    // Deferred: attach/hideIf notify the keyboard's listeners, and this runs
+    // during build, where a synchronous notification is an error.
+    if (focusSwapped || controllerSwapped) {
+      scheduleMicrotask(() {
+        if (mounted) _focusChanged();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _focus.removeListener(_focusChanged);
     // A field disposed while it has focus never reports losing it (the
@@ -237,9 +298,11 @@ class _TouchTextFormFieldState extends State<TouchTextFormField> {
         widget.keyboardType ?? TextInputType.text,
         obscure: widget.obscureText,
         onSubmit: () => widget.onFieldSubmitted?.call(_effective.text),
+        onChanged: (text) => widget.onChanged?.call(text),
+        maxLength: widget.maxLength,
       );
     } else {
-      kb.hide();
+      kb.hideIf(_effective);
     }
   }
 
@@ -247,8 +310,9 @@ class _TouchTextFormFieldState extends State<TouchTextFormField> {
   Widget build(BuildContext context) => _withKeyboard(_keyboard, _field);
 
   Widget _field(BuildContext context) {
+    // No key here: the wrapper already carries widget.key, and passing it on
+    // put a GlobalKey on two widgets at once (H23).
     return TextFormField(
-      key: widget.key,
       controller: _effective,
       focusNode: _focus,
       decoration: widget.decoration,

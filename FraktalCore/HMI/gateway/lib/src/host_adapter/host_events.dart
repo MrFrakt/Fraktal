@@ -344,7 +344,12 @@ final class HostEventsService {
     try {
       final batch = batchFromCanonical(values, reader.root);
       if (cursor.deliver(batch, sink)) {
-        _delivered = revision;
+        // The revision of what was read, not of the pre-read probe: if the
+        // ring moved during the read the probe is already stale, and the
+        // next step would read the same 64 slots again (L19).
+        final metadata = batch['metadata'];
+        final read = metadata is Map ? metadata['DataRevision'] : null;
+        _delivered = read is int ? read : revision;
         state = 'delivered';
         error = '';
         deliveredSequence = cursor.state['sequence'] as int;

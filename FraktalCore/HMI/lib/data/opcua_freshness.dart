@@ -1,5 +1,8 @@
 library;
 
+/// Largest duration in microseconds within JavaScript's safe integer range.
+const opcUaMaxDurationMicroseconds = 0x1fffffffffffff;
+
 /// Optional deployment freshness envelope. Missing preserves older transports;
 /// a present unknown/malformed envelope fails closed.
 class OpcUaFreshnessBudget {
@@ -42,7 +45,12 @@ class OpcUaFreshnessBudget {
     if (value is! num || !value.isFinite || value < 0) {
       throw const FormatException('Missing or invalid monotonic sample age.');
     }
-    return Duration(microseconds: (value * 1000).ceil());
+    final microseconds =
+        value.toDouble() * Duration.microsecondsPerMillisecond;
+    if (microseconds > opcUaMaxDurationMicroseconds) {
+      throw const FormatException('Monotonic sample age is out of range.');
+    }
+    return Duration(microseconds: microseconds.ceil());
   }
 
   /// Source ages are measured after the gateway's wait/acquisition. Its optional

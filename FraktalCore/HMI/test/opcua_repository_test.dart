@@ -529,6 +529,21 @@ void main() {
     expect(client.configRev, 1000);
   });
 
+  test('config manifest accepts zero-based response entry arrays', () async {
+    final client = _ManifestClient(zeroBased: true);
+    final repository = await OpcUaRepository.connectWithClient(
+      client,
+      refreshInterval: const Duration(days: 1),
+    );
+    addTearDown(repository.dispose);
+    final forest = await repository
+        .forest()
+        .firstWhere(
+            (roots) => roots.isNotEmpty && roots.single.commands.length == 2)
+        .timeout(const Duration(seconds: 3));
+    expect(forest.single.commands.map((command) => command.value), [11, 12]);
+  });
+
   test(
       'config manifest hydrates obscured catalogs/topology and refetches on '
       'ConfigRev change', () async {
@@ -802,6 +817,8 @@ class _RecordRevisionClient extends _ManifestClient {
 }
 
 class _ManifestClient implements OpcUaSessionClient {
+  _ManifestClient({this.zeroBased = false});
+  final bool zeroBased;
   var sequence = 0;
   var configRev = 1000;
   var labelSuffix = '';
@@ -865,11 +882,13 @@ class _ManifestClient implements OpcUaSessionClient {
       // Real TF6100 array naming: an ARRAY container then the member browse
       // name repeated per element (Entries/Entries[1]/...).
       for (var i = 0; i < entries.length; i++) {
-        values['$pageBase/Entries/Entries[${i + 1}]/Scope'] = entries[i].$1;
-        values['$pageBase/Entries/Entries[${i + 1}]/Item'] = entries[i].$2;
-        values['$pageBase/Entries/Entries[${i + 1}]/ValueText'] = entries[i].$3;
+        final entryIndex = zeroBased ? i : i + 1;
+        values['$pageBase/Entries/Entries[$entryIndex]/Scope'] = entries[i].$1;
+        values['$pageBase/Entries/Entries[$entryIndex]/Item'] = entries[i].$2;
+        values['$pageBase/Entries/Entries[$entryIndex]/ValueText'] =
+            entries[i].$3;
         if (entries[i].$2 == 'ModePolicy/ModePolicy[0]/Shield') {
-          final prefix = '$pageBase/Entries/Entries[${i + 1}]';
+          final prefix = '$pageBase/Entries/Entries[$entryIndex]';
           values['$prefix/WriteKey'] = 'unit.modePolicy.0.shield';
           values['$prefix/WriteRevision'] = 1;
           values['$prefix/ConfigKind'] = CfgKind.stationCfg.index;

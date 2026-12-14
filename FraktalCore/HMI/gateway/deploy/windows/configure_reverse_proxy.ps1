@@ -51,13 +51,24 @@ function Read-ProxyPassword([bool]$AllowPreserved) {
   if ($firstText -cne $secondText) {
     throw 'The remote Web HMI passwords do not match.'
   }
+  # A blank answer is not "keep the account" when there is no account of
+  # this user name to keep (M47).
+  if ([string]::IsNullOrEmpty($firstText)) {
+    throw 'A remote Web HMI password is required for a new account.'
+  }
   return $firstText
 }
 
 function Get-CaddyPasswordHash([string]$CaddyPath, [string]$Password) {
   $startInfo = New-Object System.Diagnostics.ProcessStartInfo
   $startInfo.FileName = $CaddyPath
-  $startInfo.Arguments = 'hash-password --algorithm argon2id'
+  # The password goes in --plaintext. Caddy 2.11.4 accepts a hash it made
+  # from stdin piped on Windows, but no login ever matches it: measured with
+  # LF, CRLF and a repeated line, every login was refused, while the same
+  # password given as --plaintext logged in. The argument is visible only to
+  # this account and administrators, for the moment the hash takes.
+  $startInfo.Arguments = 'hash-password --algorithm argon2id --plaintext ' +
+    (ConvertTo-CommandLineArgument $Password)
   $startInfo.UseShellExecute = $false
   $startInfo.CreateNoWindow = $true
   $startInfo.RedirectStandardInput = $true
@@ -69,10 +80,6 @@ function Get-CaddyPasswordHash([string]$CaddyPath, [string]$Password) {
     throw 'Caddy password hashing could not be started.'
   }
   try {
-    # Caddy's stdin scanner needs LF termination but removes only that LF.
-    # PowerShell's default WriteLine emits CRLF, leaving CR in the password and
-    # creating a valid hash that no browser login can satisfy.
-    $process.StandardInput.Write($Password + [char]10)
     $process.StandardInput.Close()
     $output = $process.StandardOutput.ReadToEnd().Trim()
     $errorOutput = $process.StandardError.ReadToEnd().Trim()
@@ -187,8 +194,14 @@ $credentialPath = Join-Path $proxyRoot 'basic-auth.txt'
 
 # ---- Account ---------------------------------------------------------------
 $stored = Get-StoredProxyCredential $credentialPath $configPath
-$password = Read-ProxyPassword ($null -ne $stored -and $stored.Username -eq $Username)
+# -ceq: the site account name is case-sensitive, as in fraktal_wizard.ps1.
+$allowPreserved = $null -ne $stored -and $stored.Username -ceq $Username -and
+  -not [string]::IsNullOrEmpty($stored.Hash)
+$password = Read-ProxyPassword $allowPreserved
 if ([string]::IsNullOrEmpty($password)) {
+  if (-not $allowPreserved) {
+    throw "No stored remote Web HMI account for '$Username' to preserve; give a password."
+  }
   # Upgrade with the password fields left blank: keep the site account exactly
   # as it is and regenerate only the routing.
   $passwordHash = $stored.Hash

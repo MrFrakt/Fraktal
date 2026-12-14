@@ -13,12 +13,14 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show Uint8List, compute;
+import 'package:flutter/foundation.dart'
+    show Uint8List, compute, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 
 import '../../content/photo_annotations.dart';
 import '../../content/photo_encode.dart';
+import '../../content/photo_pixels.dart';
 import '../../content/photo_redaction.dart';
 import '../../localization/localized_text.dart';
 import '../app_theme.dart' show foregroundOn;
@@ -57,11 +59,13 @@ class PhotoEditorScreen extends StatefulWidget {
     this.source,
     this.existingBase,
     this.layer,
+    @visibleForTesting this.previewRenderer,
   }) : assert((source == null) != (existingBase == null));
 
   final img.Image? source;
   final EncodedPhoto? existingBase;
   final AnnotationLayer? layer;
+  final Future<Uint8List> Function(img.Image, List<RasterOp>)? previewRenderer;
 
   @override
   State<PhotoEditorScreen> createState() => _PhotoEditorScreenState();
@@ -70,6 +74,7 @@ class PhotoEditorScreen extends StatefulWidget {
 String _capital(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
 
 img.Image _previewOf(img.Image source) {
+  source = opaqueRgbCopy(source);
   final (w, h) =
       fitLongSide(source.width, source.height, _previewLongSide);
   return w == source.width && h == source.height
@@ -116,13 +121,24 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   img.Image? _previewSource;
   ui.Image? _preview;
   List<RasterOp>? _previewOps;
+  List<RasterOp>? _requestedOps;
   int _previewGeneration = 0;
   bool _saving = false;
   String? _error;
+  String? _loadError;
 
   // In-progress gesture.
   List<AnnotationPoint> _drag = [];
   CropOp? _pendingCrop;
+  // The tool a pan started with, null when no pan is in progress. A tool
+  // switched mid-gesture, or a pointer the platform cancels, drops the
+  // gesture instead of committing it under the wrong tool.
+  PhotoEditorTool? _gestureTool;
+  bool _panCancelled = false;
+  // The crop that was pending when this pan started: a dropped gesture
+  // (or a tap, which reaches the pan recognizer as a zero-length pan)
+  // leaves it as it was.
+  CropOp? _cropBeforeGesture;
 
   // In-progress select-tool gesture: the item as it was, and as it is now.
   _Grab? _grab;
@@ -146,34 +162,76 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   }
 
   void _changed() {
-    if (!identical(_previewOps, _controller.rasterOps)) {
-      unawaited(_renderPreview());
+    // A pending crop is in the coordinates of the pixels it was drawn on and
+    // belongs to the crop tool: any edit, undo, redo, rotate or tool change
+    // invalidates it.
+    _pendingCrop = null;
+    final ops = _controller.rasterOps;
+    if (!identical(_requestedOps, ops)) {
+      if (identical(_previewOps, ops)) {
+        // Undo returned to the pixels already on screen while a newer render
+        // was in flight. Invalidate that render instead of skipping the change.
+        _previewGeneration++;
+        _requestedOps = ops;
+      } else {
+        unawaited(_renderPreview());
+      }
     }
     setState(() {});
   }
 
   Future<void> _loadPreview() async {
     final source = widget.source;
-    if (source != null) {
-      _previewSource = await compute(_previewOf, source);
-    } else {
-      _previewSource = await compute(
-          decodePhotoForEditingSync, widget.existingBase!.jpeg);
+    try {
+      final preview = source != null
+          ? await compute(_previewOf, source)
+          : await compute(
+              decodePhotoForEditingSync, widget.existingBase!.jpeg);
+      if (!mounted) return;
+      _previewSource = preview;
+    } on Object catch (error) {
+      _failPreview(error);
+      return;
     }
     await _renderPreview();
+  }
+
+  /// A failed render leaves no picture on screen: the stale one would not
+  /// show the edit the operator just made, and Save would ship pixels they
+  /// never saw. The canvas shows the error instead and Save is disabled
+  /// until an undo (or any further edit) renders again.
+  void _failPreview(Object error) {
+    if (!mounted) return;
+    setState(() {
+      _preview?.dispose();
+      _preview = null;
+      _previewOps = null;
+      _requestedOps = null;
+      _loadError = error is PhotoEncodeError ? error.message : '$error';
+    });
   }
 
   Future<void> _renderPreview() async {
     final source = _previewSource;
     if (source == null) return;
     final ops = _controller.rasterOps;
+    _requestedOps = ops;
     final generation = ++_previewGeneration;
-    final rgba = await compute(_previewRgba, (source, ops));
-    final (w, h) = _sizeAfter(source.width, source.height, ops);
-    final completer = Completer<ui.Image>();
-    ui.decodeImageFromPixels(
-        rgba, w, h, ui.PixelFormat.rgba8888, completer.complete);
-    final image = await completer.future;
+    final render = widget.previewRenderer;
+    final ui.Image image;
+    try {
+      final rgba = render == null
+          ? await compute(_previewRgba, (source, ops))
+          : await render(source, ops);
+      final (w, h) = _sizeAfter(source.width, source.height, ops);
+      final completer = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+          rgba, w, h, ui.PixelFormat.rgba8888, completer.complete);
+      image = await completer.future;
+    } on Object catch (error) {
+      if (generation == _previewGeneration) _failPreview(error);
+      return;
+    }
     if (!mounted || generation != _previewGeneration) {
       image.dispose();
       return;
@@ -182,6 +240,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       _preview?.dispose();
       _preview = image;
       _previewOps = ops;
+      _loadError = null;
     });
   }
 
@@ -258,6 +317,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       ),
     );
     controller.dispose();
+    // The dialog awaited: the editor may have been closed, or a save begun.
+    if (!mounted || _saving) return;
     if (text == null || text.trim().isEmpty) return;
     _controller.addShape(AnnotationShape(
       kind: AnnotationKind.text,
@@ -340,15 +401,18 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   }
 
   void _onPanStart(Offset local, Rect rect) {
+    _gestureTool = _controller.tool;
+    _panCancelled = false;
     if (_controller.tool == PhotoEditorTool.select) {
       return _onSelectStart(local, rect);
     }
-    _pendingCrop = null;
+    _cropBeforeGesture = _pendingCrop;
     _drag = [_toImage(local, rect)];
     setState(() {});
   }
 
   void _onPanUpdate(Offset local, Rect rect) {
+    if (_gestureTool != _controller.tool) return _dropGesture();
     if (_controller.tool == PhotoEditorTool.select) {
       return _onSelectUpdate(local, rect);
     }
@@ -369,7 +433,37 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     setState(() {});
   }
 
+  /// The recognizer lost the arena before a pan started (a tap, say): no
+  /// stroke exists yet, and a crop already drawn stays pending.
+  void _onPanCancel() {
+    if (_gestureTool != null) _dropGesture();
+  }
+
+  /// A cancelled or invalidated gesture commits nothing: the in-progress
+  /// stroke, crop rectangle and grab are dropped.
+  void _dropGesture() {
+    final cropping = _gestureTool == PhotoEditorTool.crop;
+    _gestureTool = null;
+    _panCancelled = false;
+    _drag = [];
+    // A tool change has already invalidated the crop (see _changed).
+    if (cropping) {
+      _pendingCrop =
+          _controller.tool == PhotoEditorTool.crop ? _cropBeforeGesture : null;
+    }
+    _grab = null;
+    _grabOrigin = null;
+    _editing = null;
+    if (mounted) setState(() {});
+  }
+
   void _onPanEnd() {
+    // Once a pan has started, Flutter routes a platform pointer cancel to
+    // onPanEnd, not onPanCancel; the Listener records it.
+    if (_panCancelled || _gestureTool != _controller.tool) {
+      return _dropGesture();
+    }
+    _gestureTool = null;
     if (_controller.tool == PhotoEditorTool.select) return _onSelectEnd();
     final points = _drag;
     _drag = [];
@@ -539,7 +633,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
               padding: const EdgeInsets.all(8),
               child: FilledButton.icon(
                 key: const Key('photoEditor.applyCrop'),
-                onPressed: _pendingCrop!.isValid
+                onPressed: _pendingCrop!.isValid && !_saving
                     ? () {
                         final crop = _pendingCrop!;
                         _pendingCrop = null;
@@ -559,6 +653,20 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
 
   Widget _canvas(BuildContext context) {
     final preview = _preview;
+    final loadError = _loadError;
+    if (preview == null && loadError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            context.tr('The photo could not be opened: {reason}',
+                {'reason': loadError}),
+            key: const Key('photoEditor.loadError'),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
     if (preview == null) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -567,10 +675,16 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       final fitted = applyBoxFit(BoxFit.contain,
           Size(preview.width.toDouble(), preview.height.toDouble()), box);
       final rect = Alignment.center.inscribe(fitted.destination, Offset.zero & box);
-      return GestureDetector(
+      return Listener(
+        onPointerCancel: (_) {
+          if (_gestureTool != null) _panCancelled = true;
+        },
+        child: GestureDetector(
         key: const Key('photoEditor.canvas'),
         behavior: HitTestBehavior.opaque,
-        onTapUp: switch (_controller.tool) {
+        onTapUp: _saving
+            ? null
+            : switch (_controller.tool) {
           PhotoEditorTool.text => (d) =>
               _addText(_toImage(d.localPosition, rect)),
           PhotoEditorTool.select => (d) => _onSelectTap(d.localPosition, rect),
@@ -579,6 +693,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         onPanStart: _saving ? null : (d) => _onPanStart(d.localPosition, rect),
         onPanUpdate: _saving ? null : (d) => _onPanUpdate(d.localPosition, rect),
         onPanEnd: _saving ? null : (_) => _onPanEnd(),
+        onPanCancel: _saving ? null : _onPanCancel,
         child: Stack(children: [
           Positioned.fromRect(
             rect: rect,
@@ -606,6 +721,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
             ),
           ),
         ]),
+      ),
       );
     });
   }
@@ -624,7 +740,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
               min: RedactOp.minRadius,
               max: 0.12,
               value: c.brushRadius,
-              onChanged: (v) => setState(() => c.brushRadius = v),
+              onChanged:
+                  _saving ? null : (v) => setState(() => c.brushRadius = v),
             ),
           ),
         ]),
@@ -642,7 +759,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
               message: context.tr(_capital(colour.name)),
               child: InkResponse(
                 key: Key('photoEditor.color.${colour.name}'),
-                onTap: () => c.selectColor(colour),
+                onTap: _saving ? null : () => c.selectColor(colour),
                 radius: 28,
                 child: Container(
                   width: 40,
@@ -694,7 +811,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
             ],
             selected: {c.width},
             showSelectedIcon: false,
-            onSelectionChanged: (s) => c.selectWidth(s.first),
+            onSelectionChanged:
+                _saving ? null : (s) => c.selectWidth(s.first),
           ),
       ]),
     );

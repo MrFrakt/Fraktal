@@ -47,4 +47,18 @@ void main() {
     expect(await reopened.read(sha), bytesOf(64));
     expect(await reopened.usedBytes(), 64);
   });
+
+  test('a deduplicated put restarts the collection grace period', () async {
+    final store = fresh();
+    final bytes = bytesOf(64);
+    final sha = await store.put(bytes, MediaKind.photo);
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(await store.put(bytes, MediaKind.photo), sha);
+    expect(await store.collect({}, minAge: const Duration(milliseconds: 100)),
+        0, reason: 'the second put is a reference in the making');
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(await store.collect({}, minAge: const Duration(milliseconds: 100)),
+        64);
+    expect(await store.contains(sha), isFalse);
+  });
 }

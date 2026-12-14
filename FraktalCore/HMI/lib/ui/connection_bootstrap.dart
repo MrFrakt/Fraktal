@@ -967,7 +967,7 @@ class _ConnectionWizardState extends State<ConnectionWizard> {
   String get _endpointHint {
     if (kIsWeb) return 'ws://192.168.1.20:8080/fraktal';
     if (defaultTargetPlatform == TargetPlatform.windows) {
-      return 'ads://192.168.1.6.1.1:851';
+      return 'ads://5.1.2.3.1.1:851';
     }
     return 'opc.tcp://192.168.1.20:4840';
   }

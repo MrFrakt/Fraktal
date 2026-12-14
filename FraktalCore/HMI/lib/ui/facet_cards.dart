@@ -362,7 +362,9 @@ class MotionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final range = (m.targetPosition == 0) ? 1.0 : m.targetPosition;
-    final frac = (m.actualPosition / range).clamp(0.0, 1.0);
+    // A NaN position would reach the progress bar unclamped (L2).
+    final ratio = m.actualPosition / range;
+    final frac = ratio.isFinite ? ratio.clamp(0.0, 1.0) : 0.0;
     return FraktalCard(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -777,8 +779,9 @@ class OeeCard extends StatelessWidget {
         LText(_pct(v, valid),
             style: TextStyle(
                 fontWeight: FontWeight.w600, color: _tone(context, v, valid))),
+        // Performance can exceed 1 (a fast cycle) or be NaN (L2).
         LinearProgressIndicator(
-            value: valid ? v : 0,
+            value: valid && v.isFinite ? v.clamp(0.0, 1.0) : 0,
             minHeight: 4,
             color: _tone(context, v, valid)),
       ]),
@@ -797,10 +800,19 @@ class _Sparkline extends CustomPainter {
       ..strokeWidth = 1.6
       ..style = PaintingStyle.stroke;
     final path = Path();
+    if (data.length < 2) return;
+    var started = false;
     for (var i = 0; i < data.length; i++) {
+      // A non-finite sample is a gap in the line, not a point at NaN (L2):
+      // the next finite sample starts a new segment instead of bridging it.
+      if (!data[i].isFinite) {
+        started = false;
+        continue;
+      }
       final x = i / (data.length - 1) * size.width;
       final y = size.height - (data[i].clamp(0.0, 1.0)) * size.height;
-      if (i == 0) {
+      if (!started) {
+        started = true;
         path.moveTo(x, y);
       } else {
         path.lineTo(x, y);

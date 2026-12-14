@@ -1,19 +1,22 @@
-// ignore_for_file: deprecated_member_use
 library;
 
 import 'dart:convert';
-import 'dart:html' as html;
+
+import 'package:web/web.dart' as web;
+
 import 'catalog_store_base.dart';
 
 CatalogStore createCatalogStore() => _WebCatalogStore();
 
+/// Browser-local catalogue overrides. `package:web`, not `dart:html`, so a
+/// `--wasm` build keeps them instead of silently falling back to the stub.
 class _WebCatalogStore implements CatalogStore {
   static const _key = 'fraktal.hmi.languageCatalogs.v1';
 
   @override
   Future<Map<String, Object?>> load() async {
     try {
-      final raw = html.window.localStorage[_key];
+      final raw = web.window.localStorage.getItem(_key);
       final value = raw == null ? null : jsonDecode(raw);
       return value is Map ? Map<String, Object?>.from(value) : {};
     } on Object {
@@ -23,6 +26,6 @@ class _WebCatalogStore implements CatalogStore {
 
   @override
   Future<void> save(Map<String, Object?> value) async {
-    html.window.localStorage[_key] = jsonEncode(value);
+    web.window.localStorage.setItem(_key, jsonEncode(value));
   }
 }

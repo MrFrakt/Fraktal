@@ -88,6 +88,10 @@ class _FirstLanguageSelectionState extends State<FirstLanguageSelection> {
                           ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
+                          // initialValue is read once: unchecking the active
+                          // language must rebuild the field around the new
+                          // one, not keep the removed language (H30).
+                          key: ValueKey('$_active/${_enabled.join(',')}'),
                           initialValue: _active,
                           decoration: InputDecoration(
                             labelText: context.tr('std.languages.active'),
@@ -214,7 +218,7 @@ class _LanguageSettingsDialogState extends State<_LanguageSettingsDialog> {
       allowedExtensions: const ['csv'],
       withData: true,
     );
-    final bytes = picked?.files.single.bytes;
+    final bytes = picked?.files.singleOrNull?.bytes; // M3: an empty pick
     if (bytes == null) return;
     try {
       await widget.controller.importCsv(

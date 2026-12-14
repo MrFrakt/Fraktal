@@ -47,6 +47,15 @@ The recorded 2026-08-01/02 baseline used:
 Platform is an input to the evidence. Reproduce the build for every platform a
 release claims; do not copy an x64 result into an ARM acceptance record.
 
+### 2.1 Editor setting: step comments in SFC charts
+
+Set this once per XAE installation, before opening a chart: **Tools → Options → TwinCAT → PLC Environment → SFC editor**, **View** tab, **Property Visibility**: under **Step → Common → Comment**, tick **Value**, then
+click **OK**. The SFC editor then prints each step's comment beside the step
+(for the starter: N000 *Initialize*, N100 *Push*, N999 *Cycle Complete*). XAE
+hides step comments by default. The setting is stored per user, not in the
+project, so every engineering workstation and every tutorial capture host sets
+it.
+
 ## 3. Solution isolation—the prerequisite that prevented GUID damage
 
 A `.plcproj` is a nested PLC project, not a standalone Visual Studio solution.
@@ -88,7 +97,8 @@ object ownership, GUID/Line-ID rewrites, and more than one thousand warnings.
 The VS2017-based x32 Shell (`TcXaeShell.DTE.15.0`) opens legacy `.sln` files,
 not `.slnx`. Use the single-library wrappers `Framework/FraktalCore.sln` and
 `Framework/FraktalModules.sln`, in that order, then close the library solution
-before opening `Examples/PressDemo/PressDemoX32.sln`. They point at the same
+before opening `Examples/PressDemo/PressDemoX32.sln`. The 64-bit XAE Shell (VS 2022 shell, 4026) cannot read `.slnx` either; open the starter
+through `Starter/Starter.sln`. They point at the same
 authoritative PLC projects as the modern wrappers. IDE bitness does not select
 the PLC architecture: choose `TwinCAT RT (x86)` or `TwinCAT RT (x64)` for the target.
 

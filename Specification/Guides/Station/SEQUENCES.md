@@ -119,6 +119,9 @@ Draw the chart; put each step's behaviour in its action.
   active (its main action), not only on entry.
 - Every transition is `_retVal = E_StepResult.ADVANCE`. A jump branch's
   transition is `_retVal = E_StepResult.JUMP1`.
+- Give each step a short comment saying what it does. In TwinCAT, make the
+  chart show it: **Tools → Options → TwinCAT → PLC Environment → SFC editor**, **View** tab, **Property Visibility**: under **Step → Common → Comment**, tick **Value**
+  ([XAE workflow §2.1](../TWINCAT_XAE_WORKFLOW.md#21-editor-setting-step-comments-in-sfc-charts)).
 
 ```iecst
 // Action A100_Push of step N100

@@ -630,7 +630,8 @@ class _ModuleDetailState extends State<ModuleDetail> {
       allowGuidance: node.isUnit,
       node: node,
     );
-    if (tab != null) {
+    // The detail can close while the editor is open (M10).
+    if (tab != null && mounted) {
       _upsertDraftTab(tab);
     }
   }
@@ -643,7 +644,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
       allowGuidance: node.isUnit,
       node: node,
     );
-    if (tab != null) {
+    if (tab != null && mounted) {
       _upsertDraftTab(tab);
     }
   }
@@ -669,7 +670,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
           ),
         ) ??
         false;
-    if (confirmed) {
+    if (confirmed && mounted) {
       _applyDraft(_draftTabs.where((item) => item.id != tab.id).toList());
     }
   }
@@ -1147,10 +1148,20 @@ class _ModuleDetailState extends State<ModuleDetail> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Center(
-                    child: LText('std.guidance.step', args: {
-                      'number': step.stepNo,
-                      'name': dialogContext.tr(step.stepName),
-                    }),
+                    // The live step, like the body: the title must not keep
+                    // naming the step the dialog opened on.
+                    child: ListenableBuilder(
+                      listenable: app,
+                      builder: (context, _) {
+                        final liveStep =
+                            app.rootOf(node.path)?.find(node.path)?.step;
+                        if (liveStep == null) return const SizedBox.shrink();
+                        return LText('std.guidance.step', args: {
+                          'number': liveStep.stepNo,
+                          'name': context.tr(liveStep.stepName),
+                        });
+                      },
+                    ),
                   ),
                 ),
                 if (forced)
@@ -1177,7 +1188,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: FraktalCard(
-                      color: operatorActionContainer(context),
+                      color: operatorActionContainer(dialogContext),
                       child: const Padding(
                         padding: EdgeInsets.all(12),
                         child: Row(children: [
@@ -1188,8 +1199,27 @@ class _ModuleDetailState extends State<ModuleDetail> {
                       ),
                     ),
                   ),
-                CurrentStepCard(step: step),
-                DecisionPrompt(app: app, node: node),
+                // The live step and decision, not the snapshot the dialog
+                // opened on: a stale prompt invites answering a decision the
+                // PLC has already moved past (H25).
+                ListenableBuilder(
+                  listenable: app,
+                  builder: (context, _) {
+                    // Looked up in the live forest every time. When the node
+                    // is gone (link lost, module removed) nothing is shown:
+                    // falling back to the opening snapshot would re-offer a
+                    // decision the PLC may already have moved past.
+                    final live = app.rootOf(node.path)?.find(node.path);
+                    if (live == null) return const SizedBox.shrink();
+                    final liveStep = live.step;
+                    return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (liveStep != null) CurrentStepCard(step: liveStep),
+                          DecisionPrompt(app: app, node: live),
+                        ]);
+                  },
+                ),
                 SizedBox(
                   height: 520,
                   child: ListenableBuilder(
@@ -2134,6 +2164,8 @@ class _ModuleCardsTab extends StatelessWidget {
     if (!ok) {
       await app.showReleaseReportManual(root, n.path, c.value);
     }
+    // The app can close (or its shell rebuild) while the PLC answers (M10).
+    if (!messenger.mounted) return;
     messenger.showSnackBar(
       SnackBar(
           content: LText(ok
@@ -2158,59 +2190,84 @@ class _ModuleCardsTab extends StatelessWidget {
   }
 
   Future<void> _changeover(BuildContext context, ModuleNode n) async {
-    final ctrl = TextEditingController(text: n.modelCode);
     var selectedModel = n.availableModels.contains(n.modelCode)
         ? n.modelCode
         : (n.availableModels.isEmpty ? '' : n.availableModels.first);
+    // One request chain at a time: a second tap would send mode, model and
+    // start again and pop the dialog twice. The controller belongs to the
+    // dialog, and the refusal snack goes through the dialog's own messenger,
+    // never the card's context that may be gone by then (H24).
+    var busy = false;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) {
-        return AlertDialog(
-          title: const LText('Changeover — set model'),
-          content: n.availableModels.isEmpty
-              ? TouchTextField(
-                  controller: ctrl,
-                  decoration:
-                      InputDecoration(labelText: context.tr('Model code')))
-              : DropdownButtonFormField<String>(
-                  initialValue: selectedModel,
-                  decoration:
-                      InputDecoration(labelText: context.tr('Model code')),
-                  items: [
-                    for (final model in n.availableModels)
-                      DropdownMenuItem(value: model, child: Text(model)),
-                  ],
-                  onChanged: (value) =>
-                      setDialogState(() => selectedModel = value ?? ''),
-                ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const LText('Cancel')),
-            FilledButton(
-              onPressed: () async {
-                final model = n.availableModels.isEmpty
-                    ? ctrl.text.trim()
-                    : selectedModel;
-                if (model.isEmpty) return;
-                final modeAccepted =
-                    await app.repo.setMode(n.path, UnitMode.changeover);
-                final modelAccepted =
-                    modeAccepted && await app.repo.setModel(n.path, model);
-                final started = modelAccepted && await app.repo.start(n.path);
-                if (!ctx.mounted) return;
-                if (started) {
-                  Navigator.pop(ctx);
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: LText('std.changeover.requestRejected')));
-                }
-              },
-              child: const LText('Start changeover'),
-            ),
-          ],
-        );
-      }),
+      builder: (ctx) => WithTextController(
+        initialText: n.modelCode,
+        builder: (ctx, ctrl) =>
+            StatefulBuilder(builder: (ctx, setDialogState) {
+          return AlertDialog(
+            title: const LText('Changeover — set model'),
+            content: n.availableModels.isEmpty
+                ? TouchTextField(
+                    controller: ctrl,
+                    enabled: !busy,
+                    decoration:
+                        InputDecoration(labelText: ctx.tr('Model code')))
+                : DropdownButtonFormField<String>(
+                    initialValue: selectedModel,
+                    decoration:
+                        InputDecoration(labelText: ctx.tr('Model code')),
+                    items: [
+                      for (final model in n.availableModels)
+                        DropdownMenuItem(value: model, child: Text(model)),
+                    ],
+                    onChanged: busy
+                        ? null
+                        : (value) =>
+                            setDialogState(() => selectedModel = value ?? ''),
+                  ),
+            actions: [
+              TextButton(
+                  onPressed: busy ? null : () => Navigator.pop(ctx),
+                  child: const LText('Cancel')),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final model = n.availableModels.isEmpty
+                            ? ctrl.text.trim()
+                            : selectedModel;
+                        if (model.isEmpty) return;
+                        final messenger = ScaffoldMessenger.of(ctx);
+                        setDialogState(() => busy = true);
+                        var started = false;
+                        try {
+                          final modeAccepted = await app.repo
+                              .setMode(n.path, UnitMode.changeover);
+                          final modelAccepted = modeAccepted &&
+                              await app.repo.setModel(n.path, model);
+                          started =
+                              modelAccepted && await app.repo.start(n.path);
+                        } on Object {
+                          started = false;
+                        }
+                        if (!ctx.mounted) return;
+                        if (started) {
+                          Navigator.pop(ctx);
+                          return;
+                        }
+                        setDialogState(() => busy = false);
+                        if (messenger.mounted) {
+                          messenger.showSnackBar(const SnackBar(
+                              content:
+                                  LText('std.changeover.requestRejected')));
+                        }
+                      },
+                child: const LText('Start changeover'),
+              ),
+            ],
+          );
+        }),
+      ),
     );
   }
 
@@ -2302,6 +2359,7 @@ class _ModuleCardsTab extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final ok = await app.repo.shelveAlarm(
         root, e.sourcePath, e.description, const Duration(minutes: 30));
+    if (!messenger.mounted) return; // M10
     messenger.showSnackBar(SnackBar(
         content: LText(ok
             ? 'Shelved 30 min (logged). Control is unaffected — a blocking alarm still blocks.'

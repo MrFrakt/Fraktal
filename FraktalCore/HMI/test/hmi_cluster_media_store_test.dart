@@ -74,6 +74,21 @@ void main() {
     await expectLater(store.read(sha), throwsA(isA<MediaIntegrityError>()));
   });
 
+  test('a deduplicated put restarts the collection grace period', () async {
+    var now = DateTime.utc(2026, 12, 12, 8);
+    final store = MemoryMediaStore(clock: () => now);
+    final bytes = bytesOf(64);
+    final sha = await store.put(bytes, MediaKind.photo);
+    // Long past the grace period, the same picture is captured again for a
+    // note that is not saved yet: collection must not take it away.
+    now = now.add(MediaLimits.collectGrace * 2);
+    expect(await store.put(bytes, MediaKind.photo), sha);
+    expect(await store.collect({}), 0);
+    expect(await store.contains(sha), isTrue);
+    now = now.add(MediaLimits.collectGrace * 2);
+    expect(await store.collect({}), 64);
+  });
+
   test('a photo over the per-kind limit is refused', () {
     expect(
         () => MemoryMediaStore()
@@ -111,6 +126,23 @@ void main() {
       final sha = await store.put(bytesOf(64), MediaKind.photo);
       File('${dir.path}/$sha.jpg').writeAsBytesSync(bytesOf(64, 9));
       await expectLater(store.read(sha), throwsA(isA<MediaIntegrityError>()));
+    });
+
+    test('a deduplicated put refreshes the object on disk', () async {
+      final store = FileMediaStore(dir);
+      final bytes = bytesOf(64);
+      final sha = await store.put(bytes, MediaKind.photo);
+      final file = File('${dir.path}/$sha.jpg');
+      final old = DateTime.now().subtract(const Duration(days: 2));
+      await file.setLastModified(old);
+      expect(await store.collect({}, minAge: const Duration(days: 1)), 64,
+          reason: 'an old unreferenced object is collected');
+      final again = await store.put(bytes, MediaKind.photo);
+      await file.setLastModified(old);
+      expect(await store.put(bytes, MediaKind.photo), again);
+      expect(await store.collect({}, minAge: const Duration(days: 1)), 0,
+          reason: 'the second put was a new reference in the making');
+      expect(await store.contains(sha), isTrue);
     });
 
     test('concurrent puts cannot overrun the quota', () async {

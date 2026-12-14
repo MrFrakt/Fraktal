@@ -245,10 +245,9 @@ function Get-FraktalArgumentValue([string]$Path, [string]$Option) {
   $lines = @(Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue)
   for ($i = 0; $i -lt $lines.Count; $i++) {
     if ($lines[$i].Trim() -ne $Option) { continue }
-    if ($i + 1 -ge $lines.Count) { return '' }
-    $value = $lines[$i + 1].Trim()
-    if ($value.StartsWith('--') -or $value.StartsWith('#')) { return '' }
-    return $value
+    $valueIndex = Get-FraktalValueIndex $lines $i
+    if ($valueIndex -lt 0) { return '' }
+    return $lines[$valueIndex].Trim()
   }
   return ''
 }
@@ -262,10 +261,9 @@ function Get-FraktalArgumentValues([string]$Path, [string]$Option) {
   $lines = @(Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue)
   for ($i = 0; $i -lt $lines.Count; $i++) {
     if ($lines[$i].Trim() -ne $Option) { continue }
-    if ($i + 1 -ge $lines.Count) { continue }
-    $value = $lines[$i + 1].Trim()
-    if ($value.StartsWith('--') -or $value.StartsWith('#')) { continue }
-    $values.Add($value) | Out-Null
+    $valueIndex = Get-FraktalValueIndex $lines $i
+    if ($valueIndex -lt 0) { continue }
+    $values.Add($lines[$valueIndex].Trim()) | Out-Null
   }
   return $values.ToArray()
 }
@@ -292,6 +290,21 @@ function Set-FraktalArgumentList(
   }
 }
 
+# The line holding an option's value: the next line that is neither blank nor
+# a '#' comment, as the gateway reads the file. -1 when the option has no
+# value (the next significant line is another option, or there is none).
+# Skipping only the immediately following line stranded the old value when a
+# comment or blank line sat between them (L17).
+function Get-FraktalValueIndex([string[]]$Lines, [int]$OptionIndex) {
+  for ($j = $OptionIndex + 1; $j -lt $Lines.Count; $j++) {
+    $text = $Lines[$j].Trim()
+    if ($text -eq '' -or $text.StartsWith('#')) { continue }
+    if ($text.StartsWith('--')) { return -1 }
+    return $j
+  }
+  return -1
+}
+
 # Replace one option and its following value without depending on the file's
 # previous literal. Duplicate occurrences are collapsed so one file has one
 # authoritative value for every installer-owned setting.
@@ -303,17 +316,17 @@ function Set-FraktalArgument(
   $lines = @(Get-Content -LiteralPath $Path)
   $result = New-Object System.Collections.Generic.List[string]
   $found = $false
+  $consumed = New-Object System.Collections.Generic.HashSet[int]
   for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($consumed.Contains($i)) { continue }
     if ($lines[$i].Trim() -eq $Option) {
       if (-not $found) {
         $result.Add($Option) | Out-Null
         $result.Add($Value) | Out-Null
         $found = $true
       }
-      if ($i + 1 -lt $lines.Count -and
-          -not $lines[$i + 1].TrimStart().StartsWith('--')) {
-        $i++
-      }
+      $valueIndex = Get-FraktalValueIndex $lines $i
+      if ($valueIndex -ge 0) { $consumed.Add($valueIndex) | Out-Null }
       continue
     }
     $result.Add($lines[$i]) | Out-Null
@@ -335,12 +348,12 @@ function Remove-FraktalArgument([string]$Path, [string]$Option) {
   if (-not (Test-Path -LiteralPath $Path)) { return }
   $lines = @(Get-Content -LiteralPath $Path)
   $result = New-Object System.Collections.Generic.List[string]
+  $consumed = New-Object System.Collections.Generic.HashSet[int]
   for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($consumed.Contains($i)) { continue }
     if ($lines[$i].Trim() -eq $Option) {
-      if ($i + 1 -lt $lines.Count -and
-          -not $lines[$i + 1].TrimStart().StartsWith('--')) {
-        $i++
-      }
+      $valueIndex = Get-FraktalValueIndex $lines $i
+      if ($valueIndex -ge 0) { $consumed.Add($valueIndex) | Out-Null }
       continue
     }
     $result.Add($lines[$i]) | Out-Null
@@ -594,4 +607,15 @@ function Get-SuggestedPublicOrigin([int]$Port = 443) {
     # A hostname remains a valid editable default when address discovery fails.
   }
   return "https://$env:COMPUTERNAME$suffix"
+}
+
+# One argument as Windows parses a command line (CommandLineToArgvW): quoted
+# when it holds a space or a quote, with backslashes doubled before a quote.
+# Start-Process and ProcessStartInfo.Arguments take one joined string, so an
+# unquoted path under a user name with a space split in two (H51).
+function ConvertTo-CommandLineArgument([string]$Value) {
+  if ($Value.Length -gt 0 -and $Value -notmatch '[\s"]') { return $Value }
+  $escaped = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
+  $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+  return '"' + $escaped + '"'
 }

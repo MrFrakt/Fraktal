@@ -616,14 +616,14 @@ void main() {
 
     // Change the address and reconnect.
     await tester.enterText(
-        find.byType(TextFormField), 'ads://192.168.1.6.1.1:854');
+        find.byType(TextFormField), 'ads://5.1.2.3.1.1:854');
     await tester.pump();
     await tester.tap(find.byKey(const Key('save-connect')));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.byType(Shell), findsOneWidget);
-    expect(store.value?.endpoint, 'ads://192.168.1.6.1.1:854');
+    expect(store.value?.endpoint, 'ads://5.1.2.3.1.1:854');
   });
 
   testWidgets('pending login stays pending and closes cleanly on late success',
@@ -718,13 +718,13 @@ void main() {
 
     // The operator corrects it to their machine's AmsNetId + runtime port.
     await tester.enterText(
-        find.byType(TextFormField), 'ads://192.168.1.6.1.1:854');
+        find.byType(TextFormField), 'ads://5.1.2.3.1.1:854');
     await tester.pump();
     await tester.tap(find.byKey(const Key('save-connect')));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
-    expect(store.value?.endpoint, 'ads://192.168.1.6.1.1:854');
+    expect(store.value?.endpoint, 'ads://5.1.2.3.1.1:854');
   });
 }
 

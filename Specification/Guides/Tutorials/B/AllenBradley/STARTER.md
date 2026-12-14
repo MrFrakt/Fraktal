@@ -10,7 +10,9 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 Code is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.
 
-## Import Starter.L5X as your project
+**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
+
+## Import the project and check the controller
 
 <a id="ab-starter-001"></a>
 
@@ -19,8 +21,6 @@ Code is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starte
 **Do:** Start Studio 5000 Logix Designer v38 and click File.
 
 **Expect:** The File menu lists Open. Opening an L5X makes a new project from it; Import Component is for adding parts to a project that is already open.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-002"></a>
 
@@ -37,8 +37,6 @@ C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Allen-Bradley\Starter
 ```
 
 **Expect:** The address bar shows the Starter folder and File name shows Starter.L5X. The file type list, Logix Designer (*.acd;*.l5k;*.l5x...), includes L5X files.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-003"></a>
 
@@ -62,8 +60,6 @@ Starter
 
 **Expect:** Save in shows the empty Projects folder, File name is Starter and Save as type is Logix Designer Project File (*.ACD). Without the backslash, a folder that does not exist is taken as the file name and the project is created one folder up.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-004"></a>
 
 ### 4. Import
@@ -71,8 +67,6 @@ Starter
 **Do:** Click Import.
 
 **Expect:** Studio converts the L5X into Starter.ACD in the folder you chose.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-005"></a>
 
@@ -82,10 +76,6 @@ Starter
 
 **Expect:** The import completes with 0 errors and 0 warnings. MainTask (10 ms) holds four programs, and I/O Configuration shows the 1756-L81E in slot 0. The Path box may already show a path Studio remembered from an earlier session; its trailing * means the project does not hold that path yet.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Inspect the station
-
 <a id="ab-starter-006"></a>
 
 ### 6. Open the controller properties
@@ -93,8 +83,6 @@ Starter
 **Do:** Right-click Controller Starter and click Properties.
 
 **Expect:** The menu offers Verify, Generate Report, Print and Properties.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-007"></a>
 
@@ -104,8 +92,6 @@ Starter
 
 **Expect:** Type 1756-L81E ControlLogix 5580 Controller, revision 38.011, chassis 1756-A17, slot 0. The starter is qualified on this controller and revision.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-008"></a>
 
 ### 8. Open the task properties
@@ -113,8 +99,6 @@ Starter
 **Do:** Right-click MainTask (10 ms) and click Properties.
 
 **Expect:** The menu ends with Properties.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-009"></a>
 
@@ -124,8 +108,6 @@ Starter
 
 **Expect:** MainTask is Periodic with a period of 10 ms, priority 10 and a watchdog of 500 ms.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-010"></a>
 
 ### 10. Check the program order
@@ -134,7 +116,7 @@ Starter
 
 **Expect:** Four programs run in this order: FRK_NativeRegistration, FRK_NativeSeal, FRK_NativeMailbox, FRK_CellOwner.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
+## Read the logic and verify
 
 <a id="ab-starter-011"></a>
 
@@ -144,8 +126,6 @@ Starter
 
 **Expect:** Main, the mode chains and Pusher are the station code. HOME runs FRK_CellHomeSt. AUTO comes in three renditions of one chain: FRK_CellAutoSt in Structured Text (the default), the SFC FRK_CellAutoSfc run by FRK_CellAutoSfcRun, and the ladder FRK_CellAutoLd. The FRK_Cell_ routines are its services.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-012"></a>
 
 ### 12. Read Main
@@ -153,8 +133,6 @@ Starter
 **Do:** Double-click Main.
 
 **Expect:** From line 10, Main sets the simulation inputs. With USE_SIMULATION set, FRK_Cell_FaultCylinder and FRK_Cell_HoldCylinder reach the cylinder; without it the unmapped physical stub keeps them at 0.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-013"></a>
 
@@ -164,8 +142,6 @@ Starter
 
 **Expect:** JSR(Pusher, 0) runs the equipment module, FRK_NativeUnitV1 runs the released Unit, and the manual commands follow from line 28.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-014"></a>
 
 ### 14. Open Pusher
@@ -173,8 +149,6 @@ Starter
 **Do:** Double-click Pusher in the organizer.
 
 **Expect:** Pusher begins with FRK_ModuleBeginV1 and calls the library cylinder FRK_M_CylinderR8RevL1, whose timeout comes from NativeR1PusherCylinderParCfg.MoveTimeout.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-015"></a>
 
@@ -184,8 +158,6 @@ Starter
 
 **Expect:** Step 10 starts PUSH (command 1) at step 1010 and RETRACT (command 2) at step 2010. Any other command faults with reason 2008.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-016"></a>
 
 ### 16. Follow the extend and dwell steps
@@ -193,8 +165,6 @@ Starter
 **Do:** Scroll down to step 1010.
 
 **Expect:** Step 1010 commands the cylinder to extend and 1011 waits for its Done. Step 1020 clears the dwell timer and 1021 adds each scan's time and compares it with NativeR1PusherParCfg.Dwell.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-017"></a>
 
@@ -204,8 +174,6 @@ Starter
 
 **Expect:** When the dwell has passed, step 1030 commands the cylinder to retract and 1031 waits for its Done. Step 1040 completes PUSH with CompleteReq := 1.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-018"></a>
 
 ### 18. Find the library Add-On Instructions
@@ -213,8 +181,6 @@ Starter
 **Do:** Collapse FRK_CellOwner, then expand Add-On Instructions under Assets.
 
 **Expect:** Sixteen FRK_ Add-On Instructions of the released runtime library, from FRK_AdoptChildV1 to FRK_NativeUnitV1. Leave them unchanged: they are the library release.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-019"></a>
 
@@ -224,10 +190,6 @@ Starter
 
 **Expect:** Cell has data type FRK_T_CellUnit and External Access Read Only; the Properties pane shows the same for the selected tag. Cell is the root the gateway discovers.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Verify the project
-
 <a id="ab-starter-020"></a>
 
 ### 20. Verify the controller
@@ -236,8 +198,6 @@ Starter
 
 **Expect:** Verify offers Routine, Controller, Program, Instruction and Tags.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-021"></a>
 
 ### 21. Read the verify result
@@ -245,8 +205,6 @@ Starter
 **Do:** Look at the Errors pane when Verify finishes, then save the project with Ctrl+S.
 
 **Expect:** Verify completes with 0 errors and 0 warnings; the status bar reads Verify complete with no errors or warnings.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 ## Download to the Echo controller
 
@@ -258,8 +216,6 @@ Starter
 
 **Expect:** The Communications menu lists Network Browser above Go Online, Upload and Download.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-023"></a>
 
 ### 23. Find the Echo driver
@@ -267,8 +223,6 @@ Starter
 **Do:** Look at the drivers under FactoryTalk Linx. If the browser opens on a controller from an earlier session, collapse Ethernet, EmulateEthernet first.
 
 **Expect:** Ethernet, EmulateEthernet is the FactoryTalk Logix Echo driver. Your computer name heads the tree; it is blurred here.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-024"></a>
 
@@ -278,8 +232,6 @@ Starter
 
 **Expect:** Slot 00 holds the emulated controller. Its name is the project it holds now, not yours.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-025"></a>
 
 ### 25. Select the controller
@@ -287,8 +239,6 @@ Starter
 **Do:** Click 00, the controller in slot 0.
 
 **Expect:** Path shows EmulateEthernet\127.0.0.1\Backplane\0. Path in Project is still <none>.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-026"></a>
 
@@ -298,8 +248,6 @@ Starter
 
 **Expect:** The menu lists Device Properties between Refresh and Device Statistics.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-027"></a>
 
 ### 27. Check its identity
@@ -307,8 +255,6 @@ Starter
 **Do:** Read the General tab, then close the dialog.
 
 **Expect:** Emulate 5580 Controller, revision 38.011, and its CIP serial number. Record the serial number: you check it again before the download, and the gateway is pinned to it.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-028"></a>
 
@@ -318,8 +264,6 @@ Starter
 
 **Expect:** Path in Project shows EmulateEthernet\127.0.0.1\Backplane\0, and the * after the path in the toolbar is gone: the project now holds its target.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-029"></a>
 
 ### 29. Check the download target
@@ -327,8 +271,6 @@ Starter
 **Do:** Click Download on the right of the Network Browser. Read Connected Controller before you confirm.
 
 **Expect:** The name, type ([Emulator] ControlLogix 5580 Controller), path and serial number are those you identified. The controller changes from Remote Run to Remote Program for the download. Click Cancel if anything differs.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-030"></a>
 
@@ -338,8 +280,6 @@ Starter
 
 **Expect:** The log ends with 0 errors and 0 warnings, and Studio asks whether to change the controller mode back to Remote Run.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-031"></a>
 
 ### 31. Return to Run
@@ -347,8 +287,6 @@ Starter
 **Do:** Click Yes.
 
 **Expect:** The Network Browser closes and Studio is online: Run Mode and Controller OK are lit, the mode reads Rem Run and the path is the Echo controller. In its first scans the starter registers its three modules and seals the manifest the gateway reads.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 ## Read the starter live
 
@@ -360,8 +298,6 @@ Starter
 
 **Expect:** The Watch pane slides in with an empty Quick Watch list; it hides again when you click elsewhere.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-033"></a>
 
 ### 33. Pin the Watch pane
@@ -369,8 +305,6 @@ Starter
 **Do:** Click the pin at the right of the Watch title bar.
 
 **Expect:** The Watch pane stays docked above the Errors pane, with Name, Scope, Value and Force Mask columns.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-starter-034"></a>
 
@@ -430,8 +364,6 @@ Cell.Nameplate.SerialNumber
 
 **Expect:** Each entry shows its live value. Eight rows do not fit yet: the list scrolls, and the first two rows are above the visible part.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-035"></a>
 
 ### 35. Read the eight values
@@ -451,8 +383,6 @@ Cell.Nameplate.SerialNumber
 | `Cell.AlarmLog.Active[0].ReasonCode` | 2030 | the simulation notice |
 | `Cell.Nameplate.SerialNumber` | 'SN-0001' | the synthetic nameplate |
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-036"></a>
 
 ### 36. Go offline
@@ -461,8 +391,6 @@ Cell.Nameplate.SerialNumber
 
 **Expect:** While Studio is online the menu offers Go Offline in place of Go Online.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-starter-037"></a>
 
 ### 37. Leave the controller running
@@ -470,5 +398,3 @@ Cell.Nameplate.SerialNumber
 **Do:** Look at the toolbar and the Watch pane.
 
 **Expect:** Studio shows Offline and the Watch pane now shows the project's offline values. Retracted (1 to 0) and the active alarm reason (2030 to 0) change: the scanning controller computes them, and the offline project only holds initial values. The identities, the mode and the serial number are initial values and stay. The Echo controller keeps running the starter for the gateway and the HMI.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).

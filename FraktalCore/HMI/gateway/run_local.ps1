@@ -10,7 +10,7 @@
 param(
   # Local runtime endpoint. Use the loopback AmsNetId for a runtime on THIS PC.
   # If 127.0.0.1.1.1 doesn't resolve, swap in the PC's real AmsNetId from the
-  # TwinCAT router (System -> AmsNetId), e.g. ads://192.168.1.6.1.1:851.
+  # TwinCAT router (System -> AmsNetId), e.g. ads://5.1.2.3.1.1:851.
   [string]$PlcEndpoint = 'ads://127.0.0.1.1.1:851',
   [int]$Port = 8080,
   # Control root: the published Unit browse path. Without it the gateway is

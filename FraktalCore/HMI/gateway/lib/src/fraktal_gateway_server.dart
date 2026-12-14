@@ -8,6 +8,19 @@ import 'package:fraktal_opcua_client/opcua_session_client.dart';
 
 const String kFraktalGatewayProtocol = 'fraktal.opcua.gateway.v1';
 const int _maxRequestBytes = 256 * 1024;
+
+/// Bounds on what browsers can make the gateway hold (H49). A panel opens
+/// one socket; the cap leaves room for many viewers without letting a
+/// misbehaving client exhaust the process.
+const int _maxSockets = 64;
+
+/// Requests one socket may have queued behind its own in-flight request.
+/// An HMI waits for each answer, so a deep queue only comes from a client
+/// that does not, and it is closed rather than buffered without limit.
+const int _maxQueuedRequestsPerSocket = 32;
+
+/// How long close() waits for one socket to say goodbye (H52).
+const Duration _socketCloseTimeout = Duration(seconds: 2);
 const int _maxStringValueLength = 8192;
 const int _maxBatchWrites = 32;
 const int _maxTargetReadPaths = 512;
@@ -176,6 +189,11 @@ class FraktalGatewayServer {
   List<String> _discoveredPaths = const [];
   int _discoveryRevision = 0;
   bool _closing = false;
+
+  /// Upgrades accepted against the cap but not yet in [_sockets]. Counted
+  /// with them, or a burst of upgrades all pass the check before any of
+  /// them is added.
+  int _pendingUpgrades = 0;
   bool _plcReady;
   DateTime? _lastOpcUaSuccess;
   Object? _lastOpcUaFailure;
@@ -339,6 +357,15 @@ class FraktalGatewayServer {
       return;
     }
 
+    // No new socket while stopping, and none past the cap (H49, H52).
+    if (_closing || _sockets.length + _pendingUpgrades >= _maxSockets) {
+      _log('[Fraktal/Gateway] stage=upgrade-refused '
+          'reason=${_closing ? 'stopping' : 'socket-limit'}');
+      request.response.statusCode = HttpStatus.serviceUnavailable;
+      await request.response.close();
+      return;
+    }
+
     final origin = request.headers.value('origin');
     if (!config.acceptsOrigin(origin)) {
       _log('[Fraktal/Gateway] stage=upgrade-refused reason=origin');
@@ -348,8 +375,20 @@ class FraktalGatewayServer {
       return;
     }
 
+    _pendingUpgrades++;
     try {
-      final socket = await WebSocketTransformer.upgrade(request);
+      final WebSocket socket;
+      try {
+        socket = await WebSocketTransformer.upgrade(request);
+      } finally {
+        _pendingUpgrades--;
+      }
+      if (_closing || _sockets.length >= _maxSockets) {
+        // close() began while the upgrade ran and will not see this socket,
+        // or the cap was reached meanwhile.
+        await _closeSocket(socket, WebSocketStatus.goingAway);
+        return;
+      }
       socket.pingInterval = config.socketPingInterval;
       _sockets.add(socket);
       _readProfiles[socket] = _SocketReadProfile();
@@ -400,9 +439,21 @@ class FraktalGatewayServer {
 
   void _serveSocket(WebSocket socket) {
     Future<void> requestTail = Future<void>.value();
+    var queued = 0;
     socket.listen(
       (message) {
         final receivedUs = _clock.elapsedMicroseconds;
+        if (queued >= _maxQueuedRequestsPerSocket) {
+          // A client that does not wait for answers is not an HMI (H49).
+          if (queued == _maxQueuedRequestsPerSocket) {
+            queued++;
+            _log('[Fraktal/Gateway] stage=socket-refused reason=queue-limit');
+            _sendError(socket, null, 'Too many requests are queued.');
+            unawaited(_closeSocket(socket, WebSocketStatus.policyViolation));
+          }
+          return;
+        }
+        queued++;
         final incoming = _decodeRequest(message);
         final configuration =
             incoming.value?['protocol'] == kFraktalGatewayProtocol &&
@@ -417,6 +468,8 @@ class FraktalGatewayServer {
             .then((_) => _handleMessage(socket, incoming, receivedUs))
             .onError((Object error, StackTrace stackTrace) {
           _log('[Fraktal/Gateway] stage=request-error error=$error');
+        }).whenComplete(() {
+          if (queued <= _maxQueuedRequestsPerSocket) queued--;
         });
         if (configuration) {
           _configurationTail = operation;
@@ -660,13 +713,43 @@ class FraktalGatewayServer {
       if (profile == null) {
         throw const FormatException('WebSocket read profile is unavailable.');
       }
+      // The profile feeds the aggregate tiers, so it is applied for the
+      // upstream update and put back if that fails (M49).
+      final previous = (
+        configured: profile.configured,
+        slow: profile.slowPaths,
+        excluded: profile.excludedPaths,
+      );
       profile
         ..configured = true
         ..slowPaths = {for (final index in slow) allowed[index]}
         ..excludedPaths = {for (final index in excluded) allowed[index]};
-      await _queueAggregateTiers(
-        refreshSlow: parameters['refreshSlow'] == true,
-      );
+      try {
+        await _queueAggregateTiers(
+          refreshSlow: parameters['refreshSlow'] == true,
+        );
+      } on Object {
+        // Only into the discovery the previous tiers belong to: after a
+        // rediscovery they name paths that may no longer exist, and the
+        // rediscovery has already reset the profile.
+        if (_discoveryRevision == revision) {
+          profile
+            ..configured = previous.configured
+            ..slowPaths = previous.slow
+            ..excludedPaths = previous.excluded;
+          // A client that is not atomic may have applied part of the
+          // update (slow paths set, excluded paths refused): push the
+          // rolled-back aggregate again so the PLC matches the profiles.
+          unawaited(_queueAggregateTiers().then(
+            (_) {},
+            onError: (Object error, StackTrace stackTrace) {
+              _log('[Fraktal/Gateway] stage=read-tier-resync-failed '
+                  'error=$error');
+            },
+          ));
+        }
+        rethrow;
+      }
       _markOpcUaSuccess();
       _sendResult(socket, id, true);
     } on FormatException catch (error) {
@@ -853,19 +936,27 @@ class FraktalGatewayServer {
   }
 
   Future<void> _queueAggregateTiers({bool refreshSlow = false}) {
-    final profiles = _readProfiles.values.toList(growable: false);
-    final excluded = _profileIntersection(
-      profiles,
-      (profile) => profile.excludedPaths,
-    );
-    // A consumer that excludes a path adds no refresh demand. A slow reader
-    // therefore remains slow when another tab excludes that path; only an
-    // actual fast reader may promote it. All-excluded paths stay excluded.
-    final slow = _profileIntersection(
-      profiles,
-      (profile) => {...profile.slowPaths, ...profile.excludedPaths},
-    ).difference(excluded);
+    // Nothing more goes upstream once stopping: close() is about to close
+    // the client this would use.
+    if (_closing) return Future<void>.value();
     final operation = _tierTail.then((_) async {
+      if (_closing) return;
+      // The profiles are read when this update runs, not when it was
+      // queued: an earlier update that failed and rolled its profile back
+      // must not leave a later one pushing tiers computed before it.
+      final profiles = _readProfiles.values.toList(growable: false);
+      final excluded = _profileIntersection(
+        profiles,
+        (profile) => profile.excludedPaths,
+      );
+      // A consumer that excludes a path adds no refresh demand. A slow
+      // reader therefore remains slow when another tab excludes that path;
+      // only an actual fast reader may promote it. All-excluded paths stay
+      // excluded.
+      final slow = _profileIntersection(
+        profiles,
+        (profile) => {...profile.slowPaths, ...profile.excludedPaths},
+      ).difference(excluded);
       final client = _client;
       if (client is OpcUaReadTierBatchClient &&
           (client as OpcUaReadTierBatchClient).readTiersAreAtomic) {
@@ -1081,17 +1172,43 @@ class FraktalGatewayServer {
     _controllerClockTimer?.cancel();
     final server = _server;
     _server = null;
-    if (server != null) await server.close(force: true);
     final sockets = List<WebSocket>.from(_sockets);
     _sockets.clear();
-    await Future.wait(
-      sockets.map((socket) => socket.close(WebSocketStatus.goingAway)),
-    );
-    await _writeTail;
-    await _tierTail;
-    await _client.close();
-    _log('[Fraktal/Gateway] stage=stopped');
+    try {
+      // Inside the try: a listener that fails to close must still let the
+      // PLC session close below.
+      try {
+        if (server != null) await server.close(force: true);
+      } on Object catch (error) {
+        _log('[Fraktal/Gateway] stage=listener-close-failed error=$error');
+      }
+      // One socket that hangs or throws must not keep the PLC session open
+      // (H52).
+      await Future.wait(
+        sockets.map((socket) => _closeSocket(socket, WebSocketStatus.goingAway)),
+      );
+      // Every queue that may still use the client finishes first.
+      await _settled(_writeTail);
+      await _settled(_tierTail);
+      await _settled(_configurationTail);
+      final flight = _snapshotFlight;
+      if (flight != null) await _settled(flight.acquisition);
+    } finally {
+      await _client.close();
+      _log('[Fraktal/Gateway] stage=stopped');
+    }
   }
+
+  Future<void> _closeSocket(WebSocket socket, int code) async {
+    try {
+      await socket.close(code).timeout(_socketCloseTimeout);
+    } on Object catch (error) {
+      _log('[Fraktal/Gateway] stage=socket-close-failed error=$error');
+    }
+  }
+
+  static Future<void> _settled(Future<Object?> work) =>
+      work.then((_) {}, onError: (Object _, StackTrace __) {});
 }
 
 class _ValidatedWrite {
@@ -1116,7 +1233,12 @@ _IncomingRequest _decodeRequest(Object? message) {
       tooLarge: false
     );
   }
-  if (utf8.encode(message).length > _maxRequestBytes) {
+  // A string longer than the limit in code units is longer in bytes too, so
+  // the common oversized frame is refused without encoding it (H49). Only a
+  // string that could be over the limit once encoded is measured.
+  if (message.length > _maxRequestBytes ||
+      (message.length * 3 > _maxRequestBytes &&
+          utf8.encode(message).length > _maxRequestBytes)) {
     return (
       value: null,
       error: 'Request exceeds the 256 KiB limit.',

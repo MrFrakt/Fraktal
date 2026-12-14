@@ -1,5 +1,6 @@
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:fraktal_opcua_client/certificate_pin.dart' show sha256Hex;
@@ -8,7 +9,9 @@ import '../domain/types.dart';
 import '../localization/localization_controller.dart';
 import 'content_store.dart';
 import 'ids.dart';
+import 'module_image_codec.dart';
 import 'module_layout.dart';
+import 'write_queue.dart';
 
 export 'module_layout.dart';
 
@@ -20,6 +23,14 @@ enum ModuleSection {
   documentation,
   history,
 }
+
+bool _isPdf(List<int> bytes) =>
+    bytes.length >= 5 &&
+    bytes[0] == 0x25 &&
+    bytes[1] == 0x50 &&
+    bytes[2] == 0x44 &&
+    bytes[3] == 0x46 &&
+    bytes[4] == 0x2d;
 
 class ModuleDocument {
   final String id;
@@ -67,14 +78,26 @@ class ModuleDocument {
   static ModuleDocument? fromJson(Object? source) {
     if (source is! Map) return null;
     try {
+      final titleKey = source['titleKey'];
+      final encoded = source['bytes'];
+      if (titleKey is! String ||
+          !titleKey.startsWith('project.') ||
+          encoded is! String ||
+          encoded.length > (ModuleContentController.maxPdfBytes * 4 / 3).ceil() + 16) {
+        return null;
+      }
+      final bytes = base64Decode(encoded);
+      if (bytes.length > ModuleContentController.maxPdfBytes || !_isPdf(bytes)) {
+        return null;
+      }
       return ModuleDocument(
         id: source['id'] as String,
         modulePath: source['modulePath'] as String,
         fileName: source['fileName'] as String,
-        titleKey: source['titleKey'] as String,
+        titleKey: titleKey,
         titleDefault:
             source['titleDefault'] as String? ?? source['fileName'] as String,
-        bytes: base64Decode(source['bytes'] as String),
+        bytes: bytes,
         uploadedAt: DateTime.parse(source['uploadedAt'] as String),
         uploadedBy: source['uploadedBy'] as String,
       );
@@ -246,6 +269,10 @@ class ModuleContentController extends ChangeNotifier {
   static const maxImportBytes = 64 * 1024 * 1024;
   static const maxLayoutRevisions = 20;
   final ContentStore store;
+  /// Store writes, in call order: each carries the whole state as it was
+  /// when it was asked for, so the last one to land is the newest state.
+  final WriteQueue _writes = WriteQueue();
+
   final LocalizationController localization;
   final Map<String, List<ModuleDocument>> _documents = {};
   final Map<String, Map<ModuleSection, AccessLevel>> _policies = {};
@@ -267,7 +294,9 @@ class ModuleContentController extends ChangeNotifier {
     required this.localization,
   }) : store = store ?? MemoryContentStore();
 
-  Future<void> load() async {
+  // Queued with every commit: a load never interleaves with a save, so a
+  // failed save cannot roll back over state this load just read.
+  Future<void> load() => _writes.run(() => withModuleImageDecodeCache(() async {
     final data = _unpackImages(await store.load());
     _documents.clear();
     _policies.clear();
@@ -336,7 +365,8 @@ class ModuleContentController extends ChangeNotifier {
       for (final module in revisions.entries) {
         if (module.key is! String || module.value is! List) continue;
         final parsed = <ModuleLayoutRevision>[];
-        for (final source in module.value as List) {
+        for (final source
+            in (module.value as List).take(maxLayoutRevisions)) {
           final revision = ModuleLayoutRevision.fromJson(source);
           if (revision != null) parsed.add(revision);
         }
@@ -347,7 +377,7 @@ class ModuleContentController extends ChangeNotifier {
         }
       }
     }
-  }
+  }));
 
   /// The panel's own top-bar logo, or null for the Fraktal logo.
   HmiLogo? get logo => _logo;
@@ -372,17 +402,7 @@ class ModuleContentController extends ChangeNotifier {
 
   /// The logo the panel shows is the one it stored: when the store refuses
   /// the change (a full Web store, a failed write), the previous logo stays.
-  Future<void> _replaceLogo(HmiLogo? logo) async {
-    final previous = _logo;
-    _logo = logo;
-    try {
-      await _persist();
-    } catch (_) {
-      _logo = previous;
-      rethrow;
-    }
-    notifyListeners();
-  }
+  Future<void> _replaceLogo(HmiLogo? logo) => _commit(() => _logo = logo);
 
   /// Minimum level to add a fault note (§6.2), the same on every panel of
   /// the cluster because it travels in the bundle (Q6).
@@ -401,18 +421,15 @@ class ModuleContentController extends ChangeNotifier {
     if (faultNotes == AccessLevel.none || guidanceNotes == AccessLevel.none) {
       throw ArgumentError('a note level needs a logged-in user');
     }
-    final before = (_faultNotesLevel, _guidanceNotesLevel);
-    _faultNotesLevel = faultNotes ?? _faultNotesLevel;
-    _guidanceNotesLevel = guidanceNotes ?? _guidanceNotesLevel;
-    if (before == (_faultNotesLevel, _guidanceNotesLevel)) return;
-    try {
-      await _persist();
-    } catch (_) {
-      _faultNotesLevel = before.$1;
-      _guidanceNotesLevel = before.$2;
-      rethrow;
+    final nextFault = faultNotes ?? _faultNotesLevel;
+    final nextGuidance = guidanceNotes ?? _guidanceNotesLevel;
+    if ((_faultNotesLevel, _guidanceNotesLevel) == (nextFault, nextGuidance)) {
+      return;
     }
-    notifyListeners();
+    return _commit(() {
+      _faultNotesLevel = nextFault;
+      _guidanceNotesLevel = nextGuidance;
+    });
   }
 
   /// Null when absent; throws [FormatException] for a malformed policy.
@@ -449,11 +466,9 @@ class ModuleContentController extends ChangeNotifier {
       current.index >= requiredLevel(modulePath, section).index;
 
   Future<void> setRequiredLevel(
-      String modulePath, ModuleSection section, AccessLevel level) async {
-    _policies.putIfAbsent(modulePath, () => {})[section] = level;
-    await _persist();
-    notifyListeners();
-  }
+          String modulePath, ModuleSection section, AccessLevel level) =>
+      _commit(() =>
+          _policies.putIfAbsent(modulePath, () => {})[section] = level);
 
   /// The layout scope shared by every module publishing [typeKey]
   /// (LOCALIZATION §7.1). `:` cannot occur in a module path, so a type scope
@@ -501,9 +516,7 @@ class ModuleContentController extends ChangeNotifier {
   Future<void> setTabs(
       String modulePath, List<ModuleTabDefinition> tabs) async {
     _validateTabs(tabs);
-    _layouts[modulePath] = List.unmodifiable(tabs);
-    await _persist();
-    notifyListeners();
+    return _commit(() => _layouts[modulePath] = List.unmodifiable(tabs));
   }
 
   /// A station's tile profile: its own, else its type's (§7.5 slot contents
@@ -517,13 +530,13 @@ class ModuleContentController extends ChangeNotifier {
     if (!profile.isValid) {
       throw const FormatException('std.module.editor.tileInvalid');
     }
-    if (profile.isEmpty) {
-      _tiles.remove(scope);
-    } else {
-      _tiles[scope] = profile;
-    }
-    await _persist();
-    notifyListeners();
+    return _commit(() {
+      if (profile.isEmpty) {
+        _tiles.remove(scope);
+      } else {
+        _tiles[scope] = profile;
+      }
+    });
   }
 
   /// Whether [scope] carries a layout of its own (for a module: an override).
@@ -538,11 +551,11 @@ class ModuleContentController extends ChangeNotifier {
   }) async {
     final current = _layouts[scope];
     if (current == null) return;
-    _recordRevision(scope, current,
-        author: author, comment: 'Before using the type layout');
-    _layouts.remove(scope);
-    await _persist();
-    notifyListeners();
+    return _commit(() {
+      _recordRevision(scope, current,
+          author: author, comment: 'Before using the type layout');
+      _layouts.remove(scope);
+    });
   }
 
   List<ModuleLayoutRevision> revisionsFor(String modulePath) =>
@@ -557,22 +570,23 @@ class ModuleContentController extends ChangeNotifier {
     String typeKey = '',
   }) async {
     hmiTimedSync('publish $modulePath: validate', () => _validateTabs(tabs));
-    hmiTimedSync(
-      'publish $modulePath: record revision',
-      () => _recordRevision(
-        modulePath,
-        // What the module SHOWED before - its type's layout, when this is the
-        // first override - not the defaults.
-        tabsFor(modulePath, capabilities, typeKey: typeKey),
-        author: author,
-        comment: comment.trim().isEmpty
-            ? 'Before published layout change'
-            : 'Before: ${comment.trim()}',
-      ),
+    // What the module SHOWED before - its type's layout, when this is the
+    // first override - not the defaults.
+    final shown = tabsFor(modulePath, capabilities, typeKey: typeKey);
+    await hmiTimed(
+      'publish $modulePath: persist',
+      () => _commit(() {
+        _recordRevision(
+          modulePath,
+          shown,
+          author: author,
+          comment: comment.trim().isEmpty
+              ? 'Before published layout change'
+              : 'Before: ${comment.trim()}',
+        );
+        _layouts[modulePath] = List.unmodifiable(tabs);
+      }),
     );
-    _layouts[modulePath] = List.unmodifiable(tabs);
-    await hmiTimed('publish $modulePath: persist', _persist);
-    hmiTimedSync('publish $modulePath: notify listeners', notifyListeners);
   }
 
   Future<void> restoreRevision(
@@ -587,15 +601,16 @@ class ModuleContentController extends ChangeNotifier {
     if (revision == null) {
       throw const FormatException('Unknown module layout revision');
     }
-    _recordRevision(
-      modulePath,
-      tabsFor(modulePath, capabilities),
-      author: author,
-      comment: 'Before restoring revision ${revision.id}',
-    );
-    _layouts[modulePath] = List.unmodifiable(revision.tabs);
-    await _persist();
-    notifyListeners();
+    final shown = tabsFor(modulePath, capabilities);
+    return _commit(() {
+      _recordRevision(
+        modulePath,
+        shown,
+        author: author,
+        comment: 'Before restoring revision ${revision.id}',
+      );
+      _layouts[modulePath] = List.unmodifiable(revision.tabs);
+    });
   }
 
   void _recordRevision(
@@ -730,7 +745,7 @@ class ModuleContentController extends ChangeNotifier {
   Future<CustomizationImportReport> importBundle(
     String source, {
     Iterable<String>? availableModulePaths,
-  }) async {
+  }) => withModuleImageDecodeCache(() async {
     if (utf8.encode(source).length > maxImportBytes) {
       throw const FormatException('HMI content bundle is too large');
     }
@@ -877,7 +892,11 @@ class ModuleContentController extends ChangeNotifier {
         if (module.key is! String || module.value is! List) continue;
         final parsed = <ModuleLayoutRevision>[];
         final scope = const LayoutParseTrace('/layoutRevisions').at(module.key);
-        for (final (index, source) in (module.value as List).indexed) {
+        final sources = module.value as List;
+        if (sources.length > maxLayoutRevisions) {
+          scope.fail('Too many HMI layout revisions');
+        }
+        for (final (index, source) in sources.indexed) {
           final trace = scope.at(index);
           final tabs = source is Map ? source['tabs'] : null;
           if (tabs is List) {
@@ -934,68 +953,107 @@ class ModuleContentController extends ChangeNotifier {
         destination(entry.key): entry.value,
     };
 
+    // Every merged layout is checked BEFORE anything changes: a bundle that
+    // would leave a module over the tab limit, or with two default tabs, is
+    // refused whole rather than half applied. The merge is computed again
+    // inside the commit, against the layouts as they are THEN: the
+    // catalogue import below awaits, and another edit may land meanwhile.
+    Map<String, List<ModuleTabDefinition>> mergeLayouts() {
+    final mergedLayouts = <String, List<ModuleTabDefinition>>{};
+    for (final entry in reconciledLayouts.entries) {
+      final existing = _layouts[entry.key] ?? const <ModuleTabDefinition>[];
+      final importedIds = entry.value.map((tab) => tab.id).toSet();
+      final importedDefault = entry.value.any((tab) => tab.isDefault);
+      final merged = [
+        ...entry.value,
+        for (final tab in existing)
+          if (!importedIds.contains(tab.id))
+            importedDefault && tab.isDefault ? tab.copyWith(isDefault: false) : tab,
+      ];
+      try {
+        _validateTabs(merged);
+      } on FormatException catch (error) {
+        const LayoutParseTrace('/layouts')
+            .at(entry.key)
+            .fail('Merged HMI layout is invalid: ${error.message}');
+      }
+      mergedLayouts[entry.key] = merged;
+    }
+    return mergedLayouts;
+    }
+
+    mergeLayouts();
+    final localizationBefore =
+        localizationProfile == null ? null : localization.exportPortableOverrides();
     if (localizationProfile != null) {
       await localization.importPortableOverrides(localizationProfile,
           merge: true);
     }
-    for (final entry in reconciledDocuments.entries) {
-      final existing = _documents[entry.key] ?? const <ModuleDocument>[];
-      final importedIds = entry.value.map((document) => document.id).toSet();
-      _documents[entry.key] = [
-        ...entry.value,
-        for (final document in existing)
-          if (!importedIds.contains(document.id)) document,
-      ];
+    try {
+      await _commit(() {
+      for (final entry in reconciledDocuments.entries) {
+        final existing = _documents[entry.key] ?? const <ModuleDocument>[];
+        final importedIds = entry.value.map((document) => document.id).toSet();
+        _documents[entry.key] = [
+          ...entry.value,
+          for (final document in existing)
+            if (!importedIds.contains(document.id)) document,
+        ];
+      }
+      for (final entry in reconciledPolicies.entries) {
+        _policies.putIfAbsent(entry.key, () => {}).addAll(entry.value);
+      }
+      for (final entry in tiles.entries) {
+        _tiles[destination(entry.key)] = entry.value;
+      }
+      if (logo != null) _logo = logo;
+      if (notePolicy != null) {
+        _faultNotesLevel = notePolicy.$1;
+        _guidanceNotesLevel = notePolicy.$2;
+      } else if (schema >= kNotePolicySchema) {
+        // The exporter omits a default policy, so from schema 6 on its
+        // absence means both levels are the default, not "leave mine as is".
+        _faultNotesLevel = defaultNoteLevel;
+        _guidanceNotesLevel = defaultNoteLevel;
+      }
+      _layouts.addAll(mergeLayouts());
+      for (final entry in reconciledRevisions.entries) {
+        final existing = _revisions[entry.key] ?? const <ModuleLayoutRevision>[];
+        final importedIds = entry.value.map((revision) => revision.id).toSet();
+        final merged = [
+          ...entry.value,
+          for (final revision in existing)
+            if (!importedIds.contains(revision.id)) revision,
+        ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        _revisions[entry.key] = merged.take(maxLayoutRevisions).toList();
+      }
+      });
+    } on Object {
+      // The content store refused the bundle: put the catalogue back too, so
+      // the import is all or nothing on this panel.
+      if (localizationBefore != null) {
+        try {
+          await localization.importPortableOverrides(localizationBefore);
+        } on Object {
+          // The catalogue store failed as well; the content error is the one
+          // the operator needs.
+        }
+      }
+      rethrow;
     }
-    for (final entry in reconciledPolicies.entries) {
-      _policies.putIfAbsent(entry.key, () => {}).addAll(entry.value);
-    }
-    for (final entry in tiles.entries) {
-      _tiles[destination(entry.key)] = entry.value;
-    }
-    if (logo != null) _logo = logo;
-    if (notePolicy != null) {
-      _faultNotesLevel = notePolicy.$1;
-      _guidanceNotesLevel = notePolicy.$2;
-    } else if (schema >= kNotePolicySchema) {
-      // The exporter omits a default policy, so from schema 6 on its
-      // absence means both levels are the default, not "leave mine as is".
-      _faultNotesLevel = defaultNoteLevel;
-      _guidanceNotesLevel = defaultNoteLevel;
-    }
-    for (final entry in reconciledLayouts.entries) {
-      final existing = _layouts[entry.key] ?? const <ModuleTabDefinition>[];
-      final importedIds = entry.value.map((tab) => tab.id).toSet();
-      _layouts[entry.key] = [
-        ...entry.value,
-        for (final tab in existing)
-          if (!importedIds.contains(tab.id)) tab,
-      ];
-    }
-    for (final entry in reconciledRevisions.entries) {
-      final existing = _revisions[entry.key] ?? const <ModuleLayoutRevision>[];
-      final importedIds = entry.value.map((revision) => revision.id).toSet();
-      final merged = [
-        ...entry.value,
-        for (final revision in existing)
-          if (!importedIds.contains(revision.id)) revision,
-      ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      _revisions[entry.key] = merged.take(maxLayoutRevisions).toList();
-    }
+    // Title defaults are registered only for content that was stored.
     for (final documents in _documents.values) {
       for (final document in documents) {
         localization.registerProjectDefault(
             document.titleKey, document.titleDefault);
       }
     }
-    await _persist();
-    notifyListeners();
     return CustomizationImportReport(
       exactPaths: reconciliation.exact.toList()..sort(),
       remappedPaths: Map.unmodifiable(reconciliation.remapped),
       deferredPaths: reconciliation.deferred.toList()..sort(),
     );
-  }
+  });
 
   Future<ModuleDocument> addPdf({
     required String modulePath,
@@ -1007,13 +1065,12 @@ class ModuleContentController extends ChangeNotifier {
     if (bytes.length > maxPdfBytes) {
       throw const FormatException('PDF too large');
     }
-    if (bytes.length < 5 || ascii.decode(bytes.sublist(0, 5)) != '%PDF-') {
+    if (!_isPdf(bytes)) {
       throw const FormatException('Not a PDF');
     }
     final id = newUuidV4();
     final key = 'project.document.${_keyPart(modulePath)}.$id.title';
     final titleDefault = title.trim().isEmpty ? fileName : title.trim();
-    localization.registerProjectDefault(key, titleDefault);
     final document = ModuleDocument(
       id: id,
       modulePath: modulePath,
@@ -1024,18 +1081,17 @@ class ModuleContentController extends ChangeNotifier {
       uploadedAt: DateTime.now().toUtc(),
       uploadedBy: uploadedBy,
     );
-    _documents.putIfAbsent(modulePath, () => []).add(document);
-    await _persist();
-    notifyListeners();
+    await _commit(
+        () => _documents.putIfAbsent(modulePath, () => []).add(document));
+    // Registered once stored, so a refused PDF leaves no orphan title in
+    // the catalogue export. This runs before the next frame renders it.
+    localization.registerProjectDefault(key, titleDefault);
     return document;
   }
 
-  Future<void> removeDocument(ModuleDocument document) async {
-    _documents[document.modulePath]
-        ?.removeWhere((item) => item.id == document.id);
-    await _persist();
-    notifyListeners();
-  }
+  Future<void> removeDocument(ModuleDocument document) => _commit(() =>
+      _documents[document.modulePath]
+          ?.removeWhere((item) => item.id == document.id));
 
   Map<String, Object?> _data() => {
         'schemaVersion': requiredSchema,
@@ -1090,11 +1146,36 @@ class ModuleContentController extends ChangeNotifier {
     }
   }
 
-  Future<void> _persist() => store.save(hmiTimedSync('content: pack',
-      () => _packImages({
-            ..._data(),
-            if (_demoSeeded.isNotEmpty) 'demoSeeded': _demoSeeded.toList()..sort(),
-          })));
+  /// Packs the state as it is NOW and stores it. Called only inside a
+  /// queued [_commit], so writes land in call order.
+  Future<void> _persist() {
+    final packed = hmiTimedSync(
+        'content: pack',
+        () => _packImages({
+              ..._data(),
+              if (_demoSeeded.isNotEmpty)
+                'demoSeeded': _demoSeeded.toList()..sort(),
+            }));
+    return store.save(packed);
+  }
+
+  /// Applies [mutate], stores the result, then notifies, as one queued step.
+  /// Steps never overlap, so the snapshot taken here is the state on disk:
+  /// when the store refuses the write the panel is put back to exactly what
+  /// it last stored, and a later success can never be rolled back by an
+  /// earlier failure.
+  Future<void> _commit(void Function() mutate, {bool notify = true}) =>
+      _writes.run(() async {
+        final before = _ContentSnapshot.of(this);
+        try {
+          mutate();
+          await _persist();
+        } on Object {
+          before.restore(this);
+          rethrow;
+        }
+        if (notify) notifyListeners();
+      });
 
   /// Whether demo content [item] has not been offered on this panel yet.
   /// Each item is offered once: one an ADMIN removed does not come back.
@@ -1105,8 +1186,7 @@ class ModuleContentController extends ChangeNotifier {
   Future<void> markDemoSeeded(Iterable<String> items) async {
     final fresh = items.where(demoPending).toList();
     if (fresh.isEmpty) return;
-    _demoSeeded.addAll(fresh);
-    await _persist();
+    await _commit(() => _demoSeeded.addAll(fresh), notify: false);
   }
 
   /// Whether [scope] carries a tile profile of its own.
@@ -1243,7 +1323,7 @@ class ModuleContentController extends ChangeNotifier {
         if (entry.value is! String) location.fail('Expected a base64 image');
         final List<int> decoded;
         try {
-          decoded = base64Decode(entry.value as String);
+          decoded = decodeModuleImage(entry.value as String);
         } on FormatException {
           location.fail('Invalid base64 image');
         }
@@ -1413,4 +1493,59 @@ class _PathReconciliation {
     this.remapped = const {},
     this.deferred = const {},
   });
+}
+
+/// The controller's stored state, copied deeply enough that a mutation of
+/// the live maps and lists cannot reach it.
+class _ContentSnapshot {
+  _ContentSnapshot.of(ModuleContentController c)
+      : documents = {
+          for (final e in c._documents.entries) e.key: [...e.value]
+        },
+        policies = {
+          for (final e in c._policies.entries) e.key: {...e.value}
+        },
+        layouts = {...c._layouts},
+        tiles = {...c._tiles},
+        revisions = {
+          for (final e in c._revisions.entries) e.key: [...e.value]
+        },
+        logo = c._logo,
+        demoSeeded = {...c._demoSeeded},
+        faultNotesLevel = c._faultNotesLevel,
+        guidanceNotesLevel = c._guidanceNotesLevel;
+
+  final Map<String, List<ModuleDocument>> documents;
+  final Map<String, Map<ModuleSection, AccessLevel>> policies;
+  final Map<String, List<ModuleTabDefinition>> layouts;
+  final Map<String, ModuleTileProfile> tiles;
+  final Map<String, List<ModuleLayoutRevision>> revisions;
+  final HmiLogo? logo;
+  final Set<String> demoSeeded;
+  final AccessLevel faultNotesLevel;
+  final AccessLevel guidanceNotesLevel;
+
+  void restore(ModuleContentController c) {
+    c._documents
+      ..clear()
+      ..addAll(documents);
+    c._policies
+      ..clear()
+      ..addAll(policies);
+    c._layouts
+      ..clear()
+      ..addAll(layouts);
+    c._tiles
+      ..clear()
+      ..addAll(tiles);
+    c._revisions
+      ..clear()
+      ..addAll(revisions);
+    c._logo = logo;
+    c._demoSeeded
+      ..clear()
+      ..addAll(demoSeeded);
+    c._faultNotesLevel = faultNotesLevel;
+    c._guidanceNotesLevel = guidanceNotesLevel;
+  }
 }

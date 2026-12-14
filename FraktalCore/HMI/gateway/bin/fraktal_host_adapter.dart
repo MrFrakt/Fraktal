@@ -24,15 +24,23 @@ fraktal_host_adapter --host ADDRESS --expect-serial XXXXXXXX [options]
   --once                  answer one round, print health, exit
 ''';
 
+const _valued = {'--host', '--port', '--slot', '--expect-serial', '--interval-ms'};
+
 Future<void> main(List<String> arguments) async {
   final options = <String, String>{}, flags = <String>{};
   for (var i = 0; i < arguments.length; i++) {
     final a = arguments[i];
-    if (a == '--once' || a == '--help') {
+    if (a == '--help' || a == '-h') {
+      // Asked-for help is an answer, not an error (L16).
+      stdout.write(_usage);
+      return;
+    } else if (a == '--once') {
       flags.add(a);
-    } else if (a.startsWith('--') && i + 1 < arguments.length) {
+    } else if (_valued.contains(a) && i + 1 < arguments.length) {
       options[a] = arguments[++i];
     } else {
+      // An unknown or misspelt option is refused, never ignored (L16).
+      stderr.writeln('fraktal_host_adapter: unknown or incomplete option: $a');
       stderr.write(_usage);
       exit(64);
     }
@@ -41,8 +49,7 @@ Future<void> main(List<String> arguments) async {
   final port = int.tryParse(options['--port'] ?? '44818'),
       slot = int.tryParse(options['--slot'] ?? '0'),
       interval = int.tryParse(options['--interval-ms'] ?? '20');
-  if (flags.contains('--help') ||
-      host == null ||
+  if (host == null ||
       serial == null ||
       !RegExp(r'^[0-9A-Fa-f]{8}$').hasMatch(serial) ||
       port == null ||
@@ -58,7 +65,66 @@ Future<void> main(List<String> arguments) async {
   }
   void report(Map<String, Object?> line) => stdout.writeln(jsonEncode(
       {'utc': DateTime.now().toUtc().toIso8601String(), ...line}));
-  while (true) {
+  // A stop request closes the CIP session before the process ends, so the
+  // controller does not hold a dead connection until it times out (L16).
+  // The loops below see `stopping` and return; main then ends normally once
+  // the signal subscriptions are cancelled (an open subscription keeps the
+  // VM alive, which used to hang --once forever).
+  CipHostDiscovery? active;
+  var stopping = false;
+  final stopped = Completer<void>();
+  Future<void> pauseFor(Duration duration) =>
+      Future.any([Future<void>.delayed(duration), stopped.future]);
+  Future<void> shutdown(ProcessSignal signal) async {
+    if (stopping) return;
+    stopping = true;
+    report({'state': 'stopping', 'signal': '$signal'});
+    stopped.complete();
+    try {
+      await active?.close().timeout(const Duration(seconds: 5));
+    } on Object {
+      // Ending anyway: the controller times the session out.
+    }
+  }
+
+  final signals = <StreamSubscription<ProcessSignal>>[
+    ProcessSignal.sigint.watch().listen(shutdown),
+    if (!Platform.isWindows) ProcessSignal.sigterm.watch().listen(shutdown),
+  ];
+  try {
+    await _serve(
+        host: host,
+        port: port,
+        slot: slot,
+        serial: serial,
+        interval: interval,
+        once: flags.contains('--once'),
+        report: report,
+        stopping: () => stopping,
+        pauseFor: pauseFor,
+        setActive: (discovery) => active = discovery);
+  } finally {
+    for (final subscription in signals) {
+      await subscription.cancel();
+    }
+  }
+}
+
+/// The adapter's discovery and serving loop. Returns when [stopping] turns
+/// true or a --once round is done; a failed --once round sets exit code 1.
+Future<void> _serve({
+  required String host,
+  required int port,
+  required int slot,
+  required String serial,
+  required int interval,
+  required bool once,
+  required void Function(Map<String, Object?>) report,
+  required bool Function() stopping,
+  required Future<void> Function(Duration) pauseFor,
+  required void Function(CipHostDiscovery?) setActive,
+}) async {
+  while (!stopping()) {
     CipHostDiscovery? found;
     // Discovery walks the whole namespace. After an error (a lost link, a
     // download in progress) it is retried soon; a controller that serves no
@@ -67,26 +133,37 @@ Future<void> main(List<String> arguments) async {
     try {
       found = await cipHostDiscover(
           host: host, port: port, slot: slot, expectSerial: serial.toUpperCase());
+      if (stopping()) return;
+      setActive(found);
       final ports = found.ingresses;
+      // One adapter serving several roots keeps each in its own folder,
+      // even under FRAKTAL_AB_CONFIG_SET_DIR (M43).
+      final roots = {
+        for (final p in ports) p.root,
+        for (final r in found.events) r.root,
+      };
+      final shared = roots.length > 1;
+      Directory folder(String root) =>
+          directoryFor(root, serial.toUpperCase(), null, shared);
       if (found.isEmpty) {
         report({'state': 'no host services'});
-        if (flags.contains('--once')) return;
+        if (once) return;
         pause = const Duration(minutes: 1);
       } else {
         final services = [
           for (final p in ports)
             RootService(
                 p,
-                FileStore(directoryFor(p.root, serial.toUpperCase())),
+                FileStore(folder(p.root)),
                 p.rows.containsKey(CipHost.liveDocuments)
                     ? FileMedium(Directory(
-                        '${directoryFor(p.root, serial.toUpperCase()).path}${Platform.pathSeparator}live'))
+                        '${folder(p.root).path}${Platform.pathSeparator}live'))
                     : null)
         ];
         // Each ring is delivered to its root's own events folder, read only when it changed.
         final events = [
           for (final r in found.events)
-            HostEventsService.inDirectory(r, directoryFor(r.root, serial.toUpperCase()), serial.toUpperCase())
+            HostEventsService.inDirectory(r, folder(r.root), serial.toUpperCase())
         ];
         report({
           'state': 'serving',
@@ -94,7 +171,7 @@ Future<void> main(List<String> arguments) async {
           'eventRings': [for (final e in events) e.reader.root]
         });
         final last = <String, String>{};
-        while (true) {
+        while (!stopping()) {
           for (final service in services) {
             await service.step();
             final health = jsonEncode(service.health.toJson());
@@ -111,16 +188,25 @@ Future<void> main(List<String> arguments) async {
               report({'root': service.reader.root, 'events': service.toJson()});
             }
           }
-          if (flags.contains('--once')) return;
-          await Future<void>.delayed(Duration(milliseconds: interval));
+          if (once) return;
+          await pauseFor(Duration(milliseconds: interval));
         }
       }
     } on Object catch (error) {
+      // A stop closes the session under the loop: that error is the stop,
+      // not an unavailable controller.
+      if (stopping()) return;
       report({'state': 'unavailable', 'error': '$error'});
-      if (flags.contains('--once')) exit(1);
+      if (once) {
+        // Not exit(1): returning lets the finally below close the CIP
+        // session, and main cancel its signal subscriptions, first.
+        exitCode = 1;
+        return;
+      }
     } finally {
+      setActive(null);
       await found?.close();
     }
-    await Future<void>.delayed(pause);
+    await pauseFor(pause);
   }
 }

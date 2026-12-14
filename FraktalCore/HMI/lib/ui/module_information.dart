@@ -123,40 +123,43 @@ class ModuleDocumentsCard extends StatelessWidget {
       allowedExtensions: const ['pdf'],
       withData: true,
     );
-    final file = picked?.files.single;
+    final file = picked?.files.singleOrNull;
     if (file?.bytes == null || !context.mounted) return;
-    final title = TextEditingController(
-        text: file!.name
-            .replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), ''));
-    final accepted = await showDialog<bool>(
+    // The dialog owns its controller, so it is disposed with the field
+    // rather than leaked (M3).
+    final title = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const LText('std.module.uploadPdf'),
-        content: TouchTextField(
-          controller: title,
-          decoration: InputDecoration(
-            labelText: context.tr('std.module.documentTitle'),
+      builder: (context) => WithTextController(
+        initialText: file!.name
+            .replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), ''),
+        builder: (context, title) => AlertDialog(
+          title: const LText('std.module.uploadPdf'),
+          content: TouchTextField(
+            controller: title,
+            decoration: InputDecoration(
+              labelText: context.tr('std.module.documentTitle'),
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const LText('std.common.cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, title.text),
+              child: const LText('std.common.save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const LText('std.common.cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const LText('std.common.save'),
-          ),
-        ],
       ),
     );
-    if (accepted != true) return;
+    if (title == null) return;
     try {
       await app.content.addPdf(
         modulePath: node.path,
-        fileName: file.name,
+        fileName: file!.name,
         bytes: file.bytes!,
-        title: title.text,
+        title: title,
         uploadedBy: session.user,
       );
     } on FormatException catch (error) {
@@ -191,7 +194,10 @@ Future<void> showSectionAccessDialog(
     BuildContext context, AppState app, ModuleNode node) async {
   await showDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
+    // The level dropdowns show each change as it is made (M1).
+    builder: (context) => ListenableBuilder(
+      listenable: app.content,
+      builder: (context, _) => AlertDialog(
       title: const LText('std.module.sectionAccess'),
       content: SizedBox(
         width: 560,
@@ -225,6 +231,7 @@ Future<void> showSectionAccessDialog(
           child: const LText('std.common.close'),
         ),
       ],
+    ),
     ),
   );
 }

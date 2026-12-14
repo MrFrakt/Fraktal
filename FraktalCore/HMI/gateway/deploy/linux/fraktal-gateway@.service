@@ -18,7 +18,11 @@ Group=fraktal-gateway
 WorkingDirectory=/opt/fraktal-gateway
 EnvironmentFile=-/etc/fraktal/fraktal-gateway.env
 EnvironmentFile=/etc/fraktal/instances/%i.env
-ExecStart=/opt/fraktal-gateway/fraktal_gateway --instance-name %i --plc-endpoint ${FRAKTAL_PLC_ENDPOINT} --port ${FRAKTAL_GATEWAY_PORT} --web-root /opt/fraktal-gateway/web --security-profile production --application-uri ${FRAKTAL_GATEWAY_APPLICATION_URI} --client-certificate ${FRAKTAL_GATEWAY_CLIENT_CERTIFICATE} --client-private-key ${FRAKTAL_GATEWAY_CLIENT_PRIVATE_KEY} --trust-list ${FRAKTAL_GATEWAY_TRUST_LIST}
+# The wrapper passes an optional flag (application URI, client certificate and
+# key, trust list) only when its variable is set: expanded here directly, an
+# unset one made the next flag's name its value. ADS, s7web and CIP instances
+# need none of them.
+ExecStart=/opt/fraktal-gateway/run_gateway_instance.sh %i
 Restart=on-failure
 RestartSec=2
 UMask=0077

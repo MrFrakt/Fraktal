@@ -380,6 +380,10 @@ final class CipSocketTransport implements CipBatchReadTransport {
   // Only a peer close observed outside an exchange can be renewed before the
   // next whole-row lease. An abort, timeout or malformed reply is terminal.
   bool get closedWhileIdle => _closedWhileIdle;
+
+  /// The connection can carry no further request, for whatever reason. A
+  /// pool replaces such a transport before its next lease (L13).
+  bool get isClosed => _closed;
   Future<void> _tail = Future<void>.value();
   Completer<Uint8List>? _pending;
   Uint8List _buffer = Uint8List(0);

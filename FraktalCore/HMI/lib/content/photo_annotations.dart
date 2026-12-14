@@ -158,16 +158,20 @@ class AnnotationShape {
   static bool _unit(double v) => v.isFinite && v >= 0 && v <= 1;
 
   /// The same shape with every point moved by [map]; points that land
-  /// outside the image are clamped to its edge.
+  /// outside the image are clamped to its edge. A point [map] sends to a
+  /// non-finite coordinate stays non-finite (`clamp` keeps NaN), so the
+  /// result is [isValid] false and [AnnotationLayer.mapPoints] drops it.
   AnnotationShape mapPoints(AnnotationPoint Function(AnnotationPoint) map) =>
       copyWith(points: [
           for (final p in points)
             () {
               final q = map(p);
-              return AnnotationPoint(
-                  q.x.clamp(0.0, 1.0).toDouble(), q.y.clamp(0.0, 1.0).toDouble());
+              return AnnotationPoint(_edge(q.x), _edge(q.y));
             }()
         ]);
+
+  static double _edge(double v) =>
+      v.isFinite ? v.clamp(0.0, 1.0).toDouble() : double.nan;
 
   AnnotationShape copyWith({
     AnnotationColor? color,
@@ -259,9 +263,13 @@ class AnnotationLayer {
 
   bool get isEmpty => shapes.isEmpty;
 
+  /// Within every bound the reader applies, the encoded size included: a
+  /// note whose drawing passed here is never written only to be dropped by
+  /// [fromJson] on the next start.
   bool get isValid =>
       shapes.length <= AnnotationLimits.maxShapes &&
-      shapes.every((s) => s.isValid);
+      shapes.every((s) => s.isValid) &&
+      jsonEncode(toJson()).length <= AnnotationLimits.maxEncodedLength;
 
   AnnotationLayer adding(AnnotationShape shape) =>
       AnnotationLayer([...shapes, shape]);
@@ -275,7 +283,10 @@ class AnnotationLayer {
       AnnotationLayer([...shapes]..removeAt(index));
 
   AnnotationLayer mapPoints(AnnotationPoint Function(AnnotationPoint) map) =>
-      AnnotationLayer([for (final s in shapes) s.mapPoints(map)]);
+      AnnotationLayer([
+        for (final s in shapes)
+          if (s.mapPoints(map) case final moved when moved.isValid) moved,
+      ]);
 
   Map<String, Object?> toJson() => {
         'schemaVersion': schemaVersion,
@@ -317,7 +328,13 @@ class AnnotationLayer {
       if (shape == null) return null;
       shapes.add(shape);
     }
-    return AnnotationLayer(shapes);
+    final layer = AnnotationLayer(shapes);
+    // The same bound [encode] applies, so a layer read from a note can
+    // always be saved back with it.
+    if (jsonEncode(layer.toJson()).length > AnnotationLimits.maxEncodedLength) {
+      return null;
+    }
+    return layer;
   }
 }
 

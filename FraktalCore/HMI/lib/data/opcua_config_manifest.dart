@@ -217,7 +217,7 @@ Map<String, Object?> synthesizeManifestValues(
   final values = <String, Object?>{};
   final parents = buildBrowseParentPaths(discoveredPaths);
   for (final entry in entries) {
-    if (entry.item.isEmpty) continue;
+    if (!entry.readable || entry.item.isEmpty) continue;
     final String? base = entry.scope == kManifestFieldbusScope
         ? topologyBase
         : browseBaseByModulePath[entry.scope];
@@ -238,8 +238,13 @@ Map<String, Object?> synthesizeManifestValues(
         (declared == CfgType.text && _integerItemLeaves.contains(leaf));
     final boolean = declared == CfgType.boolean ||
         (declared == CfgType.text && _booleanItemLeaves.contains(leaf));
+    final integerValue = numeric ? int.tryParse(entry.valueText) : null;
+    final realValue = numeric && integerValue == null
+        ? double.tryParse(entry.valueText)
+        : null;
     values[resolveManifestBrowsePath(base, entry.item, parents)] = numeric
-        ? (int.tryParse(entry.valueText) ?? 0)
+        ? (integerValue ??
+              (realValue != null && realValue.isFinite ? realValue : 0))
         : boolean
             ? entry.canonicalValueText.trim().toUpperCase() == 'TRUE'
             : entry.valueText;

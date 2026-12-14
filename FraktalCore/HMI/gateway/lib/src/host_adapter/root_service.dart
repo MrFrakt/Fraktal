@@ -352,6 +352,12 @@ final class RootService {
       return _status(job, CipHost.failed);
     } on FormatException {
       return _status(job, CipHost.failed);
+    } on RangeError {
+      // A malformed snapshot (a date out of range, a short list) fails the
+      // job instead of stopping the adapter (M48).
+      return _status(job, CipHost.failed);
+    } on TypeError {
+      return _status(job, CipHost.failed);
     }
     return _status(job, CipHost.ok);
   }
@@ -385,9 +391,12 @@ final class RootService {
           }
       ]);
     }
-    final snapshot = job['Snapshot'] as Map, facts = await port.facts();
+    final facts = await port.facts();
     final Document document;
     try {
+      // The cast is inside the guard: a malformed job is answered, never
+      // left open on the controller.
+      final snapshot = job['Snapshot'] as Map;
       final kind = snapshot['Kind'] as int, model = snapshot['ModelOrdinal'] as int;
       final code = kind == 0 && model >= 1 && model <= facts.codes.length
           ? facts.codes[model - 1]
@@ -406,6 +415,8 @@ final class RootService {
     } on FormatException {
       return _status(job, CipHost.unavailable);
     } on RangeError {
+      return _status(job, CipHost.unavailable);
+    } on TypeError {
       return _status(job, CipHost.unavailable);
     }
     exported = document;
@@ -484,9 +495,9 @@ final class RootService {
     final opened = await _open(exportCurrent,
         {'Kind': CipHost.none, 'RecordKind': kind, 'Count': index});
     if (opened['Accepted'] != 1) return false; // restoring, busy or preempted
-    final snapshot = opened['Snapshot'] as Map;
     var status = CipHost.ok;
     try {
+      final snapshot = opened['Snapshot'] as Map;
       final model = snapshot['ModelOrdinal'] as int;
       final code = (kind == 0 || kind == 1) && model >= 1 && model <= facts.codes.length
           ? facts.codes[model - 1]
@@ -502,8 +513,14 @@ final class RootService {
         ..failed = false
         ..error = '';
     } on Object catch (error) {
-      if (error is! SetRejected && error is! FileSystemException && error is! MediumUnreadable)
-        rethrow;
+      // A RangeError or TypeError from a malformed snapshot still answers
+      // the job, so the controller's live-document job is not left open
+      // (M48).
+      if (error is! SetRejected &&
+          error is! FileSystemException &&
+          error is! MediumUnreadable &&
+          error is! RangeError &&
+          error is! TypeError) rethrow;
       _fail('failed', error);
       status = CipHost.failed;
     }

@@ -19,6 +19,7 @@ import '../diagnostics/hmi_log.dart';
 import '../domain/types.dart' show AccessLevel, AccessSession, AlarmEvent;
 import '../localization/reason_catalog.g.dart'
     show isCommissioningGateReason;
+import '../content/write_queue.dart';
 
 /// Who wrote a revision. The level is the one the writer had at the time.
 /// What tells one fault event from another that shares its reason on the
@@ -63,7 +64,8 @@ class FieldNotesController extends ChangeNotifier {
   int _quotaBytes = MediaLimits.defaultQuotaBytes;
   String _panelId = 'unconfigured';
   bool _captureEnabled = false;
-  Future<void> _writes = Future<void>.value();
+  final WriteQueue _writes = WriteQueue();
+  final WriteQueue _mutations = WriteQueue();
 
   FieldNotesBook get book => _book;
   String get panelId => _panelId;
@@ -135,13 +137,17 @@ class FieldNotesController extends ChangeNotifier {
     String detail = '',
   }) {
     if (sourcePath.isEmpty) return const [];
-    return [
-      ..._book.entriesFor(
-          FieldNoteScope.faultInstance(sourcePath, reasonCode, detail)),
-      if (FieldNoteScope.typeScopeAvailable(typeKey, reasonCode))
+    try {
+      return [
         ..._book.entriesFor(
-            FieldNoteScope.faultType(typeKey, reasonCode, detail)),
-    ];
+            FieldNoteScope.faultInstance(sourcePath, reasonCode, detail)),
+        if (FieldNoteScope.typeScopeAvailable(typeKey, reasonCode))
+          ..._book.entriesFor(
+              FieldNoteScope.faultType(typeKey, reasonCode, detail)),
+      ];
+    } on ArgumentError {
+      return const [];
+    }
   }
 
   List<FieldNoteEntry> forEvent(AlarmEvent e, {String typeKey = ''}) =>
@@ -171,8 +177,12 @@ class FieldNotesController extends ChangeNotifier {
   List<FieldNoteEntry> forGuidanceStep(
       String modulePath, String tabId, String stepMatchKey) {
     if (!FieldNoteScope.isStepMatchKey(stepMatchKey)) return const [];
-    return _book.entriesFor(
-        FieldNoteScope.guidanceStep(modulePath, tabId, stepMatchKey));
+    try {
+      return _book.entriesFor(
+          FieldNoteScope.guidanceStep(modulePath, tabId, stepMatchKey));
+    } on ArgumentError {
+      return const [];
+    }
   }
 
   /// Authors edit their own entries; anyone else needs ENGINEER (§6.2).
@@ -237,6 +247,11 @@ class FieldNotesController extends ChangeNotifier {
     Uint8List? thumbnail,
     String text = '',
   }) async {
+    if (thumbnail != null &&
+        thumbnail.length > MediaLimits.maxThumbnailBytes) {
+      throw ArgumentError('video thumbnail over '
+          '${MediaLimits.maxThumbnailBytes} B');
+    }
     final sha = await media.put(mp4, MediaKind.video);
     final ref = MediaRef(
       sha256: sha,
@@ -258,24 +273,24 @@ class FieldNotesController extends ChangeNotifier {
 
   /// Replaces the text of an entry; a photo or video entry keeps its media.
   Future<FieldNoteEntry> editText(
-      String id, String text, NoteAuthor author) async {
-    final current = _book[id];
-    if (current == null) throw StateError('no such note $id');
-    final entry = _book.edit(
-      id,
-      panelId: _panelId,
-      author: author.user,
-      level: author.level,
-      nowUtc: _clock().toUtc(),
-      text: text.trim(),
-      media: current.current.media,
-      baseMedia: current.current.baseMedia,
-      drawing: current.current.drawing,
-    );
-    await _persist();
-    notifyListeners();
-    return entry;
-  }
+      String id, String text, NoteAuthor author) =>
+      _commit(() {
+        final current = _book[id];
+        if (current == null || current.deleted) {
+          throw StateError('no such note $id');
+        }
+        return _book.edit(
+          id,
+          panelId: _panelId,
+          author: author.user,
+          level: author.level,
+          nowUtc: _clock().toUtc(),
+          text: text.trim(),
+          media: current.current.media,
+          baseMedia: current.current.baseMedia,
+          drawing: current.current.drawing,
+        );
+      });
 
   /// Replaces the drawing of a photo entry: a new flattened photo over the
   /// same redacted base.
@@ -284,33 +299,43 @@ class FieldNotesController extends ChangeNotifier {
       required AnnotationLayer drawing}) async {
     final current = _book[id];
     final base = current?.current.baseMedia ?? current?.current.media;
-    if (current == null || base == null) {
+    if (current == null ||
+        current.deleted ||
+        current.kind != FieldNoteEntryKind.photo ||
+        base == null) {
       throw StateError('no such photo note $id');
     }
     final shown = await _putPhoto(flattened);
-    final entry = _book.edit(
-      id,
-      panelId: _panelId,
-      author: author.user,
-      level: author.level,
-      nowUtc: _clock().toUtc(),
-      text: current.current.text,
-      media: shown,
-      baseMedia: drawing.isEmpty ? null : base,
-      drawing: drawing.isEmpty ? null : drawing,
-    );
-    await _persist();
-    notifyListeners();
-    return entry;
+    return _commit(() {
+      // The upload yields to the event loop. Re-read the note so a delete or a
+      // concurrent text edit cannot be overwritten by this older operation.
+      final latest = _book[id];
+      final latestBase = latest?.current.baseMedia ?? latest?.current.media;
+      if (latest == null ||
+          latest.deleted ||
+          latest.kind != FieldNoteEntryKind.photo ||
+          latestBase == null) {
+        throw StateError('no such photo note $id');
+      }
+      return _book.edit(
+        id,
+        panelId: _panelId,
+        author: author.user,
+        level: author.level,
+        nowUtc: _clock().toUtc(),
+        text: latest.current.text,
+        media: shown,
+        baseMedia: drawing.isEmpty ? null : latestBase,
+        drawing: drawing.isEmpty ? null : drawing,
+      );
+    });
   }
 
-  Future<void> delete(String id, NoteAuthor by) async {
-    _book.delete(id,
-        by: by.user.isEmpty ? by.level.name : by.user,
-        nowUtc: _clock().toUtc());
-    await _persist();
-    notifyListeners();
-  }
+  Future<void> delete(String id, NoteAuthor by) => _commit(() {
+        _book.delete(id,
+            by: by.user.isEmpty ? by.level.name : by.user,
+            nowUtc: _clock().toUtc());
+      });
 
   Future<Uint8List?> readMedia(MediaRef ref) => media.read(ref.sha256);
 
@@ -342,31 +367,46 @@ class FieldNotesController extends ChangeNotifier {
     MediaRef? baseMedia,
     AnnotationLayer? drawing,
   }) async {
-    final entry = _book.add(
-      scope: scope,
-      subject: subject,
-      kind: kind,
-      panelId: _panelId,
-      author: author.user,
-      level: author.level,
-      nowUtc: _clock().toUtc(),
-      text: text,
-      media: media,
-      baseMedia: baseMedia,
-      drawing: drawing,
-    );
-    await _persist();
+    final entry = await _commit(() => _book.add(
+          scope: scope,
+          subject: subject,
+          kind: kind,
+          panelId: _panelId,
+          author: author.user,
+          level: author.level,
+          nowUtc: _clock().toUtc(),
+          text: text,
+          media: media,
+          baseMedia: baseMedia,
+          drawing: drawing,
+        ));
     hmiLog('field note ${entry.id} added: ${kind.name} on ${scope.key} '
         'by ${author.user.isEmpty ? author.level.name : author.user}');
-    notifyListeners();
     return entry;
+  }
+
+  /// Serializes the mutation as well as its save. Otherwise an older failed
+  /// save could roll back a newer in-memory edit while that edit is in flight.
+  Future<T> _commit<T>(T Function() mutation) {
+    return _mutations.run(() async {
+      // The book mutates in place, so the rollback point is a copy.
+      final previous = FieldNotesBook(_book.entries);
+      final T result;
+      try {
+        result = mutation();
+        await _persist();
+      } on Object {
+        _book = previous;
+        rethrow;
+      }
+      notifyListeners();
+      return result;
+    });
   }
 
   /// Writes run one at a time, so two quick saves cannot interleave.
   Future<void> _persist() {
     final snapshot = _book.toJson();
-    final next = _writes.then((_) => _store.save(snapshot));
-    _writes = next.catchError((Object _) {});
-    return next;
+    return _writes.run(() => _store.save(snapshot));
   }
 }

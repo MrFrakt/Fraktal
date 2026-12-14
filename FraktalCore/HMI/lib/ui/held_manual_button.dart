@@ -31,16 +31,32 @@ class HeldManualButton extends StatefulWidget {
   State<HeldManualButton> createState() => _HeldManualButtonState();
 }
 
-class _HeldManualButtonState extends State<HeldManualButton> {
+class _HeldManualButtonState extends State<HeldManualButton>
+    with WidgetsBindingObserver {
   static const _refreshPeriod = Duration(milliseconds: 300);
   Timer? _refresh;
   int? _pointer;
   VoidCallback? _release;
   bool _refreshing = false;
   bool _releasing = false;
+  // The pointer of a hold the widget stopped on its own (refusal, route,
+  // lifecycle). Its eventual lift completes FilledButton's tap, which must
+  // not explain the release conditions a second time.
+  int? _stoppedPointer;
   int _generation = 0;
 
-  bool get _allowed => widget.canHold() && widget.app.link == LinkState.live;
+  bool get _allowed =>
+      widget.canHold() &&
+      widget.app.link == LinkState.live &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      (WidgetsBinding.instance.lifecycleState == null ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   void _start(PointerDownEvent event) {
     if (_pointer != null || _releasing || !_allowed) return;
@@ -88,20 +104,31 @@ class _HeldManualButtonState extends State<HeldManualButton> {
     setState(() {});
   }
 
-  void _stop({bool rebuild = true}) {
+  void _stop({bool rebuild = true, bool keepPointer = false}) {
     final release = _release;
-    if (release == null) return;
     _generation++;
     _refresh?.cancel();
     _refresh = null;
     _release = null;
+    // A lifecycle/route stop has no later pointer-up to clear the claim. Only a
+    // real pointer-up keeps it briefly so FilledButton does not explain a
+    // successful hold as a keyboard tap.
+    if (!keepPointer) {
+      _stoppedPointer = _pointer;
+      _pointer = null;
+    }
+    if (release == null) return;
     release();
     if (rebuild && mounted) setState(() {});
   }
 
   void _end(PointerEvent event) {
+    if (_stoppedPointer == event.pointer) {
+      scheduleMicrotask(() => _stoppedPointer = null);
+      return;
+    }
     if (_pointer != event.pointer) return;
-    _stop();
+    _stop(keepPointer: true);
     // FilledButton can deliver the tap later in the same pointer dispatch.
     // Keep the pointer claim until then so a successful hold doesn't explain.
     scheduleMicrotask(() => _pointer = null);
@@ -119,7 +146,19 @@ class _HeldManualButtonState extends State<HeldManualButton> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) _stop(rebuild: false);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _stop();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stop(rebuild: false);
     super.dispose();
   }
@@ -139,7 +178,7 @@ class _HeldManualButtonState extends State<HeldManualButton> {
       // Keyboard activation can explain the release conditions without
       // creating a hold that has no corresponding pointer-up event.
       onPressed: () {
-        if (_pointer == null) widget.explain();
+        if (_pointer == null && _stoppedPointer == null) widget.explain();
       },
       child: LText(widget.label),
     ),

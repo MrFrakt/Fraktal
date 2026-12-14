@@ -145,7 +145,7 @@ class PhotoEditorController extends ChangeNotifier {
   }
 
   bool addRedaction(RedactOp op) {
-    if (redactionLocked || op.points.isEmpty) return false;
+    if (redactionLocked || !op.isValid) return false;
     _push(PhotoEditorSnapshot([..._state.rasterOps, op], _state.layer));
     return true;
   }

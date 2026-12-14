@@ -227,7 +227,12 @@ class MemoryMediaStore extends MediaStore {
   Future<String> put(Uint8List bytes, MediaKind kind) async {
     checkMediaPut(bytes, kind);
     final sha = sha256Hex(bytes);
-    if (_objects.containsKey(sha)) return sha;
+    if (_objects.containsKey(sha)) {
+      // A deduplicated put is a new reference in the making. Restart the grace
+      // period so collection cannot orphan the note that is about to use it.
+      _storedAt[sha] = _clock();
+      return sha;
+    }
     final used = await usedBytes();
     if (used + bytes.length > quotaBytes) {
       throw MediaQuotaExceeded(used, bytes.length, quotaBytes);

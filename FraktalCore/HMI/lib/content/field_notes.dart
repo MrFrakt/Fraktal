@@ -47,6 +47,12 @@ class FieldNoteScope {
   final FieldNoteScopeKind kind;
   final String key;
 
+  static void _checkReason(int reasonCode) {
+    if (reasonCode < -0x80000000 || reasonCode > 0xffffffff) {
+      throw ArgumentError.value(reasonCode, 'reasonCode', '32-bit reason code');
+    }
+  }
+
   /// That fault on that module only: `sourcePath` + `reasonCode`.
   ///
   /// [detail] tells apart events that share one reason on one module, which
@@ -56,6 +62,7 @@ class FieldNoteScope {
   factory FieldNoteScope.faultInstance(String sourcePath, int reasonCode,
       [String detail = '']) {
     _checkPath(sourcePath, 'sourcePath');
+    _checkReason(reasonCode);
     _checkDetail(sourcePath, detail);
     return FieldNoteScope._(FieldNoteScopeKind.faultInstance,
         'fault:$reasonCode@$sourcePath${_detailSuffix(detail)}');
@@ -69,6 +76,7 @@ class FieldNoteScope {
       throw ArgumentError('type scope needs a typeKey and a reasonCode');
     }
     _checkPath(typeKey, 'typeKey');
+    _checkReason(reasonCode);
     _checkDetail(typeKey, detail);
     return FieldNoteScope._(FieldNoteScopeKind.faultType,
         'faultType:$reasonCode@$typeKey${_detailSuffix(detail)}');
@@ -79,8 +87,13 @@ class FieldNoteScope {
 
   /// `#` separates the detail, so neither part may hold one.
   static void _checkDetail(String path, String detail) {
-    if (path.contains('#') || detail.contains('#')) {
-      throw ArgumentError('# is the fault key detail separator');
+    if (path.contains('#') ||
+        detail.contains('#') ||
+        path.contains('\n') ||
+        path.contains('\r') ||
+        detail.contains('\n') ||
+        detail.contains('\r')) {
+      throw ArgumentError('invalid fault key separator or line break');
     }
     if (detail.length > FieldNoteLimits.maxPathLength) {
       throw ArgumentError('detail over ${FieldNoteLimits.maxPathLength} '
@@ -157,7 +170,7 @@ class FieldNoteScope {
         final match = _faultKey.firstMatch(text);
         if (match == null) return null;
         final code = int.tryParse(match.group(2)!);
-        if (code == null || code < -0x80000000 || code > 0x7fffffff) {
+        if (code == null || code < -0x80000000 || code > 0xffffffff) {
           return null;
         }
         if (kind == FieldNoteScopeKind.faultInstance.name &&
@@ -566,6 +579,9 @@ class FieldNotesBook {
   }) {
     final entry = _entries[id];
     if (entry == null || entry.deleted) throw StateError('no such note $id');
+    if (entry.current.revision >= 0x7fffffff) {
+      throw StateError('note revision limit reached');
+    }
     final updated = entry._with(
         revisions: _capRevisions([
       ...entry.revisions,

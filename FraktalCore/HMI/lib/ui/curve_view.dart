@@ -179,7 +179,11 @@ class CurvePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     double? x0, x1, y0, y1;
+    // A NaN or infinite point is not data: it is left out of the bounds and
+    // out of the drawing, wherever it sits in the list (M7).
+    bool finite(double x, double y) => x.isFinite && y.isFinite;
     void take(double x, double y) {
+      if (!finite(x, y)) return;
       x0 = x0 == null || x < x0! ? x : x0;
       x1 = x1 == null || x > x1! ? x : x1;
       y0 = y0 == null || y < y0! ? y : y0;
@@ -214,11 +218,22 @@ class CurvePainter extends CustomPainter {
     if (spanY <= 0) spanY = 1;
     final left = x0! - spanX * 0.05, width = spanX * 1.1;
     final bottom = y0! - spanY * 0.05, height = spanY * 1.1;
+    // Huge finite bounds can still overflow the span to infinity.
+    if (!left.isFinite ||
+        !width.isFinite ||
+        !bottom.isFinite ||
+        !height.isFinite) {
+      return;
+    }
     Offset at(double x, double y) => Offset(
         (x - left) / width * size.width,
         size.height - (y - bottom) / height * size.height);
 
     for (final window in curve.windows) {
+      if (!finite(window.xMin, window.yMin) ||
+          !finite(window.xMax, window.yMax)) {
+        continue;
+      }
       final color = window.passed ? palette.windowPassed : palette.windowFailed;
       final rect = Rect.fromPoints(
           at(window.xMin, window.yMax), at(window.xMax, window.yMin));
@@ -231,15 +246,28 @@ class CurvePainter extends CustomPainter {
             ..strokeWidth = 2);
     }
     for (final envelope in curve.envelopes) {
-      _polyline(canvas, [for (final p in envelope.points) at(p.x, p.y)],
-          palette.envelope, 2);
+      _polyline(
+          canvas,
+          [
+            for (final p in envelope.points)
+              if (finite(p.x, p.y)) at(p.x, p.y)
+          ],
+          palette.envelope,
+          2);
     }
-    _polyline(canvas, [for (final s in curve.samples) at(s.x, s.y)],
-        palette.curve, 2.5);
+    _polyline(
+        canvas,
+        [
+          for (final s in curve.samples)
+            if (finite(s.x, s.y)) at(s.x, s.y)
+        ],
+        palette.curve,
+        2.5);
     for (final envelope in curve.envelopes) {
       final index = envelope.cutIndex;
       if (index < 1 || index > curve.samples.length) continue;
       final cut = curve.samples[index - 1];
+      if (!finite(cut.x, cut.y)) continue;
       canvas.drawCircle(
           at(cut.x, cut.y),
           5,

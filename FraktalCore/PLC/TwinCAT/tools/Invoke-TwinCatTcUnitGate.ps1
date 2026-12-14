@@ -86,7 +86,7 @@
 .EXAMPLE
     powershell -File tools\Invoke-TwinCatTcUnitGate.ps1 `
         -Solution FraktalCore\PLC\TwinCAT\Examples\PressDemo\PressTests.slnx `
-        -ExpectedNetId 192.168.1.6.1.1 -ExpectedRunner PRG_PressTestRunner `
+        -ExpectedNetId 5.1.2.3.1.1 -ExpectedRunner PRG_PressTestRunner `
         -ExpectedTests 8 -ExpectedSuites 2
 #>
 [CmdletBinding()]

@@ -8,57 +8,62 @@
   "guide": "Specification/Guides/Tutorials/B/TwinCAT/STARTER.md",
   "slug": "tutorials/tc3-starter",
   "status": "draft",
-  "fraktal_revision": "2e71974bd1b474c6f4a4afe3a65150b585229000",
+  "fraktal_revision": "b3c5d8beecac58bb5460249bcbf8b23f0d153e27",
   "versions": {
-    "starter": "starter-tc3-v0.2.0",
-    "ide": "Visual Studio 2026 / TwinCAT XAE 3.1.4026.24",
+    "starter": "starter-tc3-v0.2.3",
+    "ide": "TwinCAT XAE Shell 64-bit / TwinCAT XAE 3.1.4026.24",
     "runtime": "3.1.4026.24",
-    "hmi": "Fraktal HMI source checkpoint 2e71974bd",
+    "hmi": "Fraktal HMI source checkpoint b3c5d8bee",
     "target_class": "isolated TwinCAT usermode runtime; simulation; no linked physical I/O",
     "libraries": {
-      "Fraktal_Core": "0.26.11.0",
-      "Fraktal_Modules": "0.18.1.0"
+      "Fraktal_Core": "0.28.0.0",
+      "Fraktal_Modules": "0.18.5.0"
     }
   },
-  "introduction": "This is the first native starter walkthrough: open the unmodified project, inspect its composition, build it and bring it online on an isolated simulator. It does not commission physical I/O. [Copying and renaming the project](RENAME.md) and the first developer modification are separate chapters.\n\nComplete the [prerequisites and first-project checks](../../../FIRST_PROJECT_GUIDE.md) first. Install the exact Core and Modules libraries named in the starter manifest, in that order. Prepare the copied project at `C:\\Fraktal\\Projects\\Starter`, use the qualified Visual Studio 2026/TwinCAT XAE 3.1.4026.24 x64 profile, and identify an isolated usermode runtime with no physical I/O links. Source lint alone does not qualify native 4024 execution.\n\nEvery action below has a stable capture ID. This draft has not completed screenshot review or second-person clean-machine acceptance. Development pilot images must not be treated as approved release figures. At the final idle checkpoint continue with [the shared HMI walkthrough](../Shared/STARTER_HMI.md).\n\nCode is the native [starter project](../../../../../FraktalCore/PLC/TwinCAT/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "introduction": "This is the first native starter walkthrough: open the unmodified project, inspect its composition, build it and bring it online on an isolated simulator. It does not commission physical I/O. [Copying and renaming the project](RENAME.md) and the first developer modification are separate chapters.\n\nComplete the [prerequisites and first-project checks](../../../FIRST_PROJECT_GUIDE.md) first. Install the exact Core and Modules libraries named in the starter manifest, in that order. Prepare the copied project at `C:\\Fraktal\\Projects\\Starter`, use the qualified TwinCAT XAE Shell 64-bit with TwinCAT XAE 3.1.4026.24 x64 profile (the same steps apply in Visual Studio 2026 with the TwinCAT integration), and identify an isolated usermode runtime with no physical I/O links. Source lint alone does not qualify native 4024 execution.\n\nEvery action below has a stable capture ID. This draft has not completed screenshot review or second-person clean-machine acceptance. Development pilot images must not be treated as approved release figures. At the final idle checkpoint continue with [the shared HMI walkthrough](../Shared/STARTER_HMI.md).\n\nCode is the native [starter project](../../../../../FraktalCore/PLC/TwinCAT/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "troubleshooting": {
+    "label": "TwinCAT troubleshooting by layer",
+    "path": "../../../FIRST_PROJECT_GUIDE.md#9-troubleshoot-by-layer"
+  },
   "source_inputs": {
     "FraktalCore/PLC/TwinCAT/Framework/FraktalCore.slnx": "4ca8b507de3f3a16c3339e1fd05af91772e5666183a6da15b8b5031c9dcc83ff",
     "FraktalCore/PLC/TwinCAT/Framework/FraktalCore.tsproj": "3cdd1bf9ccedaa3a38d9e8d2a61b184d947fc13950696fce69b443c7e009b33e",
     "FraktalCore/PLC/TwinCAT/Framework/FraktalModules.slnx": "53584413c6a21dcb19d3cbc0349bc455733eb738653160979f8825eda5586fca",
     "FraktalCore/PLC/TwinCAT/Framework/FraktalModules.tsproj": "05c502ec80e67a912d4c404a992837011e911a1f92c05af82ea3677e063bedf2",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_AccessManager.TcPOU": "2bd6684c426406799042da4c03f8f20f8454640ddff545afdb6ddbceda8cbd80",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_AlarmLog.TcPOU": "ac3018c6f121c9128a602be8ae7a0fe094132279c9ab7e11fc2cc9012e906b66",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_AlarmLog.TcPOU": "6ca0917b0b2792f4b7785c5d837f1e5e3e8874ba390c845b132db89fcc6eb1b5",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_AsciiDeviceCM.TcPOU": "dd367f0742ccd96abdc2222ecb48af8edc3bc1f959970edbf3e84db1b31f4c9d",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_CompositeModuleBase.TcPOU": "81c78b90b758b4bd5abac113717742ab197760cdf02476a8211a9fbc0bcd669f",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_ConfigPager.TcPOU": "78eef5c2554b734e20626721d24afbb36a0494d4d47214bc679c20ede47566b3",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_ControlModuleBase.TcPOU": "0a8fbf1847927eb5e81ef03323eac8ae17ba30ad5282dd0ecf8f584fb5eb9758",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_CycleProfiler.TcPOU": "fdedc29181358e8203e90217895b12aab741314903d9983e4d48a639197da112",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_CycleProfiler.TcPOU": "10e896f71e96dcbb421d2c0f8e6d025ea95658600a152cec2ac2843eb9b4f62c",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_EngineeringMode.TcPOU": "a69f9684fd0f332ba1f92b6732953092de0c5fe632e65717fd37a9cf23ef5f7e",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_EquipmentModuleBase.TcPOU": "6919715ec8068fe19791b9a4f82e75e2037ec6ade562a704294a8824435ad4e9",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_HostEventPublisher.TcPOU": "ee5a748d0320f1118c5fa28b3ceebc10a5631cbb45242a77966bd128bb4b2f86",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_ModuleBase.TcPOU": "bdb28cea8a2abafe4deb31a2ff20debff9532b89ea629bff59f8f3eb3be21b78",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_SequenceBase.TcPOU": "230e474fb2bbc8b416769402a3c4ed4a827f0fe2581a8d8b54186ba1c14b284d",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_ModuleBase.TcPOU": "6ea36cf054ba3c6eea2b894c399e1cf0562130d365b4936f5d1286cadc4bbd75",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_SequenceBase.TcPOU": "2dc64192622f60c9771e6d229415de31cfd997b90f5a261883798afa1ac99640",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_SignalTower.TcPOU": "8a96ab25c8203726c048e5c3a40d6e94d7ffe545a4e004f527e390195aabc123",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_SystemHealthPublisher.TcPOU": "d625cdc1dd5d2a3ad6ac2715bcc4ea219be757a04ea664de78f16a45eb52af5b",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_UnitBase.TcPOU": "8d2b02d914087641b80cfa305af3ad0f9a6539102b27523418ac5b6f1f5e88c8",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_AsciiLink.TcPOU": "65cf1a235eb9379f2a12151bbedb84f26f24d801203fc8ae87eb635e55b806cb",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_ConfigSetDocument.TcPOU": "ddac4e65d80f1dd1c59768da64fd6cc31135e05953c8fdaaaa2698a0bd0fb2e7",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/BaseClasses/FB_UnitBase.TcPOU": "a1aec31e9f37ff603e828313894b41fe769f654d13aa3e19599d353a1d3ab4c1",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_AsciiLink.TcPOU": "e544c15965224295ff6d0ac1dbb51d1e45e6d58d8e1cfa6060be44adceaac046",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_ConfigSetDocument.TcPOU": "91433f1d7dfae44a41f4f35ca47df88983eea62dad72fa0ff84c4bea68c62a34",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_ConfigSnapshot.TcPOU": "e409336d5d8b10180da1362a64e6846299bb95db07ea5481351471f16276a24e",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_DeviceConnectorBase.TcPOU": "988ede3377c27e83c3177a55771e1b1533ca49bedc280f6bbac17a2646c3de79",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_EcBusHealth.TcPOU": "c245113c63e6ee8416f3b7c4e6b8593849d7b91ffabdafa8a33512af2f34ce59",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_DeviceConnectorBase.TcPOU": "8ab1675dffd5890513858f44428e542b82d0a072442f4a20569a9dc73c770241",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_EcBusHealth.TcPOU": "59e939e52d9f4ec7570da736ebcc2bcca00813431aeda941af91dfe7ef7f0ccb",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_EcFieldbusScanner.TcPOU": "0bfdd762e9205c21af16ef8e8273652a03cd4c4e09d42db509ff76fda4ab0b65",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_IoTopologyPublisher.TcPOU": "36c23e90c33be28778ef2c7e3cf34d610e45d5b65f5862277228b1a972864231",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_IoTopologyPublisher.TcPOU": "a96a89dba15eeca4f5ab26c479f02fe77106f624e80fc41a0506343c8aaaed6f",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_LineAdsSource.TcPOU": "ad4536794731b295a4e2a81135dac1520bd46c133e6cef5b04924a3eaf03a72b",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_LineData.TcPOU": "08285a794e4a39a981dd1e354f581d8b61e5921586380ee8f3a1d56ea392c6fd",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_LineDataV3.TcPOU": "46cc081000c4d0afe0fb5c013645349226a8623c79430116bede2248ed6e3612",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_LineDataV3.TcPOU": "64677fe46fe2e36de4d62f2d8090251b684577ade3cb17b4e55d20f36508df15",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_LineLocalSource.TcPOU": "b7f8215a011327413abce0dac994a967ea3848bbbece7ed5312dab6008867f33",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_LocalAccessProvider.TcPOU": "64b382f33e4e3ecb50b2098484602b5a6557bd6a794ec6d68f545ab3c815bde4",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_LocalConfigStore.TcPOU": "af8c83c7092a68e17185ec808e7ac975b736b27986df9f6cd756b5c2754b55c5",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_LocalPartCarrier.TcPOU": "e771c48dfaa047476845db437cd666a1d07e89cf999390ce6ad38e2366805afc",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_LocalRecipeProvider.TcPOU": "e160af3928955b9185a5d0fce6e41e6724d53d9c117b50a1d0a94464c7ffa8a2",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_MediumConfigStore.TcPOU": "0162d26b77324b5ebd3ec2388b3f87f6edc7df7c3f3e9a6d0813dc113d6379c9",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_PanelRegistry.TcPOU": "a070e20fb56746fff6958eb827bae2c31bd9bb030fb7e76f1c8f36f1d2542cd0",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_PersistMediumBase.TcPOU": "827f0331e5ef91570d5754f97829b136f4e6530e8836fe9472641b911deac81b",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_PersistentDataWriter.TcPOU": "8fe5283a9d59e1c707ec9b329faaea1ce9b6b4343d1fea0d67d1e4561919ec7e",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_PersistentDataWriter.TcPOU": "5581997a0b7214e7fab51676fcde938082741fc6a964dfbf8c9644666e48d670",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_RetainPersistMedium.TcPOU": "4c4c9c3393a7fa649c19a5da648c269af3cb215873ea232ba685a530c30c7d1e",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_ShiftSchedule.TcPOU": "436addd48f073b94093b3ab3ac5ddca392a0b3ef0c867139f60b94ec091c0ec1",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Connectivity/FB_SimByteChannel.TcPOU": "9eec9ce71898ac09a4e113f7d404fd39307af44dc745f11e4a5037c081228d3d",
@@ -83,7 +88,7 @@
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/E_FieldbusLossReaction.TcDUT": "09fb99c642aea9f5537e717cd2b9dae8fb21e5852be4c6cbf9b53f9f681f9195",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/E_GatedAction.TcDUT": "269a831b47718da636ac534970ae3f5b1a12074505b0c9424b6c10fa89bcd44c",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/E_HbResult.TcDUT": "9b675c1bc09076f2b3127199a5e17e9615b1f9fca28473e49d49008667770624",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/E_HmiRequestKind.TcDUT": "0e55e11663e0f8a2f5ea65a766b7d48d9f0af102f33a2356b937ecaa436fff8c",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/E_HmiRequestKind.TcDUT": "92b4d3dc6e37daa87107025952e2a8dad4cdd2f27fb45634d4fb08154171f3f1",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/E_HostEventKind.TcDUT": "c82a62e9214990addbf2e02d89b9e1182cf7a4e7e362bd7136398f10aee26a5b",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/E_LineRole.TcDUT": "9fbe285413f375bd570712594c85feacd0055b3cc438b29991d2284183df3fc9",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/E_LinkReaction.TcDUT": "7ae009357a354cbce4991a9766459d6e02457c51fa03ffc8e21a6cb18f252866",
@@ -130,6 +135,9 @@
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_Diagnostic.TcDUT": "84b4a678b9b24751f6659f8c9605e93e240d30fd49b43be749080ad7f3e2029a",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_EngineeringGate.TcDUT": "900cbab80cd44095991531e92b1b4be6a71227f90db38abf6126058bd1e12d54",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_FieldbusTopology.TcDUT": "3fb4760aeafac002f07959b1559ce6e4eefaec233bce073a135d561915972776",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_HmiPanel.TcDUT": "fcdc66ccc9395b23f1b1c2958ed4ed182abd315414fc97d3186358c9e9e94463",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_HmiPanelImageV1.TcDUT": "aaa854a5721814cc3a71ba884c50c52a4d1dd87032eb18f4a903c6c85856f20b",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_HmiPanels.TcDUT": "bda8afe14fbf078fdec1fe83d72c292094f4997746f3aca08d5c3b8874e29918",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_HmiRequest.TcDUT": "47059ee7d7e597f98c45c3c585a1bba36042953e491a76710d0781e0d71415d6",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_HmiResponse.TcDUT": "cd9e8eea63c61dfca7c143f9eda6380122d65957b9f00c07dd52d36ea8ebd28b",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_HostEvent.TcDUT": "541dc3d1807d22e906e2086edca8922ee5bcac29a632c1562dc95b68dd2908c1",
@@ -195,9 +203,9 @@
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_TimeQuality.TcDUT": "a540fdd83bb74ce40c33253daafa4c4a2815e9c760edab3221ebea28cf62362f",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_TimingRow.TcDUT": "76e7ca78f3c6ffa5014e5ce0a31439cc84015b3d3ff2ab43925919e993b2d9cc",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DUTs/ST_UserRecord.TcDUT": "6e0a328b1725504019014517e816facfbf7457876e15218de572c8c58205e03e",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DeviceCMs/FB_TcpCodeReaderCM.TcPOU": "c1c949ca5b5d21e00258ee911b9e4202296a9954176830a10518bbb505c8a32e",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DeviceCMs/FB_TcpVisionCM.TcPOU": "c4e285c4e3927da47e01b1afdc379e8b8cd06e20edfcc605bcbdf67c89f74411",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Fraktal_Core.plcproj": "35a3dd8b6d99887100b7491d5f4d1d99b6a8b204826dfd145fd54e25f72f642d",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DeviceCMs/FB_TcpCodeReaderCM.TcPOU": "3015562b115d9019fc339d16c266fbbd0963513218b372795e07c0e2bfce3ed3",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/DeviceCMs/FB_TcpVisionCM.TcPOU": "f3621024ba4fb7f51dba1abf59f752f32e151da46a4324449df9934d098dcb83",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Fraktal_Core.plcproj": "d0233d74f0ee1264ff00f7f415568d5bba03ff3a061ab7c74aa3bb4c46b69386",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/GVLs/GVL_FraktalTime.TcGVL": "1355ac5fd960d3baa498677cc8bfdb078a807182fae2483e7ad5b9a4ae304763",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Interfaces/I_AccessProvider.TcIO": "c7a77461f17ca335fb5ce0adb17f0fee6b6cf444dfc9e582be03835930320557",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Interfaces/I_AccessStore.TcIO": "0a905cb41b1e5e4a87bd544889f5d1760c3e519b1891cb1bb2585faaac8d456d",
@@ -224,29 +232,29 @@
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Interfaces/I_SequenceHost.TcIO": "0d4cebc8458dd59de5877118e5e77f148e55e17e5c0fadcb047faa9da006a97e",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Interfaces/I_Unit.TcIO": "5e3a5a25f783f90cf069e6d393f5e25270fe106e6bfbc4f4362c5412069c04e5",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Interfaces/I_VerdictProvider.TcIO": "5dd8e02585f454c2314c5d95272a4ddb8c7f879aa5b8fdd097ca4e9e18039e23",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Params/PL_Fraktal.TcGVL": "b58d04d56258b6e74db6919051a27b31107ce9695fa7f7aeed1137f1f34fc87e",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Params/PL_Fraktal.TcGVL": "fb1826c4b1b256db980c974ad91df04d315b2d30889bad5671ad0548c39b9eb0",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Params/PL_FraktalCompat.TcGVL": "6aa600637c6aa83475fee2f4f46674e785ca6d89d870ccdac3d43d5183fc21af",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Params/PL_FraktalEngineering.TcGVL": "94bac6875cd5f4a27aebd4fc142a05f8ecf5a4b8c5030113023717eac2bbeba1",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Params/PL_ReasonCatalog.TcGVL": "fa52d75323d4f5961f21ee94f9da83ace4e0e004990f9dd03e6ea0ceb6b73ad4",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Params/PL_TcpDevReasons.TcGVL": "a39fa1978848f7f05b5e5ddce8ad1f6c27911338905d692429b47a125e850ce9",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/PermIntlk/FB_PermIntlk.TcPOU": "e5bba475c744b4e8293b643838cb4e0d78e7428423b4b3bc7e2a227b9375c093",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/FB_ConfigSetJson.TcPOU": "f8eca90f933cc8bc1246f0d08a9818c7e1757e4a90ad8faf840cc5d30ace7178",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/FB_FilePersistMedium.TcPOU": "54a41f744d4d702cb6d1dc0a93afb0291e63d3ab6266d9d643589a9d6318744b",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/FB_FilePersistMedium.TcPOU": "9a9c2a0e249ee2daa6ac2c23d411a05981210db9c1be075c061952fc00643f68",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/FB_TcIpcDiagnostics.TcPOU": "e8e1312a94fc4b46251eb4da0ee18ebd4e5dae066e86eb8dfbea28df5c709338",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/FB_TcSystemHealthProbe.TcPOU": "bb09d5566b1bac8ba422298fcdfad3dacf30443a6b11e195fa28aea939cdcc65",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/FB_TcWindowsTime.TcPOU": "8d9a8ea611483e6134945ef85373c70552a68111189d86083074dfeaf1148800",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/FB_TcSystemHealthProbe.TcPOU": "85a416b39e37e01b43bc131b4bde9c619d2b755eee584760a328ec2f6d7909db",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/FB_TcWindowsTime.TcPOU": "960fbcf893c03641422fe6c0a8b295aceaa016dfa3ae6f3da70956d03bddab26",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_Crc32.TcPOU": "a852991ab67428ba473feeb4f380e75c769b10ab008b20bdc0c43b3d495a195c",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_EngUnitSymbol.TcPOU": "3ec6d9d7314750e2af566996ab515d0d0ca13ea9778c8fda52d977ae9b1df226",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_ManualEnable.TcPOU": "44206a505c5d47caaa616a7650198366594c8fd5b492e6460fa22ac0aacacfdb",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_Now.TcPOU": "c0ff0b848d1bf366a015d78082b7afdd39ff55fcca548c54a29b115d0d89ed1c",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_Now.TcPOU": "4d2e0171b09556834c7af91fbecbcfcb8e9c46a1653545a84a69de6aa087e60c",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_RationalizeDiagnostic.TcPOU": "b695e4726ac89b14ef213e05de157961cdb1cbedbc18ad5ab91d0bb4c725975b",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_ReasonMeta.TcPOU": "866290fdeac2c1c1e411b1a4e6bae35d0c877e11a1f2cc395ee3ccecb1053245",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_ReasonMetaByIndex.TcPOU": "34811a3c4d797f1bf912badf48b5f27453efc771a79b7e5a2cdf8dd3dcfb6a10",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_Sha256.TcPOU": "30b7c1f4fd63f2919ae3de3049d816c88166ccc08907bc9f0c45ebae09cf1e4b",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_TcWindowsClockCrc.TcPOU": "7647d3e27b940dc7ea49ed28f338a955ba52dc684a33628d2f4943c4b74c37ef",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_TimeSynchronized.TcPOU": "65238ede58a358484c43f479825c44d6848f777a527261b64bed63a042d2ea04",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_TimingUpdate.TcPOU": "961a3a581462556b8cdfb9278a9eabb3c44acf9c7b13c802e1b938b1d472ee14",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_TryParseNumber.TcPOU": "0e9bf83baac69eef695f46b6f228cd19d9e281854be93ecb1ce0cbad09e41ad9",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_TimingUpdate.TcPOU": "b709dfb8f07dfd22da594bb5b12389a2f15421f254aa7cee5b27a6a80d8cf689",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_TryParseNumber.TcPOU": "4cf1b7413472b47140f1fd63f18b633c11101aca267c38967ff2dc29bc6c6bbc",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Core/Platform/F_ValidPersistKey.TcPOU": "5e844a16f5e337987c954b817a47aeaad2854240c61428e365d87e7257776b91",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/DUTs/E_AnalogInputCommand.TcDUT": "1ac67644a2c4b3e26dd8e70b1b991c3434e4df24aebbbec44d6d9e560385c724",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/DUTs/E_AnalogOutputCommand.TcDUT": "038ecf16082b43e0775b0180698f0f3a983daf1c0beb42f9a49e0badfbe8bef0",
@@ -348,27 +356,27 @@
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/DUTs/ST_TwoHandParCfg.TcDUT": "fed47b265c4faa2aea322840fb4c9797b9042920a3fca69ecb8af84c89605e1b",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/DUTs/ST_TwoHandParCmd.TcDUT": "9ac11ab50e83015773e10de6eedf3fe4f5fb13de20be2094f65d3103cda69ae8",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_AirPressureMonitorCM.TcPOU": "91c22a64bd62c7837cb7dfc4a892c80907992ced92fd6251b31f0581548187e5",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_AnalogInputCM.TcPOU": "15f71c4ca35a29d4069bdb4841bd0aeb57498be8aaff4a123f5eac8972e99fea",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_AnalogOutputCM.TcPOU": "715522ce2874539ff9bc0efac2680ef6fbf4ed43cb328ec9b633beef8f6593ba",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_AxisCM.TcPOU": "14afc042945f230a373e36fb3b7e306e60dd273a8215e2ef6ddbddee0f3bed8e",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_ClampEM.TcPOU": "dd0d7300576467359b087ab9c5f5ad8f6f5f3cfaa7a2cc657a6eafc26288f651",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_ConfigurableCylinderCM.TcPOU": "00d407455f88e2a73a0c42e5893d984146199df0ee7fcd174bcd1f19a7795c71",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_AnalogInputCM.TcPOU": "a5c339ec056acda98e7e1972ad521072399fa669219dc1e69416e22dfd5352f7",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_AnalogOutputCM.TcPOU": "20f27951c88bb902fbc33073e6e64411a1ae32bdc8837def5c9f6bdc99677aae",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_AxisCM.TcPOU": "94eca25f91da62247addc178d90c823837de14a599ee2217cd2300ac27893fc7",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_ClampEM.TcPOU": "8e07baf917c4f44a672642f7a1802cdc296b3ac689f091bea059e97300f85fd0",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_ConfigurableCylinderCM.TcPOU": "4f09e4a5f84ee2f983a4511e6f5359ff0aa017d90012f95b8cc77688281ed4b9",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_ConfigurableCylinderSim.TcPOU": "2c501e262fb48dac65befc57b1a756ec94ca347a5e40ee1170a1e7d31ffbd94d",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_CurveMonitor.TcPOU": "dbc250df2b45664f3ebcf53c0c445cd5830385b11af199bb11b6fbe8108e2b4f",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_CylinderCM.TcPOU": "5366bd27cf16fa493ffa52a7552694b38afbbbfcb628f5303cbf150227a367dd",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_CurveMonitor.TcPOU": "7c5709f23af4fd266c5f349da8e013e59b4e212bc56d886ebae6e16e30a0e58c",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_CylinderCM.TcPOU": "9af93463820dc47b3d294350d2cf2b186900ec9902ddbbeca3074060b5768138",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_CylinderSim.TcPOU": "de774cbe2c60da6d2979e9a5d3ec4dfd2753ce7d9f5e293c7d6d4fd072d0da1e",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_DigitalInputCM.TcPOU": "9c9388dcc25d2c85f87572c8a09bbc44c54a8a799a0cf316da5c7b45615b4fd1",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_Iv3VisionCM.TcPOU": "5b82c8ea1db715ff75ef41476ccac6ab83370a9f1f56728026e95366ebd25957",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_Matrix220CM.TcPOU": "03578d099e9b3952c36b2d220812d747da6808d8ec749b64adc3cbec516f4597",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_PowerGroupCM.TcPOU": "d1830116abb884120230561b04172430e1f9c2160232c214a5792a9c7afd7d15",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_RobotCM.TcPOU": "619dee8805cd3121c9237a742c53000151b4637fd6bd29c0519472a1d951846a",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_RobotRoutePlanner.TcPOU": "649f1a4da3231c2c0d81199e723d893bd945def5bf88b14aecf0487106cde1d4",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_SeparatorCM.TcPOU": "87013bda8fb27d2cb4a17eb4a169c04eae166c6606973e1f1eff773057eee801",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_SimRobotConnector.TcPOU": "d4c189147071c2672f3e18f91070a48ef12762d710d3f8a281c7574b8003a228",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_StaubliVal3Connector.TcPOU": "6a0664b09eb1a179f68f0d606350dc24765e6cfd426e6db4ffa6b4c58b35d9d3",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_PowerGroupCM.TcPOU": "701d368321004553f971954f739d6db437f3a4b5d81ca1cd5518e0d36b070684",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_RobotCM.TcPOU": "2957594402f82426433a52e7eb251a233e0804786cea71f330ed42f455d44280",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_RobotRoutePlanner.TcPOU": "a356e0a19a16642b8144d3c345daac53dda8aa6595af83cd64a80852cb168fe1",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_SeparatorCM.TcPOU": "369ac121bd368c85c6495504ed0124ad8e8a432b6b4d407f5e0e6dc39340d4e3",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_SimRobotConnector.TcPOU": "49478b7d6d60be4f54f3214a3fba8d79b61d05eea4186f0f20e611550448542f",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_StaubliVal3Connector.TcPOU": "bee38f6fe6482207ef6913360157ad60d81bb1cdd9ab45e619452d40c51d9bba",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_TwoHandStartCM.TcPOU": "1dc5fd672d177a7a998aa39b607eaad8704e7340bf8cb902db7b27c03d13a259",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/FB_ValveDrive.TcPOU": "3c9efcab3a7ab1c64c22abfbade0e889153a63c340c62b22be4688cdf1accff4",
-    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/Fraktal_Modules.plcproj": "09d5b0620055cc85fcec6474e5d504c5283de93a0f71e600dab652a68190d067",
+    "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/Fraktal_Modules.plcproj": "432c5adaddc0a3e2e584fc7078bf18d28ec880ef9f1f055cec7bd9ce554332c8",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/Interfaces/I_RobotConnector.TcIO": "743c9f25112da671f49115fbcd7561790f11d6078f7e5f81442e3acde6f9fa3c",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/Interfaces/I_RobotRoutines.TcIO": "646e2031751ac4b34c3c0a52ca8ee1527b86cdebda0de6d6995695a788340dc8",
     "FraktalCore/PLC/TwinCAT/Framework/Fraktal_Modules/Interfaces/I_SimulatedRobotConnector.TcIO": "c826f5676e8dc8637b789ca6cec3cae36042eba2682c746bc440b6c0297044a6",
@@ -380,13 +388,17 @@
     "FraktalCore/PLC/TwinCAT/Framework/TwinCAT Fraktal.slnx": "7eb0a9bbd82a0f45e81cda5f658415c4c7ea2d59ae359627dd030b8e04f13533",
     "FraktalCore/PLC/TwinCAT/Framework/TwinCAT Fraktal.tsproj": "eb3b6621aee6e2369ad8a29ef72b8ee14b60a1896c77c34d9fe7ab6dbaec388f",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/FB_StarterIoDriver.TcPOU": "1038fa120ed6325026f1276828fb23584c3f7f1c48a824ae994601643c37cbab",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/GVL_StarterCommissioning.TcGVL": "af7d5fb64c9eecb16051b4da2ba1d6be0aee802c06eb3d40312fc7784624d713",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/GVL_StarterIO.TcGVL": "e3725898104a07172af99ca85dfa85ae753b8ddb23ca06b3f95a5ace2d9845df",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/MAIN.TcPOU": "04d3c4c34a6665f03c58f358de585eb1e9d0e4a2f56fdb887f2b994b87164ab1",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/FB_CellUnit.TcPOU": "d4387b58656ca505a5baf72672a6f12888fa4abd07f43b217574b9dfd1728b02",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/MAIN.TcPOU": "87324cc76d6e0d237ecd94770859dd723422491d741b119aa680aad81e299bd7",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/FB_CellUnit.TcPOU": "19a48fe0ffdb3fb6f2a80c532db2b1ed98bbbab193dc02279e9e1159d031cdea",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Pusher/FB_PusherEM.TcPOU": "e7e68344a69313b0a819024a57fb80b63c235cb20f743a439dec06dfeaa156bd",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_CellAuto.TcPOU": "4a94133467362628ba760b76c300898387e91030f6d49c317e4802634d94765a",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_CellHome.TcPOU": "2596ba7b686a1540e5771ec4ea151902e812202b8d5ce52b1d242f6f2a9b5347",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_LD_CellAuto.TcPOU": "351ab783754f1a497e66fda0765513940dcb80a1be6e32d0df99c98fe71a9b69",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_SFC_CellAuto.TcPOU": "637fcbd2112e914328ef42a951b0787eaa656a794ef5c719e494a723e1b268ac",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/E_PusherCommand.TcDUT": "536149786181f01298c8aacc167a4adf21ba54ea8ba8428968089936867d9b1c",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/E_RenditionLanguage.TcDUT": "ab636224a2bc6698854694e81f4f078fdaee1b201f01626f635745aefbe93cfd",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_CellOutCmd.TcDUT": "afb539993b640767f1883daaf49a2721e65b59333257963aafa243083d53cfa8",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_CellOutImm.TcDUT": "14966eaeca2ad702372b263b3ded5b9a2e8325076f81d24bf6cfc1182368366d",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_CellParCfg.TcDUT": "68d9107d068331b338321acba20f6970d34609526fc88c7788a09c644f7590f6",
@@ -395,15 +407,18 @@
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherOutImm.TcDUT": "571cb8764000459addeb3b5b8f08b03eae1f57356e2c1f0d780c0c29739eb8fd",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherParCfg.TcDUT": "6cbb9d618620d0fe52bb379d1821f737471fd613c46f00334f806ef2328ff8a4",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherParCmd.TcDUT": "f4c056072a01ead54e18ec8a5e0180c15339192d61128da304ab659bc8b9da1e",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/Fraktal_Starter.plcproj": "b6032fcdf8c88d838c382bc93e18875d816e79ad8d9a404e85002270d08c5372",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/Fraktal_Starter.plcproj": "657c5718899036097bdc8cd361dc9f5ac13bf588f5507ee4a5e99eac0a1e01ab",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/PlcTask.TcTTO": "1e962ce094a2525ff109fa617db0326ba27937c8e6c21bb5fe849f0ea3fcf45e",
+    "FraktalCore/PLC/TwinCAT/Starter/Starter.sln": "4d205edfae138ef9b8d61bb6ee4cd746a917094a793b0d972498ef8ba9125657",
     "FraktalCore/PLC/TwinCAT/Starter/Starter.slnx": "b327018971ae3b05ea9df833c9e4156777949832bdd0a4967e182e868caf5e14",
     "FraktalCore/PLC/TwinCAT/Starter/Starter.tsproj": "398a80d169354c17c276d4a0ea55233fb100884cd60e8473e074719bae8b7b22",
-    "FraktalCore/PLC/TwinCAT/Starter/StarterTests.plcproj": "0dbe99d19e81738f76ecc87d73a37b1f7af1ddd51f72a49c83e3b55886cdfa98",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests.plcproj": "d6f1c67735456de3d1f74943f37e5ea083480887943018df5413db0e7ef1eadc",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests.slnx": "e7cf781169dc0c7a4899b1fa07632a7217446341029a2a3c0b8789e6c8e81e33",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests.tsproj": "706e3f4a531562d3579270332b9bd414337ce84aab438cb30b3bd0797d7333d5",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests/FB_CellRenditionProbe.TcPOU": "b8e7da5ff0de3dc0e0575ac3f544c220ca53ef5fb8d87eb453cb49d47fca4448",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests/FB_StarterRendition_Tests.TcPOU": "4c552cedef9a3ce6d88b0b09866b973632d33ef3911da2287c93d5bc12cfeb8e",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests/FB_Starter_Tests.TcPOU": "285e938c4b92c3e97f62412f5659aceeca4006c0a3fd4812fe9e8cd1ecdb37f3",
-    "FraktalCore/PLC/TwinCAT/Starter/StarterTests/PRG_StarterTestRunner.TcPOU": "9271b11aaf908f0025badcdfb2bfef329ad23398fe078c8436e2510b7f361a32",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests/PRG_StarterTestRunner.TcPOU": "ac704c1c5ead3ff882934276dd91fc1381022fc83b43e1e0ecc69360b955a666",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests/PlcTask.TcTTO": "0e20247b4d7972f40f437d1c37e470246e4d3ab0fe83d8e458b5ab7ce9d55c7a"
   },
   "environment": {
@@ -424,85 +439,87 @@
       "1.0.0.0",
       "SN-OOOI",
       "SN-DDOI",
-      "0.25.11.0"
+      "0.25.11.0",
+      "3.10.2.0",
+      "1.1.0.1"
     ],
-    "forbidden_text": [
-      "Fraktal-I5.0",
-      "SoftIndVM",
-      "WORKSTATION"
-    ]
+    "forbidden_text": []
   },
   "steps": [
     {
       "step_id": "tc3-starter-001",
       "page_anchor": "tc3-starter-001",
-      "action": "Launch the installed Visual Studio 2026 instance with TwinCAT XAE 4026.24.",
+      "action": "Launch TwinCAT XAE Shell 64-bit (TwinCAT XAE 4026.24).",
       "starting_state": "Prerequisites complete",
       "input_values": {},
-      "expected_result": "The IDE start screen appears.",
+      "expected_result": "The XAE Shell opens with no solution loaded.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
-        "instruction": "Launch the installed Visual Studio 2026 instance with TwinCAT XAE 4026.24."
+        "instruction": "Launch TwinCAT XAE Shell 64-bit (TwinCAT XAE 4026.24)."
       },
       "expect_text": [
-        "Visual Studio"
+        "TwinCAT",
+        "PLC"
       ],
       "depends_on": [
         "ide-version",
         "starter-checkpoint"
       ],
       "caption": "Launch the engineering IDE",
-      "alt_text": "Launch the engineering IDE: The IDE start screen appears.",
-      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md"
+      "alt_text": "Launch the engineering IDE: The XAE Shell opens with no solution loaded.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [],
+      "lesson": "open-the-starter-solution"
     },
     {
       "step_id": "tc3-starter-002",
       "page_anchor": "tc3-starter-002",
-      "action": "Locate Open a project or solution on the IDE start screen.",
+      "action": "Click File and point at Open.",
       "starting_state": "Expected result of tc3-starter-001",
       "input_values": {},
-      "expected_result": "The action is visible; no recent project is selected.",
+      "expected_result": "The Open submenu lists Project/Solution.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
-        "instruction": "Locate Open a project or solution on the IDE start screen."
+        "instruction": "Click File and point at Open."
       },
       "expect_text": [
-        "Open a project"
+        "Project/Solution"
       ],
       "depends_on": [
         "ide-version",
         "starter-checkpoint"
       ],
-      "caption": "Locate the open-project action",
-      "alt_text": "Locate the open-project action: The action is visible; no recent project is selected.",
+      "caption": "Find the open-solution command",
+      "alt_text": "Find the open-solution command: The Open submenu lists Project/Solution.",
       "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
       "annotations": [
         {
           "box": [
-            1406,
-            117,
-            177,
-            24
+            40,
+            52,
+            306,
+            18
           ]
         }
-      ]
+      ],
+      "lesson": "open-the-starter-solution"
     },
     {
       "step_id": "tc3-starter-003",
       "page_anchor": "tc3-starter-003",
-      "action": "Click Open a project or solution.",
+      "action": "Click Project/Solution.",
       "starting_state": "Expected result of tc3-starter-002",
       "input_values": {},
       "expected_result": "The Open Project/Solution dialog appears.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
-        "instruction": "Click Open a project or solution."
+        "instruction": "Click Project/Solution."
       },
       "expect_text": [
         "Open Project"
@@ -516,45 +533,30 @@
       "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
       "annotations": [
         {
-          "blur": [
-            0,
-            117,
-            160,
-            395
-          ]
-        },
-        {
-          "blur": [
-            140,
-            42,
-            580,
-            32
-          ]
-        },
-        {
-          "blur": [
-            165,
-            146,
-            560,
-            56
+          "box": [
+            20,
+            4,
+            924,
+            24
           ]
         }
-      ]
+      ],
+      "lesson": "open-the-starter-solution"
     },
     {
       "step_id": "tc3-starter-004",
       "page_anchor": "tc3-starter-004",
-      "action": "Enter the complete path of the copied Starter.slnx in File name.",
+      "action": "Enter the complete path of the copied Starter.sln in File name.",
       "starting_state": "Expected result of tc3-starter-003",
       "input_values": {
-        "File name": "C:\\Fraktal\\Projects\\Starter\\Starter.slnx"
+        "File name": "C:\\Fraktal\\Projects\\Starter\\Starter.sln"
       },
       "expected_result": "The filename field contains the copied starter solution.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
-        "instruction": "Enter the complete path of the copied Starter.slnx in File name."
+        "instruction": "Enter the complete path of the copied Starter.sln in File name."
       },
       "expect_text": [
         "Starter",
@@ -569,38 +571,15 @@
       "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
       "annotations": [
         {
-          "blur": [
-            0,
-            117,
-            160,
-            395
-          ]
-        },
-        {
-          "blur": [
-            140,
-            42,
-            580,
-            32
-          ]
-        },
-        {
-          "blur": [
-            165,
-            146,
-            560,
-            56
-          ]
-        },
-        {
           "box": [
-            188,
+            194,
             520,
-            542,
-            26
+            544,
+            24
           ]
         }
-      ]
+      ],
+      "lesson": "open-the-starter-solution"
     },
     {
       "step_id": "tc3-starter-005",
@@ -610,7 +589,7 @@
       "input_values": {},
       "expected_result": "Solution Starter opens with one TwinCAT project.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click Open in the solution picker."
@@ -629,13 +608,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            185,
-            340,
-            48
+            8,
+            168,
+            396,
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "open-the-starter-solution"
     },
     {
       "step_id": "tc3-starter-006a",
@@ -645,7 +625,7 @@
       "input_values": {},
       "expected_result": "The list offers Debug and Release.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the Solution Configurations box on the toolbar."
@@ -664,13 +644,14 @@
       "annotations": [
         {
           "box": [
-            321,
-            64,
-            154,
-            24
+            382,
+            34,
+            152,
+            82
           ]
         }
-      ]
+      ],
+      "lesson": "open-the-starter-solution"
     },
     {
       "step_id": "tc3-starter-006",
@@ -682,7 +663,7 @@
       },
       "expected_result": "The toolbar configuration reads Debug.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Select Debug in Solution Configurations."
@@ -700,13 +681,14 @@
       "annotations": [
         {
           "box": [
-            317,
-            34,
-            85,
-            24
+            382,
+            36,
+            94,
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "open-the-starter-solution"
     },
     {
       "step_id": "tc3-starter-007a",
@@ -716,7 +698,7 @@
       "input_values": {},
       "expected_result": "The list offers the TwinCAT platforms, including TwinCAT OS (x64).",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the Solution Platforms box beside it."
@@ -734,13 +716,14 @@
       "annotations": [
         {
           "box": [
-            408,
-            136,
-            154,
-            24
+            478,
+            34,
+            164,
+            180
           ]
         }
-      ]
+      ],
+      "lesson": "open-the-starter-solution"
     },
     {
       "step_id": "tc3-starter-007",
@@ -752,7 +735,7 @@
       },
       "expected_result": "The Solution Platforms box shows TwinCAT. The toolbar is too narrow for the full name, TwinCAT OS (x64).",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Select TwinCAT OS (x64) in Solution Platforms."
@@ -770,13 +753,14 @@
       "annotations": [
         {
           "box": [
-            404,
-            34,
-            85,
-            24
+            478,
+            36,
+            164,
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "open-the-starter-solution"
     },
     {
       "step_id": "tc3-starter-008",
@@ -786,7 +770,7 @@
       "input_values": {},
       "expected_result": "The Fraktal_Starter PLC container appears.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Expand PLC beneath Starter in Solution Explorer."
@@ -805,13 +789,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            281,
-            340,
-            24
+            54,
+            246,
+            350,
+            18
           ]
         }
-      ]
+      ],
+      "lesson": "check-the-libraries"
     },
     {
       "step_id": "tc3-starter-009",
@@ -821,7 +806,7 @@
       "input_values": {},
       "expected_result": "Fraktal_Starter Project and its instance appear.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Expand Fraktal_Starter beneath PLC."
@@ -840,13 +825,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            305,
-            340,
-            24
+            72,
+            264,
+            332,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "check-the-libraries"
     },
     {
       "step_id": "tc3-starter-010",
@@ -856,7 +842,7 @@
       "input_values": {},
       "expected_result": "References, 00_System, 01_Cell and PlcTask are visible.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Expand Fraktal_Starter Project."
@@ -875,13 +861,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            329,
-            340,
-            24
+            90,
+            284,
+            314,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "check-the-libraries"
     },
     {
       "step_id": "tc3-starter-011",
@@ -891,7 +878,7 @@
       "input_values": {},
       "expected_result": "The reference node is selected.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Select References beneath Fraktal_Starter Project."
@@ -909,13 +896,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            353,
-            340,
-            24
+            108,
+            303,
+            296,
+            17
           ]
         }
-      ]
+      ],
+      "lesson": "check-the-libraries"
     },
     {
       "step_id": "tc3-starter-012",
@@ -925,7 +913,7 @@
       "input_values": {},
       "expected_result": "Library Manager shows installed library resolutions.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open the References node."
@@ -944,13 +932,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            353,
-            340,
-            24
+            108,
+            302,
+            296,
+            18
           ]
         }
-      ]
+      ],
+      "lesson": "check-the-libraries"
     },
     {
       "step_id": "tc3-starter-013",
@@ -958,49 +947,35 @@
       "action": "Select Fraktal_Core in Library Manager.",
       "starting_state": "Expected result of tc3-starter-012",
       "input_values": {},
-      "expected_result": "The effective Core version is 0.26.11.0.",
+      "expected_result": "The effective Core version is 0.28.0.0.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Select Fraktal_Core in Library Manager."
       },
       "expect_text": [
         "Fraktal_Core",
-        "0.26.11.0"
+        "0.28.0.0"
       ],
       "depends_on": [
         "ide-version",
         "starter-checkpoint"
       ],
       "caption": "Verify the Core resolution",
-      "alt_text": "Verify the Core resolution: The effective Core version is 0.26.11.0.",
+      "alt_text": "Verify the Core resolution: The effective Core version is 0.28.0.0.",
       "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
       "annotations": [
         {
           "box": [
-            8,
-            199,
-            644,
-            19
+            418,
+            192,
+            860,
+            20
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              8,
-              199,
-              644,
-              19
-            ],
-            "to": [
-              150,
-              560
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "check-the-libraries"
     },
     {
       "step_id": "tc3-starter-014",
@@ -1008,49 +983,35 @@
       "action": "Select Fraktal_Modules in Library Manager.",
       "starting_state": "Expected result of tc3-starter-013",
       "input_values": {},
-      "expected_result": "The effective Modules version is 0.18.1.0.",
+      "expected_result": "The effective Modules version is 0.18.5.0.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Select Fraktal_Modules in Library Manager."
       },
       "expect_text": [
         "Fraktal_Modules",
-        "0.18.1.0"
+        "0.18.5.0"
       ],
       "depends_on": [
         "ide-version",
         "starter-checkpoint"
       ],
       "caption": "Verify the Modules resolution",
-      "alt_text": "Verify the Modules resolution: The effective Modules version is 0.18.1.0.",
+      "alt_text": "Verify the Modules resolution: The effective Modules version is 0.18.5.0.",
       "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
       "annotations": [
         {
           "box": [
-            8,
-            218,
-            644,
-            19
+            418,
+            212,
+            860,
+            20
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              8,
-              218,
-              644,
-              19
-            ],
-            "to": [
-              150,
-              560
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "check-the-libraries"
     },
     {
       "step_id": "tc3-starter-015",
@@ -1060,7 +1021,7 @@
       "input_values": {},
       "expected_result": "The system folder is selected.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Select 00_System in Solution Explorer."
@@ -1079,13 +1040,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            377,
-            340,
-            24
+            107,
+            322,
+            297,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-016",
@@ -1095,7 +1057,7 @@
       "input_values": {},
       "expected_result": "MAIN, GVL_StarterIO and FB_StarterIoDriver are visible.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Expand 00_System in Solution Explorer."
@@ -1114,13 +1076,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            377,
-            340,
-            24
+            107,
+            322,
+            297,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-017",
@@ -1130,7 +1093,7 @@
       "input_values": {},
       "expected_result": "The declaration and cyclic implementation appear in the native ST editor.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open MAIN beneath 00_System."
@@ -1149,13 +1112,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            449,
-            340,
-            24
+            126,
+            398,
+            278,
+            18
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-018",
@@ -1165,7 +1129,7 @@
       "input_values": {},
       "expected_result": "One deployed Cell instance of FB_CellUnit has the publication marker.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Inspect Cell and its adjacent OPC.UA.DA marker in MAIN."
@@ -1184,28 +1148,14 @@
       "annotations": [
         {
           "box": [
-            100,
-            212,
-            225,
-            34
+            500,
+            204,
+            260,
+            36
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              75,
-              208,
-              300,
-              40
-            ],
-            "to": [
-              480,
-              140
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-019",
@@ -1215,7 +1165,7 @@
       "input_values": {},
       "expected_result": "The build constant is TRUE; this checkpoint uses the simulated plant.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Inspect USE_SIMULATION in MAIN."
@@ -1234,28 +1184,14 @@
       "annotations": [
         {
           "box": [
-            100,
-            161,
-            225,
-            17
+            500,
+            150,
+            260,
+            20
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              75,
-              158,
-              300,
-              22
-            ],
-            "to": [
-              480,
-              110
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-020",
@@ -1265,7 +1201,7 @@
       "input_values": {},
       "expected_result": "Recipe records, Cell.Setup, Sim.Setup, DEFAULT and the engineering gate are wired once.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Inspect the initialization block in MAIN."
@@ -1284,13 +1220,14 @@
       "annotations": [
         {
           "box": [
-            72,
-            303,
-            640,
-            390
+            480,
+            380,
+            800,
+            300
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-021",
@@ -1300,7 +1237,7 @@
       "input_values": {},
       "expected_result": "Only unlinked raw mapped input/output BOOLs are declared.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open GVL_StarterIO beneath 00_System."
@@ -1318,13 +1255,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            425,
-            340,
-            24
+            126,
+            378,
+            278,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-022",
@@ -1334,13 +1272,13 @@
       "input_values": {},
       "expected_result": "The driver owns raw I/O access; simulation keeps physical output writes disabled.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open FB_StarterIoDriver beneath 00_System."
       },
       "expect_text": [
-        "FB_StarterIoDriver"
+        "StarterIoDriver"
       ],
       "depends_on": [
         "ide-version",
@@ -1352,13 +1290,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            401,
+            126,
             340,
-            24
+            278,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-022a",
@@ -1368,7 +1307,7 @@
       "input_values": {},
       "expected_result": "M_ReadInputs and M_WriteOutputs appear beneath it.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside FB_StarterIoDriver."
@@ -1387,13 +1326,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            401,
+            126,
             340,
-            24
+            278,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-022b",
@@ -1403,7 +1343,7 @@
       "input_values": {},
       "expected_result": "The method that writes the raw outputs opens in the editor.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click M_WriteOutputs."
@@ -1421,13 +1361,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            449,
-            340,
-            24
+            144,
+            378,
+            260,
+            21
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-023a",
@@ -1437,7 +1378,7 @@
       "input_values": {},
       "expected_result": "Pusher, Sequences, Types and FB_CellUnit appear.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside 01_Cell."
@@ -1456,13 +1397,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            521,
-            340,
-            24
+            107,
+            454,
+            297,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-023",
@@ -1472,7 +1414,7 @@
       "input_values": {},
       "expected_result": "The Unit extends FB_UnitBase and publishes Pusher. Its HOME and AUTO chain instances follow in the VAR block below.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open FB_CellUnit beneath 01_Cell."
@@ -1490,28 +1432,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            617,
-            340,
-            24
+            126,
+            530,
+            278,
+            20
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              72,
-              127,
-              340,
-              170
-            ],
-            "to": [
-              430,
-              334
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-023b",
@@ -1521,7 +1449,7 @@
       "input_values": {},
       "expected_result": "Setup, OnCyclic, _M_Dispatch and the other methods appear.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside FB_CellUnit."
@@ -1539,13 +1467,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            617,
-            330,
-            24
+            126,
+            531,
+            278,
+            19
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-023c",
@@ -1555,7 +1484,7 @@
       "input_values": {},
       "expected_result": "The Unit dispatch opens. It runs the HOME or AUTO chain for the active mode.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click _M_Dispatch beneath FB_CellUnit."
@@ -1573,28 +1502,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            665,
-            330,
-            24
+            142,
+            568,
+            262,
+            21
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              72,
-              302,
-              560,
-              104
-            ],
-            "to": [
-              80,
-              440
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "read-the-system-code"
     },
     {
       "step_id": "tc3-starter-024a",
@@ -1604,7 +1519,7 @@
       "input_values": {},
       "expected_result": "FB_PusherEM appears.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside Pusher."
@@ -1622,13 +1537,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            545,
-            330,
-            24
+            126,
+            474,
+            278,
+            18
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-024",
@@ -1638,7 +1554,7 @@
       "input_values": {},
       "expected_result": "The EM extends FB_EquipmentModuleBase and contains one library cylinder.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open FB_PusherEM beneath 01_Cell/Pusher."
@@ -1656,28 +1572,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            569,
-            330,
-            24
+            144,
+            492,
+            260,
+            20
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              72,
-              152,
-              415,
-              136
-            ],
-            "to": [
-              380,
-              375
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-024b",
@@ -1687,7 +1589,7 @@
       "input_values": {},
       "expected_result": "Setup, the recipe methods, OnCyclic and _M_Dispatch appear.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside FB_PusherEM."
@@ -1705,13 +1607,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            569,
-            330,
-            24
+            144,
+            493,
+            260,
+            19
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-024c",
@@ -1721,7 +1624,7 @@
       "input_values": {},
       "expected_result": "The PUSH and RETRACT command logic opens.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click _M_Dispatch beneath FB_PusherEM."
@@ -1739,37 +1642,22 @@
       "annotations": [
         {
           "box": [
-            1249,
-            593,
-            330,
-            24
+            160,
+            512,
+            244,
+            21
           ]
         },
         {
           "box": [
-            72,
-            557,
-            440,
-            72
+            478,
+            616,
+            140,
+            22
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              72,
-              557,
-              440,
-              72
-            ],
-            "to": [
-              300,
-              158
-            ],
-            "scale": 2,
-            "lines": false
-          }
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-025a",
@@ -1779,7 +1667,7 @@
       "input_values": {},
       "expected_result": "The Mode folder appears.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside Sequences."
@@ -1797,13 +1685,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            761,
-            330,
-            24
+            125,
+            682,
+            279,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-025b",
@@ -1813,14 +1702,14 @@
       "input_values": {},
       "expected_result": "FB_CellAuto and FB_CellHome appear.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside Mode."
       },
       "expect_text": [
-        "FB_CellAuto",
-        "FB_CellHome"
+        "Mode",
+        "Home"
       ],
       "depends_on": [
         "ide-version",
@@ -1832,13 +1721,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            761,
-            330,
-            24
+            144,
+            702,
+            260,
+            94
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-025",
@@ -1848,7 +1738,7 @@
       "input_values": {},
       "expected_result": "The HOME chain issues RETRACT through inherited sequence services.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open FB_CellHome beneath 01_Cell/Sequences/Mode."
@@ -1866,13 +1756,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            809,
-            330,
-            24
+            162,
+            740,
+            242,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-025c",
@@ -1882,7 +1773,7 @@
       "input_values": {},
       "expected_result": "Setup and M_Run appear.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside FB_CellHome."
@@ -1900,13 +1791,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            785,
-            330,
-            24
+            162,
+            740,
+            242,
+            57
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-025d",
@@ -1916,7 +1808,7 @@
       "input_values": {},
       "expected_result": "The HOME chain steps open as one CASE _step OF block.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click M_Run beneath FB_CellHome."
@@ -1934,28 +1826,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            809,
-            330,
-            24
+            180,
+            758,
+            224,
+            20
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              130,
-              473,
-              340,
-              70
-            ],
-            "to": [
-              472,
-              154
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-026",
@@ -1965,13 +1843,13 @@
       "input_values": {},
       "expected_result": "The AUTO chain issues PUSH and honors Stop at end of cycle.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open FB_CellAuto beneath 01_Cell/Sequences/Mode."
       },
       "expect_text": [
-        "FB_CellAuto"
+        "CellAuto"
       ],
       "depends_on": [
         "ide-version",
@@ -1983,13 +1861,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            761,
-            330,
-            24
+            162,
+            720,
+            242,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-026a",
@@ -1999,7 +1878,7 @@
       "input_values": {},
       "expected_result": "Setup and M_Run appear.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside FB_CellAuto."
@@ -2017,13 +1896,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            761,
-            330,
-            24
+            162,
+            721,
+            242,
+            57
           ]
         }
-      ]
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
     },
     {
       "step_id": "tc3-starter-026b",
@@ -2033,7 +1913,7 @@
       "input_values": {},
       "expected_result": "The AUTO chain steps open as one CASE _step OF block.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click M_Run beneath FB_CellAuto."
@@ -2051,38 +1931,231 @@
       "annotations": [
         {
           "box": [
-            1249,
-            785,
-            330,
-            24
+            180,
+            740,
+            224,
+            20
+          ]
+        }
+      ],
+      "lesson": "read-the-pusher-and-the-mode-chains"
+    },
+    {
+      "step_id": "tc3-starter-026c",
+      "page_anchor": "tc3-starter-026c",
+      "action": "Double-click FB_SFC_CellAuto beneath Mode.",
+      "starting_state": "Expected result of tc3-starter-026b",
+      "input_values": {},
+      "expected_result": "The same AUTO chain opens as a chart: steps N000, N100 and N999. In a fresh XAE the steps show no comments yet.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.3",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Double-click FB_SFC_CellAuto beneath Mode."
+      },
+      "expect_text": [
+        "ADVANCE"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the AUTO chart",
+      "alt_text": "Open the AUTO chart: The same AUTO chain opens as a chart: steps N000, N100 and N999. In a fresh XAE the steps show no comments yet.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            180,
+            473,
+            210,
+            20
+          ]
+        },
+        {
+          "box": [
+            426,
+            350,
+            300,
+            307
+          ]
+        }
+      ],
+      "lesson": "show-the-sfc-step-comments"
+    },
+    {
+      "step_id": "tc3-starter-026d",
+      "page_anchor": "tc3-starter-026d",
+      "action": "Click Tools on the menu bar and point at Options.",
+      "starting_state": "Expected result of tc3-starter-026c",
+      "input_values": {},
+      "expected_result": "The Tools menu is open with Options highlighted.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.3",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Tools on the menu bar and point at Options."
+      },
+      "expect_text": [
+        "Options"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Find the editor options",
+      "alt_text": "Find the editor options: The Tools menu is open with Options highlighted.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            620,
+            171,
+            278,
+            22
+          ]
+        }
+      ],
+      "lesson": "show-the-sfc-step-comments"
+    },
+    {
+      "step_id": "tc3-starter-026e",
+      "page_anchor": "tc3-starter-026e",
+      "action": "Click Options, then select TwinCAT > PLC Environment > SFC editor.",
+      "starting_state": "Expected result of tc3-starter-026d",
+      "input_values": {},
+      "expected_result": "The SFC editor settings open on the Layout tab.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.3",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click Options, then select TwinCAT > PLC Environment > SFC editor."
+      },
+      "expect_text": [
+        "SFC editor"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Open the SFC editor settings",
+      "alt_text": "Open the SFC editor settings: The SFC editor settings open on the Layout tab.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            438,
+            569,
+            221,
+            18
+          ]
+        }
+      ],
+      "lesson": "show-the-sfc-step-comments"
+    },
+    {
+      "step_id": "tc3-starter-026f",
+      "page_anchor": "tc3-starter-026f",
+      "action": "Open the View tab and tick Value for Step > Common > Comment. If the first click only selects the row, click the box again.",
+      "starting_state": "Expected result of tc3-starter-026e",
+      "input_values": {},
+      "expected_result": "Comment is ticked under Value; the other properties are unchanged.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.3",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Open the View tab and tick Value for Step > Common > Comment. If the first click only selects the row, click the box again."
+      },
+      "expect_text": [
+        "Show step time"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Show step comments",
+      "alt_text": "Show step comments: Comment is ticked under Value; the other properties are unchanged.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            745,
+            272,
+            36,
+            20
+          ]
+        },
+        {
+          "box": [
+            716,
+            386,
+            178,
+            19
           ]
         },
         {
           "zoom": {
             "from": [
-              130,
-              473,
-              340,
-              70
+              716,
+              384,
+              420,
+              22
             ],
             "to": [
-              472,
-              154
+              640,
+              700
             ],
-            "scale": 2
+            "scale": 1.5,
+            "lines": true
           }
         }
-      ]
+      ],
+      "lesson": "show-the-sfc-step-comments"
+    },
+    {
+      "step_id": "tc3-starter-026g",
+      "page_anchor": "tc3-starter-026g",
+      "action": "Click OK.",
+      "starting_state": "Expected result of tc3-starter-026f",
+      "input_values": {},
+      "expected_result": "The chart now shows each step comment beside its step: Initialize, Push and Cycle Complete. The setting belongs to this XAE installation and stays on for every project.",
+      "source_kind": "native-ide",
+      "project_checkpoint": "starter-tc3-v0.2.3",
+      "driver": "manual",
+      "selector": {
+        "instruction": "Click OK."
+      },
+      "expect_text": [
+        "ADVANCE"
+      ],
+      "depends_on": [
+        "ide-version",
+        "starter-checkpoint"
+      ],
+      "caption": "Read the step comments",
+      "alt_text": "Read the step comments: The chart now shows each step comment beside its step: Initialize, Push and Cycle Complete. The setting belongs to this XAE installation and stays on for every project.",
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            426,
+            350,
+            300,
+            307
+          ]
+        }
+      ],
+      "lesson": "show-the-sfc-step-comments"
     },
     {
       "step_id": "tc3-starter-027",
       "page_anchor": "tc3-starter-027",
       "action": "Double-click PlcTask (PlcTask) in the IEC project.",
-      "starting_state": "Expected result of tc3-starter-026b",
+      "starting_state": "Expected result of tc3-starter-026g",
       "input_values": {},
       "expected_result": "Solution Explorer jumps to PlcTask beneath SYSTEM > Tasks. That node holds the task settings.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click PlcTask (PlcTask) in the IEC project."
@@ -2101,13 +2174,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            209,
-            330,
-            24
+            90,
+            284,
+            314,
+            18
           ]
         }
-      ]
+      ],
+      "lesson": "check-the-task-and-the-boot-setting"
     },
     {
       "step_id": "tc3-starter-027a",
@@ -2117,7 +2191,7 @@
       "input_values": {},
       "expected_result": "The Task tab opens. Cycle ticks reads 10, shown as 10.000 ms.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click PlcTask beneath SYSTEM > Tasks."
@@ -2136,36 +2210,22 @@
       "annotations": [
         {
           "box": [
-            1249,
-            209,
-            330,
-            24
+            90,
+            284,
+            314,
+            18
           ]
         },
         {
           "box": [
-            36,
-            283,
-            222,
-            24
+            440,
+            250,
+            210,
+            22
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              36,
-              283,
-              222,
-              24
-            ],
-            "to": [
-              600,
-              280
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "check-the-task-and-the-boot-setting"
     },
     {
       "step_id": "tc3-starter-028",
@@ -2175,7 +2235,7 @@
       "input_values": {},
       "expected_result": "The Project tab opens. Autostart Boot Project is not ticked before any activation.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click the Fraktal_Starter PLC container, the node directly beneath PLC."
@@ -2194,28 +2254,22 @@
       "annotations": [
         {
           "box": [
-            119,
-            329,
-            143,
-            16
+            72,
+            398,
+            332,
+            20
           ]
         },
         {
-          "zoom": {
-            "from": [
-              115,
-              325,
-              260,
-              24
-            ],
-            "to": [
-              560,
-              300
-            ],
-            "scale": 2
-          }
+          "box": [
+            522,
+            294,
+            130,
+            18
+          ]
         }
-      ]
+      ],
+      "lesson": "check-the-task-and-the-boot-setting"
     },
     {
       "step_id": "tc3-starter-029",
@@ -2225,7 +2279,7 @@
       "input_values": {},
       "expected_result": "The project context menu includes Check all objects.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Right-click Fraktal_Starter Project in Solution Explorer."
@@ -2243,13 +2297,22 @@
       "annotations": [
         {
           "box": [
-            1249,
-            497,
-            330,
-            24
+            92,
+            418,
+            88,
+            20
+          ]
+        },
+        {
+          "box": [
+            197,
+            523,
+            340,
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "check-and-build"
     },
     {
       "step_id": "tc3-starter-030a",
@@ -2259,7 +2322,7 @@
       "input_values": {},
       "expected_result": "The entry is highlighted.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Move the pointer to Check all objects in the context menu."
@@ -2277,13 +2340,14 @@
       "annotations": [
         {
           "box": [
-            1259,
-            614,
-            329,
-            24
+            197,
+            523,
+            340,
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "check-and-build"
     },
     {
       "step_id": "tc3-starter-030",
@@ -2293,7 +2357,7 @@
       "input_values": {},
       "expected_result": "The native object check runs. The status bar returns to Ready and Error List stays at 0 Errors.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click Check all objects."
@@ -2312,13 +2376,22 @@
       "annotations": [
         {
           "box": [
-            8,
-            708,
-            1232,
-            140
+            578,
+            724,
+            190,
+            22
+          ]
+        },
+        {
+          "box": [
+            0,
+            876,
+            80,
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "check-and-build"
     },
     {
       "step_id": "tc3-starter-031",
@@ -2328,7 +2401,7 @@
       "input_values": {},
       "expected_result": "The compiler reports zero errors and zero warnings; investigate any other result.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open Error List after the object check."
@@ -2347,28 +2420,14 @@
       "annotations": [
         {
           "box": [
-            166,
-            731,
-            252,
-            24
+            414,
+            702,
+            866,
+            44
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              166,
-              731,
-              252,
-              24
-            ],
-            "to": [
-              520,
-              784
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "check-and-build"
     },
     {
       "step_id": "tc3-starter-032a",
@@ -2378,7 +2437,7 @@
       "input_values": {},
       "expected_result": "Build Solution is highlighted.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click Build on the menu bar and point at Build Solution."
@@ -2396,13 +2455,14 @@
       "annotations": [
         {
           "box": [
-            231,
-            34,
-            345,
-            24
+            252,
+            30,
+            376,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "check-and-build"
     },
     {
       "step_id": "tc3-starter-032",
@@ -2412,7 +2472,7 @@
       "input_values": {},
       "expected_result": "The complete TwinCAT application build completes.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click Build Solution."
@@ -2451,7 +2511,8 @@
             "scale": 2
           }
         }
-      ]
+      ],
+      "lesson": "check-and-build"
     },
     {
       "step_id": "tc3-starter-033",
@@ -2461,7 +2522,7 @@
       "input_values": {},
       "expected_result": "The Output pane is visible.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open Output."
@@ -2479,13 +2540,14 @@
       "annotations": [
         {
           "box": [
-            63,
-            844,
-            68,
-            25
+            470,
+            850,
+            52,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "check-and-build"
     },
     {
       "step_id": "tc3-starter-034a",
@@ -2495,7 +2557,7 @@
       "input_values": {},
       "expected_result": "The list includes Build.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the Show output from box in the Output pane."
@@ -2513,13 +2575,14 @@
       "annotations": [
         {
           "box": [
-            118,
-            731,
-            230,
-            24
+            524,
+            548,
+            304,
+            114
           ]
         }
-      ]
+      ],
+      "lesson": "check-and-build"
     },
     {
       "step_id": "tc3-starter-034",
@@ -2531,7 +2594,7 @@
       },
       "expected_result": "The Build pane ends with 2 succeeded or up-to-date, 0 failed. This full build is distinct from Check all objects.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Select Build in the Output pane selector."
@@ -2550,28 +2613,14 @@
       "annotations": [
         {
           "box": [
-            10,
-            756,
-            1210,
-            70
+            416,
+            580,
+            600,
+            52
           ]
-        },
-        {
-          "zoom": {
-            "from": [
-              14,
-              766,
-              620,
-              48
-            ],
-            "to": [
-              180,
-              420
-            ],
-            "scale": 2
-          }
         }
-      ]
+      ],
+      "lesson": "check-and-build"
     },
     {
       "step_id": "tc3-starter-035",
@@ -2581,7 +2630,7 @@
       "input_values": {},
       "expected_result": "Available runtime targets are listed.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open Choose Target System."
@@ -2599,13 +2648,22 @@
       "annotations": [
         {
           "box": [
-            1263,
-            34,
-            150,
-            24
+            574,
+            262,
+            450,
+            26
+          ]
+        },
+        {
+          "blur": [
+            678,
+            302,
+            90,
+            18
           ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-036",
@@ -2615,13 +2673,13 @@
       "input_values": {},
       "expected_result": "It reads <Local>: the isolated simulation runtime on this PC.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Check the target box on the toolbar."
       },
       "expect_text": [
-        "Local"
+        "TwinCAT OS"
       ],
       "depends_on": [
         "ide-version",
@@ -2633,13 +2691,14 @@
       "annotations": [
         {
           "box": [
-            1263,
-            34,
+            578,
+            62,
             150,
-            24
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-037",
@@ -2649,7 +2708,7 @@
       "input_values": {},
       "expected_result": "The identities match exactly; a mismatch stops the procedure.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Compare the selected runtime AMS Net ID and ADS port with the approved capture-environment record."
@@ -2663,7 +2722,26 @@
       ],
       "caption": "Verify target identity",
       "alt_text": "Verify target identity: The identities match exactly; a mismatch stops the procedure.",
-      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md"
+      "evidence_reference": "Specification/Evidence/2026-11-21_TC3_Starter_020_Runtime.md",
+      "annotations": [
+        {
+          "box": [
+            626,
+            300,
+            146,
+            18
+          ]
+        },
+        {
+          "blur": [
+            678,
+            302,
+            90,
+            18
+          ]
+        }
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-038",
@@ -2673,7 +2751,7 @@
       "input_values": {},
       "expected_result": "The dialog names project Starter and target <Local>. Autostart PLC Boot Project(s) is not ticked. Click OK.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click Activate Configuration on the toolbar."
@@ -2697,8 +2775,17 @@
             75,
             23
           ]
+        },
+        {
+          "box": [
+            730,
+            466,
+            170,
+            18
+          ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-039",
@@ -2708,7 +2795,7 @@
       "input_values": {},
       "expected_result": "TwinCAT restarts the identified runtime in Run mode.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click OK in Restart TwinCAT System in Run Mode."
@@ -2726,21 +2813,14 @@
       "annotations": [
         {
           "box": [
-            682,
-            506,
-            120,
+            928,
+            646,
+            84,
             24
           ]
-        },
-        {
-          "blur": [
-            130,
-            778,
-            640,
-            64
-          ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-039a",
@@ -2750,7 +2830,7 @@
       "input_values": {},
       "expected_result": "The IDE is usable again and the runtime is in Run mode. The PLC application is not running yet.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Wait until the restart finishes."
@@ -2774,7 +2854,8 @@
             22
           ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-040",
@@ -2784,7 +2865,7 @@
       "input_values": {},
       "expected_result": "Autostart Boot Project is still not ticked.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Reopen the PLC container boot-project setting after activation."
@@ -2802,13 +2883,14 @@
       "annotations": [
         {
           "box": [
-            119,
-            329,
-            143,
-            16
+            522,
+            294,
+            130,
+            18
           ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-041",
@@ -2818,7 +2900,7 @@
       "input_values": {},
       "expected_result": "TwinCAT PLC Control says application Port_851 does not exist on the device and offers to create and download it. Click Yes.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click Login on the PLC toolbar."
@@ -2841,8 +2923,17 @@
             75,
             23
           ]
+        },
+        {
+          "box": [
+            572,
+            458,
+            146,
+            18
+          ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-042",
@@ -2852,7 +2943,7 @@
       "input_values": {},
       "expected_result": "The editor tabs read [Online]. Start and Logout are available; the PLC is still stopped.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Wait for the download to finish."
@@ -2870,13 +2961,14 @@
       "annotations": [
         {
           "box": [
-            275,
-            68,
-            76,
-            24
+            966,
+            62,
+            92,
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-043",
@@ -2886,7 +2978,7 @@
       "input_values": {},
       "expected_result": "Stop becomes available: the application is running.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click Start on the PLC toolbar."
@@ -2904,13 +2996,14 @@
       "annotations": [
         {
           "box": [
-            275,
-            68,
-            24,
-            24
+            990,
+            62,
+            44,
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-044",
@@ -2920,7 +3013,7 @@
       "input_values": {},
       "expected_result": "Live values appear. USE_SIMULATION and every setup flag read TRUE.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the MAIN [Online] tab."
@@ -2939,13 +3032,14 @@
       "annotations": [
         {
           "box": [
-            8,
-            206,
-            1205,
-            140
+            1056,
+            96,
+            118,
+            22
           ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
     },
     {
       "step_id": "tc3-starter-044a",
@@ -2955,7 +3049,7 @@
       "input_values": {},
       "expected_result": "Execute, Abort, Busy and Done read FALSE: no command is active.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.0",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Click the plus sign beside Cell."
@@ -2974,13 +3068,56 @@
       "annotations": [
         {
           "box": [
-            10,
-            266,
-            1190,
-            77
+            456,
+            188,
+            800,
+            200
           ]
         }
-      ]
+      ],
+      "lesson": "run-it-on-the-simulated-target"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "open-the-starter-solution",
+      "title": "Open the starter solution",
+      "checkpoint_step": "tc3-starter-007"
+    },
+    {
+      "id": "check-the-libraries",
+      "title": "Check the libraries",
+      "checkpoint_step": "tc3-starter-014"
+    },
+    {
+      "id": "read-the-system-code",
+      "title": "Read the system code",
+      "checkpoint_step": "tc3-starter-023c"
+    },
+    {
+      "id": "read-the-pusher-and-the-mode-chains",
+      "title": "Read the Pusher and the mode chains",
+      "checkpoint_step": "tc3-starter-026b"
+    },
+    {
+      "id": "show-the-sfc-step-comments",
+      "title": "Show the step comments in the SFC chart",
+      "checkpoint_step": "tc3-starter-026g"
+    },
+    {
+      "id": "check-the-task-and-the-boot-setting",
+      "title": "Check the task and the boot setting",
+      "checkpoint_step": "tc3-starter-028"
+    },
+    {
+      "id": "check-and-build",
+      "title": "Check and build",
+      "checkpoint_step": "tc3-starter-034"
+    },
+    {
+      "id": "run-it-on-the-simulated-target",
+      "title": "Run it on the simulated target",
+      "checkpoint_step": "tc3-starter-044a"
     }
   ]
 }

@@ -12,28 +12,35 @@ namespace {
 
 // Borderless-fullscreen state for the panel window. Saved so leaving fullscreen
 // restores exactly the window the operator had.
+// The placement (not the window rect) is what is saved: a maximized window's
+// rect is the maximized frame, and restoring it as a normal window with the
+// WS_MAXIMIZE style left a window that could no longer be restored (M39).
 struct FullscreenState {
   bool active = false;
   LONG style = 0;
   LONG ex_style = 0;
-  RECT rect = {};
+  WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
 };
 
 FullscreenState g_fullscreen;
 
 bool SetFullscreen(HWND hwnd, bool enable) {
+  if (hwnd == nullptr || !IsWindow(hwnd)) return g_fullscreen.active;
   if (enable == g_fullscreen.active) return g_fullscreen.active;
   if (enable) {
-    g_fullscreen.style = GetWindowLong(hwnd, GWL_STYLE);
-    g_fullscreen.ex_style = GetWindowLong(hwnd, GWL_EXSTYLE);
-    GetWindowRect(hwnd, &g_fullscreen.rect);
     MONITORINFO mi = {sizeof(mi)};
-    if (!GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+    WINDOWPLACEMENT placement = {sizeof(placement)};
+    if (!GetWindowPlacement(hwnd, &placement) ||
+        !GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
                         &mi)) {
       return false;
     }
+    g_fullscreen.style = GetWindowLong(hwnd, GWL_STYLE);
+    g_fullscreen.ex_style = GetWindowLong(hwnd, GWL_EXSTYLE);
+    g_fullscreen.placement = placement;
     SetWindowLong(hwnd, GWL_STYLE,
-                  g_fullscreen.style & ~(WS_CAPTION | WS_THICKFRAME));
+                  g_fullscreen.style &
+                      ~(WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE));
     SetWindowLong(hwnd, GWL_EXSTYLE,
                   g_fullscreen.ex_style & ~(WS_EX_DLGMODALFRAME |
                                             WS_EX_WINDOWEDGE |
@@ -43,12 +50,17 @@ bool SetFullscreen(HWND hwnd, bool enable) {
                  mi.rcMonitor.bottom - mi.rcMonitor.top,
                  SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
   } else {
-    SetWindowLong(hwnd, GWL_STYLE, g_fullscreen.style);
+    // Restore the frame without WS_MAXIMIZE: SetWindowPlacement with
+    // SW_SHOWMAXIMIZED maximizes to the work area only on a normal-to-
+    // maximized transition, and a window already flagged maximized skips it
+    // and keeps the monitor rectangle - over the taskbar. The placement sets
+    // the flag again itself.
+    SetWindowLong(hwnd, GWL_STYLE, g_fullscreen.style & ~WS_MAXIMIZE);
     SetWindowLong(hwnd, GWL_EXSTYLE, g_fullscreen.ex_style);
-    SetWindowPos(hwnd, nullptr, g_fullscreen.rect.left, g_fullscreen.rect.top,
-                 g_fullscreen.rect.right - g_fullscreen.rect.left,
-                 g_fullscreen.rect.bottom - g_fullscreen.rect.top,
-                 SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    SetWindowPlacement(hwnd, &g_fullscreen.placement);
+    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                     SWP_FRAMECHANGED);
   }
   g_fullscreen.active = enable;
   return g_fullscreen.active;
@@ -139,6 +151,14 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  // The wake lock is per thread and outlives the window; a panel that closes
+  // must let the display sleep again. The channel goes before the engine it
+  // is bound to.
+  SetKeepAwake(false);
+  if (panel_channel_) {
+    panel_channel_->SetMethodCallHandler(nullptr);
+    panel_channel_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -162,7 +182,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   switch (message) {
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      // A broadcast can arrive while the controller is being created or torn
+      // down (H45).
+      if (flutter_controller_ && flutter_controller_->engine()) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

@@ -300,7 +300,7 @@ class ReconnectingOpcUaSessionClient
         'generation=$attemptGeneration attempt=${_consecutiveFailures + 1}');
     // The shared connecting future includes tier restoration: concurrent
     // snapshots cannot acquire the fresh session with its default profile.
-    final future = () async {
+    final establish = () async {
       final session = await _factory();
       try {
         if (_closed)
@@ -329,25 +329,33 @@ class ReconnectingOpcUaSessionClient
         rethrow;
       }
     }();
-    _connecting = future;
-    try {
-      final session = await future;
-      if (_closed) {
-        await session.close();
-        throw const OpcUaTransportException(
-          'Gateway client closed during reconnect.',
-        );
+    // Concurrent callers share the OUTER attempt, so every one of them sees
+    // the same wrapped error, the closed check and a session that is already
+    // installed as active; sharing the inner future let a waiter resume
+    // before _active was set, where _invalidate would ignore its failure.
+    late final Future<OpcUaSessionClient> attempt;
+    attempt = () async {
+      try {
+        final session = await establish;
+        if (_closed) {
+          await session.close();
+          throw const OpcUaTransportException(
+            'Gateway client closed during reconnect.',
+          );
+        }
+        _active = session;
+        _generation = attemptGeneration;
+        return session;
+      } on Object catch (error) {
+        _recordFailure(error);
+        if (error is OpcUaTransportException) rethrow;
+        throw OpcUaTransportException('Gateway reconnect failed.', error);
+      } finally {
+        if (identical(_connecting, attempt)) _connecting = null;
       }
-      _active = session;
-      _generation = attemptGeneration;
-      return session;
-    } on Object catch (error) {
-      _recordFailure(error);
-      if (error is OpcUaTransportException) rethrow;
-      throw OpcUaTransportException('Gateway reconnect failed.', error);
-    } finally {
-      if (identical(_connecting, future)) _connecting = null;
-    }
+    }();
+    _connecting = attempt;
+    return attempt;
   }
 
   Future<void> _invalidate(

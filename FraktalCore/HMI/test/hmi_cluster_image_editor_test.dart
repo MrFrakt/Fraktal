@@ -214,6 +214,41 @@ void main() {
       });
     }
 
+    test('a non-finite or out-of-range stroke is refused, not drawn', () {
+      final bad = [
+        RedactOp(RedactionKind.blur, const [AnnotationPoint(0.5, 0.5)],
+            double.nan),
+        RedactOp(RedactionKind.blur, const [AnnotationPoint(0.5, 0.5)],
+            double.infinity),
+        RedactOp(RedactionKind.pixelate,
+            const [AnnotationPoint(double.nan, 0.5)], 0.05),
+        RedactOp(RedactionKind.pixelate,
+            const [AnnotationPoint(0.5, 1e12)], 0.05),
+        RedactOp(RedactionKind.blur, const [], 0.05),
+        RedactOp(RedactionKind.blur, [
+          for (var i = 0; i <= AnnotationLimits.maxPointsPerStroke; i++)
+            const AnnotationPoint(0.5, 0.5)
+        ], 0.05),
+      ];
+      for (final op in bad) {
+        expect(op.isValid, isFalse);
+        // Fail closed: no picture is produced without the redaction.
+        expect(() => applyRasterOps(checker(40, 30), [op]),
+            throwsArgumentError);
+        expect(PhotoEditorController().addRedaction(op), isFalse);
+      }
+    });
+
+    test('a mapped point that is not finite drops its shape', () {
+      final layer = AnnotationLayer([arrow]);
+      expect(layer.mapPoints((p) => AnnotationPoint(p.x * 2, p.y)).shapes,
+          hasLength(1));
+      final moved =
+          layer.mapPoints((p) => AnnotationPoint(double.nan, p.y));
+      expect(moved.shapes, isEmpty);
+      expect(moved.encode, returnsNormally);
+    });
+
     test('crop and turn change the geometry in order', () {
       final out = applyRasterOps(checker(400, 300), [
         const CropOp(0, 0, 0.5, 1),
@@ -398,7 +433,11 @@ void main() {
   });
 
   group('editor screen', () {
-    Future<void> open(WidgetTester tester, {bool locked = false}) async {
+    Future<void> open(
+      WidgetTester tester, {
+      bool locked = false,
+      Future<Uint8List> Function(img.Image, List<RasterOp>)? previewRenderer,
+    }) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       EncodedPhoto? base;
@@ -417,6 +456,7 @@ void main() {
             source: locked ? null : checker(64, 48),
             existingBase: base,
             layer: locked ? AnnotationLayer([arrow]) : null,
+            previewRenderer: previewRenderer,
           ),
         ),
       ));
@@ -477,6 +517,212 @@ void main() {
         await tester.pump();
       }
       expect(tester.widget<IconButton>(undo).onPressed, isNull);
+    });
+
+    testWidgets('undo invalidates a stale redaction preview', (tester) async {
+      final rotated = Completer<Uint8List>();
+      var renders = 0;
+      Uint8List solid(img.Image source, int r, int g, int b) {
+        final bytes = Uint8List(source.width * source.height * 4);
+        for (var i = 0; i < bytes.length; i += 4) {
+          bytes[i] = r;
+          bytes[i + 1] = g;
+          bytes[i + 2] = b;
+          bytes[i + 3] = 255;
+        }
+        return bytes;
+      }
+
+      await open(tester, previewRenderer: (source, ops) {
+        renders++;
+        if (ops.isEmpty) return Future.value(solid(source, 0, 255, 0));
+        return rotated.future;
+      });
+      final raw = find.byType(RawImage);
+      final original = tester.widget<RawImage>(raw).image!;
+
+      await tester.tap(find.byKey(const Key('photoEditor.rotate')));
+      await tester.pump();
+      expect(renders, 2);
+      await tester.tap(find.byKey(const Key('photoEditor.undo')));
+      await tester.pump();
+
+      // The older red preview must not overwrite the reverted green image.
+      rotated.complete(solid(checker(64, 48), 255, 0, 0));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(tester.widget<RawImage>(raw).image, same(original));
+    });
+
+    testWidgets('a photo that cannot be rendered reports it', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(LocalizationScope(
+        controller: LocalizationController(
+            enabledLanguages: {'en'}, activeLanguage: 'en'),
+        child: MaterialApp(
+          home: PhotoEditorScreen(
+            source: checker(64, 48),
+            previewRenderer: (_, __) =>
+                Future<Uint8List>.error(StateError('corrupt')),
+          ),
+        ),
+      ));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+        if (find.byKey(const Key('photoEditor.loadError')).evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.byKey(const Key('photoEditor.loadError')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      final save = find.byKey(const Key('photoEditor.save'));
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    });
+
+    testWidgets('a pending crop does not survive a turn', (tester) async {
+      await open(tester);
+      await tester.tap(find.byKey(const Key('photoEditor.tool.crop')));
+      await tester.pump();
+      final canvas = find.byKey(const Key('photoEditor.canvas'));
+      await tester.dragFrom(
+          tester.getCenter(canvas) - const Offset(150, 150),
+          const Offset(300, 300));
+      await tester.pump();
+      expect(find.byKey(const Key('photoEditor.applyCrop')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('photoEditor.rotate')));
+      await tester.pump();
+      expect(find.byKey(const Key('photoEditor.applyCrop')), findsNothing);
+    });
+
+    testWidgets('a platform-cancelled stroke commits nothing', (tester) async {
+      await open(tester);
+      final canvas = find.byKey(const Key('photoEditor.canvas'));
+      final undo = find.byKey(const Key('photoEditor.undo'));
+      for (final tool in ['pen', 'blur']) {
+        await tester.tap(find.byKey(Key('photoEditor.tool.$tool')));
+        await tester.pump();
+        // Well past touch slop, so the pan is accepted before the cancel.
+        final gesture = await tester.startGesture(tester.getCenter(canvas));
+        for (var i = 0; i < 6; i++) {
+          await gesture.moveBy(const Offset(20, 10));
+          await tester.pump();
+        }
+        await gesture.cancel();
+        await tester.pump();
+        expect(tester.widget<IconButton>(undo).onPressed, isNull,
+            reason: tool);
+      }
+    });
+
+    testWidgets('a tap does not wipe a crop already drawn', (tester) async {
+      await open(tester);
+      await tester.tap(find.byKey(const Key('photoEditor.tool.crop')));
+      await tester.pump();
+      final canvas = find.byKey(const Key('photoEditor.canvas'));
+      await tester.dragFrom(
+          tester.getCenter(canvas) - const Offset(150, 150),
+          const Offset(300, 300));
+      await tester.pump();
+      expect(find.byKey(const Key('photoEditor.applyCrop')), findsOneWidget);
+      await tester.tapAt(tester.getCenter(canvas));
+      await tester.pump();
+      expect(find.byKey(const Key('photoEditor.applyCrop')), findsOneWidget);
+    });
+
+    testWidgets('switching tool mid-drag drops the gesture', (tester) async {
+      await open(tester);
+      final canvas = find.byKey(const Key('photoEditor.canvas'));
+      await tester.tap(find.byKey(const Key('photoEditor.tool.select')));
+      await tester.pump();
+      final gesture = await tester.startGesture(tester.getCenter(canvas));
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+      // The tool bar is reachable by another pointer during the drag.
+      await tester.tap(find.byKey(const Key('photoEditor.tool.arrow')));
+      await tester.pump();
+      await gesture.moveBy(const Offset(40, 20));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final undo = find.byKey(const Key('photoEditor.undo'));
+      expect(tester.widget<IconButton>(undo).onPressed, isNull);
+    });
+
+    testWidgets('a later render failure clears the picture and blocks save',
+        (tester) async {
+      Uint8List solid(img.Image source) =>
+          Uint8List(source.width * source.height * 4)..fillRange(0, 4, 255);
+      await open(tester, previewRenderer: (source, ops) {
+        if (ops.isEmpty) return Future.value(solid(source));
+        return Future<Uint8List>.error(StateError('render failed'));
+      });
+      final save = find.byKey(const Key('photoEditor.save'));
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+
+      await tester.tap(find.byKey(const Key('photoEditor.rotate')));
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(find.byKey(const Key('photoEditor.loadError')), findsOneWidget);
+      expect(find.byType(RawImage), findsNothing);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+      // Undo renders the unedited pixels again and re-enables Save.
+      await tester.tap(find.byKey(const Key('photoEditor.undo')));
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(find.byType(RawImage), findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+    });
+
+    testWidgets('a text label is not added once the editor has closed',
+        (tester) async {
+      final nav = GlobalKey<NavigatorState>();
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(LocalizationScope(
+        controller: LocalizationController(
+            enabledLanguages: {'en'}, activeLanguage: 'en'),
+        child: MaterialApp(
+          navigatorKey: nav,
+          home: const Scaffold(body: SizedBox()),
+        ),
+      ));
+      unawaited(nav.currentState!.push(MaterialPageRoute<void>(
+          builder: (_) => PhotoEditorScreen(source: checker(64, 48)))));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+        if (find.byType(RawImage).evaluate().isNotEmpty) break;
+      }
+      await tester.tap(find.byKey(const Key('photoEditor.tool.text')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('photoEditor.canvas')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.enterText(find.byType(EditableText), 'late');
+      // Close the editor underneath the dialog, then submit the dialog.
+      final dialogContext = tester.element(find.byType(AlertDialog));
+      nav.currentState!.removeRoute(ModalRoute.of(
+          tester.element(find.byKey(const Key('photoEditor.canvas'))))!);
+      await tester.pump();
+      Navigator.of(dialogContext).pop('late');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PhotoEditorScreen), findsNothing);
     });
 
     testWidgets('a re-opened photo hides crop, turn and redaction',

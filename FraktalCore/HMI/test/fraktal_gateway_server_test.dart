@@ -673,6 +673,39 @@ void main() {
     await gatewayClient.close();
   });
 
+  test('a refused tier update leaves the published tiers in place (H7)',
+      () async {
+    const root = 'PLC1/MAIN/Unit';
+    const live = '$root/Status/State';
+    const onDemand = '$root/AlarmLog/Ring/Ring[1]/State';
+    client.document = {
+      'protocol': 'fraktal.opcua.snapshot.v1',
+      'nodeCount': 2,
+      'truncated': false,
+      'paths': [live, onDemand],
+      'values': {live: 1, onDemand: 3},
+    };
+    server = FraktalGatewayServer(
+      client,
+      config: FraktalGatewayConfig(port: 0, readRoots: {root}),
+    );
+    await server!.start();
+    final gatewayClient = await IoGatewayOpcUaClient.connect(
+      Uri.parse('ws://127.0.0.1:${server!.port}/fraktal'),
+      headers: {'origin': 'http://localhost:7357'},
+    );
+    addTearDown(gatewayClient.close);
+    await gatewayClient.discoverPaths();
+
+    await expectLater(gatewayClient.setSlowPaths(['$root/Not/Discovered']),
+        throwsA(isA<FormatException>()));
+    // The refused slow set was never cached, so it cannot poison the next
+    // update of the other tier.
+    await gatewayClient.setExcludedPaths([onDemand]);
+    expect(client.slowPaths, isEmpty);
+    expect(client.excludedPaths, {onDemand});
+  });
+
   test('configured read roots filter snapshot values and discovery', () async {
     const allowed = 'PLC1/MAIN/UnitA/Status/State';
     const denied = 'PLC1/MAIN/UnitB/Status/State';
@@ -1373,6 +1406,109 @@ void main() {
     await socket.close();
   });
 
+  group('bounds and shutdown (H49, H52)', () {
+    String page(int id) => jsonEncode({
+          'protocol': 'fraktal.opcua.gateway.v1',
+          'id': id,
+          'method': 'readConfigurationPage',
+          'params': {'root': 'Press', 'model': 0},
+        });
+
+    test('an oversized frame is refused and the socket closed', () async {
+      server = FraktalGatewayServer(client,
+          config: FraktalGatewayConfig(port: 0));
+      await server!.start();
+      final socket = await connect();
+      final replies = <Object?>[];
+      final done = socket.listen(replies.add).asFuture<void>();
+      socket.add('"${'x' * (300 * 1024)}"');
+      await done.timeout(const Duration(seconds: 5));
+      expect(socket.closeCode, WebSocketStatus.messageTooBig);
+      expect(replies.single.toString(), contains('256 KiB'));
+    });
+
+    test('sockets past the cap are refused', () async {
+      server = FraktalGatewayServer(client,
+          config: FraktalGatewayConfig(port: 0));
+      await server!.start();
+      final open = <WebSocket>[];
+      addTearDown(() async {
+        for (final socket in open) {
+          await socket.close();
+        }
+      });
+      for (var i = 0; i < 64; i++) {
+        open.add(await connect());
+      }
+      await expectLater(connect(), throwsA(isA<WebSocketException>()));
+      await open.removeLast().close();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      open.add(await connect());
+    });
+
+    test('a burst of simultaneous upgrades cannot pass the cap', () async {
+      server = FraktalGatewayServer(client,
+          config: FraktalGatewayConfig(port: 0));
+      await server!.start();
+      // All 80 are in flight before any upgrade completes: the cap used to
+      // be checked only before the await, so every one of them passed.
+      final attempts = await Future.wait([
+        for (var i = 0; i < 80; i++)
+          connect().then<WebSocket?>((s) => s, onError: (Object _) => null),
+      ]);
+      final sockets = attempts.whereType<WebSocket>().toList();
+      addTearDown(() async {
+        for (final socket in sockets) {
+          await socket.close();
+        }
+      });
+      // A socket the server closed straight after its upgrade is not open.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final open = sockets.where((s) => s.closeCode == null).length;
+      expect(open, lessThanOrEqualTo(64));
+      expect(open, greaterThan(0));
+    });
+
+    test('a socket that floods its queue is closed', () async {
+      final holding = _HoldingConfigurationClient();
+      addTearDown(() {
+        if (!holding.release.isCompleted) holding.release.complete();
+      });
+      server = FraktalGatewayServer(holding,
+          config: FraktalGatewayConfig(port: 0));
+      await server!.start();
+      final socket = await connect();
+      final done = socket.drain<void>();
+      for (var i = 1; i <= 40; i++) {
+        socket.add(page(i));
+      }
+      await done.timeout(const Duration(seconds: 5));
+      expect(socket.closeCode, WebSocketStatus.policyViolation);
+    });
+
+    test('close waits for a pending configuration page, then closes the PLC',
+        () async {
+      final holding = _HoldingConfigurationClient();
+      server = FraktalGatewayServer(holding,
+          config: FraktalGatewayConfig(port: 0));
+      await server!.start();
+      final socket = await connect();
+      unawaited(socket.drain<void>());
+      socket.add(page(1));
+      await holding.entered.future;
+      var closed = false;
+      final closing = server!.close().then((_) => closed = true);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(closed, isFalse, reason: 'the page still uses the PLC session');
+      expect(holding.closed, isFalse);
+      holding.release.complete();
+      await closing.timeout(const Duration(seconds: 5));
+      expect(holding.closed, isTrue);
+      // A socket arriving after close is refused.
+      await expectLater(connect(), throwsA(anything));
+    });
+  });
+
   group('origins and connection lifetime (M-31)', () {
     test('an Origin carrying credentials is refused even on loopback', () {
       final config = FraktalGatewayConfig(port: 0);
@@ -1913,6 +2049,25 @@ String _batchRequest(int id, int sequence, int kind) => jsonEncode({
         ],
       },
     });
+
+/// Holds every configuration page until released, and records close().
+class _HoldingConfigurationClient extends _ConfigurationOpcUaClient {
+  final entered = Completer<void>();
+  final release = Completer<void>();
+  bool closed = false;
+  @override
+  Future<Map<String, Object?>?> readConfigurationPage(
+      String root, int modelOrdinal) async {
+    if (!entered.isCompleted) entered.complete();
+    await release.future;
+    return super.readConfigurationPage(root, modelOrdinal);
+  }
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
+}
 
 class _BlockedConfigurationClient extends _ConfigurationOpcUaClient {
   final entered = Completer<void>();

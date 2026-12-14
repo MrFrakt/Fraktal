@@ -116,8 +116,11 @@ class _BackgroundCanvasState extends State<BackgroundCanvas> {
   @override
   void didUpdateWidget(covariant BackgroundCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // A new picture, or an overlay that appeared, needs the image's size
+    // (M5).
     if (!identical(
-        oldWidget.background.imageBase64, widget.background.imageBase64)) {
+            oldWidget.background.imageBase64, widget.background.imageBase64) ||
+        (oldWidget.overlay == null) != (widget.overlay == null)) {
       _resolve();
     }
   }
@@ -137,9 +140,10 @@ class _BackgroundCanvasState extends State<BackgroundCanvas> {
 
   // Only the overlay needs the image's size; the image itself draws without it.
   void _resolve() {
-    if (widget.overlay == null) return;
     final provider = _provider;
-    if (provider == null) {
+    // An overlay that went away no longer needs the size: stop listening, or
+    // the image stream keeps this state alive.
+    if (widget.overlay == null || provider == null) {
       _stopListening();
       _imageSize = null;
       return;
@@ -147,11 +151,16 @@ class _BackgroundCanvasState extends State<BackgroundCanvas> {
     final stream = provider.resolve(createLocalImageConfiguration(context));
     if (stream.key == _stream?.key) return;
     _stopListening();
+    // The previous picture's size must not place the overlay on a new one
+    // that has not loaded, or that fails to (M5).
+    _imageSize = null;
     final listener = ImageStreamListener((info, _) {
       final size =
           Size(info.image.width.toDouble(), info.image.height.toDouble());
       info.dispose();
       if (mounted && size != _imageSize) setState(() => _imageSize = size);
+    }, onError: (Object _, StackTrace? __) {
+      if (mounted && _imageSize != null) setState(() => _imageSize = null);
     });
     stream.addListener(listener);
     _stream = stream;

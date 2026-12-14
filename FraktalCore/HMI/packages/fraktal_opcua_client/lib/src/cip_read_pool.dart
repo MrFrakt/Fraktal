@@ -105,8 +105,11 @@ final class CipReadPool implements CipBatchedGroupReadTransport {
       if (_closed) throw const OpcUaTransportException('CIP read pool closed.');
       // Renew only before starting work: no counter/body read is retried and
       // every replacement checks the originally discovered controller serial.
+      // A transport that failed during an earlier lease (abort, timeout,
+      // malformed reply) is terminal too: handing it out again would fail
+      // every later lease on it, so it is replaced like an idle close (L13).
       if (transport is CipSocketTransport &&
-          transport.closedWhileIdle &&
+          (transport.closedWhileIdle || transport.isClosed) &&
           _open != null) {
         final index = _transports.indexOf(transport);
         final replacement = await _open!();

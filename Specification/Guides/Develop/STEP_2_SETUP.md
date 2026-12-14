@@ -37,7 +37,8 @@ Install `Fraktal_Core`, then `Fraktal_Modules`, as libraries in XAE, each from
 its own solution, and reload your application's library references afterwards
 ([XAE workflow §4](../TWINCAT_XAE_WORKFLOW.md#4-full-compile-and-local-library-installation)).
 Never load a library's source project beside an application that uses the
-installed library. For a physical controller, add an ADS route to its AMS Net
+installed library. Show step comments in SFC charts: **Tools → Options → TwinCAT → PLC Environment → SFC editor**, **View** tab, **Property Visibility**: under **Step → Common → Comment**, tick **Value**
+([XAE workflow §2.1](../TWINCAT_XAE_WORKFLOW.md#21-editor-setting-step-comments-in-sfc-charts)). For a physical controller, add an ADS route to its AMS Net
 ID; OPC UA through TF6100 needs its one-time initialization first
 ([First project §7](../FIRST_PROJECT_GUIDE.md#7-commission-the-selected-transport)).
 
