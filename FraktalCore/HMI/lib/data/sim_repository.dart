@@ -20,6 +20,8 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../domain/fieldbus.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
@@ -899,7 +901,10 @@ class SimRepository implements PlcRepository {
 
   @override
   Stream<LinkState> linkState() {
-    scheduleMicrotask(() => _link.add(LinkState.live));
+    // Disposal may land before the microtask runs (M19).
+    scheduleMicrotask(() {
+      if (!_link.isClosed) _link.add(LinkState.live);
+    });
     return _link.stream;
   }
 
@@ -1565,18 +1570,26 @@ class SimRepository implements PlcRepository {
         ];
       case 'PackerC':
         return [
-          _value('sim.packer.cartonsPerLayer', 'Cartons per layer',
-              CfgKind.parCfg, CfgType.number, 'project.config.cartonsPerLayer',
-              unit: EngUnit.piece, min: 1, max: 48),
           _value(
-              'sim.packer.glueTemperature',
-              'Glue temperature',
-              CfgKind.stationCfg,
-              CfgType.number,
-              'project.config.glueTemperature',
-              unit: EngUnit.degreeCelsius,
-              min: 120,
-              max: 190),
+            'sim.packer.cartonsPerLayer',
+            'Cartons per layer',
+            CfgKind.parCfg,
+            CfgType.number,
+            'project.config.cartonsPerLayer',
+            unit: EngUnit.piece,
+            min: 1,
+            max: 48,
+          ),
+          _value(
+            'sim.packer.glueTemperature',
+            'Glue temperature',
+            CfgKind.stationCfg,
+            CfgType.number,
+            'project.config.glueTemperature',
+            unit: EngUnit.degreeCelsius,
+            min: 120,
+            max: 190,
+          ),
         ];
       case 'PackerC.Labeler':
         return [
@@ -2469,28 +2482,57 @@ class SimRepository implements PlcRepository {
 
   /// §8.9 rationalization records for the reasons this demo raises.
   static const _alarmMeta = [
-    AlarmMeta(10112, 'project.action.cylinderTimeout',
-        'project.consequence.cylinderTimeout',
-        priority: Severity.high, shelvable: true),
-    AlarmMeta(10116, 'project.action.positionDiscrepancy',
-        'project.consequence.positionDiscrepancy',
-        priority: Severity.high, shelvable: false),
     AlarmMeta(
-        10205, 'project.action.readRetry', 'project.consequence.readRetry'),
-    AlarmMeta(10210, 'project.action.visionReject',
-        'project.consequence.visionReject'),
+      10112,
+      'project.action.cylinderTimeout',
+      'project.consequence.cylinderTimeout',
+      priority: Severity.high,
+      shelvable: true,
+    ),
     AlarmMeta(
-        10220, 'project.action.toolChange', 'project.consequence.toolChange'),
-    AlarmMeta(10301, 'project.action.airPressureLow',
-        'project.consequence.airPressureLow',
-        priority: Severity.medium, shelvable: true),
-    AlarmMeta(10302, 'project.action.linkLost', 'project.consequence.linkLost',
-        priority: Severity.medium,
-        category: AlarmCategory.system,
-        shelvable: true),
+      10116,
+      'project.action.positionDiscrepancy',
+      'project.consequence.positionDiscrepancy',
+      priority: Severity.high,
+      shelvable: false,
+    ),
     AlarmMeta(
-        10401, 'project.action.guardOpened', 'project.consequence.guardOpened',
-        priority: Severity.medium, category: AlarmCategory.safety),
+      10205,
+      'project.action.readRetry',
+      'project.consequence.readRetry',
+    ),
+    AlarmMeta(
+      10210,
+      'project.action.visionReject',
+      'project.consequence.visionReject',
+    ),
+    AlarmMeta(
+      10220,
+      'project.action.toolChange',
+      'project.consequence.toolChange',
+    ),
+    AlarmMeta(
+      10301,
+      'project.action.airPressureLow',
+      'project.consequence.airPressureLow',
+      priority: Severity.medium,
+      shelvable: true,
+    ),
+    AlarmMeta(
+      10302,
+      'project.action.linkLost',
+      'project.consequence.linkLost',
+      priority: Severity.medium,
+      category: AlarmCategory.system,
+      shelvable: true,
+    ),
+    AlarmMeta(
+      10401,
+      'project.action.guardOpened',
+      'project.consequence.guardOpened',
+      priority: Severity.medium,
+      category: AlarmCategory.safety,
+    ),
   ];
 
   AccessSession _sessionWithClasses(AccessSession s) => AccessSession(
@@ -3597,14 +3639,22 @@ class SimRepository implements PlcRepository {
   }
 
   @override
-  Future<void> setHoldRun(String unitPath, bool held) async {
+  Future<void> setHoldRun(String unitPath, bool held) {
     final unit = _units[unitPath];
-    if (unit == null || !_accessFor(unitPath).permits(GatedAction.startStop)) {
-      return;
+    if (unit == null) return Future.value();
+    // Release is never permission-gated: access may change while held.
+    if (held && !_accessFor(unitPath).permits(GatedAction.startStop)) {
+      return Future.value();
     }
     // The client refreshes while the control is down; a lapse lets go.
     unit.holdUntil = held ? _tick + _ticksOf(const Duration(seconds: 1)) : -1;
+    return Future.value();
   }
+
+  /// Whether the simulated controller still holds [unitPath]'s hold-to-run.
+  @visibleForTesting
+  bool holdRunLatched(String unitPath) =>
+      (_units[unitPath]?.holdUntil ?? -1) >= _tick;
 
   @override
   Future<bool> manualCommand(

@@ -66,7 +66,16 @@ class ModuleTrendBuffer {
   void sample(DateTime now, Set<String> hidden,
       PublishedTagValue? Function(String) read) {
     _paused.addAll(hidden);
-    final elapsed = _lastSample == null ? null : now.difference(_lastSample!);
+    var elapsed = _lastSample == null ? null : now.difference(_lastSample!);
+    // The wall clock went back (NTP, an operator set the time): every later
+    // sample would read as "too soon" until the clock caught up, freezing
+    // the chart, and older points would sit after newer ones. Start the
+    // trend again from now (M22).
+    if (elapsed != null && elapsed.isNegative) {
+      _samples.clear();
+      _lastSample = null;
+      elapsed = null;
+    }
     final period = Duration(milliseconds: periodMs);
     if (elapsed != null && elapsed < period) return;
     final shown = bindings.where((binding) => !hidden.contains(binding));

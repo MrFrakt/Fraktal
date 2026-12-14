@@ -126,6 +126,10 @@ class _NumericPad extends StatelessWidget {
                       child: _Key('', controller.backspace,
                           icon: const Icon(Icons.backspace_outlined)),
                     )
+                  else if (row == keys[1])
+                    // A signed value (an offset, a negative limit) needs a
+                    // sign; the pad had none (H23).
+                    Expanded(child: _Key('±', controller.toggleSign))
                   else
                     const Expanded(child: SizedBox.shrink()),
                 ],

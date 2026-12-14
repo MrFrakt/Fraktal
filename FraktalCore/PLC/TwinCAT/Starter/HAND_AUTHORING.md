@@ -32,8 +32,13 @@ It does not change the AUTO sequence or gate motion.
    `StarterTests/FB_Starter_Tests`, set its value and quality TRUE before Setup, and pass it
    to `Cell.Setup`. Add a check for `Cell.Pusher.PartPresent` and its derived input value once
    the 100 ms debounce interval has passed. Registration gives the child its cyclic call.
-4. Set `_plate.SoftwareVersion := 'first-change-tc3-v0.2.0'` for this exercise. Build
-   `Starter.slnx` and `StarterTests.slnx` separately. On the isolated simulator the HMI
+   `StarterTests/FB_StarterRendition_Tests` sets up two more Cells, one per AUTO rendition:
+   declare one `PartPresentHal` there too and pass it to both `Setup` calls. A Cell set up
+   without it holds an invalid reference and faults the test PLC on its first scan.
+4. Set `_plate.SoftwareVersion := 'first-change-tc3-v0.2.3'` for this exercise. Build
+   `Starter.slnx` (or `Starter.sln` in the TwinCAT XAE Shell) and, separately,
+   `StarterTests.slnx`. The test solution has no `.sln` wrapper, so open it in Visual Studio
+   with the TwinCAT integration. On the isolated simulator the HMI
    should discover `Cell.Pusher.PartPresent` as a CM with good quality. Change
    `MAIN.SimPartPresent` online and check that the value follows after the debounce.
    The opt-in HMI check in the [starter README](README.md#verify-a-changed-copy) uses

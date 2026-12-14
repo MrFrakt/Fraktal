@@ -8,141 +8,181 @@
   "guide": "Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md",
   "slug": "tutorials/hmi-starter",
   "status": "draft",
-  "fraktal_revision": "a2bab4400af59d1553ee8b31a3e3bb4a7b42fb08",
+  "fraktal_revision": "647754d4d0212963b4257c06af013661320ff4b0",
   "versions": {
-    "starter": "starter-tc3-v0.2.1",
-    "ide": "Visual Studio 2026 / TwinCAT XAE 3.1.4026.24",
+    "starter": "starter-tc3-v0.2.3",
+    "ide": "TwinCAT XAE Shell 64-bit / TwinCAT XAE 3.1.4026.24",
     "runtime": "3.1.4026.24",
-    "hmi": "Fraktal HMI source checkpoint a2bab4400",
+    "hmi": "Fraktal HMI source checkpoint 647754d4d",
     "target_class": "isolated TwinCAT usermode runtime; simulation; no linked physical I/O",
     "libraries": {
-      "Fraktal_Core": "0.26.12.0",
-      "Fraktal_Modules": "0.18.1.1"
+      "Fraktal_Core": "0.28.0.0",
+      "Fraktal_Modules": "0.18.5.0"
     }
   },
   "introduction": "This shared chapter operates the same three-module starter through the real PLC connection. Finish [the TwinCAT native checkpoint](../TwinCAT/STARTER.md) before starting. Other brands can reuse the HMI actions after their own native authoring and connection profiles are released.\n\nThe browser demo is a richer Dart simulation. Its pictures do not prove that a native PLC performed these commands. Captures for this chapter must use the production HMI connected to the identified isolated starter, with the version and source kind recorded.\n\nThe native acceptance suite separately verifies functional abort and unsupported-command behavior. This chapter demonstrates normal operation, graceful Stop, a simulated missing-feedback fault and one-reset recovery. Keep the injection disabled outside that exercise. End with the simulated machine idle and the isolated PLC stopped.",
+  "troubleshooting": {
+    "label": "When the HMI does not connect",
+    "path": "../../../HMI/CONNECT.md#when-it-does-not-connect"
+  },
   "source_inputs": {
-    "FraktalCore/HMI/lib/content/content_store.dart": "8a289bb7df4fad9a3770dcded7c140b90632e66bff2e8d23f6bdd94028982874",
+    "FraktalCore/HMI/lib/content/atomic_file_io.dart": "e9b57c6c1b5063d85cc4ad0e8b3f2658709914a0d9ab4066d0a618f3d6a3d127",
+    "FraktalCore/HMI/lib/content/content_store.dart": "3b0555b277bd4baa44c4fdd1a014637dd9069c7e891642562a47981517940c59",
     "FraktalCore/HMI/lib/content/content_store_base.dart": "ba5d852e5a21b8382f8706af39e677fe6d819ae61bd72c965809a0db52cf970c",
-    "FraktalCore/HMI/lib/content/content_store_io.dart": "d76c1c491f7ac86910ca664ad4dedd47aae62a413643e624e8bcd326a4cbb4da",
-    "FraktalCore/HMI/lib/content/content_store_stub.dart": "a515c68b2c3efb58ea704775923b192c1d40cd5cf7c24e01c46667b772cb0ae8",
-    "FraktalCore/HMI/lib/content/content_store_web.dart": "2dfdb06c75fe36243da591362c0397e9861fe116aa291954a65b83f739f62ec9",
-    "FraktalCore/HMI/lib/content/module_content_controller.dart": "5c3908252c992c765b6fd71a42f66101ad6ca348bb9d973ef2888b3be8df9e4a",
-    "FraktalCore/HMI/lib/content/module_layout.dart": "ffa7a17ff2e2a7d57ae69314b8e26a1b75ef6a46bf9df688aec3c519233be677",
+    "FraktalCore/HMI/lib/content/content_store_io.dart": "6a6e6eb9e5159b13bf8a5a14fdfb7a662a4a80ad67a46cc6f2ab40d91da9eb9e",
+    "FraktalCore/HMI/lib/content/content_store_stub.dart": "c342ed5c0aaf309a73d5ff0e51b1c43d630518c81dcb967ce7bd020797784a37",
+    "FraktalCore/HMI/lib/content/content_store_web.dart": "2146eab420819cf7368676607d26c47a2cee287c917b2e94a646a233177266e5",
+    "FraktalCore/HMI/lib/content/field_notes.dart": "0bbed14e5bf4b7c9372233dcab90aadc4737e2bc509e3d04516dbcaf393e34e6",
+    "FraktalCore/HMI/lib/content/hmi_data_dir.dart": "0e812963745871154dc76135ee7b3b75f8e831c8c2c477df3303fa2ee8b6e405",
+    "FraktalCore/HMI/lib/content/hmi_data_dir_io.dart": "84cee65b1f4f7c8cbfcae5a695beb78b183e7f247d649727e9b391ec7a68baab",
+    "FraktalCore/HMI/lib/content/hmi_data_dir_stub.dart": "d331e5e359107163077f21529f5041cdda9a01590ca85f8036b164948b44813e",
+    "FraktalCore/HMI/lib/content/ids.dart": "e0b81faf0c9ef9e84e64f7a62f796673bc5b5fc6eb1de71339f9fd94345e4ee3",
+    "FraktalCore/HMI/lib/content/media_store.dart": "c9d7d551c5415e71f0e308563f1d00159e85f4a84ec7a670f165f778abf1b27f",
+    "FraktalCore/HMI/lib/content/media_store_base.dart": "3c4513f83d0226043e635b7ccb329f401eccec34e21f03a1ebd0320e3bcf0e43",
+    "FraktalCore/HMI/lib/content/media_store_io.dart": "b8c5313918008dd6c8d61dd9881295821309fe4813faf7dffac2483defb4875f",
+    "FraktalCore/HMI/lib/content/media_store_stub.dart": "99261224b86a3933d5e339f84abdcbb57b59a6683c5ac8bfc52f645da5c3eb7a",
+    "FraktalCore/HMI/lib/content/media_store_web.dart": "861615c2803e368734737e9d9417bc2eb60baf1358a2527c2716529538bcf369",
+    "FraktalCore/HMI/lib/content/module_content_controller.dart": "9e52767bd94f6240f29d80ef2f8e611fab951383208b0e21135b59ab9384311c",
+    "FraktalCore/HMI/lib/content/module_image_codec.dart": "7f8f4e211b1ec1ee8237447e8e117d05513425fa6a6d3d02d4278d1625b64d60",
+    "FraktalCore/HMI/lib/content/module_layout.dart": "4d9edd7f6e9dfdb5e6dc7f1216b260a8459aef56c114123ea2b43bca5d5f22f9",
+    "FraktalCore/HMI/lib/content/photo_annotations.dart": "f838f708895a71d34dfd3c7b6d00adfb8462ff397298cf9d9341ece3fe641f9f",
+    "FraktalCore/HMI/lib/content/photo_encode.dart": "d0bf2f68309b42c3c8668c3342b973ca1d047a96adc7e05f89e65247d1cebcec",
+    "FraktalCore/HMI/lib/content/photo_pixels.dart": "18b75a38e44bbc336fd40fdfc7ef158f4f9f0bf5b22bafef7d51f55be64cf0f0",
+    "FraktalCore/HMI/lib/content/photo_redaction.dart": "d86a4206b4fe3dbe31388a46444440be453396b8d066bde87568e33714616477",
+    "FraktalCore/HMI/lib/content/write_queue.dart": "80d9ebd6adfa0d8279937bb9fdb2db9d4059ee54816aae3ec56d2e074612f93f",
     "FraktalCore/HMI/lib/data/ads_session_client.dart": "bec4a1b12d989a7d060d3e9178ace764a1ae74d00b031302b8cfd3b453a7943a",
     "FraktalCore/HMI/lib/data/connection_preflight.dart": "259721b315012c2fb09696a3309b3f4bc53e8d93405361ae6dfa57c0501c73ae",
     "FraktalCore/HMI/lib/data/connection_preflight_io.dart": "c1c2c6f092aeeb30ab2de97da51d865da22c6acf89e41935814fefa4c3ef11a8",
     "FraktalCore/HMI/lib/data/connection_preflight_result.dart": "58c075d971e6ae48b2e4edeb45342b3ef63a672c6a7cc3666d9c392ee899b11f",
     "FraktalCore/HMI/lib/data/connection_preflight_web.dart": "33792652fa686f700d19a8c59bb5f6deada38e8647f51255e75261afbeb5544c",
-    "FraktalCore/HMI/lib/data/connection_settings_store.dart": "38e97c26e0bc3632e7062f2e57f93a9202ffc13d94cd19ec777e6dabccdd956d",
+    "FraktalCore/HMI/lib/data/connection_settings_store.dart": "c2747a3dcfc4736df21246effcb7ab0dbf61582855de0a6f3352d501dd2fea4a",
     "FraktalCore/HMI/lib/data/connection_settings_store_base.dart": "60324776b309cf82364f166f64374f4192aa0acafbc961c86a6b1b4a88a8ace5",
-    "FraktalCore/HMI/lib/data/connection_settings_store_io.dart": "13c70cae81c2ef940362305ffbacf9dea24c0e6c8bbc12a4cfdcd86b9a6b9444",
+    "FraktalCore/HMI/lib/data/connection_settings_store_io.dart": "453cc154b2a778298b47601f8a2d165f62a136a153d66b80f7a12599f4271146",
     "FraktalCore/HMI/lib/data/connection_settings_store_stub.dart": "c2efa19f4b611bdfb293065de6f4564726215543d4d8f34b819f52f9b028b079",
-    "FraktalCore/HMI/lib/data/connection_settings_store_web.dart": "f1d10d9d74aa8425473c29b67a995b6ca011342378b05c589c726b1207b3d249",
+    "FraktalCore/HMI/lib/data/connection_settings_store_web.dart": "4d8600603bdca1f9aae28cd858f3ba1946de3610caead3aa3c7f96441e914a79",
     "FraktalCore/HMI/lib/data/external_repository_factory.dart": "0c77c59b6a3f8e3b5040bd034cb9d35d37cf1942aaad9e0fadc4259abfd99b4f",
-    "FraktalCore/HMI/lib/data/external_repository_factory_native.dart": "5afaf45bcb99bd9a7210f46ca0ec729a07ce884a81d508be33539bc99ad224f4",
+    "FraktalCore/HMI/lib/data/external_repository_factory_native.dart": "175b12cf409bdd9590bd894041e72f9586f888993ddb71f94a5acfea0b425dfb",
     "FraktalCore/HMI/lib/data/external_repository_factory_stub.dart": "4381ab880d71da9bd442b0603d90e3a0760ff5de2c574a04208f1a8ded1ea99e",
     "FraktalCore/HMI/lib/data/external_repository_factory_web.dart": "1e628f3297806ce436fd019233de0f4fdfa1578b54e7e1d7dfb86403ab11a806",
     "FraktalCore/HMI/lib/data/opcua_browse_paths.dart": "5af9a60201dd2ef2054ab0f6cd64fafa300d03514ec9bdf8a6a01ce20dfcc684",
-    "FraktalCore/HMI/lib/data/opcua_config_manifest.dart": "fb49969844e97cb15103ffd08c3811761da0d3471d6e4ff0456a8fa30d2905eb",
+    "FraktalCore/HMI/lib/data/opcua_config_manifest.dart": "b8b57bf17a917d9c24199746317a4cc0b7dba683a58d9bb97124a7f894a6751f",
     "FraktalCore/HMI/lib/data/opcua_field_tier.dart": "89dce74e12063cf2fd66474d4d41b378dee03903736a3cb53d52ef6b1dfb3ad8",
-    "FraktalCore/HMI/lib/data/opcua_freshness.dart": "7c68fb177108542edf5cffb499e6af6de1379ce57f9e59368fd211fe1ab28710",
-    "FraktalCore/HMI/lib/data/opcua_gateway_client_io.dart": "868f52ec1ace72d70138ae1fad12648c47f0134b3aa796d0145d62c030aebfea",
-    "FraktalCore/HMI/lib/data/opcua_gateway_client_web.dart": "d2b39b8a932fbdf74669c32ff2a1d1433bf9ee4dd726962bacc10e2feb0eb092",
+    "FraktalCore/HMI/lib/data/opcua_freshness.dart": "6e31d0e3015280b3fed87af934984743b5eaca5babfc216dbec13fc2494a521e",
+    "FraktalCore/HMI/lib/data/opcua_gateway_client_io.dart": "621192d75c68be52c4426b0f8f935a6160ec30999aa74bdb4ca5a69d16248892",
+    "FraktalCore/HMI/lib/data/opcua_gateway_client_web.dart": "6be5204aa4032f72e3aa9b9d1ef06db9428b9c77d038f80f61d4e590e2ffec87",
     "FraktalCore/HMI/lib/data/opcua_native_client.dart": "06ac04c14046ece467a576eaebf8c2e15287a05d8caeb05e3a54ba5135d39794",
-    "FraktalCore/HMI/lib/data/opcua_repository.dart": "3d53792a04a6bf551a6a68a29d19f5217f9580d4c93f8a2cb001248fcdf45aff",
-    "FraktalCore/HMI/lib/data/opcua_session_client.dart": "631044e383fcd36ebdbbaec62457450aef60d87fc7fb34ac5385a5f18508985f",
-    "FraktalCore/HMI/lib/data/opcua_snapshot_mapper.dart": "95f989727815ae0ef673d11190e4462f009982d7fb8ec085e7325c7e9cec73c6",
+    "FraktalCore/HMI/lib/data/opcua_repository.dart": "57f10a99bfd9195a237e86f4b69927a729a51ac7310d9187988e3c23e614f1f4",
+    "FraktalCore/HMI/lib/data/opcua_session_client.dart": "8effe0a9fcfbc9187be4d815d115f466e09c1f86a1c20158ebdec78a851d54e3",
+    "FraktalCore/HMI/lib/data/opcua_snapshot_mapper.dart": "f0ff4770142f80a1b593af4d4f70dc0d38db453836b8f83915859d28d5fffef6",
     "FraktalCore/HMI/lib/data/panel_platform.dart": "2698f72eb6f48759cfa10231400ada455109beed2c1e906b0ffbacf8bf3472a9",
     "FraktalCore/HMI/lib/data/panel_platform_base.dart": "3919a3705430d63ba168d507d5b358d51ddf649a39d0a8296bd01bc4fc07067b",
     "FraktalCore/HMI/lib/data/panel_platform_io.dart": "594aa4bd814466da06f5c40593c761c800ca2f89566e86168ffa8093cc5c3530",
     "FraktalCore/HMI/lib/data/panel_platform_stub.dart": "68af220ee89d071d805de51a474aaf4b0b14cac4c3e465cee6407002302fd9e9",
-    "FraktalCore/HMI/lib/data/panel_platform_web.dart": "a8c008f24f74b4965c5055bc51b2d83e89425f70924524fcf8bb8cdfa24af892",
+    "FraktalCore/HMI/lib/data/panel_platform_web.dart": "82e6a92bec909158ad95ab26b7c95792dcde611bd959832c3fc6466c1e15691f",
     "FraktalCore/HMI/lib/data/plc_repository.dart": "d204b544f871e02b584ff3a4f967b63cd2ef2264b4344bcfd281439de451fe3b",
     "FraktalCore/HMI/lib/data/reconnecting_opcua_session_client.dart": "9f499a3140defa6db7e56b72f5530d2944eab9fc04338f83be5698eb99c205b1",
     "FraktalCore/HMI/lib/data/repository_factory.dart": "38dc0499a96fbdcaa3f9084900b10e3a714b61423ab8dc1f48bb600f0b234459",
-    "FraktalCore/HMI/lib/data/s7web_credentials.dart": "452f103eee7b2978b71687e041bf2d745d4d6520b19c5bd637e5bd8a66342e12",
-    "FraktalCore/HMI/lib/data/s7web_endpoint.dart": "b65091fe4799173f0c6085518863af45a64398963e2c833db36461e7b8b077f3",
+    "FraktalCore/HMI/lib/data/s7web_credentials.dart": "a5776f795cb5ec94cbfe6ac2cf3e79fd68c45ccaaaf50732715e503ce8d0359f",
+    "FraktalCore/HMI/lib/data/s7web_endpoint.dart": "4f2c96bdcae3b0aa2ceca34272e98c7e9ae1bc4cd373f510e26e75d11c8a0331",
     "FraktalCore/HMI/lib/data/s7web_vault.dart": "eaae63c3641911f68611e606068e25a23ce8c7cecbdfeadc2bbadf49e5b529e1",
     "FraktalCore/HMI/lib/data/s7web_vault_base.dart": "31bb26629cd261a6648fe2dc975cffcee637cc71ce92775e0e90f8ec065fbcd3",
-    "FraktalCore/HMI/lib/data/s7web_vault_io.dart": "8742ff87550ed3ae0e4253eef6f43525b6f5b5068964ce9faa6c35523d72b002",
-    "FraktalCore/HMI/lib/data/s7web_vault_libsecret.dart": "22bd741c5c3754f8b73ca23f55dc7ff5df1ee0c6c4bdd1721819dd06af37c3e4",
+    "FraktalCore/HMI/lib/data/s7web_vault_io.dart": "4a54d7565765b7118f0d0e6e673937af9743cf49d30aee1647f2a9e229c8faca",
+    "FraktalCore/HMI/lib/data/s7web_vault_libsecret.dart": "fc5206ba8a7254ee7cc23dc4224cfe42c71acf151d18fa5abbbb6d4dfd11eae2",
     "FraktalCore/HMI/lib/data/s7web_vault_stub.dart": "b5f22af602ca9589f3480c74433a5b5a13cc68455239d7f4d88757443cdbd456",
-    "FraktalCore/HMI/lib/data/scoped_plc_repository.dart": "03374a589bb8ae225338d6d82b8dd0c24121724b13d9d54d2bc2ec8f10cafbb9",
-    "FraktalCore/HMI/lib/data/sim_repository.dart": "1abf958e9a02b1aca5df33e9b70ab2c323c659cb361fa1ed651d272af10f0a89",
+    "FraktalCore/HMI/lib/data/scoped_plc_repository.dart": "ea5f64def9d954da657d1aafe8ec27920e84400fd6b760a98bd59ab0e990d350",
+    "FraktalCore/HMI/lib/data/sim_repository.dart": "9d73f2f73ef54418101f10035113cecf8b50cc60af779e663f9aa06d9ee4e34e",
     "FraktalCore/HMI/lib/data/sim_sequence.dart": "463f1c02e6eb797d3b9669e28917bcc8ee99c13c6b42ee25c6a97d88a6253d6b",
     "FraktalCore/HMI/lib/diagnostics/hmi_log.dart": "0f29dccdb9ede4a64d486031011569c5f015896b044eade8efcd3e2d1e8a9edd",
-    "FraktalCore/HMI/lib/diagnostics/hmi_log_io.dart": "c2365b83d835bd8c45f6544ff43d1069785e0247a212236499366c6c0a5774cc",
-    "FraktalCore/HMI/lib/diagnostics/hmi_log_stub.dart": "caf021c9427e61e2e35a0f4d75f294d217678381e0c4afb6cf46a9cbd2a4302e",
-    "FraktalCore/HMI/lib/domain/connection_settings.dart": "4f802ecbc07b7b3093690c04bed9ae01e43414470cc232768828a808696a28ff",
+    "FraktalCore/HMI/lib/diagnostics/hmi_log_io.dart": "791e54e90fac2bc25a7099b7804e695f99d0e545bae8153f4863e217bd3c6561",
+    "FraktalCore/HMI/lib/diagnostics/hmi_log_stub.dart": "11b4a0f1c439d25581e92dd9289461f70d714b9944a2c11c61ca957652b1221b",
+    "FraktalCore/HMI/lib/domain/connection_settings.dart": "e481f496b0a6db61edb294862de7dbaaed0d82830c0c72fbe1534609203e6f9e",
     "FraktalCore/HMI/lib/domain/fieldbus.dart": "2a4cfbe20bbb967888ff73c7b46f3a2c9c51ca1eb15d1a8d54aecabf6edace42",
     "FraktalCore/HMI/lib/domain/module_node.dart": "15dcc2c525716a047e11e8d3c2244ff90dae2f7e4994fe8b573aef8deea4dc99",
-    "FraktalCore/HMI/lib/domain/types.dart": "4f7099766219b89a6cb33f022715b6e0b481241309e925226624a0fc1aa7065e",
-    "FraktalCore/HMI/lib/localization/catalog_csv.dart": "5677daa1df919865ef464bd53ed1a886f6cb1921dde5ef3e635bf84eeeb577d6",
-    "FraktalCore/HMI/lib/localization/catalog_store.dart": "c5c9e1f221de0013cdb0d04fd6ce00d8b115387a75ac80fb6bf7c924fedde2c8",
+    "FraktalCore/HMI/lib/domain/types.dart": "a902b65b6616301cba1857352b424238058b58ff9400e1f6e0b6088a31ee48cc",
+    "FraktalCore/HMI/lib/localization/catalog_csv.dart": "ca511c3ee725350f746dad2fa032bb8629a936062fba14d619512598ca9228a6",
+    "FraktalCore/HMI/lib/localization/catalog_store.dart": "deeb65995bb1fe8bd0b6d51cbe4370c3b2a3cc35c751854c6e4d206ffcd17928",
     "FraktalCore/HMI/lib/localization/catalog_store_base.dart": "ac80456d848efcb227559da20f8fb46ac9bbd36db4beb9c511f310d3068a3c50",
-    "FraktalCore/HMI/lib/localization/catalog_store_io.dart": "4a7807e642a32e14d8f641896e0eab47eb7695e280082f070584cc9631ee6af6",
+    "FraktalCore/HMI/lib/localization/catalog_store_io.dart": "4954897bdb8d10df680359c95f2c071cb580672a320f50ec7682a98d17b7f64d",
     "FraktalCore/HMI/lib/localization/catalog_store_stub.dart": "c9ebdde8b58cdb2c672c96291558a958864cc37d39b3be4ef0928fc676b6751b",
-    "FraktalCore/HMI/lib/localization/catalog_store_web.dart": "58fad29f45c943ebeed8763b485f2ef5d19713ceba0aa785ad76bcf108215416",
-    "FraktalCore/HMI/lib/localization/default_catalogs.dart": "0fb24310832e1bfe51e879cb675a14ad3db543c737e7f19346575a8860824863",
-    "FraktalCore/HMI/lib/localization/localization_controller.dart": "c56250ed68588fe793da63797a7767d0e5837b10698baec891d4e6c7c87a3ec8",
-    "FraktalCore/HMI/lib/localization/localized_text.dart": "72294b7d52210fca34fb1886fbba67c4ba29287c91bde1d08f9de54e2389fc03",
+    "FraktalCore/HMI/lib/localization/catalog_store_web.dart": "78fbcf22739d8f1f617da6d6c780d165707157ab2b5d6c6708855127a85fe60b",
+    "FraktalCore/HMI/lib/localization/default_catalogs.dart": "4f95d8766b538bfe321fd833bf4c6d418b12b0b05f22fde5be7bba54a50e5acf",
+    "FraktalCore/HMI/lib/localization/localization_controller.dart": "40df513d3825b1bcc86c229691440b9f7f81d055beeeddf30c2de01de85535d1",
+    "FraktalCore/HMI/lib/localization/localized_text.dart": "e9c7e0dd47121262f00992f9ad5dfb529bedcd0384f756afe0ce160a1abf0659",
     "FraktalCore/HMI/lib/localization/reason_catalog.g.dart": "7b78df56e8059f815ce8cbb9dd04acab950e5e92f69a8164a7fa7002d27ccf33",
-    "FraktalCore/HMI/lib/main.dart": "e9aaf2265c4820eae6261298f96a8187f4f216918bbc1f5ffff55e60d0e856b8",
-    "FraktalCore/HMI/lib/state/app_state.dart": "018449ea3a9038828a2b0a60e987c96863b03fb3f6e5f1571cc8f788001163c5",
+    "FraktalCore/HMI/lib/main.dart": "7395a6c8e56b4208927fb35251d9512bbcbc59348b9fe6e095adebbd89ea9509",
+    "FraktalCore/HMI/lib/state/app_state.dart": "2ae81ccac237375a6ed62a2225132b90bbe4ef5309a297115cfca7540d33a69e",
+    "FraktalCore/HMI/lib/state/field_notes_controller.dart": "f0f9efcd80db8adfeac0ef961edb841d3e02fb6aaf6748bdc04a5bafb4d6175e",
     "FraktalCore/HMI/lib/state/hmi_clock.dart": "1bb82ad3571602493cbb946d6116f40db42c1b60948176385df2f1ec304c64a1",
-    "FraktalCore/HMI/lib/state/module_view_state.dart": "1047473580a286f5fd49f073b49538873ff4ce21127b9ae906736e3f9774298c",
+    "FraktalCore/HMI/lib/state/module_view_state.dart": "fd7c5635515baee5f7f6dc3b27693903add3597bb22ecde206b9833d5008b921",
     "FraktalCore/HMI/lib/ui/access_policy_editor.dart": "ba59ab42f55bae7380f4629e2d63c4f2ec60d055a41b5d0be227ffc1f8aa1ea4",
     "FraktalCore/HMI/lib/ui/access_setup.dart": "1c47808e3b5b1cdcae5eabcd935ae241224519786eef3b9bae4858a4a1a9928b",
-    "FraktalCore/HMI/lib/ui/app_theme.dart": "43556f4f38c89ed55b5a41e6c6a1682354d6e9842037a6528860b2272e94c1a2",
+    "FraktalCore/HMI/lib/ui/app_theme.dart": "3191e223d7869e4ea589ea09a2533d45d01f7711051721c0dbc82a37988f240c",
     "FraktalCore/HMI/lib/ui/appearance_setup.dart": "7fc08a8e7bb13f47cdbba48cf2dc13b7e5f937ff15364e3eafd52bf5e2571e4f",
-    "FraktalCore/HMI/lib/ui/authored_trend.dart": "329f2ef3ede5a72dac26bebc7c7b7dc93603f0ec58a9b3597b0eb553ad279d39",
-    "FraktalCore/HMI/lib/ui/background_canvas.dart": "9e359ae5199cbec314e35820ca6a70e648ecbda900f5d28d7e2227bad15b6e97",
-    "FraktalCore/HMI/lib/ui/config_and_history.dart": "45c193c1a1007e833d86dc807b83144b41c0c5ec098b207f4244b8b8853d9711",
+    "FraktalCore/HMI/lib/ui/authored_trend.dart": "77d33b600917f414363c632898ae1eae2b51ea2b43ef83b2d4f8bf9cf9358ce7",
+    "FraktalCore/HMI/lib/ui/background_canvas.dart": "62f756a00ed9bf10f26d55561fd65898cec163f9c5c160424e46b10f8ec105be",
+    "FraktalCore/HMI/lib/ui/config_and_history.dart": "e305deb9a856068c1de113b62446b8aae96f8fbda0cb39c3606bc80a6ef38c18",
     "FraktalCore/HMI/lib/ui/config_field_editor.dart": "650c9f3f4278d77b55fe4ea4e35fe07180062fdc53c04011ffc561d65ac4a793",
-    "FraktalCore/HMI/lib/ui/config_sets_dialog.dart": "423ae79dbad4b4dd19233d1f88bd52d6bd393365a2571d8b320d79abba814a31",
-    "FraktalCore/HMI/lib/ui/connection_bootstrap.dart": "a0a6864c296a4bc209f9293839dcdb838970a99283dcec8b2ddc9ad7e3bd4b32",
+    "FraktalCore/HMI/lib/ui/config_sets_dialog.dart": "bb95564f69eb26b17586069f694c7fa8674bebf1e8cbe2e645024cebd6af9814",
+    "FraktalCore/HMI/lib/ui/connection_bootstrap.dart": "23c9a0a78bb5cabb11e3673953c794b14e24f4b414177ded924ccf8aa334e362",
     "FraktalCore/HMI/lib/ui/control_graphics.dart": "a591472a5152ab4fae63eeb111a5852dcdfaa8b32f6b2291e6073ec2ba198007",
     "FraktalCore/HMI/lib/ui/control_inspection.dart": "4477b78b7863008095be71352503e8855d3062bb44f7124e1211bc1cdb09f9b0",
     "FraktalCore/HMI/lib/ui/control_palette.dart": "38abc4589ad922c2897c693eb6eb2a0ff751eb9c89b84a91ccc672a7d08f4893",
     "FraktalCore/HMI/lib/ui/control_readout.dart": "962d98f31571a9b0335011b73398747f6b968884bb3690ebdade5293f0af2b66",
-    "FraktalCore/HMI/lib/ui/curve_view.dart": "7ac6d477adea9ab4c44bbe78a14251afc896ae7854d6ab9e8c4a5ee451d78115",
-    "FraktalCore/HMI/lib/ui/custom_module_tabs.dart": "5b367f7234036f2226fce4957753164b12ec8c7405346c4c73e0d48e4b222399",
-    "FraktalCore/HMI/lib/ui/cycle_profile_view.dart": "52b2c4626f2f1ef0cb94b89d3e2b509c8a1c2870bc40cff419729bd0d7f63192",
-    "FraktalCore/HMI/lib/ui/cycle_trend_view.dart": "0d174d2df933feb25f0fa62b93c1d3cf5483289266dd766c2355d7f36dcff03f",
-    "FraktalCore/HMI/lib/ui/embedded_image.dart": "11a913f2eea7560bec951f9fbb9f56ef10ad54a1713c35b06d8db47f674d6114",
-    "FraktalCore/HMI/lib/ui/facet_cards.dart": "e40f6b467baf10d3b633bd96104339669f9b1ead9691df1cc20e301228c23dbb",
-    "FraktalCore/HMI/lib/ui/fieldbus_tree.dart": "8799ae7fd93f4ea8892602e261a0e7dd8cbc2ca152d79ab59cb3e380cb75a132",
+    "FraktalCore/HMI/lib/ui/curve_view.dart": "79542bdd7517a5ab33ca0d77e56d82c22688172b9491a261fa07dff6c81f7fa8",
+    "FraktalCore/HMI/lib/ui/custom_module_tabs.dart": "c34527aa49e5d8a30624f9e411a4d9cdd0a5d7e6aa301953eb2887203398110a",
+    "FraktalCore/HMI/lib/ui/cycle_profile_view.dart": "1cc27ad3cb31eac19ce6259e2df16b133968bae7a2260d1c7bc4770e26727ae3",
+    "FraktalCore/HMI/lib/ui/cycle_trend_view.dart": "e0db19f87616ab795e4da2e6ec0e1843b608501f5d36c30d81f36677bae7c684",
+    "FraktalCore/HMI/lib/ui/embedded_image.dart": "d39c3bbfd0f9151933f870da4e6c36fea805a32e680fb4870a6b1ad4cbeba429",
+    "FraktalCore/HMI/lib/ui/facet_cards.dart": "290b223525d187b4c309209ed8a385e506a16d6bcff3291411a0a8db6895c300",
+    "FraktalCore/HMI/lib/ui/field_notes/camera_capture_screen.dart": "1b367732316ba72036e3721bd988e12065d9ce767a283b6c72bcc8cf72cd55c9",
+    "FraktalCore/HMI/lib/ui/field_notes/capture_scratch.dart": "d519f53618fcc3d0544d76a7e53c5d65073d33fe9a1b632e1a967d586a5395ee",
+    "FraktalCore/HMI/lib/ui/field_notes/capture_scratch_io.dart": "3997551b6ddf1a963b179b5178832ba9e9affa23394570a83be406584296071c",
+    "FraktalCore/HMI/lib/ui/field_notes/capture_scratch_stub.dart": "e7edd7b33ef5806a4adaa363f28f062b2bc01f8d9d6fa2051c5b68bd02e8239a",
+    "FraktalCore/HMI/lib/ui/field_notes/fault_notes.dart": "dc8f705c749605ca34a576d01b73a699955a98013a0d3d4ec169ad169ea7dda2",
+    "FraktalCore/HMI/lib/ui/field_notes/field_notes_settings.dart": "36af02258070317b0a799674564e78f05180c5090aebe97cf934089299be4556",
+    "FraktalCore/HMI/lib/ui/field_notes/guidance_notes.dart": "2d9058ed148ec0d069ff054a970fc5d6e3553463b783f39b41361c70cbde1019",
+    "FraktalCore/HMI/lib/ui/field_notes/note_sheets.dart": "a8bb9f84df32e1bb2c32fe04ddaa55531f1a54ca66b80c9100df876fcabbb308",
+    "FraktalCore/HMI/lib/ui/field_notes/video_source.dart": "c2b989ddbf2170b97750ec3abc52e2c68c949f8884de6c264d4dcee0a5518dbd",
+    "FraktalCore/HMI/lib/ui/field_notes/video_source_io.dart": "8dca8122bce05f86fb38496f2df32981925f60e884df67ad46c4d98bd4a02040",
+    "FraktalCore/HMI/lib/ui/field_notes/video_source_stub.dart": "1eedc07a145fc2355280425a4b8ac83467f715bdd28e9dc073a1c133b85cffb3",
+    "FraktalCore/HMI/lib/ui/field_notes/video_source_web.dart": "a4a5be81ff3360b872bc8d4fcc1017f49c14e7e1dd64d18ffd5d24a5d3bbf3c3",
+    "FraktalCore/HMI/lib/ui/fieldbus_tree.dart": "6c214da689171188dabac7c43d454aeeca48497c3679242ab9f920dc6da7c454",
     "FraktalCore/HMI/lib/ui/flow_columns.dart": "3e1b18104e4430e92fdd7c0fb95f5065bea2e6d6549d3bf2180efdf4e9f5a906",
     "FraktalCore/HMI/lib/ui/fraktal_hmi_app.dart": "6998e97937085b87a33ff9bbbf6fb15b1b8a1db29c7004b5d7f1021f9fe9d3ce",
+    "FraktalCore/HMI/lib/ui/fraktal_logo.dart": "3c08f956449d3366d14b3f1e1cb83e30e911c39a327aa400f5f0ea8265864b9b",
     "FraktalCore/HMI/lib/ui/global_reset_button.dart": "0b72216b809758307e6f9402c83dd27f1d7f0f01c2e74fdcad0c15ef08779560",
-    "FraktalCore/HMI/lib/ui/held_manual_button.dart": "eed4096be0118146003d16d1e0957a2e5042e86ca123f238be2f59fefbc1b59e",
+    "FraktalCore/HMI/lib/ui/held_manual_button.dart": "14c59e4bec85cdfdea56e717239248830e1bcb99b44d3e6499a3b496ce73986c",
     "FraktalCore/HMI/lib/ui/hmi_icons.dart": "007cfccd4926439b084015a2b6243a569ef9f3a7275b6030ad3f6779d69fd558",
+    "FraktalCore/HMI/lib/ui/image_editor/annotation_painter.dart": "ccac47795178957bb1208f3c1b37a237865ab4ed9a9689c26449aadce9f75c13",
+    "FraktalCore/HMI/lib/ui/image_editor/photo_edit_save.dart": "c26851a8f4fabaeed9a5bd1b3bd7aefe60226f5e44335e816004b8165d36fcf1",
+    "FraktalCore/HMI/lib/ui/image_editor/photo_editor_controller.dart": "9f426d2074145373a06f9725c0a6cc324e0072bf0f6cf936880ec1ce496fd47f",
+    "FraktalCore/HMI/lib/ui/image_editor/photo_editor_screen.dart": "4ef167a3fdb8db080c3fc5123184dd8d02dcf1f754e5ccb57857ec9a70f0bbd9",
     "FraktalCore/HMI/lib/ui/image_overlay.dart": "8e4e90f03190a0f86b262ce4b67f1b3d2851fadd5129e71a0dae8c8713eeddbd",
     "FraktalCore/HMI/lib/ui/io_signal_led.dart": "a50cbf43d18bd255dc5a04db0d34a71fd8d31d32bab549d1104450bdca53313f",
-    "FraktalCore/HMI/lib/ui/language_settings.dart": "3076fa57aeb5d0c0c3f1046d086d404c1d07075a38d48c18df5d6528d9c895ea",
-    "FraktalCore/HMI/lib/ui/login_dialog.dart": "232fcd22a684c07329e2df669e1a940bdae66dc4a45bc2232ef52307449ad090",
-    "FraktalCore/HMI/lib/ui/mode_bar.dart": "404bce283102c349259e4ea869ee5077abe991b43c8efa2cfa7a0d95193498a6",
-    "FraktalCore/HMI/lib/ui/model_creation_dialog.dart": "7324bccdb604647f38066761f6885b38bec2f215ab002b501c7b3f662a777155",
-    "FraktalCore/HMI/lib/ui/module_detail.dart": "7ce759aec6a40d42db003a3ef9b1673247955f4fd9c705aa209a5afff403f0b3",
-    "FraktalCore/HMI/lib/ui/module_information.dart": "fe736a5de4231bfe557d6ed057a90762c2f38b2137da981060b74f97efad0d6d",
-    "FraktalCore/HMI/lib/ui/module_io_signals.dart": "e9f86c6e0e54cbd3099583e9119284a096a235a4fa700ef9c0e6187af697663c",
-    "FraktalCore/HMI/lib/ui/module_layout_editor.dart": "40a3021829577390d74237bdaa05e792a45f03748fa0b1ccdfbb5a7774aff4b9",
-    "FraktalCore/HMI/lib/ui/on_screen_keyboard.dart": "3349854fc803af28b4af719087dc5a1449e821c7c1f4bf44e6b613c1333109e6",
-    "FraktalCore/HMI/lib/ui/overview_and_indicators.dart": "2024de2f3ca3990530bd911e610a7dc37c0222c7953582c9c5f36bc321f0befa",
-    "FraktalCore/HMI/lib/ui/panel_window_watcher.dart": "7057253f096ba6c36e60f6e187c5018394c3e28121ecb954e178bea1e98fb426",
-    "FraktalCore/HMI/lib/ui/parameter_set_export.dart": "714305aac085adfaee274bcca9dd37788f14e83f2bddb52721a941bf5c382acc",
+    "FraktalCore/HMI/lib/ui/language_settings.dart": "f26ee031c90241ce2b95cefe2ad816c20074a4462821b0837e5d131bd13583ae",
+    "FraktalCore/HMI/lib/ui/login_dialog.dart": "93bb41648cbdae4713d8538a8f63eeca858c90189b547cdb6eae6e1374799c19",
+    "FraktalCore/HMI/lib/ui/mode_bar.dart": "afcd44c3f952d383aaf4563d6653feed2d8d0bc6bc702219e773dd23120b828d",
+    "FraktalCore/HMI/lib/ui/model_creation_dialog.dart": "988051d5f24589952a59073c4aa7ef5c95ab2390db3ff9f3c90d4715ab9c35a4",
+    "FraktalCore/HMI/lib/ui/module_detail.dart": "c68d1f6125657cb2dc4f587cced23e6b372cb12cc4cebc71afe35e676ec19dbd",
+    "FraktalCore/HMI/lib/ui/module_information.dart": "a2eeb544e5f014f9907cde219a0261813d41ddebf4aa72664545430453545aee",
+    "FraktalCore/HMI/lib/ui/module_io_signals.dart": "f7e4fdb2a7e36031a38bd179cbe2df9e68038f019bf30759d31ec8594a701a6c",
+    "FraktalCore/HMI/lib/ui/module_layout_editor.dart": "3b442d75a0eeb554c0fbb0e89db6b06d7fbcdbd901674bc12f8b1c88587d4c3c",
+    "FraktalCore/HMI/lib/ui/on_screen_keyboard.dart": "fa3d233b62eae1287b0c818a64e8a26d81a77a423f4beeaf58832976eacc3a56",
+    "FraktalCore/HMI/lib/ui/overview_and_indicators.dart": "3722f61707a8ab1293052ddd74e1d219dd4749897238f0abd98057b52a9d1284",
+    "FraktalCore/HMI/lib/ui/panel_window_watcher.dart": "88c32a191bb03f290e0177e5dd9ac607860553b5162c9a7f90d419fad7684105",
+    "FraktalCore/HMI/lib/ui/parameter_set_export.dart": "33c0efb9e540b26106a4b7833a9a1bb31b55dea66c70d5ac189f3affb7c9bdcb",
     "FraktalCore/HMI/lib/ui/release_panel.dart": "d7c5f2c481d9bcf61950481028dc5c9be7457fc58e281347169734a31e9ff296",
-    "FraktalCore/HMI/lib/ui/sequence_module_tab.dart": "cff5594fdeea9333ef07b9390f1c6d01e1fa41392293220c1dd5c3b6313c534e",
-    "FraktalCore/HMI/lib/ui/settings_dialog.dart": "981b8c445640f47a4b88e0324c0b03b34e4d51235cce243ac692958bcc87d496",
-    "FraktalCore/HMI/lib/ui/shell.dart": "64cb1ca710fe56c25311715da8305e183aa10857eff5c1ce69b6a588eab535ed",
-    "FraktalCore/HMI/lib/ui/theme_chrome.dart": "abfed59373956cf42e5635fe06a7218e6ebbebb1fd8fbca7a15adce4f093f11a",
+    "FraktalCore/HMI/lib/ui/sequence_module_tab.dart": "2de7b1759fe5eb929f8e04942560bf2fd2aeac8e09512226cf61cd8b8cb883dd",
+    "FraktalCore/HMI/lib/ui/settings_dialog.dart": "16ca3c58e1aa7478a8fa44f5109bc03b68fe8669e83ac3584414389e0e48bfda",
+    "FraktalCore/HMI/lib/ui/shell.dart": "ef8ba7696946b2312cb035bfca9702ebb73ee1767fcc2c9fbbd016f556db676e",
+    "FraktalCore/HMI/lib/ui/theme_chrome.dart": "29070135a13224086995121fc22eb3b75cd4276abee13a02880545abec991c20",
     "FraktalCore/HMI/lib/ui/theme_picker.dart": "5ac9877d4fd10d336631438bd9d4666adb417bd2f7be8c4de52ecaa20f358687",
     "FraktalCore/HMI/lib/ui/theme_surfaces.dart": "18726500790de28e1abd559b331121fcb726708d96a61e222625e74edadfc6d1",
     "FraktalCore/HMI/lib/ui/timing_chart_filters.dart": "590042f6ae471d179722b410e7f98a2e521c6e93dd02c86391beb49b4d9c8ca8",
-    "FraktalCore/HMI/lib/ui/touch_keyboard.dart": "709fd2733ba69dbbfd15a3a74e30a1e6de982c9a746d77e809889da06d37ca50",
-    "FraktalCore/HMI/lib/ui/touch_text_field.dart": "5a8cbd681aa798b260309f64d8c08a0099bf7bf80f507cdd1d1ce5285aafcf52",
-    "FraktalCore/HMI/lib/ui/tree_menu.dart": "bc1bb92594d21b1804f313170384d2362534c55256ed44caa5eba96d2182f697",
+    "FraktalCore/HMI/lib/ui/top_bar_brand.dart": "3dab36c72d30e3bd198093ea9adc5ffbbfaf0ff2ec9d02986b724d2c12087d54",
+    "FraktalCore/HMI/lib/ui/touch_keyboard.dart": "ae88957b2c0ef0b24f6f007634b7c9ee9f1910d44ca8bf5260fa2f0c32f49766",
+    "FraktalCore/HMI/lib/ui/touch_text_field.dart": "31f44d08a80d2e67ead3da421d5aebd47b84812d5ea5849b6c41aa1b7c7817b1",
+    "FraktalCore/HMI/lib/ui/tree_menu.dart": "93d2296f1f5a68e7f51de7cb8cd1470bbab38be81a5e69dd2a1d185517970e26",
     "FraktalCore/HMI/lib/ui/view_switch.dart": "e558a48d8d642d36755faa2e4a542a963bf88d3b161bf13604470f862141c81d",
     "FraktalCore/HMI/lib/ui/weekday_selector.dart": "b58350a4eed5d0467c0d90e5001e320f39afc5e8f43a1f69eca8517aef043670"
   },
@@ -164,25 +204,20 @@
       "1.0.0.0",
       "SN-OOOI",
       "SN-DDOI",
-      "192.168.1.6.1.1"
+      "5.1.2.3.1.1"
     ],
-    "forbidden_text": [
-      "Fraktal-I5.0",
-      "SoftIndVM",
-      "WORKSTATION"
-    ]
+    "forbidden_text": []
   },
   "steps": [
     {
       "step_id": "hmi-starter-001",
       "page_anchor": "hmi-starter-001",
-      "section": "Set up and connect the HMI",
       "action": "Launch the matched generic Windows HMI and keep the detected language.",
       "starting_state": "Installed prerequisites and copied unmodified starter checkpoint",
       "input_values": {},
       "expected_result": "The first-run wizard opens at its language page, with English enabled.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Launch the matched generic Windows HMI and keep the detected language."
@@ -207,7 +242,8 @@
             40
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-001a",
@@ -217,7 +253,7 @@
       "input_values": {},
       "expected_result": "The appearance page offers the industrial themes; Process Grey (ISA-101) is selected.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Keep the default Process Grey theme."
@@ -242,7 +278,8 @@
             116
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-001b",
@@ -252,7 +289,7 @@
       "input_values": {},
       "expected_result": "The control size stays Compact.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Scroll to the end of the appearance page and continue."
@@ -285,7 +322,8 @@
             150
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-001c",
@@ -295,7 +333,7 @@
       "input_values": {},
       "expected_result": "The panel adds no requirement of its own; the PLC policy decides every command.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Keep the panel access defaults and continue."
@@ -320,7 +358,8 @@
             40
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-002",
@@ -330,7 +369,7 @@
       "input_values": {},
       "expected_result": "The connection type is PLC / gateway endpoint, which accepts an ads:// endpoint.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Choose the TwinCAT ADS connection path."
@@ -355,7 +394,8 @@
             64
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-003",
@@ -367,7 +407,7 @@
       },
       "expected_result": "The displayed endpoint matches that record; do not copy an address from an unrelated screenshot.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Enter the endpoint from the verified isolated runtime record."
@@ -391,8 +431,17 @@
             514,
             62
           ]
+        },
+        {
+          "blur": [
+            526,
+            496,
+            152,
+            36
+          ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-004",
@@ -402,7 +451,7 @@
       "input_values": {},
       "expected_result": "The HMI connects and lists the discovered root Unit, Cell.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Save and connect."
@@ -428,7 +477,8 @@
             44
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-004a",
@@ -438,7 +488,7 @@
       "input_values": {},
       "expected_result": "Cell is assigned to this HMI.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Tick Cell."
@@ -463,7 +513,8 @@
             40
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-004b",
@@ -473,7 +524,7 @@
       "input_values": {},
       "expected_result": "The plant overview shows Cell in MANUAL. Nobody is logged in, so the HMI only displays.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Save the assignment."
@@ -498,18 +549,18 @@
             32
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-004c",
       "page_anchor": "hmi-starter-004c",
-      "section": "Register an operator and log in",
       "action": "In XAE, still logged in to the running starter, open GVL_StarterCommissioning.",
       "starting_state": "Expected result of hmi-starter-004b",
       "input_values": {},
       "expected_result": "The online view lists OperatorPin, TechnicianPin and AdminPin, all empty.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "In XAE, still logged in to the running starter, open GVL_StarterCommissioning."
@@ -527,13 +578,14 @@
       "annotations": [
         {
           "box": [
-            1249,
-            593,
-            330,
-            24
+            126,
+            490,
+            282,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-004d",
@@ -545,7 +597,7 @@
       },
       "expected_result": "The PIN is prepared but not yet written.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Prepare a PIN for OperatorPin. Choose your own; the picture uses 1111."
@@ -563,13 +615,14 @@
       "annotations": [
         {
           "box": [
-            1016,
-            228,
-            59,
-            19
+            1064,
+            167,
+            63,
+            20
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-004e",
@@ -579,7 +632,7 @@
       "input_values": {},
       "expected_result": "MAIN registers user operator with a salted hash of the PIN and clears OperatorPin in the same scan.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Write Values."
@@ -597,13 +650,14 @@
       "annotations": [
         {
           "box": [
-            545,
-            68,
-            24,
-            24
+            1201,
+            61,
+            26,
+            26
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-004f",
@@ -613,7 +667,7 @@
       "input_values": {},
       "expected_result": "The login dialog opens with an on-screen keyboard.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "In the HMI, press Login."
@@ -638,7 +692,8 @@
             32
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-004g",
@@ -651,7 +706,7 @@
       },
       "expected_result": "The PIN is masked.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Enter user operator and the PIN."
@@ -676,7 +731,8 @@
             104
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-004h",
@@ -686,7 +742,7 @@
       "input_values": {},
       "expected_result": "The header shows operator (operator).",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Confirm with Login."
@@ -711,18 +767,18 @@
             32
           ]
         }
-      ]
+      ],
+      "lesson": "connect-the-hmi-and-log-in"
     },
     {
       "step_id": "hmi-starter-005",
       "page_anchor": "hmi-starter-005",
-      "section": "Command the modules in MANUAL",
       "action": "Select Cell in the module tree.",
       "starting_state": "Expected result of hmi-starter-004h",
       "input_values": {},
       "expected_result": "Cell is a Unit in MANUAL with the synthetic SN-0001 nameplate and a commissioning notice.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Select Cell in the module tree."
@@ -743,12 +799,13 @@
         {
           "box": [
             6,
-            244,
+            204,
             292,
             40
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-006",
@@ -758,7 +815,7 @@
       "input_values": {},
       "expected_result": "Cell is already expanded; Pusher is its only child.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Find Pusher beneath Cell in the tree."
@@ -778,12 +835,13 @@
         {
           "box": [
             20,
-            286,
+            246,
             278,
             40
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-007",
@@ -793,7 +851,7 @@
       "input_values": {},
       "expected_result": "Cylinder appears beneath Pusher; there are exactly three modules.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Expand Pusher in the tree."
@@ -813,12 +871,13 @@
         {
           "box": [
             26,
-            294,
+            254,
             24,
             24
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-008",
@@ -828,7 +887,7 @@
       "input_values": {},
       "expected_result": "The generic command card offers PUSH and RETRACT.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open Pusher in MANUAL."
@@ -849,12 +908,13 @@
         {
           "box": [
             20,
-            286,
+            246,
             278,
             40
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-009",
@@ -864,7 +924,7 @@
       "input_values": {},
       "expected_result": "Pusher becomes Busy while the cylinder extends, dwells and retracts.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press PUSH on the Pusher command card."
@@ -884,12 +944,13 @@
         {
           "box": [
             334,
-            401,
+            361,
             63,
             40
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-010",
@@ -899,7 +960,7 @@
       "input_values": {},
       "expected_result": "The cylinder is retracted; the confirmed result and command timing are available.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Wait for Pusher to become Ready."
@@ -919,12 +980,13 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-011",
@@ -934,7 +996,7 @@
       "input_values": {},
       "expected_result": "The retract command is accepted and completes.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press RETRACT on the Pusher command card."
@@ -954,23 +1016,23 @@
         {
           "box": [
             405,
-            401,
+            361,
             78,
             40
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-011a",
       "page_anchor": "hmi-starter-011a",
-      "section": "Home the Cell",
       "action": "Select Cell in the tree.",
       "starting_state": "Expected result of hmi-starter-011",
       "input_values": {},
       "expected_result": "Cell is READY in MANUAL, with Pusher command timing.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Select Cell in the tree."
@@ -990,12 +1052,13 @@
         {
           "box": [
             6,
-            244,
+            204,
             292,
             40
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-012",
@@ -1005,7 +1068,7 @@
       "input_values": {},
       "expected_result": "The menu offers AUTO, MANUAL and HOME.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open the mode menu on the right-hand rail."
@@ -1025,12 +1088,13 @@
         {
           "box": [
             1312,
-            198,
+            158,
             118,
             164
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-012a",
@@ -1040,7 +1104,7 @@
       "input_values": {},
       "expected_result": "The PLC acknowledges HOME mode and offers Start.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Choose HOME."
@@ -1060,7 +1124,7 @@
         {
           "box": [
             1379,
-            199,
+            159,
             48,
             82
           ]
@@ -1073,7 +1137,8 @@
             48
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-013",
@@ -1083,7 +1148,7 @@
       "input_values": {},
       "expected_result": "The HOME chain commands RETRACT.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Start for Cell."
@@ -1103,12 +1168,13 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-014",
@@ -1118,7 +1184,7 @@
       "input_values": {},
       "expected_result": "HOME has completed and the current Homed state is true.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Wait for Cell to report Done."
@@ -1138,23 +1204,23 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "command-the-modules-then-home-the-cell"
     },
     {
       "step_id": "hmi-starter-015",
       "page_anchor": "hmi-starter-015",
-      "section": "Run AUTO and stop gracefully",
       "action": "Open the mode menu again.",
       "starting_state": "Expected result of hmi-starter-014",
       "input_values": {},
       "expected_result": "The menu offers AUTO, MANUAL and HOME.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open the mode menu again."
@@ -1174,12 +1240,13 @@
         {
           "box": [
             1312,
-            198,
+            158,
             118,
             164
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-015a",
@@ -1189,7 +1256,7 @@
       "input_values": {},
       "expected_result": "The PLC acknowledges AUTO mode.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Choose AUTO."
@@ -1209,7 +1276,7 @@
         {
           "box": [
             1379,
-            199,
+            159,
             48,
             82
           ]
@@ -1222,7 +1289,8 @@
             48
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-016",
@@ -1232,7 +1300,7 @@
       "input_values": {},
       "expected_result": "Repeated PUSH cycles begin.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Start for Cell."
@@ -1252,12 +1320,13 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-017",
@@ -1267,7 +1336,7 @@
       "input_values": {},
       "expected_result": "The generic chart shows named starter steps.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open the Sequence tab for Cell."
@@ -1287,12 +1356,13 @@
         {
           "box": [
             888,
-            256,
+            216,
             74,
             48
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-018",
@@ -1302,7 +1372,7 @@
       "input_values": {},
       "expected_result": "The counter advances and the PLC retains completed step durations.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Observe GoodCount advance through at least ten complete cycles."
@@ -1322,12 +1392,13 @@
         {
           "box": [
             856,
-            694,
+            654,
             82,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-019",
@@ -1337,7 +1408,7 @@
       "input_values": {},
       "expected_result": "The stop remains pending until the current cycle ends.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Stop while a PUSH cycle is running."
@@ -1362,7 +1433,8 @@
             48
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-020",
@@ -1372,7 +1444,7 @@
       "input_values": {},
       "expected_result": "The current cycle has finished and the cylinder is retracted.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Wait for Cell to become Ready."
@@ -1392,23 +1464,23 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-021",
       "page_anchor": "hmi-starter-021",
-      "section": "Inject a fault and read the diagnosis",
       "action": "Press Start in AUTO with the cylinder retracted.",
       "starting_state": "Expected result of hmi-starter-020",
       "input_values": {},
       "expected_result": "AUTO begins from its normal start release.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Start in AUTO with the cylinder retracted."
@@ -1433,7 +1505,8 @@
             48
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-022",
@@ -1443,7 +1516,7 @@
       "input_values": {},
       "expected_result": "ExtendOut is TRUE during the simulated extending stroke.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Inspect MAIN.Hal.ExtendOut in XAE while AUTO runs."
@@ -1461,13 +1534,14 @@
       "annotations": [
         {
           "box": [
-            956,
-            305,
+            1004,
+            244,
             40,
             17
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-023",
@@ -1479,7 +1553,7 @@
       },
       "expected_result": "TRUE is prepared, not yet written. Each double-click on the Prepared cell moves it on; repeat until it reads TRUE.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Prepare TRUE for MAIN.SimFeedbackBlocked."
@@ -1497,29 +1571,30 @@
       "annotations": [
         {
           "box": [
-            1016,
-            494,
-            59,
+            1064,
+            433,
+            48,
             19
           ]
         },
         {
           "zoom": {
             "from": [
-              890,
-              491,
-              190,
-              26
+              880,
+              431,
+              240,
+              22
             ],
             "to": [
-              700,
+              640,
               772
             ],
             "scale": 2,
             "lines": true
           }
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-023a",
@@ -1531,7 +1606,7 @@
       },
       "expected_result": "Both simulated end-position feedbacks are withheld.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Write Values during an extending stroke."
@@ -1549,13 +1624,14 @@
       "annotations": [
         {
           "box": [
-            545,
-            68,
-            24,
-            24
+            1201,
+            61,
+            26,
+            26
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-024",
@@ -1565,7 +1641,7 @@
       "input_values": {},
       "expected_result": "Cell and Pusher report Error; the first-out source is Cell.Pusher.Cylinder.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open Cell diagnostics in the HMI after the travel timeout."
@@ -1584,21 +1660,30 @@
       "annotations": [
         {
           "box": [
+            8,
+            104,
+            350,
+            32
+          ]
+        },
+        {
+          "box": [
             322,
-            341,
+            286,
             502,
-            74
+            78
           ]
         },
         {
           "box": [
             330,
-            656,
+            602,
             486,
             60
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-025",
@@ -1608,7 +1693,7 @@
       "input_values": {},
       "expected_result": "The awaited PUSH row carries an error mark and drill-down link.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open the Cell sequence chart."
@@ -1628,17 +1713,17 @@
         {
           "box": [
             888,
-            260,
+            220,
             74,
             48
           ]
         }
-      ]
+      ],
+      "lesson": "run-auto-stop-and-inject-a-fault"
     },
     {
       "step_id": "hmi-starter-026",
       "page_anchor": "hmi-starter-026",
-      "section": "Recover with one reset",
       "action": "Prepare FALSE for MAIN.SimFeedbackBlocked.",
       "starting_state": "Expected result of hmi-starter-025",
       "input_values": {
@@ -1646,7 +1731,7 @@
       },
       "expected_result": "FALSE is prepared, not yet written. Repeat the double-click until the Prepared cell reads FALSE.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Prepare FALSE for MAIN.SimFeedbackBlocked."
@@ -1664,29 +1749,30 @@
       "annotations": [
         {
           "box": [
-            1016,
-            494,
-            59,
+            1064,
+            433,
+            48,
             19
           ]
         },
         {
           "zoom": {
             "from": [
-              890,
-              491,
-              190,
-              26
+              880,
+              431,
+              240,
+              22
             ],
             "to": [
-              700,
+              640,
               772
             ],
             "scale": 2,
             "lines": true
           }
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-026a",
@@ -1698,7 +1784,7 @@
       },
       "expected_result": "The injected cause is removed; the command and event latches still need the normal reset.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Write Values."
@@ -1716,13 +1802,14 @@
       "annotations": [
         {
           "box": [
-            545,
-            68,
-            24,
-            24
+            1201,
+            61,
+            26,
+            26
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-027",
@@ -1732,7 +1819,7 @@
       "input_values": {},
       "expected_result": "The command and manual-reset event latches release; missing position conditions remain authoritative.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Operator Reset once for Cell."
@@ -1752,12 +1839,13 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-028",
@@ -1767,7 +1855,7 @@
       "input_values": {},
       "expected_result": "The menu offers AUTO, MANUAL and HOME.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open the mode menu."
@@ -1787,12 +1875,13 @@
         {
           "box": [
             1312,
-            198,
+            158,
             118,
             164
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-028a",
@@ -1802,7 +1891,7 @@
       "input_values": {},
       "expected_result": "HOME mode is acknowledged; nothing is blocking Start after the single reset.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Choose HOME."
@@ -1822,7 +1911,7 @@
         {
           "box": [
             1379,
-            199,
+            159,
             48,
             82
           ]
@@ -1835,7 +1924,8 @@
             48
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-029",
@@ -1845,7 +1935,7 @@
       "input_values": {},
       "expected_result": "The cylinder retracts normally without a second reset.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Start for Cell in HOME."
@@ -1865,12 +1955,13 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-030",
@@ -1880,7 +1971,7 @@
       "input_values": {},
       "expected_result": "The current retracted/Homed condition is restored.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Wait for Cell to report Done."
@@ -1900,12 +1991,13 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-031",
@@ -1915,7 +2007,7 @@
       "input_values": {},
       "expected_result": "The menu offers AUTO, MANUAL and HOME.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Open the mode menu again."
@@ -1934,13 +2026,14 @@
       "annotations": [
         {
           "box": [
-            1379,
-            199,
-            48,
-            82
+            1312,
+            158,
+            118,
+            164
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-031a",
@@ -1950,7 +2043,7 @@
       "input_values": {},
       "expected_result": "AUTO mode is acknowledged.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Choose AUTO."
@@ -1970,7 +2063,7 @@
         {
           "box": [
             1379,
-            199,
+            159,
             48,
             82
           ]
@@ -1983,7 +2076,8 @@
             48
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-032",
@@ -1993,7 +2087,7 @@
       "input_values": {},
       "expected_result": "A fresh cycle runs after that single reset.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Start for Cell in AUTO."
@@ -2013,12 +2107,13 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-033",
@@ -2028,7 +2123,7 @@
       "input_values": {},
       "expected_result": "The recovered automatic cycle completes with no fault.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Observe GoodCount advance again."
@@ -2048,29 +2143,29 @@
         {
           "box": [
             856,
-            737,
+            697,
             82,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-034",
       "page_anchor": "hmi-starter-034",
-      "section": "Stop and clean up",
       "action": "Press Stop for Cell.",
       "starting_state": "Expected result of hmi-starter-033",
       "input_values": {},
       "expected_result": "A graceful stop is requested; the active cycle may finish.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Press Stop for Cell."
       },
       "expect_text": [
-        "READY"
+        "Stopping"
       ],
       "depends_on": [
         "hmi-source",
@@ -2084,12 +2179,13 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-035",
@@ -2099,7 +2195,7 @@
       "input_values": {},
       "expected_result": "Cell becomes idle with the cylinder retracted.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Observe Cell until its current cycle finishes."
@@ -2119,12 +2215,13 @@
         {
           "box": [
             1281,
-            203,
+            163,
             73,
             32
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
     },
     {
       "step_id": "hmi-starter-036",
@@ -2134,7 +2231,7 @@
       "input_values": {},
       "expected_result": "The isolated PLC is stopped: Start is offered again and its boot autostart remains disabled.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.1",
+      "project_checkpoint": "starter-tc3-v0.2.3",
       "driver": "manual",
       "selector": {
         "instruction": "Use PLC Stop in XAE after graceful machine Stop."
@@ -2152,13 +2249,36 @@
       "annotations": [
         {
           "box": [
-            301,
-            68,
-            24,
-            24
+            1010,
+            61,
+            26,
+            26
           ]
         }
-      ]
+      ],
+      "lesson": "recover-with-one-reset-and-clean-up"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "connect-the-hmi-and-log-in",
+      "title": "Connect the HMI and log in",
+      "checkpoint_step": "hmi-starter-004h"
+    },
+    {
+      "id": "command-the-modules-then-home-the-cell",
+      "title": "Command the modules, then home the Cell",
+      "checkpoint_step": "hmi-starter-014"
+    },
+    {
+      "id": "run-auto-stop-and-inject-a-fault",
+      "title": "Run AUTO, stop, and inject a fault",
+      "checkpoint_step": "hmi-starter-025"
+    },
+    {
+      "id": "recover-with-one-reset-and-clean-up",
+      "title": "Recover with one reset and clean up",
+      "checkpoint_step": "hmi-starter-036"
     }
   ]
 }

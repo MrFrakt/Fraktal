@@ -5,16 +5,17 @@ import 'package:flutter/foundation.dart';
 import 'catalog_csv.dart';
 import 'catalog_store.dart';
 import 'default_catalogs.dart';
+import '../content/write_queue.dart';
 
 class LocalizationController extends ChangeNotifier {
   final CatalogStore store;
   final Map<String, Map<String, String>> _standardOverrides = {};
   final Map<String, Map<String, String>> _projectOverrides = {};
-  final Map<String, String> _runtimeStandardDefaults = {};
   final Map<String, String> _runtimeProjectDefaults = Map.of(projectEnglish);
 
   Set<String> enabledLanguages;
   String activeLanguage;
+  final WriteQueue _writes = WriteQueue();
 
   LocalizationController({
     CatalogStore? store,
@@ -31,11 +32,17 @@ class LocalizationController extends ChangeNotifier {
     return availableLanguages.containsKey(detected) ? detected : 'en';
   }
 
-  Future<void> load() async {
-    final data = await store.load();
-    _readOverrides(data['standard'], _standardOverrides);
-    _readOverrides(data['project'], _projectOverrides);
-  }
+  Future<void> load() => _writes.run(() async {
+        final data = await store.load();
+        // A reload replaces what is held, it does not merge into it, and every
+        // listener sees the result (L9).
+        _standardOverrides.clear();
+        _projectOverrides.clear();
+        _readOverrides(
+            data['standard'], _standardOverrides, CatalogScope.standard);
+        _readOverrides(data['project'], _projectOverrides, CatalogScope.project);
+        notifyListeners();
+      });
 
   void configure({
     required Iterable<String> enabled,
@@ -58,10 +65,14 @@ class LocalizationController extends ChangeNotifier {
 
   String resolve(String keyOrDefault, [Map<String, Object?> args = const {}]) {
     final isExplicitKey = keyOrDefault.startsWith('std.') ||
+        keyOrDefault.startsWith('fraktal.') ||
         keyOrDefault.startsWith('project.') ||
         _knownKey(keyOrDefault);
+    // A literal still resolves through its hashed key, so a site override
+    // for it applies, but it is no longer remembered: a literal can be a
+    // duration, an endpoint or a description, and remembering every one grew
+    // without bound and filled the standard export with them (M24).
     final key = isExplicitKey ? keyOrDefault : _autoKey(keyOrDefault);
-    if (!isExplicitKey) _runtimeStandardDefaults[key] = keyOrDefault;
 
     final fallback = _englishValue(key) ?? (isExplicitKey ? key : keyOrDefault);
     final value = key.startsWith('project.')
@@ -79,8 +90,9 @@ class LocalizationController extends ChangeNotifier {
   /// carries, so an override that repeats the shipped text is not a change.
   bool isCustomized(String key) {
     final project = key.startsWith('project.');
-    final override = (project ? _projectOverrides : _standardOverrides)[
-        activeLanguage]?[key];
+    final override = (project
+        ? _projectOverrides
+        : _standardOverrides)[activeLanguage]?[key];
     if (override == null) return false;
     final shipped = project
         ? _projectDefault(activeLanguage, key)
@@ -97,13 +109,20 @@ class LocalizationController extends ChangeNotifier {
 
   Map<String, String> exportValues(CatalogScope scope, String language) {
     final defaults = scope == CatalogScope.standard
-        ? <String, String>{...standardEnglish, ..._runtimeStandardDefaults}
-        : Map<String, String>.of(_runtimeProjectDefaults);
+        ? standardEnglish
+        : _runtimeProjectDefaults;
+    final overrides = scope == CatalogScope.project
+        ? _projectOverrides[language]
+        : _standardOverrides[language];
     final result = <String, String>{};
+    // Every override is exported, not only those for a shipped key: an
+    // import replaces the language's whole table, so a key missing here
+    // would be deleted by the round-trip (H12).
+    for (final entry
+        in overrides?.entries ?? const <MapEntry<String, String>>[]) {
+      if (catalogKeyInScope(scope, entry.key)) result[entry.key] = entry.value;
+    }
     for (final entry in defaults.entries) {
-      final overrides = scope == CatalogScope.project
-          ? _projectOverrides[language]
-          : _standardOverrides[language];
       result[entry.key] = overrides?[entry.key] ??
           (language == 'es'
               ? (scope == CatalogScope.standard
@@ -135,16 +154,16 @@ class LocalizationController extends ChangeNotifier {
     if (source is! Map || source['schemaVersion'] != 1) {
       throw const FormatException('Invalid localization profile');
     }
-    final standard = _parseOverrides(source['standard']);
-    final project = _parseOverrides(source['project']);
-    if (!merge) {
-      _standardOverrides.clear();
-      _projectOverrides.clear();
-    }
-    _mergeOverrides(_standardOverrides, standard);
-    _mergeOverrides(_projectOverrides, project);
-    await _persist();
-    notifyListeners();
+    final standard = _parseOverrides(source['standard'], CatalogScope.standard);
+    final project = _parseOverrides(source['project'], CatalogScope.project);
+    await _commit(() {
+      if (!merge) {
+        _standardOverrides.clear();
+        _projectOverrides.clear();
+      }
+      _mergeOverrides(_standardOverrides, standard);
+      _mergeOverrides(_projectOverrides, project);
+    });
   }
 
   Future<void> importCsv(
@@ -153,9 +172,7 @@ class LocalizationController extends ChangeNotifier {
         CatalogCsv.decode(csv, expectedScope: scope, expectedLocale: language);
     final target =
         scope == CatalogScope.standard ? _standardOverrides : _projectOverrides;
-    target[language] = values;
-    await _persist();
-    notifyListeners();
+    await _commit(() => target[language] = values);
   }
 
   bool _knownKey(String key) =>
@@ -163,13 +180,11 @@ class LocalizationController extends ChangeNotifier {
       _runtimeProjectDefaults.containsKey(key);
 
   String? _englishValue(String key) =>
-      _runtimeProjectDefaults[key] ??
-      standardEnglish[key] ??
-      _runtimeStandardDefaults[key];
+      _runtimeProjectDefaults[key] ?? standardEnglish[key];
 
   String? _standardDefault(String language, String key) {
     if (language == 'es') return standardSpanish[key] ?? standardEnglish[key];
-    return standardEnglish[key] ?? _runtimeStandardDefaults[key];
+    return standardEnglish[key];
   }
 
   String? _projectDefault(String language, String key) {
@@ -178,24 +193,52 @@ class LocalizationController extends ChangeNotifier {
     return _runtimeProjectDefaults[key];
   }
 
-  Future<void> _persist() => store.save({
-        'schemaVersion': 1,
-        'standard': _standardOverrides,
-        'project': _projectOverrides,
+  /// Snapshot, change, persist and notify as one queued step. Steps never
+  /// overlap, so the snapshot is always the durable state: a failed save
+  /// restores exactly what is on disk, and a later success is never
+  /// overwritten by an earlier failure's rollback.
+  Future<void> _commit(void Function() change) => _writes.run(() async {
+        final beforeStandard = _copyOverrides(_standardOverrides);
+        final beforeProject = _copyOverrides(_projectOverrides);
+        change();
+        try {
+          await store.save(<String, Object?>{
+            'schemaVersion': 1,
+            'standard': _copyOverrides(_standardOverrides),
+            'project': _copyOverrides(_projectOverrides),
+          });
+        } on Object {
+          _standardOverrides
+            ..clear()
+            ..addAll(beforeStandard);
+          _projectOverrides
+            ..clear()
+            ..addAll(beforeProject);
+          rethrow;
+        }
+        notifyListeners();
       });
 
-  static void _readOverrides(
-      Object? source, Map<String, Map<String, String>> target) {
+  /// Stored overrides, read leniently: an entry that is not text, or whose
+  /// key belongs to the other scope, is skipped rather than turned into the
+  /// string "null" (L9).
+  static void _readOverrides(Object? source,
+      Map<String, Map<String, String>> target, CatalogScope scope) {
     if (source is! Map) return;
     for (final entry in source.entries) {
       if (entry.key is! String || entry.value is! Map) continue;
-      target[entry.key as String] = (entry.value as Map).map(
-        (key, value) => MapEntry(key.toString(), value.toString()),
-      );
+      target[entry.key as String] = {
+        for (final value in (entry.value as Map).entries)
+          if (value.key is String &&
+              value.value is String &&
+              catalogKeyInScope(scope, value.key as String))
+            value.key as String: value.value as String,
+      };
     }
   }
 
-  static Map<String, Map<String, String>> _parseOverrides(Object? source) {
+  static Map<String, Map<String, String>> _parseOverrides(
+      Object? source, CatalogScope scope) {
     if (source is! Map) {
       throw const FormatException('Invalid localization catalog map');
     }
@@ -218,6 +261,9 @@ class LocalizationController extends ChangeNotifier {
         if (key.isEmpty || key.length > 512 || text.length > 16000) {
           throw const FormatException('Invalid localized text size');
         }
+        if (!catalogKeyInScope(scope, key)) {
+          throw const FormatException('Localized key outside its catalog');
+        }
         values[key] = text;
       }
       result[language] = values;
@@ -225,7 +271,7 @@ class LocalizationController extends ChangeNotifier {
     return result;
   }
 
-  static Map<String, Object?> _copyOverrides(
+  static Map<String, Map<String, String>> _copyOverrides(
           Map<String, Map<String, String>> source) =>
       {
         for (final language in source.entries)
@@ -242,11 +288,13 @@ class LocalizationController extends ChangeNotifier {
   }
 
   static String _interpolate(String value, Map<String, Object?> args) {
-    var result = value;
-    for (final entry in args.entries) {
-      result = result.replaceAll('{${entry.key}}', '${entry.value ?? ''}');
-    }
-    return result;
+    if (args.isEmpty) return value;
+    // One pass: an argument's own text is never scanned for placeholders
+    // again, so "{b}" inside the value of {a} stays as written (L9).
+    return value.replaceAllMapped(RegExp(r'\{([^{}]+)\}'), (match) {
+      final name = match[1]!;
+      return args.containsKey(name) ? '${args[name] ?? ''}' : match[0]!;
+    });
   }
 
   static String _autoKey(String source) {

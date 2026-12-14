@@ -51,15 +51,23 @@ class ScopedPlcRepository implements PlcRepository, PlcRepositoryWritePolicy {
     _publishBus();
   }
 
-  void _publish() => _forest.add(_configured
-      ? _availableRoots
-          .where((root) => _allowedRoots.contains(root.path))
-          .toList()
-      : _availableRoots);
+  // Both run from microtasks and source events, which may land after
+  // dispose() closed the controller (M19).
+  void _publish() {
+    if (_forest.isClosed) return;
+    _forest.add(_configured
+        ? _availableRoots
+            .where((root) => _allowedRoots.contains(root.path))
+            .toList()
+        : _availableRoots);
+  }
 
-  void _publishBus() => _fieldbus.add(_configured
-      ? _availableBus.map(_filterBusNode).whereType<BusNode>().toList()
-      : _availableBus);
+  void _publishBus() {
+    if (_fieldbus.isClosed) return;
+    _fieldbus.add(_configured
+        ? _availableBus.map(_filterBusNode).whereType<BusNode>().toList()
+        : _availableBus);
+  }
 
   BusNode? _filterBusNode(BusNode node) {
     final channels =
@@ -163,10 +171,13 @@ class ScopedPlcRepository implements PlcRepository, PlcRepositoryWritePolicy {
 
   @override
   Future<bool> manualHeld(
-          String unitPath, String targetPath, int value, bool held) =>
-      !_allows(unitPath)
-          ? Future.value(false)
-          : source.manualHeld(unitPath, targetPath, value, held);
+    String unitPath,
+    String targetPath,
+    int value,
+    bool held,
+  ) => held && (!_allows(unitPath) || !_allows(targetPath))
+      ? Future.value(false)
+      : source.manualHeld(unitPath, targetPath, value, held);
   @override
   Future<bool> setRunStyle(String unitPath, RunStyle style) =>
       _bool(unitPath, () => source.setRunStyle(unitPath, style));
@@ -174,8 +185,9 @@ class ScopedPlcRepository implements PlcRepository, PlcRepositoryWritePolicy {
   Future<void> stepRequest(String unitPath) =>
       _void(unitPath, () => source.stepRequest(unitPath));
   @override
-  Future<void> setHoldRun(String unitPath, bool held) =>
-      _void(unitPath, () => source.setHoldRun(unitPath, held));
+  Future<void> setHoldRun(String unitPath, bool held) => held
+      ? _void(unitPath, () => source.setHoldRun(unitPath, true))
+      : source.setHoldRun(unitPath, false);
   @override
   Future<ReleaseReport> releaseReportStart(String unitPath) => _allows(unitPath)
       ? source.releaseReportStart(unitPath)
@@ -297,9 +309,14 @@ class ScopedPlcRepository implements PlcRepository, PlcRepositoryWritePolicy {
   }
 
   @override
-  void setModuleDetailActive(String rootPath, bool active,
-          {Set<String>? containers}) =>
-      source.setModuleDetailActive(rootPath, active, containers: containers);
+  void setModuleDetailActive(
+    String rootPath,
+    bool active, {
+    Set<String>? containers,
+  }) {
+    if (active && !_allows(rootPath)) return;
+    source.setModuleDetailActive(rootPath, active, containers: containers);
+  }
 
   static const _outsideScope = ReleaseReport(false, [
     ReleaseReason('std.release.outsideAssignment', ReleaseKind.access),

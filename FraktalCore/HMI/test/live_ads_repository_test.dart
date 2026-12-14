@@ -22,7 +22,7 @@ void main() {
     expect(dll.existsSync(), isTrue);
 
     // The real production entry point, with an ads:// endpoint. Override the
-    // AmsNetId:port with FRAKTAL_ADS_ENDPOINT (e.g. ads://192.168.1.6.1.1:851)
+    // AmsNetId:port with FRAKTAL_ADS_ENDPOINT (e.g. ads://5.1.2.3.1.1:851)
     // to target a specific runtime; defaults to the loopback runtime.
     final endpoint = Platform.environment['FRAKTAL_ADS_ENDPOINT'] ??
         'ads://127.0.0.1.1.1:854';

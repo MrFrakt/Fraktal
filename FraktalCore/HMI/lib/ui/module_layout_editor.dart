@@ -102,6 +102,9 @@ class _StationTileDialogState extends State<_StationTileDialog> {
       node: widget.node,
       existing: index == null ? null : slots[index],
       initialKind: kind,
+      // A slot holds exactly its kind, so the editor offers no other: a kind
+      // changed there was silently thrown away below (M4).
+      fixedKind: true,
     );
     // A slot holds exactly its kind; anything else is not a slot.
     if (control == null || control.kind != kind || !mounted) return;
@@ -223,7 +226,7 @@ Future<void> importHmiCustomization(BuildContext context, AppState app) async {
     allowedExtensions: const ['json'],
     withData: true,
   );
-  final bytes = picked?.files.single.bytes;
+  final bytes = picked?.files.singleOrNull?.bytes; // M3: an empty pick
   if (bytes == null || !context.mounted) return;
   final replace = await showDialog<bool>(
         context: context,
@@ -764,10 +767,10 @@ class _TabEditorDialogState extends State<_TabEditorDialog> {
                 imageName: _backgroundImageName,
                 fit: _backgroundFit,
                 position: _backgroundPosition,
-                marginLeft: double.tryParse(_marginLeft.text.trim()) ?? 0,
-                marginTop: double.tryParse(_marginTop.text.trim()) ?? 0,
-                marginRight: double.tryParse(_marginRight.text.trim()) ?? 0,
-                marginBottom: double.tryParse(_marginBottom.text.trim()) ?? 0,
+                marginLeft: _finiteDouble(_marginLeft.text.trim()) ?? 0,
+                marginTop: _finiteDouble(_marginTop.text.trim()) ?? 0,
+                marginRight: _finiteDouble(_marginRight.text.trim()) ?? 0,
+                marginBottom: _finiteDouble(_marginBottom.text.trim()) ?? 0,
               )
             : null,
         // Card-tab arrangement is edited elsewhere; this dialog keeps it.
@@ -934,9 +937,10 @@ class _TabEditorDialogState extends State<_TabEditorDialog> {
       allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp'],
       withData: true,
     );
-    final file = picked?.files.single;
+    final file = picked?.files.singleOrNull;
     final bytes = file?.bytes;
-    if (bytes == null) return;
+    // The editor can close while the picker is open (M3).
+    if (bytes == null || !mounted) return;
     if (bytes.length > ModuleTabBackground.maxImageBytes) {
       setState(
         () =>
@@ -1067,6 +1071,11 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
   final List<ModuleStateRule> _rules = [];
   final List<TextEditingController> _ruleConstants = [];
 
+  /// A stable identity per rule row. Unkeyed rows kept a deleted rule's
+  /// field state on the row that moved into its place (H31).
+  final List<int> _ruleIds = [];
+  int _nextRuleId = 0;
+
   late final TextEditingController _layer;
 
   /// The bound `visible` and `enabled` (§7.3): one tag, a comparison, a
@@ -1163,12 +1172,20 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
     _maximum = TextEditingController(text: _number(control?.maximum ?? 100));
     for (final rule in control?.rules ?? const <ModuleStateRule>[]) {
       _rules.add(rule);
+      _ruleIds.add(_nextRuleId++);
       _ruleConstants.add(TextEditingController(text: _number(rule.constant)));
     }
   }
 
-  static String _number(double value) =>
-      value == value.roundToDouble() ? value.toInt().toString() : '$value';
+  // A non-finite value read from an older layout opens as 0 instead of
+  // throwing from toInt() (H31).
+  // Whole values print as integers only inside the exact-integer range: a
+  // 1e20 would clamp in toInt() and change the stored number.
+  static String _number(double value) => !value.isFinite
+      ? '0'
+      : value == value.roundToDouble() && value.abs() <= 9007199254740991
+          ? value.toInt().toString()
+          : '$value';
 
   @override
   void dispose() {
@@ -1209,12 +1226,17 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
 
   void _addRule() => setState(() {
         _rules.add(const ModuleStateRule());
+        _ruleIds.add(_nextRuleId++);
         _ruleConstants.add(TextEditingController(text: '0'));
       });
 
   void _removeRule(int index) => setState(() {
         _rules.removeAt(index);
-        _ruleConstants.removeAt(index).dispose();
+        _ruleIds.removeAt(index);
+        // Its field is unmounted by this rebuild; dispose after it.
+        final constant = _ruleConstants.removeAt(index);
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => constant.dispose());
       });
 
   static bool _takesConstant(ModuleCompare compare) =>
@@ -1250,7 +1272,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                   const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                   labelText: context.tr('std.module.editor.minimum')),
-              validator: (value) => double.tryParse(value?.trim() ?? '')?.isFinite == true
+              validator: (value) => _finiteDouble(value?.trim() ?? '')?.isFinite == true
                   ? null
                   : context.tr('std.module.editor.required'),
             ),
@@ -1264,8 +1286,8 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
               decoration: InputDecoration(
                   labelText: context.tr('std.module.editor.maximum')),
               validator: (value) {
-                final maximum = double.tryParse(value?.trim() ?? '');
-                final minimum = double.tryParse(_minimum.text.trim());
+                final maximum = _finiteDouble(value?.trim() ?? '');
+                final minimum = _finiteDouble(_minimum.text.trim());
                 if (maximum == null || !maximum.isFinite) {
                   return context.tr('std.module.editor.required');
                 }
@@ -1290,11 +1312,16 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
       ),
       for (var index = 0; index < _rules.length; index++)
         Padding(
+          key: ValueKey(('rule', _ruleIds[index])),
           padding: const EdgeInsets.only(top: 8),
           child: Row(children: [
             Expanded(
               flex: 3,
               child: DropdownButtonFormField<int>(
+                // Rebuilt when the bindings change, so a deleted binding is
+                // never held as the field's value (H31).
+                key: ValueKey(('rule-binding', _ruleIds[index],
+                    bindingLabels.join('\u0000'))),
                 // A binding removed after the rule was written: pick again.
                 initialValue: _rules[index].bindingIndex < _bindings.length
                     ? _rules[index].bindingIndex
@@ -1347,7 +1374,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                   decoration: InputDecoration(
                       labelText: context.tr('std.module.editor.ruleConstant')),
                   validator: (value) =>
-                      double.tryParse(value?.trim() ?? '') == null
+                      _finiteDouble(value) == null
                           ? context.tr('std.module.editor.required')
                           : null,
                 ),
@@ -1457,7 +1484,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
   /// A shape's bound rotation: a tag, the range it spans, and the angles.
   List<Widget> _rotationEditor(BuildContext context) {
     String? number(String? value) =>
-        double.tryParse(value?.trim() ?? '') == null
+        _finiteDouble(value?.trim() ?? '') == null
             ? context.tr('std.module.editor.required')
             : null;
     Widget field(TextEditingController controller, String label,
@@ -1496,10 +1523,12 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
           field(_rotationMin, 'std.module.editor.minimum'),
           const SizedBox(width: 8),
           field(_rotationMax, 'std.module.editor.maximum', validator: (value) {
-            final maximum = double.tryParse(value?.trim() ?? '');
-            final minimum = double.tryParse(_rotationMin.text.trim());
+            final maximum = _finiteDouble(value?.trim() ?? '');
+            final minimum = _finiteDouble(_rotationMin.text.trim());
             if (maximum == null) return context.tr('std.module.editor.required');
-            return minimum != null && maximum <= minimum
+            // The span is divided by later: it must be finite too.
+            return minimum != null &&
+                    (maximum <= minimum || !(maximum - minimum).isFinite)
                 ? context.tr('std.module.editor.rangeInvalid')
                 : null;
           }),
@@ -1516,7 +1545,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
   }
 
   String? _degrees(String? value) {
-    final degrees = double.tryParse(value?.trim() ?? '');
+    final degrees = _finiteDouble(value?.trim() ?? '');
     return degrees == null || degrees.abs() > 360
         ? context.tr('std.module.editor.degreesInvalid')
         : null;
@@ -1526,10 +1555,10 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
       ? null
       : ModuleRotation(
           binding: _rotationBinding.single,
-          minimum: double.tryParse(_rotationMin.text.trim()) ?? 0,
-          maximum: double.tryParse(_rotationMax.text.trim()) ?? 100,
-          minDegrees: double.tryParse(_rotationFrom.text.trim()) ?? 0,
-          maxDegrees: double.tryParse(_rotationTo.text.trim()) ?? 90,
+          minimum: _finiteDouble(_rotationMin.text.trim()) ?? 0,
+          maximum: _finiteDouble(_rotationMax.text.trim()) ?? 100,
+          minDegrees: _finiteDouble(_rotationFrom.text.trim()) ?? 0,
+          maxDegrees: _finiteDouble(_rotationTo.text.trim()) ?? 90,
         );
 
   ModuleStateRule _ruleWith(
@@ -1951,7 +1980,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
       final lower = _yMinimum.text.trim();
       final upper = _yMaximum.text.trim();
       if (lower.isEmpty && upper.isEmpty) return null;
-      final min = double.tryParse(lower), max = double.tryParse(upper);
+      final min = _finiteDouble(lower), max = _finiteDouble(upper);
       return min != null && max != null && min.isFinite && max.isFinite && max > min
           ? null : context.tr('std.module.editor.rangeInvalid');
     }
@@ -2068,7 +2097,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
       allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp', 'gif'],
       withData: true,
     );
-    final file = picked?.files.single;
+    final file = picked?.files.singleOrNull;
     final bytes = file?.bytes;
     if (!mounted || bytes == null) return;
     if (bytes.length > ModuleControlDefinition.maxImageBytes) {
@@ -2133,7 +2162,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
           decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.step')),
           validator: (raw) {
             if (raw == null || raw.trim().isEmpty) return null;
-            final value = double.tryParse(raw);
+            final value = _finiteDouble(raw);
             final min = selectedField?.minimum;
             final max = selectedField?.maximum;
             return value != null && value.isFinite && value > 0 &&
@@ -2159,9 +2188,9 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
           decoration: InputDecoration(labelText: context.tr('std.module.custom.setting.reference')),
           validator: (raw) {
             if (raw == null || raw.trim().isEmpty) return null;
-            final value = double.tryParse(raw);
-            final min = double.tryParse(_minimum.text);
-            final max = double.tryParse(_maximum.text);
+            final value = _finiteDouble(raw);
+            final min = _finiteDouble(_minimum.text);
+            final max = _finiteDouble(_maximum.text);
             return value != null && value.isFinite && min != null && max != null &&
                 value >= min && value <= max
                 ? null : context.tr('std.module.custom.settingInvalid');
@@ -2288,8 +2317,8 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
     ];
     return ModuleControlSettings(
       seriesLabels: seriesLabels.any((label) => label.isNotEmpty) ? seriesLabels : const [],
-      yMinimum: _kind == ModuleControlKind.chart ? double.tryParse(_yMinimum.text) : null,
-      yMaximum: _kind == ModuleControlKind.chart ? double.tryParse(_yMaximum.text) : null,
+      yMinimum: _kind == ModuleControlKind.chart ? _finiteDouble(_yMinimum.text) : null,
+      yMaximum: _kind == ModuleControlKind.chart ? _finiteDouble(_yMaximum.text) : null,
       navigateTarget: _supportsNavigation && _action == ModuleActionKind.navigate
           ? ModuleNavigateTarget(path: _navigatePath.text.trim(), tab: _navigateTab.text.trim())
           : null,
@@ -2297,7 +2326,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
       levelVariant: _kind == ModuleControlKind.level ? _levelVariant : ModuleLevelVariant.bar,
       orientation: _kind == ModuleControlKind.level && _levelVariant == ModuleLevelVariant.bar
           ? _orientation : ModuleLevelOrientation.auto,
-      reference: _kind == ModuleControlKind.level ? double.tryParse(_reference.text) : null,
+      reference: _kind == ModuleControlKind.level ? _finiteDouble(_reference.text) : null,
       showValue: _kind != ModuleControlKind.level ||
           _levelVariant == ModuleLevelVariant.gauge || _showValue,
       rangeFromPlc: _kind == ModuleControlKind.level && _rangeFromPlc,
@@ -2313,7 +2342,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
           : const [],
       fit: _kind == ModuleControlKind.image ? _imageFit : ModuleBackgroundFit.contain,
       position: _kind == ModuleControlKind.image ? _imagePosition : ModuleBackgroundPosition.center,
-      step: _stepControl ? double.tryParse(_step.text.trim()) : null,
+      step: _stepControl ? _finiteDouble(_step.text.trim()) : null,
       ticks: _kind == ModuleControlKind.level ||
           (_kind == ModuleControlKind.textInput && _variant == ModuleInputVariant.slider)
           ? int.tryParse(_ticks.text.trim()) ?? 0 : 0,
@@ -2393,7 +2422,7 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
                 bindingIndex: _rules[index].bindingIndex,
                 compare: _rules[index].compare,
                 constant:
-                    double.tryParse(_ruleConstants[index].text.trim()) ?? 0,
+                    _finiteDouble(_ruleConstants[index].text.trim()) ?? 0,
                 token: _rules[index].token,
                 blink: _rules[index].blink,
                 glyph: _kind == ModuleControlKind.shape
@@ -2402,8 +2431,8 @@ class _ControlEditorDialogState extends State<_ControlEditorDialog> {
               ),
         ],
         defaultToken: _defaultToken,
-        minimum: double.tryParse(_minimum.text.trim()) ?? 0,
-        maximum: double.tryParse(_maximum.text.trim()) ?? 100,
+        minimum: _finiteDouble(_minimum.text.trim()) ?? 0,
+        maximum: _finiteDouble(_maximum.text.trim()) ?? 100,
         placement: _kind == ModuleControlKind.group || _groupId != null
             ? null : existing?.placement ?? widget.placement,
         layer: _layer.text.trim(),
@@ -2473,7 +2502,7 @@ List<Widget> _conditionFields(
                   decoration: InputDecoration(
                       labelText: context.tr('std.module.editor.ruleConstant')),
                   validator: (value) =>
-                      double.tryParse(value?.trim() ?? '') == null
+                      _finiteDouble(value?.trim() ?? '') == null
                           ? context.tr('std.module.editor.required')
                           : null,
                 ),
@@ -2499,7 +2528,7 @@ class _ConditionDraft {
       : ModuleCondition(
           binding: binding.single,
           compare: compare,
-          constant: double.tryParse(constant.text.trim()) ?? 0,
+          constant: _finiteDouble(constant.text.trim()) ?? 0,
         );
 }
 
@@ -2744,9 +2773,16 @@ String? _boundedNumberError(
       : null;
 }
 
+/// A number a layout may store: NaN and the infinities parse but cannot be
+/// written to JSON and broke the editor when the layout was reopened (H31).
+double? _finiteDouble(String? source) {
+  final value = double.tryParse((source ?? '').trim());
+  return value != null && value.isFinite ? value : null;
+}
+
 String? _boundedDoubleError(
     BuildContext context, String? source, double minimum, double maximum) {
-  final value = double.tryParse((source ?? '').trim());
+  final value = _finiteDouble(source);
   return value == null || value < minimum || value > maximum
       ? context.tr('std.module.editor.range', {
           'minimum': minimum.toStringAsFixed(0),

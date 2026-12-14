@@ -8,6 +8,7 @@ import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 
+import 'native_worker_channel.dart';
 import 'opcua_session_client.dart';
 
 /// Direct-ADS implementation of the transport-neutral session contract, for the
@@ -20,18 +21,18 @@ import 'opcua_session_client.dart';
 /// dedicated isolate; the UI isolate never blocks on ADS.
 class AdsSessionClient
     implements OpcUaBulkReadClient, OpcUaTieredReadClient, OpcUaBatchSessionClient {
-  final Isolate _isolate;
-  final SendPort _worker;
-  final ReceivePort _responses;
-  final StreamSubscription<Object?> _subscription;
-  final Map<int, Completer<Object?>> _pending = {};
-  int _nextId = 1;
-  bool _closed = false;
-  String _amsNetId = '';
-  int _amsPort = 0;
+  final NativeWorkerChannel _channel;
+  final String _amsNetId;
+  final int _amsPort;
 
-  AdsSessionClient._(
-      this._isolate, this._worker, this._responses, this._subscription);
+  AdsSessionClient._(this._channel, this._amsNetId, this._amsPort);
+
+  /// Bounds every native round trip. A native ADS call to an unreachable or
+  /// black-holed AmsNetId can block the worker indefinitely (TcAdsDll's port
+  /// timeout is not always honored); on timeout the channel kills the stuck
+  /// isolate, so the caller gets a clear failure and the app can retry or
+  /// return to the wizard instead of hanging.
+  static const Duration _callTimeout = Duration(seconds: 10);
 
   /// Re-runs the ADS connect on the SAME worker/context, releasing the previous
   /// session's server handles first (the bridge does this in frk_ads_connect).
@@ -51,68 +52,30 @@ class AdsSessionClient
     required int amsPort,
     Duration timeout = const Duration(seconds: 15),
   }) async {
-    final responses = ReceivePort();
-    final ready = Completer<SendPort>();
-    AdsSessionClient? client;
-    final subscription = responses.listen((message) {
-      if (message is SendPort) {
-        if (!ready.isCompleted) ready.complete(message);
-        return;
-      }
-      client?._onResponse(message);
-    });
-    Isolate? isolate;
+    checkNativeText(amsNetId, 'amsNetId');
+    final channel = await NativeWorkerChannel.spawn(
+      _adsWorkerMain,
+      label: 'ADS',
+      debugName: 'fraktal-ads',
+      readyTimeout: timeout,
+      error: OpcUaTransportException.new,
+    );
+    final client = AdsSessionClient._(channel, amsNetId, amsPort);
     try {
-      isolate = await Isolate.spawn(_adsWorkerMain, responses.sendPort,
-          debugName: 'fraktal-ads');
-      final worker = await ready.future.timeout(timeout);
-      client = AdsSessionClient._(isolate, worker, responses, subscription);
-      client._amsNetId = amsNetId;
-      client._amsPort = amsPort;
-      // Bound the connect: a native ADS call to an unreachable/black-holed
-      // AmsNetId can block the worker indefinitely (TcAdsDll's port timeout is
-      // not always honored). _callBounded kills the isolate on timeout so the
-      // caller gets a clear failure instead of a silent hang.
-      await client._callBounded('connect', {
-        'amsNetId': amsNetId,
-        'amsPort': amsPort,
-      });
+      await client.reconnect();
       return client;
     } on Object {
-      await subscription.cancel();
-      responses.close();
-      isolate?.kill(priority: Isolate.immediate);
+      await channel.close();
       rethrow;
     }
   }
 
-  /// Bounds a native round trip. A hung ADS call (unreachable/black-holed
-  /// target) would otherwise wedge the worker isolate and the whole app forever.
-  /// On timeout the client is marked closed and the isolate killed, so the
-  /// caller gets a clear failure and the app can retry or return to the wizard.
-  static const Duration _callTimeout = Duration(seconds: 10);
-
-  Future<Object?> _callBounded(String operation,
-      [Map<String, Object?>? args]) {
-    return _call(operation, args).timeout(_callTimeout, onTimeout: () {
-      // The isolate is stuck in a synchronous FFI call and cannot be reused.
-      _closed = true;
-      _isolate.kill(priority: Isolate.immediate);
-      for (final c in _pending.values) {
-        if (!c.isCompleted) {
-          c.completeError(const OpcUaTransportException('ADS client aborted.'));
-        }
-      }
-      _pending.clear();
-      throw OpcUaTransportException(
-          'ADS $operation timed out after ${_callTimeout.inSeconds}s '
-          '(target unreachable or unresponsive). Check the AMS route and PLC.');
-    });
-  }
+  Future<Object?> _call(String operation, [Map<String, Object?>? args]) =>
+      _channel.call(operation, arguments: args, timeout: _callTimeout);
 
   @override
   Future<Map<String, Object?>> snapshot() async {
-    final value = await _callBounded('snapshot');
+    final value = await _call('snapshot');
     if (value is! Map) throw const OpcUaTransportException('ADS snapshot invalid.');
     return Map<String, Object?>.from(value);
   }
@@ -120,7 +83,7 @@ class AdsSessionClient
   @override
   Future<Map<String, Object?>> readValues(List<String> browsePaths) async {
     final value =
-        await _callBounded('readValues', {'paths': browsePaths.join('\n')});
+        await _call('readValues', {'paths': joinNativePaths(browsePaths)});
     if (value is! Map) return const {};
     final raw = value['values'];
     if (raw is! Map) return const {};
@@ -128,13 +91,16 @@ class AdsSessionClient
   }
 
   @override
-  Future<bool> write(String path, OpcUaWriteType type, Object value) async =>
-      (await _call('write', {
-        'path': path,
-        'valueType': type.name,
-        'value': value,
-      })) ==
-      true;
+  Future<bool> write(String path, OpcUaWriteType type, Object value) async {
+    checkNativeText(path, 'path');
+    if (value is String) checkNativeText(value, 'value');
+    return (await _call('write', {
+          'path': path,
+          'valueType': type.name,
+          'value': value,
+        })) ==
+        true;
+  }
 
   @override
   Future<bool> writeBatch(List<OpcUaWrite> writes) async {
@@ -148,7 +114,7 @@ class AdsSessionClient
 
   @override
   Future<void> setExcludedPaths(Iterable<String> browsePaths) async {
-    await _call('setExcluded', {'paths': browsePaths.join('\n')});
+    await _call('setExcluded', {'paths': joinNativePaths(browsePaths)});
   }
 
   // The ADS bridge has no separate slow tier: excluded (on-demand) paths are the
@@ -160,47 +126,8 @@ class AdsSessionClient
   @override
   Future<void> refreshSlowPaths() async {}
 
-  Future<Object?> _call(String operation, [Map<String, Object?>? args]) {
-    if (_closed) return Future.error(const OpcUaTransportException('ADS client closed.'));
-    final id = _nextId++;
-    final completer = Completer<Object?>();
-    _pending[id] = completer;
-    _worker.send({'id': id, 'operation': operation, ...?args});
-    return completer.future;
-  }
-
-  void _onResponse(Object? message) {
-    if (message is! Map) return;
-    final id = message['id'];
-    if (id is! int) return;
-    final completer = _pending.remove(id);
-    if (completer == null) return;
-    if (message['ok'] == true) {
-      completer.complete(message['value']);
-    } else {
-      completer.completeError(OpcUaTransportException('${message['error']}'));
-    }
-  }
-
   @override
-  Future<void> close() async {
-    if (_closed) return;
-    try {
-      await _call('close').timeout(const Duration(seconds: 2));
-    } on Object {
-      // isolate is killed below regardless.
-    }
-    _closed = true;
-    for (final c in _pending.values) {
-      if (!c.isCompleted) {
-        c.completeError(const OpcUaTransportException('ADS client closed.'));
-      }
-    }
-    _pending.clear();
-    await _subscription.cancel();
-    _responses.close();
-    _isolate.kill(priority: Isolate.immediate);
-  }
+  Future<void> close() => _channel.close();
 }
 
 void _adsWorkerMain(SendPort host) async {
@@ -216,14 +143,34 @@ void _adsWorkerMain(SendPort host) async {
     if (id is! int || op is! String) continue;
     try {
       b ??= _AdsBindings.open();
-      if (handle == nullptr) handle = b.create();
+      // Closing a worker that holds no client (a failed connect released
+      // it) only ends the worker: allocating one just to destroy it is waste.
+      if (op == 'close' && handle == nullptr) {
+        host.send({'id': id, 'ok': true, 'value': true});
+        inbox.close();
+        continue;
+      }
+      if (handle == nullptr) {
+        handle = b.create();
+        if (handle == nullptr) {
+          throw StateError('Could not allocate a native ADS client.');
+        }
+      }
       switch (op) {
         case 'connect':
           final netId = '${message['amsNetId']}'.toNativeUtf8();
           try {
             final ok = b.connect(handle, netId,
                     (message['amsPort'] as num).toInt()) == 1;
-            if (!ok) throw StateError(b.error(handle));
+            if (!ok) {
+              final reason = b.error(handle);
+              // Release the port and handles of a failed connect now; the
+              // next connect starts from a fresh context.
+              b.disconnect(handle);
+              b.destroy(handle);
+              handle = nullptr;
+              throw StateError(reason);
+            }
           } finally {
             malloc.free(netId);
           }

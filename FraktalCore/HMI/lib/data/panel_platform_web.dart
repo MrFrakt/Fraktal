@@ -33,7 +33,13 @@ class _WebPanelPlatform extends PanelPlatform {
       if (value) {
         await html.document.documentElement?.requestFullscreen();
       } else if (html.document.fullscreenElement != null) {
+        // exitFullscreen() returns before the browser has left fullscreen,
+        // so the state read straight after it still says fullscreen (M20).
+        // Wait for the change, bounded, then report what really happened.
+        final left = html.document.onFullscreenChange.first;
         html.document.exitFullscreen();
+        await left.timeout(const Duration(seconds: 1),
+            onTimeout: () => html.Event('timeout'));
       }
     } on Object {
       // Denied (no user gesture, or blocked by policy) — report the real state.

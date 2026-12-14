@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -31,12 +33,51 @@ android {
         versionName = flutter.versionName
     }
 
+    // A release is signed with the site's own key, never the public debug
+    // keystore (M41). The key comes from android/key.properties (not
+    // committed) or the FRAKTAL_ANDROID_* environment; without one a release
+    // build fails rather than ship debug-signed.
+    val keyProperties = Properties().apply {
+        val file = rootProject.file("key.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+    // A blank value is no value: an exported-but-empty variable must fail the
+    // guard below, not pass it with an empty password.
+    fun signing(name: String, env: String): String? =
+        (keyProperties.getProperty(name) ?: System.getenv(env))
+            ?.takeIf { it.isNotBlank() }
+    val releaseStore = signing("storeFile", "FRAKTAL_ANDROID_STORE_FILE")
+    val storePassword = signing("storePassword", "FRAKTAL_ANDROID_STORE_PASSWORD")
+    val releaseKeyAlias = signing("keyAlias", "FRAKTAL_ANDROID_KEY_ALIAS")
+    val keyPassword = signing("keyPassword", "FRAKTAL_ANDROID_KEY_PASSWORD")
+
+    signingConfigs {
+        // All four, or no release config at all (and the guard refuses).
+        if (releaseStore != null && storePassword != null &&
+            releaseKeyAlias != null && keyPassword != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                this.storePassword = storePassword
+                keyAlias = releaseKeyAlias
+                this.keyPassword = keyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.name.contains("Release") && it.project == project } &&
+        android.signingConfigs.findByName("release") == null) {
+        throw GradleException(
+            "No complete release signing key: provide android/key.properties " +
+                "or all four FRAKTAL_ANDROID_STORE_FILE, _STORE_PASSWORD, " +
+                "_KEY_ALIAS and _KEY_PASSWORD, none blank.")
     }
 }
 

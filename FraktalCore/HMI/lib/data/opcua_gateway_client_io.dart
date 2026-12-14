@@ -277,10 +277,16 @@ class IoGatewayOpcUaClient
           ? {'values': <String, Object?>{}, 'dataValues': <String, Object?>{}}
           : const {};
     await _ensureDiscovery();
+    // One discovery generation for the whole read: a rediscovery between
+    // batches must not tag indices of the old list with the new revision,
+    // which would read different PLC nodes. The gateway refuses a stale
+    // revision instead.
+    final revision = _discoveryRevision;
+    final pathIndex = _pathIndex;
     final indices = <int>[];
     // Each path once: the gateway refuses a repeated index (L-14).
     for (final path in {...browsePaths}) {
-      final index = _pathIndex[path];
+      final index = pathIndex[path];
       if (index == null) {
         throw FormatException(
             'Browse path is outside gateway discovery: $path');
@@ -296,7 +302,7 @@ class IoGatewayOpcUaClient
           ? offset + opcUaTargetReadBatchSize
           : indices.length;
       final result = await _call('readValues', {
-        'revision': _discoveryRevision,
+        'revision': revision,
         'indices': indices.sublist(offset, end),
         if (withMetadata) 'includeDataValues': true,
       });
@@ -328,32 +334,32 @@ class IoGatewayOpcUaClient
     if (slow.intersection(excluded).isNotEmpty) {
       throw const FormatException('Read tiers overlap.');
     }
-    _slowPaths = slow;
-    _excludedPaths = excluded;
-    await _publishReadTiers();
+    await _publishReadTiers(slow, excluded);
   }
 
   @override
-  Future<void> setSlowPaths(Iterable<String> browsePaths) async {
-    _slowPaths = Set.unmodifiable(browsePaths);
-    await _publishReadTiers();
-  }
+  Future<void> setSlowPaths(Iterable<String> browsePaths) =>
+      _publishReadTiers(Set.unmodifiable(browsePaths), _excludedPaths);
 
   @override
-  Future<void> setExcludedPaths(Iterable<String> browsePaths) async {
-    _excludedPaths = Set.unmodifiable(browsePaths);
-    await _publishReadTiers();
-  }
+  Future<void> setExcludedPaths(Iterable<String> browsePaths) =>
+      _publishReadTiers(_slowPaths, Set.unmodifiable(browsePaths));
 
   @override
-  Future<void> refreshSlowPaths() => _publishReadTiers(refreshSlow: true);
+  Future<void> refreshSlowPaths() =>
+      _publishReadTiers(_slowPaths, _excludedPaths, refreshSlow: true);
 
-  Future<void> _publishReadTiers({bool refreshSlow = false}) async {
+  // The cached tiers are what the gateway holds, so they change only once it
+  // has accepted them: a refused publish leaves both sides on the old tiers.
+  Future<void> _publishReadTiers(Set<String> slow, Set<String> excluded,
+      {bool refreshSlow = false}) async {
     await _ensureDiscovery();
+    final revision = _discoveryRevision;
+    final pathIndex = _pathIndex;
     List<int> indices(Set<String> paths) {
       final result = <int>[];
       for (final path in paths) {
-        final index = _pathIndex[path];
+        final index = pathIndex[path];
         if (index == null) {
           throw FormatException(
             'Tier path is outside gateway discovery: $path',
@@ -366,11 +372,13 @@ class IoGatewayOpcUaClient
     }
 
     await _call('setReadTiers', {
-      'revision': _discoveryRevision,
-      'slow': indices(_slowPaths),
-      'excluded': indices(_excludedPaths),
+      'revision': revision,
+      'slow': indices(slow),
+      'excluded': indices(excluded),
       'refreshSlow': refreshSlow,
     });
+    _slowPaths = slow;
+    _excludedPaths = excluded;
   }
 
   Future<void> _ensureDiscovery() async {
@@ -424,10 +432,16 @@ class IoGatewayOpcUaClient
     if (_disposed) return;
     _disposed = true;
     _closed = true;
-    await _subscription.cancel();
-    await _socket.close();
-    _httpClient?.close(force: true);
-    _failAll(StateError('Gateway client closed.'));
+    try {
+      await _subscription.cancel();
+    } finally {
+      try {
+        await _socket.close();
+      } finally {
+        _httpClient?.close(force: true);
+        _failAll(StateError('Gateway client closed.'));
+      }
+    }
   }
 }
 

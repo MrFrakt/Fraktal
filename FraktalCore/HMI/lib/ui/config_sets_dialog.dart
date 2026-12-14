@@ -56,20 +56,41 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    setState(() => _busy = true);
-    final sets = await _repo.listConfigSets(widget.rootPath);
+  // Every request releases _busy however it ends: a transport error used
+  // to leave the dialog locked, every button disabled (H26).
+  void _failed() {
     if (!mounted) return;
     setState(() {
-      _sets = sets;
-      _busy = false;
+      _message = context.tr('The request did not reach the PLC');
+      _messageIsError = true;
     });
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _busy = true);
+    try {
+      final sets = await _repo.listConfigSets(widget.rootPath);
+      if (!mounted) return;
+      setState(() => _sets = sets);
+    } on Object {
+      _failed();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _run(Future<bool> Function() action, String success) async {
     setState(() => _busy = true);
-    final ok = await action();
-    final reason = ok ? '' : await _repo.configSetRejection(widget.rootPath);
+    bool ok;
+    String reason;
+    try {
+      ok = await action();
+      reason = ok ? '' : await _repo.configSetRejection(widget.rootPath);
+    } on Object {
+      if (mounted) setState(() => _busy = false);
+      _failed();
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _message = ok
@@ -96,7 +117,8 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
         ],
       ),
     );
-    return answer == true;
+    // The dialog can close while the question is open (H26).
+    return answer == true && mounted;
   }
 
   String _kindName(CfgKind kind) => switch (kind) {
@@ -107,9 +129,15 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
 
   Future<void> _export(ConfigSetInfo set) async {
     setState(() => _busy = true);
-    final document = await _repo.exportConfigSet(widget.rootPath, set.name);
+    String? document;
+    try {
+      document = await _repo.exportConfigSet(widget.rootPath, set.name);
+    } on Object {
+      document = null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     if (!mounted) return;
-    setState(() => _busy = false);
     if (document == null) {
       setState(() {
         _message = context.tr('Export refused by the PLC');
@@ -129,7 +157,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
           title: const LText('Import parameter set'),
           content: SizedBox(
             width: 560,
-            child: TextField(
+            child: TouchTextField(
               controller: text,
               maxLines: 12,
               decoration: InputDecoration(
@@ -196,7 +224,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
                         LText('Parameter sets require the CONFIG_SET level')),
               Row(children: [
                 Expanded(
-                  child: TextField(
+                  child: TouchTextField(
                     controller: _name,
                     enabled: permitted && !_busy,
                     decoration: InputDecoration(

@@ -145,12 +145,17 @@ class _AuthoredTrendState extends State<AuthoredTrend> {
         ? null
         : _cursor;
 
+    // With every series hidden a frozen trend has no history: the pan
+    // buttons go inactive instead of dereferencing it (H29).
+    final canPan = frozen && last != null && first != null && end != null;
+
     void pan(double fraction) {
+      if (!canPan) return;
       final latest = last!;
       final earliest = first!;
       final delta =
           Duration(microseconds: (span.inMicroseconds * fraction).round());
-      final candidate = end!.add(delta);
+      final candidate = end.add(delta);
       final fullWindowStart = earliest.add(span);
       final lower =
           fullWindowStart.isAfter(latest) ? earliest : fullWindowStart;
@@ -204,7 +209,9 @@ class _AuthoredTrendState extends State<AuthoredTrend> {
                     ? 'std.module.trend.live'
                     : 'std.module.trend.freeze'),
                 icon: Icon(frozen ? Icons.play_arrow : Icons.pause),
-                onPressed: !canInspect
+                // Unfreezing is always possible: a frozen trend whose series
+                // were all hidden must still be able to go live again (H29).
+                onPressed: !canInspect && !frozen
                     ? null
                     : () => setState(() {
                           if (frozen) {
@@ -216,10 +223,14 @@ class _AuthoredTrendState extends State<AuthoredTrend> {
                         }),
               ),
               if (frozen) ...[
-                _pan(context, 'earlierWindow', Icons.first_page, () => pan(-1)),
-                _pan(context, 'earlier', Icons.chevron_left, () => pan(-.25)),
-                _pan(context, 'later', Icons.chevron_right, () => pan(.25)),
-                _pan(context, 'laterWindow', Icons.last_page, () => pan(1)),
+                _pan(context, 'earlierWindow', Icons.first_page,
+                    canPan ? () => pan(-1) : null),
+                _pan(context, 'earlier', Icons.chevron_left,
+                    canPan ? () => pan(-.25) : null),
+                _pan(context, 'later', Icons.chevron_right,
+                    canPan ? () => pan(.25) : null),
+                _pan(context, 'laterWindow', Icons.last_page,
+                    canPan ? () => pan(1) : null),
               ],
               for (final fraction in [.25, .5, 1.0])
                 PresetChip(
@@ -241,11 +252,13 @@ class _AuthoredTrendState extends State<AuthoredTrend> {
                 builder: (context, constraints) => GestureDetector(
                       key: ValueKey(('trend-plot', control.id)),
                       behavior: HitTestBehavior.opaque,
-                      onTapDown: !canInspect
+                      // A zero-width plot has no position to read (H29).
+                      onTapDown: !canInspect || !(constraints.maxWidth > 0)
                           ? null
                           : (details) => moveCursor(
                               details.localPosition.dx / constraints.maxWidth),
-                      onHorizontalDragUpdate: !canInspect
+                      onHorizontalDragUpdate: !canInspect ||
+                              !(constraints.maxWidth > 0)
                           ? null
                           : (details) => moveCursor(
                               details.localPosition.dx / constraints.maxWidth),
@@ -325,7 +338,7 @@ class _AuthoredTrendState extends State<AuthoredTrend> {
       });
 
   Widget _pan(BuildContext context, String label, IconData icon,
-          VoidCallback callback) =>
+          VoidCallback? callback) =>
       IconButton(
           tooltip: context.tr('std.module.trend.$label'),
           icon: Icon(icon),

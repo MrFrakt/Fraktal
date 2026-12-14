@@ -8,6 +8,8 @@ Not covered here: the Pusher's manual Push and Retract, and the hold flag `"Stat
 
 The screenshots were taken with starter 0.2.1 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
+**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
+
 ## Run the connection wizard
 
 <a id="tia-hmi-001"></a>
@@ -18,8 +20,6 @@ The screenshots were taken with starter 0.2.1 on the qualified capture machine a
 
 **Expect:** Step 1 of 5 lists the HMI languages; English is ticked and is the initial language.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-002"></a>
 
 ### 2. Choose a theme
@@ -27,8 +27,6 @@ The screenshots were taken with starter 0.2.1 on the qualified capture machine a
 **Do:** On Appearance keep Process Grey.
 
 **Expect:** Step 2 of 5: Process Grey, an ISA-101 high-performance grey theme, is selected.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hmi-003"></a>
 
@@ -38,8 +36,6 @@ The screenshots were taken with starter 0.2.1 on the qualified capture machine a
 
 **Expect:** Control size and Continue are at the end of the page.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-004"></a>
 
 ### 4. Keep the PLC policy
@@ -47,8 +43,6 @@ The screenshots were taken with starter 0.2.1 on the qualified capture machine a
 **Do:** On Access and permissions keep the defaults and click Continue.
 
 **Expect:** Step 3 of 5: the panel adds no requirement of its own to the PLC policy for machine actions.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hmi-005"></a>
 
@@ -66,8 +60,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** The endpoint names the CPU by address and pins its certificate. The web login fields stay empty here because this panel received the login through FRAKTAL_TIA_WEB_USER and FRAKTAL_TIA_WEB_PASSWORD; otherwise enter the CPU web user and password.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-006"></a>
 
 ### 6. The HMI finds the root Unit
@@ -75,8 +67,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 **Do:** Wait for Select Unit modules.
 
 **Expect:** Step 5 of 5 lists the one root Unit the CPU publishes, Cell.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hmi-007"></a>
 
@@ -86,9 +76,7 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** Cell is ticked and Save assignment is enabled.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
-## Home the Cell
+## Home, run AUTO, inject a fault and recover
 
 <a id="tia-hmi-008"></a>
 
@@ -98,8 +86,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** The Cell tile shows model DEFAULT, MANUAL and Good 0. The strips say the program is a commissioning build and its simulation driver holds the physical outputs off.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-009"></a>
 
 ### 9. Open the Cell
@@ -107,8 +93,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 **Do:** Click Cell in the tree.
 
 **Expect:** The tree shows Cell, its Pusher and the Pusher's Cylinder. The Cell is READY in MANUAL.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hmi-010"></a>
 
@@ -118,8 +102,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** The menu offers AUTO, MANUAL and HOME.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-011"></a>
 
 ### 11. Select HOME
@@ -127,8 +109,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 **Do:** Click HOME.
 
 **Expect:** The rail shows HOME and the green Start button.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hmi-012"></a>
 
@@ -138,10 +118,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** HOME has run: N10, Retract the pusher, commanded Pusher.RETRACT, and the chain reached N999, Home position reached. The Cell is READY again.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
-## Run AUTO and stop
-
 <a id="tia-hmi-013"></a>
 
 ### 13. Select AUTO
@@ -150,8 +126,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** The rail shows AUTO. Each mode builds its own step chart, so the HOME chart is gone.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-014"></a>
 
 ### 14. Start AUTO
@@ -159,10 +133,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 **Do:** Click Start and open the Sequence tab.
 
 **Expect:** The Cell is BUSY. The chart names AUTO's steps; N10 waits for Pusher retracted, and the active step, N20 Push and retract (Pusher.PUSH), is highlighted with its PLC-measured time.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
-## Inject a fault and recover
 
 <a id="tia-hmi-015"></a>
 
@@ -180,8 +150,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** The cylinder's timeout stops the Cell: the banner reads Cylinder not retracted and names Cell.Pusher.Cylinder, all three modules are in ERROR and the awaited step N20 is marked.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-016"></a>
 
 ### 16. Go to the source
@@ -190,8 +158,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** The HMI opens the module that raised the fault, Cell.Pusher.Cylinder, in ERROR.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-017"></a>
 
 ### 17. Read the overview
@@ -199,8 +165,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 **Do:** Click the plant overview button in the toolbar.
 
 **Expect:** The Cell tile is red and repeats the first-out text, Cylinder not retracted, under AUTO and the good-part count.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hmi-018"></a>
 
@@ -218,8 +182,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** The tooltip says the button clears latched faults on every Unit shown on this HMI, and that a condition still present is reported again at once.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-019"></a>
 
 ### 19. Reset
@@ -227,8 +189,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 **Do:** Click the reset button.
 
 **Expect:** Reset accepted by 1 Unit(s). The tile and the tree are no longer red.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hmi-020"></a>
 
@@ -238,8 +198,6 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Expect:** The Cell is BUSY in AUTO again and the chart runs N20, Push and retract.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hmi-021"></a>
 
 ### 21. Stop gracefully
@@ -247,5 +205,3 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 **Do:** Click Stop.
 
 **Expect:** The current cycle finishes and the Cell is READY in AUTO; the green Start button is back.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).

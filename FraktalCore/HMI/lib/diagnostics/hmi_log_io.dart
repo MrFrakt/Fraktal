@@ -22,10 +22,15 @@ void append(String line) {
     file.parent.createSync(recursive: true);
     _ready = true;
   }
-  if (file.existsSync() && file.lengthSync() > _maxBytes) {
-    final previous = File('$logPath.1');
-    if (previous.existsSync()) previous.deleteSync();
-    file.renameSync(previous.path);
+  try {
+    if (file.existsSync() && file.lengthSync() > _maxBytes) {
+      final previous = File('$logPath.1');
+      if (previous.existsSync()) previous.deleteSync();
+      file.renameSync(previous.path);
+    }
+  } on Object {
+    // A locked previous generation must not silence every later diagnostic.
+    // Leave the generations alone and still try to append below.
   }
   // Synchronous and flushed: the point is that the line is on disk before the
   // next statement runs, so a hang after it cannot lose it.

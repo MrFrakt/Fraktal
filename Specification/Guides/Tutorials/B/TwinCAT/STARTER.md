@@ -2,59 +2,55 @@
 
 This is the first native starter walkthrough: open the unmodified project, inspect its composition, build it and bring it online on an isolated simulator. It does not commission physical I/O. [Copying and renaming the project](RENAME.md) and the first developer modification are separate chapters.
 
-Complete the [prerequisites and first-project checks](../../../FIRST_PROJECT_GUIDE.md) first. Install the exact Core and Modules libraries named in the starter manifest, in that order. Prepare the copied project at `C:\Fraktal\Projects\Starter`, use the qualified Visual Studio 2026/TwinCAT XAE 3.1.4026.24 x64 profile, and identify an isolated usermode runtime with no physical I/O links. Source lint alone does not qualify native 4024 execution.
+Complete the [prerequisites and first-project checks](../../../FIRST_PROJECT_GUIDE.md) first. Install the exact Core and Modules libraries named in the starter manifest, in that order. Prepare the copied project at `C:\Fraktal\Projects\Starter`, use the qualified TwinCAT XAE Shell 64-bit with TwinCAT XAE 3.1.4026.24 x64 profile (the same steps apply in Visual Studio 2026 with the TwinCAT integration), and identify an isolated usermode runtime with no physical I/O links. Source lint alone does not qualify native 4024 execution.
 
 Every action below has a stable capture ID. This draft has not completed screenshot review or second-person clean-machine acceptance. Development pilot images must not be treated as approved release figures. At the final idle checkpoint continue with [the shared HMI walkthrough](../Shared/STARTER_HMI.md).
 
 Code is the native [starter project](../../../../../FraktalCore/PLC/TwinCAT/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.
 
+**Problem?** [TwinCAT troubleshooting by layer](../../../FIRST_PROJECT_GUIDE.md#9-troubleshoot-by-layer).
+
+## Open the starter solution
+
 <a id="tc3-starter-001"></a>
 
 ### 1. Launch the engineering IDE
 
-**Do:** Launch the installed Visual Studio 2026 instance with TwinCAT XAE 4026.24.
+**Do:** Launch TwinCAT XAE Shell 64-bit (TwinCAT XAE 4026.24).
 
-**Expect:** The IDE start screen appears.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
+**Expect:** The XAE Shell opens with no solution loaded.
 
 <a id="tc3-starter-002"></a>
 
-### 2. Locate the open-project action
+### 2. Find the open-solution command
 
-**Do:** Locate Open a project or solution on the IDE start screen.
+**Do:** Click File and point at Open.
 
-**Expect:** The action is visible; no recent project is selected.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
+**Expect:** The Open submenu lists Project/Solution.
 
 <a id="tc3-starter-003"></a>
 
 ### 3. Open the solution picker
 
-**Do:** Click Open a project or solution.
+**Do:** Click Project/Solution.
 
 **Expect:** The Open Project/Solution dialog appears.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-004"></a>
 
 ### 4. Enter the starter solution path
 
-**Do:** Enter the complete path of the copied Starter.slnx in File name.
+**Do:** Enter the complete path of the copied Starter.sln in File name.
 
 **Enter:**
 
 **File name**
 
 ```text
-C:\Fraktal\Projects\Starter\Starter.slnx
+C:\Fraktal\Projects\Starter\Starter.sln
 ```
 
 **Expect:** The filename field contains the copied starter solution.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-005"></a>
 
@@ -64,8 +60,6 @@ C:\Fraktal\Projects\Starter\Starter.slnx
 
 **Expect:** Solution Starter opens with one TwinCAT project.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-006a"></a>
 
 ### 6. Open the configuration list
@@ -73,8 +67,6 @@ C:\Fraktal\Projects\Starter\Starter.slnx
 **Do:** Click the Solution Configurations box on the toolbar.
 
 **Expect:** The list offers Debug and Release.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-006"></a>
 
@@ -92,8 +84,6 @@ Debug
 
 **Expect:** The toolbar configuration reads Debug.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-007a"></a>
 
 ### 8. Open the platform list
@@ -101,8 +91,6 @@ Debug
 **Do:** Click the Solution Platforms box beside it.
 
 **Expect:** The list offers the TwinCAT platforms, including TwinCAT OS (x64).
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-007"></a>
 
@@ -120,7 +108,7 @@ TwinCAT OS (x64)
 
 **Expect:** The Solution Platforms box shows TwinCAT. The toolbar is too narrow for the full name, TwinCAT OS (x64).
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
+## Check the libraries
 
 <a id="tc3-starter-008"></a>
 
@@ -130,8 +118,6 @@ TwinCAT OS (x64)
 
 **Expect:** The Fraktal_Starter PLC container appears.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-009"></a>
 
 ### 11. Expand the PLC container
@@ -139,8 +125,6 @@ TwinCAT OS (x64)
 **Do:** Expand Fraktal_Starter beneath PLC.
 
 **Expect:** Fraktal_Starter Project and its instance appear.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-010"></a>
 
@@ -150,8 +134,6 @@ TwinCAT OS (x64)
 
 **Expect:** References, 00_System, 01_Cell and PlcTask are visible.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-011"></a>
 
 ### 13. Locate References
@@ -159,8 +141,6 @@ TwinCAT OS (x64)
 **Do:** Select References beneath Fraktal_Starter Project.
 
 **Expect:** The reference node is selected.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-012"></a>
 
@@ -170,17 +150,13 @@ TwinCAT OS (x64)
 
 **Expect:** Library Manager shows installed library resolutions.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-013"></a>
 
 ### 15. Verify the Core resolution
 
 **Do:** Select Fraktal_Core in Library Manager.
 
-**Expect:** The effective Core version is 0.26.11.0.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
+**Expect:** The effective Core version is 0.28.0.0.
 
 <a id="tc3-starter-014"></a>
 
@@ -188,9 +164,9 @@ TwinCAT OS (x64)
 
 **Do:** Select Fraktal_Modules in Library Manager.
 
-**Expect:** The effective Modules version is 0.18.1.0.
+**Expect:** The effective Modules version is 0.18.5.0.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
+## Read the system code
 
 <a id="tc3-starter-015"></a>
 
@@ -200,8 +176,6 @@ TwinCAT OS (x64)
 
 **Expect:** The system folder is selected.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-016"></a>
 
 ### 18. Expand the system folder
@@ -209,8 +183,6 @@ TwinCAT OS (x64)
 **Do:** Expand 00_System in Solution Explorer.
 
 **Expect:** MAIN, GVL_StarterIO and FB_StarterIoDriver are visible.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-017"></a>
 
@@ -220,8 +192,6 @@ TwinCAT OS (x64)
 
 **Expect:** The declaration and cyclic implementation appear in the native ST editor.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-018"></a>
 
 ### 20. Inspect the deployed root
@@ -229,8 +199,6 @@ TwinCAT OS (x64)
 **Do:** Inspect Cell and its adjacent OPC.UA.DA marker in MAIN.
 
 **Expect:** One deployed Cell instance of FB_CellUnit has the publication marker.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-019"></a>
 
@@ -240,8 +208,6 @@ TwinCAT OS (x64)
 
 **Expect:** The build constant is TRUE; this checkpoint uses the simulated plant.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-020"></a>
 
 ### 22. Inspect one-time setup
@@ -249,8 +215,6 @@ TwinCAT OS (x64)
 **Do:** Inspect the initialization block in MAIN.
 
 **Expect:** Recipe records, Cell.Setup, Sim.Setup, DEFAULT and the engineering gate are wired once.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-021"></a>
 
@@ -260,8 +224,6 @@ TwinCAT OS (x64)
 
 **Expect:** Only unlinked raw mapped input/output BOOLs are declared.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-022"></a>
 
 ### 24. Inspect the hardware driver
@@ -269,8 +231,6 @@ TwinCAT OS (x64)
 **Do:** Open FB_StarterIoDriver beneath 00_System.
 
 **Expect:** The driver owns raw I/O access; simulation keeps physical output writes disabled.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-022a"></a>
 
@@ -280,8 +240,6 @@ TwinCAT OS (x64)
 
 **Expect:** M_ReadInputs and M_WriteOutputs appear beneath it.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-022b"></a>
 
 ### 26. Open the output method
@@ -289,8 +247,6 @@ TwinCAT OS (x64)
 **Do:** Double-click M_WriteOutputs.
 
 **Expect:** The method that writes the raw outputs opens in the editor.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-023a"></a>
 
@@ -300,8 +256,6 @@ TwinCAT OS (x64)
 
 **Expect:** Pusher, Sequences, Types and FB_CellUnit appear.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-023"></a>
 
 ### 28. Inspect the project Unit
@@ -309,8 +263,6 @@ TwinCAT OS (x64)
 **Do:** Open FB_CellUnit beneath 01_Cell.
 
 **Expect:** The Unit extends FB_UnitBase and publishes Pusher. Its HOME and AUTO chain instances follow in the VAR block below.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-023b"></a>
 
@@ -320,8 +272,6 @@ TwinCAT OS (x64)
 
 **Expect:** Setup, OnCyclic, _M_Dispatch and the other methods appear.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-023c"></a>
 
 ### 30. Open the Unit logic
@@ -330,7 +280,7 @@ TwinCAT OS (x64)
 
 **Expect:** The Unit dispatch opens. It runs the HOME or AUTO chain for the active mode.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
+## Read the Pusher and the mode chains
 
 <a id="tc3-starter-024a"></a>
 
@@ -340,8 +290,6 @@ TwinCAT OS (x64)
 
 **Expect:** FB_PusherEM appears.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-024"></a>
 
 ### 32. Inspect the project EM
@@ -349,8 +297,6 @@ TwinCAT OS (x64)
 **Do:** Open FB_PusherEM beneath 01_Cell/Pusher.
 
 **Expect:** The EM extends FB_EquipmentModuleBase and contains one library cylinder.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-024b"></a>
 
@@ -360,8 +306,6 @@ TwinCAT OS (x64)
 
 **Expect:** Setup, the recipe methods, OnCyclic and _M_Dispatch appear.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-024c"></a>
 
 ### 34. Open the EM logic
@@ -369,8 +313,6 @@ TwinCAT OS (x64)
 **Do:** Double-click _M_Dispatch beneath FB_PusherEM.
 
 **Expect:** The PUSH and RETRACT command logic opens.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-025a"></a>
 
@@ -380,8 +322,6 @@ TwinCAT OS (x64)
 
 **Expect:** The Mode folder appears.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-025b"></a>
 
 ### 36. Expand the mode chains
@@ -389,8 +329,6 @@ TwinCAT OS (x64)
 **Do:** Click the arrow beside Mode.
 
 **Expect:** FB_CellAuto and FB_CellHome appear.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-025"></a>
 
@@ -400,8 +338,6 @@ TwinCAT OS (x64)
 
 **Expect:** The HOME chain issues RETRACT through inherited sequence services.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-025c"></a>
 
 ### 38. Show the HOME chain methods
@@ -409,8 +345,6 @@ TwinCAT OS (x64)
 **Do:** Click the arrow beside FB_CellHome.
 
 **Expect:** Setup and M_Run appear.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-025d"></a>
 
@@ -420,8 +354,6 @@ TwinCAT OS (x64)
 
 **Expect:** The HOME chain steps open as one CASE _step OF block.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-026"></a>
 
 ### 40. Inspect the AUTO chain
@@ -429,8 +361,6 @@ TwinCAT OS (x64)
 **Do:** Open FB_CellAuto beneath 01_Cell/Sequences/Mode.
 
 **Expect:** The AUTO chain issues PUSH and honors Stop at end of cycle.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
 
 <a id="tc3-starter-026a"></a>
 
@@ -440,8 +370,6 @@ TwinCAT OS (x64)
 
 **Expect:** Setup and M_Run appear.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-026b"></a>
 
 ### 42. Open the AUTO steps
@@ -450,121 +378,143 @@ TwinCAT OS (x64)
 
 **Expect:** The AUTO chain steps open as one CASE _step OF block.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
+## Show the step comments in the SFC chart
+
+<a id="tc3-starter-026c"></a>
+
+### 43. Open the AUTO chart
+
+**Do:** Double-click FB_SFC_CellAuto beneath Mode.
+
+**Expect:** The same AUTO chain opens as a chart: steps N000, N100 and N999. In a fresh XAE the steps show no comments yet.
+
+<a id="tc3-starter-026d"></a>
+
+### 44. Find the editor options
+
+**Do:** Click Tools on the menu bar and point at Options.
+
+**Expect:** The Tools menu is open with Options highlighted.
+
+<a id="tc3-starter-026e"></a>
+
+### 45. Open the SFC editor settings
+
+**Do:** Click Options, then select TwinCAT > PLC Environment > SFC editor.
+
+**Expect:** The SFC editor settings open on the Layout tab.
+
+<a id="tc3-starter-026f"></a>
+
+### 46. Show step comments
+
+**Do:** Open the View tab and tick Value for Step > Common > Comment. If the first click only selects the row, click the box again.
+
+**Expect:** Comment is ticked under Value; the other properties are unchanged.
+
+<a id="tc3-starter-026g"></a>
+
+### 47. Read the step comments
+
+**Do:** Click OK.
+
+**Expect:** The chart now shows each step comment beside its step: Initialize, Push and Cycle Complete. The setting belongs to this XAE installation and stays on for every project.
+
+## Check the task and the boot setting
 
 <a id="tc3-starter-027"></a>
 
-### 43. Verify task timing
+### 48. Verify task timing
 
 **Do:** Double-click PlcTask (PlcTask) in the IEC project.
 
 **Expect:** Solution Explorer jumps to PlcTask beneath SYSTEM > Tasks. That node holds the task settings.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-027a"></a>
 
-### 44. Open the task settings
+### 49. Open the task settings
 
 **Do:** Double-click PlcTask beneath SYSTEM > Tasks.
 
 **Expect:** The Task tab opens. Cycle ticks reads 10, shown as 10.000 ms.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-028"></a>
 
-### 45. Verify boot autostart
+### 50. Verify boot autostart
 
 **Do:** Double-click the Fraktal_Starter PLC container, the node directly beneath PLC.
 
 **Expect:** The Project tab opens. Autostart Boot Project is not ticked before any activation.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
+## Check and build
 
 <a id="tc3-starter-029"></a>
 
-### 46. Open the PLC project menu
+### 51. Open the PLC project menu
 
 **Do:** Right-click Fraktal_Starter Project in Solution Explorer.
 
 **Expect:** The project context menu includes Check all objects.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-030a"></a>
 
-### 47. Point at Check all objects
+### 52. Point at Check all objects
 
 **Do:** Move the pointer to Check all objects in the context menu.
 
 **Expect:** The entry is highlighted.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-030"></a>
 
-### 48. Check all PLC objects
+### 53. Check all PLC objects
 
 **Do:** Click Check all objects.
 
 **Expect:** The native object check runs. The status bar returns to Ready and Error List stays at 0 Errors.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-031"></a>
 
-### 49. Inspect compiler diagnostics
+### 54. Inspect compiler diagnostics
 
 **Do:** Open Error List after the object check.
 
 **Expect:** The compiler reports zero errors and zero warnings; investigate any other result.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-032a"></a>
 
-### 50. Open the Build menu
+### 55. Open the Build menu
 
 **Do:** Click Build on the menu bar and point at Build Solution.
 
 **Expect:** Build Solution is highlighted.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-032"></a>
 
-### 51. Build the whole solution
+### 56. Build the whole solution
 
 **Do:** Click Build Solution.
 
 **Expect:** The complete TwinCAT application build completes.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-033"></a>
 
-### 52. Open compiler output
+### 57. Open compiler output
 
 **Do:** Open Output.
 
 **Expect:** The Output pane is visible.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-034a"></a>
 
-### 53. Open the output source list
+### 58. Open the output source list
 
 **Do:** Click the Show output from box in the Output pane.
 
 **Expect:** The list includes Build.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-034"></a>
 
-### 54. Inspect the full build output
+### 59. Inspect the full build output
 
 **Do:** Select Build in the Output pane selector.
 
@@ -578,124 +528,100 @@ Build
 
 **Expect:** The Build pane ends with 2 succeeded or up-to-date, 0 failed. This full build is distinct from Check all objects.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
+## Run it on the simulated target
 
 <a id="tc3-starter-035"></a>
 
-### 55. Open target selection
+### 60. Open target selection
 
 **Do:** Open Choose Target System.
 
 **Expect:** Available runtime targets are listed.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-036"></a>
 
-### 56. Select the isolated simulator
+### 61. Select the isolated simulator
 
 **Do:** Check the target box on the toolbar.
 
 **Expect:** It reads <Local>: the isolated simulation runtime on this PC.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-037"></a>
 
-### 57. Verify target identity
+### 62. Verify target identity
 
 **Do:** Compare the selected runtime AMS Net ID and ADS port with the approved capture-environment record.
 
 **Expect:** The identities match exactly; a mismatch stops the procedure.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-038"></a>
 
-### 58. Activate the identified configuration
+### 63. Activate the identified configuration
 
 **Do:** Click Activate Configuration on the toolbar.
 
 **Expect:** The dialog names project Starter and target <Local>. Autostart PLC Boot Project(s) is not ticked. Click OK.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-039"></a>
 
-### 59. Complete the isolated restart
+### 64. Complete the isolated restart
 
 **Do:** Click OK in Restart TwinCAT System in Run Mode.
 
 **Expect:** TwinCAT restarts the identified runtime in Run mode.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-039a"></a>
 
-### 60. Wait for Run mode
+### 65. Wait for Run mode
 
 **Do:** Wait until the restart finishes.
 
 **Expect:** The IDE is usable again and the runtime is in Run mode. The PLC application is not running yet.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-040"></a>
 
-### 61. Recheck boot autostart
+### 66. Recheck boot autostart
 
 **Do:** Reopen the PLC container boot-project setting after activation.
 
 **Expect:** Autostart Boot Project is still not ticked.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-041"></a>
 
-### 62. Log in to the PLC application
+### 67. Log in to the PLC application
 
 **Do:** Click Login on the PLC toolbar.
 
 **Expect:** TwinCAT PLC Control says application Port_851 does not exist on the device and offers to create and download it. Click Yes.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-042"></a>
 
-### 63. Download the application
+### 68. Download the application
 
 **Do:** Wait for the download to finish.
 
 **Expect:** The editor tabs read [Online]. Start and Logout are available; the PLC is still stopped.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-043"></a>
 
-### 64. Start the simulated PLC
+### 69. Start the simulated PLC
 
 **Do:** Click Start on the PLC toolbar.
 
 **Expect:** Stop becomes available: the application is running.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-044"></a>
 
-### 65. Verify the idle station
+### 70. Verify the idle station
 
 **Do:** Click the MAIN [Online] tab.
 
 **Expect:** Live values appear. USE_SIMULATION and every setup flag read TRUE.
 
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).
-
 <a id="tc3-starter-044a"></a>
 
-### 66. Expand the Cell Unit
+### 71. Expand the Cell Unit
 
 **Do:** Click the plus sign beside Cell.
 
 **Expect:** Execute, Abort, Busy and Done read FALSE: no command is active.
-
-**Problem?** [Deployment and troubleshooting](../../../FIRST_PROJECT_GUIDE.md).

@@ -53,6 +53,18 @@ void main() {
     expect(options.nativeProfile, 2);
   });
 
+  test('secure anonymous refuses a user name instead of ignoring it', () {
+    const options = OpcUaSecurityOptions(
+      profile: OpcUaSecurityProfile.secureAnonymous,
+      applicationUri: 'urn:fraktal:gateway:test',
+      clientCertificatePath: 'own/cert.der',
+      clientPrivateKeyPath: 'own/key.pem',
+      trustListPath: 'trusted/certs',
+    );
+
+    expect(() => options.validate(username: 'gateway'), throwsArgumentError);
+  });
+
   test('insecure anonymous profiles are explicit native profile zero', () {
     const commissioning = OpcUaSecurityOptions.commissioningAnonymous();
     const isolated = OpcUaSecurityOptions.isolatedAnonymous();

@@ -158,6 +158,11 @@ Future<void> main(List<String> arguments) async {
     final runScript = await File('${project.path}/deploy/linux/run_gateway.sh')
         .copy('${output.path}/run_gateway.sh');
     await Process.run('chmod', ['0755', runScript.path]);
+    // The templated unit's entry point: it drops unset optional flags.
+    final instanceScript =
+        await File('${project.path}/deploy/linux/run_gateway_instance.sh')
+            .copy('${output.path}/run_gateway_instance.sh');
+    await Process.run('chmod', ['0755', instanceScript.path]);
     await File('${project.path}/deploy/linux/fraktal-gateway.service')
         .copy('${output.path}/fraktal-gateway.service');
     await File('${project.path}/deploy/linux/fraktal-gateway.env.example')

@@ -5,6 +5,7 @@ import '../domain/module_node.dart';
 import '../domain/types.dart';
 import '../localization/reason_catalog.g.dart';
 import 'opcua_browse_paths.dart';
+import 'opcua_freshness.dart' show opcUaMaxDurationMicroseconds;
 
 class OpcUaProjection {
   final List<ModuleNode> forest;
@@ -117,7 +118,8 @@ class OpcUaSnapshotMapper {
         required
             .add(_enumAt(AccessLevel.values, _integer(raw), AccessLevel.admin));
       }
-      final commandCount = _integer(values['$base/CatalogCount']);
+      final commandCount = _integer(values['$base/CatalogCount'])
+          .clamp(0, values.length);
       final commands = <CommandInfo>[];
       for (var i = 1; i <= commandCount; i++) {
         final prefix = _indexedPrefix(values, '$base/Catalog', i,
@@ -196,7 +198,8 @@ class OpcUaSnapshotMapper {
       }
 
       final availableModels = <String>[];
-      final availableModelCount = _integer(values['$base/AvailableModelCount']);
+      final availableModelCount = _integer(values['$base/AvailableModelCount'])
+          .clamp(0, values.length);
       for (var i = 1; i <= availableModelCount; i++) {
         final prefix = _indexedPrefix(values, '$base/AvailableModels', i,
             parentPaths: parentPaths);
@@ -243,7 +246,8 @@ class OpcUaSnapshotMapper {
         final cycleNo = _integer(values['$profileBase/CycleNo']);
         if (cycleNo > 0) {
           final steps = <StepTiming>[];
-          final nSteps = _integer(values['$profileBase/NSteps']);
+          final nSteps = _integer(values['$profileBase/NSteps'])
+              .clamp(0, values.length);
           for (var i = 1; i <= nSteps; i++) {
             final prefix = _indexedPrefix(values, '$profileBase/Steps', i,
                 parentPaths: parentPaths);
@@ -303,7 +307,8 @@ class OpcUaSnapshotMapper {
       }
       // §3.12 derived state flags, bounded by the published count.
       final stateFlags = <StateFlag>[];
-      final stateFlagCount = _integer(values['$base/StateFlagCount']);
+      final stateFlagCount = _integer(values['$base/StateFlagCount'])
+          .clamp(0, values.length);
       for (var i = 1; i <= stateFlagCount; i++) {
         final prefix = _indexedPrefix(values, '$base/StateFlags', i,
             parentPaths: parentPaths);
@@ -337,7 +342,8 @@ class OpcUaSnapshotMapper {
       // indexed by the row they belong to so the join below is a lookup.
       final errorNotes = <int, _SequenceNote>{};
       final messageNotes = <int, _SequenceNote>{};
-      final noteCount = _integer(values['$base/SequenceAnnotationCount']);
+      final noteCount = _integer(values['$base/SequenceAnnotationCount'])
+          .clamp(0, values.length);
       for (var i = 1; i <= noteCount; i++) {
         final prefix = _indexedPrefix(values, '$base/SequenceAnnotations', i,
             parentPaths: parentPaths);
@@ -356,7 +362,8 @@ class OpcUaSnapshotMapper {
       }
       // §3.13 sequence flow chart rows, bounded by the published count.
       final sequenceSteps = <SequenceStep>[];
-      final sequenceCount = _integer(values['$base/SequenceStepCount']);
+      final sequenceCount = _integer(values['$base/SequenceStepCount'])
+          .clamp(0, values.length);
       for (var i = 1; i <= sequenceCount; i++) {
         final prefix = _indexedPrefix(values, '$base/SequenceSteps', i,
             parentPaths: parentPaths);
@@ -520,25 +527,28 @@ class OpcUaSnapshotMapper {
               HostEventKind.none,
             );
             if (sequence == 0 || kind == HostEventKind.none) continue;
-            hostEvents.add(HostEvent(
-              sequence: sequence,
-              kind: kind,
-              stationPath: _string(values['$prefix/StationPath']),
-              partUid: _string(values['$prefix/PartUid']),
-              subject: _string(values['$prefix/Subject']),
-              value: _string(values['$prefix/Value']),
-              stamp: _nonPlaceholderDateTime(values['$prefix/Stamp']),
-              timeSynchronized: _boolean(values['$prefix/TimeSynchronized']),
-              verdict: _enumAt(
-                Verdict.values,
-                _integer(values['$prefix/Verdict']),
-                Verdict.none,
+            hostEvents.add(
+              HostEvent(
+                sequence: sequence,
+                kind: kind,
+                stationPath: _string(values['$prefix/StationPath']),
+                partUid: _string(values['$prefix/PartUid']),
+                subject: _string(values['$prefix/Subject']),
+                value: _string(values['$prefix/Value']),
+                stamp: _nonPlaceholderDateTime(values['$prefix/Stamp']),
+                timeSynchronized: _boolean(values['$prefix/TimeSynchronized']),
+                verdict: _enumAt(
+                  Verdict.values,
+                  _integer(values['$prefix/Verdict']),
+                  Verdict.none,
+                ),
+                reasonCode: _integer(values['$prefix/ReasonCode']),
               ),
-              reasonCode: _integer(values['$prefix/ReasonCode']),
-            ));
+            );
           }
         }
-        final metaCount = _integer(values['$base/AlarmLog/MetaCount']);
+        final metaCount = _integer(values['$base/AlarmLog/MetaCount'])
+            .clamp(0, values.length);
         for (var i = 1; i <= metaCount; i++) {
           final prefix = _indexedPrefix(values, '$base/AlarmLog/Meta', i,
               parentPaths: parentPaths);
@@ -546,36 +556,38 @@ class OpcUaSnapshotMapper {
           final reasonCode = _integer(values['$prefix/ReasonCode']);
           if (reasonCode == 0) continue;
           alarmMeta.removeWhere((meta) => meta.reasonCode == reasonCode);
-          alarmMeta.add(AlarmMeta(
-            reasonCode,
-            _string(values['$prefix/OperatorAction']),
-            _string(values['$prefix/Consequence']),
-            priority: _enumAt(
-              Severity.values,
-              _integer(
-                values['$prefix/Priority'],
-                fallback: generatedReasonPriorityByCode[reasonCode] ?? 0,
-              ),
-              _enumAt(
+          alarmMeta.add(
+            AlarmMeta(
+              reasonCode,
+              _string(values['$prefix/OperatorAction']),
+              _string(values['$prefix/Consequence']),
+              priority: _enumAt(
                 Severity.values,
-                generatedReasonPriorityByCode[reasonCode] ?? 0,
-                Severity.low,
+                _integer(
+                  values['$prefix/Priority'],
+                  fallback: generatedReasonPriorityByCode[reasonCode] ?? 0,
+                ),
+                _enumAt(
+                  Severity.values,
+                  generatedReasonPriorityByCode[reasonCode] ?? 0,
+                  Severity.low,
+                ),
               ),
-            ),
-            category: _enumAt(
-              AlarmCategory.values,
-              _integer(
-                values['$prefix/Category'],
-                fallback: generatedReasonCategoryByCode[reasonCode] ?? 0,
-              ),
-              _enumAt(
+              category: _enumAt(
                 AlarmCategory.values,
-                generatedReasonCategoryByCode[reasonCode] ?? 0,
-                AlarmCategory.process,
+                _integer(
+                  values['$prefix/Category'],
+                  fallback: generatedReasonCategoryByCode[reasonCode] ?? 0,
+                ),
+                _enumAt(
+                  AlarmCategory.values,
+                  generatedReasonCategoryByCode[reasonCode] ?? 0,
+                  AlarmCategory.process,
+                ),
               ),
+              shelvable: _boolean(values['$prefix/Shelvable']),
             ),
-            shelvable: _boolean(values['$prefix/Shelvable']),
-          ));
+          );
         }
       }
 
@@ -747,7 +759,8 @@ class OpcUaSnapshotMapper {
       ShiftFacet? shift;
       final currentShift = _integer(values['$base/CurrentShift']);
       if (isUnit && values.containsKey('$base/CurrentShift')) {
-        final count = _integer(values['$base/ShiftHistoryCount']);
+        final count = _integer(values['$base/ShiftHistoryCount'])
+            .clamp(0, values.length);
         final history = <ShiftRecord>[];
         for (var i = 1; i <= count; i++) {
           final prefix = _indexedPrefix(values, '$base/ShiftHistory', i,
@@ -772,9 +785,9 @@ class OpcUaSnapshotMapper {
             availValid: _boolean(values['$prefix/AvailValid']),
             perfValid: _boolean(values['$prefix/PerfValid']),
             qualValid: _boolean(values['$prefix/QualValid']),
-            runTime: Duration(milliseconds: _integer(values['$prefix/RunMs'])),
-            downTime: Duration(milliseconds: _integer(values['$prefix/DownMs'])),
-            idleTime: Duration(milliseconds: _integer(values['$prefix/IdleMs'])),
+            runTime: _duration(values['$prefix/RunMs']),
+            downTime: _duration(values['$prefix/DownMs']),
+            idleTime: _duration(values['$prefix/IdleMs']),
           ));
         }
         shift = ShiftFacet(
@@ -796,7 +809,8 @@ class OpcUaSnapshotMapper {
       // more open than the PLC holds it.
       final dataClasses = <DataClassPolicy>[];
       if (isUnit) {
-        final classCount = _integer(values['$base/Access/ClassCount']);
+        final classCount = _integer(values['$base/Access/ClassCount'])
+            .clamp(0, values.length);
         for (var i = 1; i <= classCount; i++) {
           final prefix = _indexedPrefix(values, '$base/Access/Classes', i,
               parentPaths: parentPaths);
@@ -976,8 +990,8 @@ class OpcUaSnapshotMapper {
                     (measured is String ||
                         measured is num ||
                         measured is bool) &&
-                    field.accepts('$measured'))
-              field.withValue('$measured')
+                    field.accepts(_configValueText(measured)))
+              field.withValue(_configValueText(measured))
             else
               field,
         ],
@@ -1032,14 +1046,16 @@ class OpcUaSnapshotMapper {
       }
     }
     if (topology == null) return const [];
-    final count = _integer(values['$topology/NodeCount']);
+    final count = _integer(values['$topology/NodeCount'])
+        .clamp(0, values.length);
     final nodes = <int, _BusCandidate>{};
     for (var index = 1; index <= count; index++) {
       final prefix = _indexedPrefix(values, '$topology/Nodes', index,
           parentPaths: parentPaths);
       if (prefix == null) continue;
       final channels = <IoChannel>[];
-      final channelCount = _integer(values['$prefix/ChannelCount']);
+      final channelCount = _integer(values['$prefix/ChannelCount'])
+          .clamp(0, values.length);
       for (var channelIndex = 1; channelIndex <= channelCount; channelIndex++) {
         final channelPrefix = _indexedPrefix(
             values, '$prefix/Channels', channelIndex,
@@ -1188,7 +1204,7 @@ DateTime? _dateTime(Object? value) {
   if (value is String && value.contains(RegExp(r'[^0-9-]'))) {
     return DateTime.tryParse(value)?.toUtc();
   }
-  final raw = value is num
+  final raw = value is num && value.isFinite
       ? value.toInt()
       : value is String
           ? int.tryParse(value)
@@ -1237,7 +1253,7 @@ PublishedTagValue _publishedTag(Object? source, Object? fallbackValue) {
     typeName: type is String ? type : 'Unknown',
     // An explicitly supplied DataValue without a quality code is unknown.
     // Legacy scalar-only snapshots retain their separate Good fallback.
-    statusCode: status is num ? status.toInt() : 0x80000000,
+    statusCode: status is num && status.isFinite ? status.toInt() : 0x80000000,
     sourceTimestamp: timestamp('sourceTimestampUs'),
     serverTimestamp: timestamp('serverTimestampUs'),
   );
@@ -1268,14 +1284,23 @@ class _BusCandidate {
   const _BusCandidate({required this.parent, required this.node});
 }
 
+String _configValueText(Object value) =>
+    value is bool ? (value ? 'TRUE' : 'FALSE') : '$value';
+
 String _string(Object? value) => value is String ? value : '';
 bool _boolean(Object? value, {bool fallback = false}) =>
     value is bool ? value : fallback;
 int _integer(Object? value, {int fallback = 0}) =>
-    value is num ? value.toInt() : fallback;
-double _number(Object? value) => value is num ? value.toDouble() : 0;
-Duration _duration(Object? value) =>
-    Duration(milliseconds: _number(value).round());
+    value is num && value.isFinite ? value.toInt() : fallback;
+double _number(Object? value) =>
+    value is num && value.isFinite ? value.toDouble() : 0;
+Duration _duration(Object? value) {
+  final milliseconds = _number(value);
+  const maximum =
+      opcUaMaxDurationMicroseconds ~/ Duration.microsecondsPerMillisecond;
+  if (milliseconds.abs() > maximum) return Duration.zero;
+  return Duration(milliseconds: milliseconds.round());
+}
 
 /// A channel's published `UnitCode`, or null - the legacy `Unit` text then
 /// stands - when it is absent (TC3 exports it only for a coded channel), NONE

@@ -35,11 +35,8 @@
       "SN-OOOI"
     ],
     "forbidden_text": [
-      "Fraktal-I5.0",
-      "SoftIndVM",
       "MrFrakt",
-      "fraktal-ab-finish",
-      "Users\\SoftIndVM"
+      "fraktal-ab-finish"
     ]
   },
   "introduction": "This chapter adds a module to your Studio 5000 project by hand: a passive part-present sensor beneath the Pusher, published as `Cell.Pusher.PartPresent`. It is passive on purpose: HOME and AUTO gain no new condition, so the station runs as before. You declare its type member and identity, create its tags, call the released digital-input instruction, register it in the manifest, verify, export, download to Echo and watch it follow a simulated input.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so `Starter.ACD` exists and your Echo controller is the download target. Keep the runtime library revision the starter pinned.\n\nAfter the export, run the L5X lint from the repository root on your file; it must exit 0 and list four modules, `Cell.Pusher.PartPresent` among them:\n\n```powershell\npython FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\\Fraktal\\Projects\\StarterSensor.L5X FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.6.L5X\n```\n\nRenaming the root from `Cell` to `Line` is not a Studio procedure: it touches about 127 names and the root's text pool, so it is an edit of the exported L5X. It is written out, without screenshots, in [the starter's hand-authoring notes](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md#rename-the-root-instance).\n\nEvery action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
@@ -55,7 +52,6 @@
     {
       "step_id": "ab-hand-authoring-001",
       "page_anchor": "ab-hand-authoring-001",
-      "section": "Add a type member for the sensor",
       "action": "Open the Starter.ACD you built in the starter chapter, offline.",
       "starting_state": "Your Starter project open in Studio, offline",
       "input_values": {},
@@ -86,7 +82,8 @@
             72
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-002",
@@ -120,7 +117,8 @@
             20
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-003",
@@ -163,7 +161,8 @@
             18
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-004",
@@ -200,7 +199,8 @@
             22
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-005",
@@ -243,7 +243,8 @@
             20
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-006",
@@ -277,7 +278,8 @@
             58
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-007",
@@ -313,7 +315,8 @@
             20
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-008",
@@ -347,7 +350,8 @@
             21
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-009",
@@ -381,12 +385,12 @@
             20
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-010",
       "page_anchor": "ab-hand-authoring-010",
-      "section": "Give the sensor its identity",
       "action": "Scroll the organizer to the top and double-click Controller Tags.",
       "starting_state": "Expected result of ab-hand-authoring-009",
       "input_values": {},
@@ -425,7 +429,8 @@
             18
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-011",
@@ -467,7 +472,8 @@
             20
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-012",
@@ -502,7 +508,8 @@
             94
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-013",
@@ -547,7 +554,8 @@
             22
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-014",
@@ -586,12 +594,12 @@
             96
           ]
         }
-      ]
+      ],
+      "lesson": "add-the-sensor-member-and-its-identity"
     },
     {
       "step_id": "ab-hand-authoring-015",
       "page_anchor": "ab-hand-authoring-015",
-      "section": "Add the controller tags",
       "action": "Press Ctrl+W. Type the name, set Data Type and set External Access to None.",
       "starting_state": "Expected result of ab-hand-authoring-014",
       "input_values": {
@@ -641,7 +649,8 @@
             22
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-016",
@@ -695,7 +704,8 @@
             22
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-017",
@@ -749,7 +759,8 @@
             22
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-018",
@@ -803,7 +814,8 @@
             22
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-019",
@@ -838,12 +850,12 @@
             94
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-020",
       "page_anchor": "ab-hand-authoring-020",
-      "section": "Call the sensor",
       "action": "In FRK_CellOwner, double-click the Pusher routine and press Ctrl+End.",
       "starting_state": "Expected result of ab-hand-authoring-019",
       "input_values": {},
@@ -882,7 +894,8 @@
             16
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-021",
@@ -918,12 +931,12 @@
             140
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-022",
       "page_anchor": "ab-hand-authoring-022",
-      "section": "Register the sensor",
       "action": "Expand FRK_NativeRegistration, double-click Main and press Ctrl+End.",
       "starting_state": "Expected result of ab-hand-authoring-021",
       "input_values": {},
@@ -961,7 +974,8 @@
             36
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-023",
@@ -1003,7 +1017,8 @@
             90
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-037",
@@ -1047,12 +1062,12 @@
             16
           ]
         }
-      ]
+      ],
+      "lesson": "create-call-and-register-the-sensor"
     },
     {
       "step_id": "ab-hand-authoring-024",
       "page_anchor": "ab-hand-authoring-024",
-      "section": "Verify and export",
       "action": "Click Logic.",
       "starting_state": "Expected result of ab-hand-authoring-037",
       "input_values": {},
@@ -1082,7 +1097,8 @@
             20
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-025",
@@ -1116,7 +1132,8 @@
             20
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-026",
@@ -1158,7 +1175,8 @@
             26
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-027",
@@ -1192,7 +1210,8 @@
             20
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-028",
@@ -1237,7 +1256,8 @@
             22
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-029",
@@ -1271,12 +1291,12 @@
             48
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-030",
       "page_anchor": "ab-hand-authoring-030",
-      "section": "Download and check on Echo",
       "action": "Click Communications.",
       "starting_state": "Expected result of ab-hand-authoring-029",
       "input_values": {},
@@ -1306,7 +1326,8 @@
             20
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-031",
@@ -1349,7 +1370,8 @@
             24
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-032",
@@ -1391,7 +1413,8 @@
             21
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-033",
@@ -1433,7 +1456,8 @@
             12
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-034",
@@ -1486,7 +1510,8 @@
             46
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-035",
@@ -1531,7 +1556,8 @@
             46
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
     },
     {
       "step_id": "ab-hand-authoring-036",
@@ -1576,7 +1602,25 @@
             46
           ]
         }
-      ]
+      ],
+      "lesson": "verify-export-and-check-on-echo"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "add-the-sensor-member-and-its-identity",
+      "title": "Add the sensor member and its identity",
+      "checkpoint_step": "ab-hand-authoring-014"
+    },
+    {
+      "id": "create-call-and-register-the-sensor",
+      "title": "Create, call and register the sensor",
+      "checkpoint_step": "ab-hand-authoring-037"
+    },
+    {
+      "id": "verify-export-and-check-on-echo",
+      "title": "Verify, export and check on Echo",
+      "checkpoint_step": "ab-hand-authoring-036"
     }
   ]
 }

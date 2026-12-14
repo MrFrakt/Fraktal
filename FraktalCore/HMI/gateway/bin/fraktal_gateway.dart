@@ -207,12 +207,22 @@ Future<void> main(List<String> arguments) async {
   Future<void> stop() async {
     if (stopping) return;
     stopping = true;
-    await gateway?.close();
-    if (!stopped.isCompleted) stopped.complete();
+    try {
+      await gateway?.close();
+    } on Object catch (error) {
+      stderr.writeln('[Fraktal/Gateway] stage=stop-failed error=$error');
+      exitCode = 1;
+    } finally {
+      // A failed close must still let the process exit (H52).
+      if (!stopped.isCompleted) stopped.complete();
+    }
   }
 
   Timer? commissioningTimer;
-  if (options.securityProfile == OpcUaSecurityProfile.commissioningAnonymous) {
+  // The commissioning profile is an OPC UA security mode; ADS, s7web and
+  // CIP ignore it, so it arms no shutdown there (M50).
+  if (plcScheme == 'opc.tcp' &&
+      options.securityProfile == OpcUaSecurityProfile.commissioningAnonymous) {
     commissioningTimer = Timer(
       options.commissioningTtl,
       () {

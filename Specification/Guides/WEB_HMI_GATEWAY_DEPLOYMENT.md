@@ -259,7 +259,7 @@ The installed production template already includes the Web root:
 --instance-name
 press
 --plc-endpoint
-ads://192.168.1.6.1.1:851
+ads://5.1.2.3.1.1:851
 --port
 8080
 --path
@@ -478,7 +478,7 @@ process environment; it is consumed and cleared after hashing:
 $env:FRAKTAL_PROXY_PASSWORD = '<from protected deployment secret>'
 .\install_fraktal.cmd `
   -Components Gateway `
-  -GatewayEndpoint ads://192.168.1.6.1.1:851 `
+  -GatewayEndpoint ads://5.1.2.3.1.1:851 `
   -EnableRemoteAccess `
   -PublicOrigin https://192.168.100.126 `
   -ProxyUsername fraktal `
@@ -495,7 +495,7 @@ default sensibly; only `endpoint` is required):
 $env:FRAKTAL_PROXY_PASSWORD = '<from protected deployment secret>'
 .\install_fraktal.cmd `
   -Components Gateway `
-  -GatewayInstance "name=press;endpoint=ads://192.168.1.6.1.1:851;port=8080;origin=https://192.168.100.126" `
+  -GatewayInstance "name=press;endpoint=ads://5.1.2.3.1.1:851;port=8080;origin=https://192.168.100.126" `
   -GatewayInstance "name=oven;endpoint=opc.tcp://192.168.1.9:4840;port=8081;origin=https://192.168.100.126:8443" `
   -EnableRemoteAccess `
   -ProxyUsername fraktal `

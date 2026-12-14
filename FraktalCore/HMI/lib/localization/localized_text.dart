@@ -26,10 +26,11 @@ extension LocalizedBuildContext on BuildContext {
   /// example an awaited condition) or literal text such as a module command
   /// path (`Pusher.PUSH`). Keys resolve; anything else is shown verbatim and
   /// never enters the catalog as a runtime default.
-  String trLabel(String label) =>
-      label.startsWith('project.') || label.startsWith('std.')
-          ? tr(label)
-          : label;
+  String trLabel(String label) => label.startsWith('project.') ||
+          label.startsWith('std.') ||
+          label.startsWith('fraktal.')
+      ? tr(label)
+      : label;
 }
 
 /// Drop-in localized Text. Every visible string passed here is resolved through

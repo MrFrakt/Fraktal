@@ -53,6 +53,13 @@ String? _env(String name) {
 
 String _home() => _env('HOME') ?? Directory.current.path;
 
+/// An XDG base directory variable counts only when it is an absolute path;
+/// the specification says a relative one is invalid and shall be ignored.
+String? _xdg(String name) {
+  final value = _env(name);
+  return value != null && value.startsWith('/') ? value : null;
+}
+
 Directory _folder(String base) {
   final sep = Platform.pathSeparator;
   return Directory('$base${sep}Fraktal${sep}HMI');
@@ -67,7 +74,7 @@ Directory hmiDataDirectory() {
   if (Platform.isMacOS) {
     return _folder('${_home()}/Library/Application Support');
   }
-  return _folder(_env('XDG_CONFIG_HOME') ?? '${_home()}/.config');
+  return _folder(_xdg('XDG_CONFIG_HOME') ?? '${_home()}/.config');
 }
 
 Directory hmiLocalDataDirectory() {
@@ -77,8 +84,20 @@ Directory hmiLocalDataDirectory() {
         _env('LOCALAPPDATA') ?? _env('APPDATA') ?? Directory.current.path);
   }
   if (Platform.isMacOS) return hmiDataDirectory();
-  return _folder(_env('XDG_DATA_HOME') ?? '${_home()}/.local/share');
+  return _folder(_xdg('XDG_DATA_HOME') ?? '${_home()}/.local/share');
 }
 
-File hmiDataFile(String name) =>
-    File('${hmiDataDirectory().path}${Platform.pathSeparator}$name');
+/// A file directly inside [hmiDataDirectory]. [name] is one plain segment:
+/// a separator, a drive colon or a dot segment would leave the folder.
+File hmiDataFile(String name) {
+  if (name.isEmpty ||
+      name == '.' ||
+      name == '..' ||
+      name.contains('/') ||
+      name.contains(r'\') ||
+      name.contains(':') ||
+      name.contains('\u0000')) {
+    throw ArgumentError.value(name, 'name', 'not a single file name');
+  }
+  return File('${hmiDataDirectory().path}${Platform.pathSeparator}$name');
+}

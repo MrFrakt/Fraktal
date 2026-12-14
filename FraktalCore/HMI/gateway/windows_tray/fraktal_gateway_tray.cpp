@@ -60,6 +60,7 @@ struct Instance {
   PROCESS_INFORMATION adapter{};
   unsigned adapter_failures = 0;
   ULONGLONG adapter_restart_after = 0;
+  ULONGLONG adapter_started_at = 0;
   // The browser origin this instance's Web HMI is published on, taken from its
   // own --allow-origin. Empty when the instance is loopback-only.
   std::wstring web_origin;
@@ -85,11 +86,34 @@ std::vector<Instance> g_instances;
 bool g_exiting = false;
 unsigned g_proxy_restart_failures = 0;
 ULONGLONG g_proxy_restart_after = 0;
+// When the running proxy was started. Its backoff is cleared only once it
+// has stayed up this long: a proxy that dies a second after launch must
+// keep backing off even if a gateway is Ready on that same tick.
+ULONGLONG g_proxy_started_at = 0;
+constexpr ULONGLONG kProxyHealthyAfterMs = 10000;
+
+// The delay before the next start after `failures` consecutive ones: 2 s,
+// doubling to 30 s.
+ULONGLONG Backoff(unsigned failures) {
+  return std::min<ULONGLONG>(30000, 1000ULL << std::min(failures, 5U));
+}
+
+// A child that ran this long before it stopped counts as having worked: its
+// failure count starts again, so one crash a day does not inherit a 30 s
+// backoff from last week (M45).
+constexpr ULONGLONG kStableUptimeMs = 60000;
 std::wstring g_status = L"Starting";
 UINT g_taskbar_created = 0;
 HANDLE g_stop_event = nullptr;
 
+// Every child runs inside this job, which kills them all when the tray's last
+// handle closes, so a crashed or logged-off tray never orphans a gateway that
+// keeps holding its port (M44).
+HANDLE g_job = nullptr;
+
 std::wstring Quote(const std::wstring& value) {
+  // An empty argument must still be an argument (M45).
+  if (value.empty()) return L"\"\"";
   if (value.find_first_of(L" \t\"") == std::wstring::npos) return value;
   std::wstring result = L"\"";
   unsigned slashes = 0;
@@ -109,6 +133,20 @@ std::wstring Quote(const std::wstring& value) {
   result.append(slashes * 2, L'\\');
   result.push_back(L'\"');
   return result;
+}
+
+// The non-throwing forms throughout: a transient file-system error (a share
+// going away, an access denied while an installer runs) must not escape into
+// WindowProc, where it ended the tray (M44).
+bool PathExists(const std::filesystem::path& path) {
+  std::error_code error;
+  return std::filesystem::exists(path, error);
+}
+
+bool EnsureDirectory(const std::filesystem::path& path) {
+  std::error_code error;
+  std::filesystem::create_directories(path, error);
+  return !error;
 }
 
 std::wstring Utf8ToWide(const std::string& value) {
@@ -155,6 +193,38 @@ std::vector<std::wstring> LoadArguments(const std::filesystem::path& path) {
   return arguments;
 }
 
+// A TCP port, 1..65535, written as decimal digits only. std::stoul accepted
+// "70000" and a leading sign, and the cast then truncated it (M45).
+bool ParsePort(const std::wstring& text, DWORD& port) {
+  if (text.empty() || text.size() > 5) return false;
+  DWORD value = 0;
+  for (const wchar_t character : text) {
+    if (character < L'0' || character > L'9') return false;
+    value = value * 10 + static_cast<DWORD>(character - L'0');
+  }
+  if (value < 1 || value > 65535) return false;
+  port = value;
+  return true;
+}
+
+// Only an http(s) URL with no whitespace or control characters is ever given
+// to ShellExecute: an origin read from gateway.args could otherwise name a
+// local program or a UNC path, which "open" would run (H48).
+bool IsWebUrl(const std::wstring& value) {
+  if (value.size() > 2048) return false;
+  const bool http = value.rfind(L"http://", 0) == 0;
+  const bool https = value.rfind(L"https://", 0) == 0;
+  if (!http && !https) return false;
+  if (value.size() <= (https ? 8u : 7u)) return false;
+  for (const wchar_t character : value) {
+    if (character <= L' ' || character == 0x7F || character == L'"' ||
+        character == L'\\') {
+      return false;
+    }
+  }
+  return true;
+}
+
 // The arguments file is the only source for an instance's port and published
 // origin, so both are read back from it rather than cached anywhere else.
 void RefreshInstanceSettings(Instance& instance) {
@@ -163,13 +233,11 @@ void RefreshInstanceSettings(Instance& instance) {
   const auto arguments = LoadArguments(instance.config_path);
   for (size_t index = 0; index + 1 < arguments.size(); ++index) {
     if (arguments[index] == L"--port") {
-      try {
-        instance.health_port = std::stoul(arguments[index + 1]);
-      } catch (...) {
-        instance.health_port = 8080;
-      }
+      DWORD port = 8080;
+      instance.health_port = ParsePort(arguments[index + 1], port) ? port : 8080;
     } else if (arguments[index] == L"--allow-origin" &&
-               instance.web_origin.empty()) {
+               instance.web_origin.empty() &&
+               IsWebUrl(arguments[index + 1])) {
       instance.web_origin = arguments[index + 1];
     }
   }
@@ -194,14 +262,17 @@ void DiscoverInstances() {
   std::error_code error;
   if (std::filesystem::is_directory(g_instance_dir, error)) {
     std::vector<std::wstring> names;
-    for (const auto& entry :
-         std::filesystem::directory_iterator(g_instance_dir, error)) {
-      if (!entry.is_directory(error)) continue;
+    // increment() with an error code: the range-for's operator++ throws on a
+    // folder that changes or vanishes mid-walk (M44).
+    std::filesystem::directory_iterator entries(g_instance_dir, error);
+    const std::filesystem::directory_iterator end;
+    for (; !error && entries != end; entries.increment(error)) {
+      const auto& entry = *entries;
+      std::error_code entry_error;
+      if (!entry.is_directory(entry_error)) continue;
       const std::wstring name = entry.path().filename().wstring();
       if (!ValidInstanceName(name)) continue;
-      if (!std::filesystem::exists(entry.path() / L"gateway.args", error)) {
-        continue;
-      }
+      if (!PathExists(entry.path() / L"gateway.args")) continue;
       names.push_back(name);
     }
     std::sort(names.begin(), names.end());
@@ -243,9 +314,7 @@ void SetTrayStatus(const std::wstring& status, HICON icon) {
   Shell_NotifyIconW(NIM_MODIFY, &g_tray);
 }
 
-bool ProxyConfigured() {
-  return std::filesystem::exists(g_proxy_config_path);
-}
+bool ProxyConfigured() { return PathExists(g_proxy_config_path); }
 
 HICON IconForState(InstanceState state) {
   switch (state) {
@@ -322,15 +391,32 @@ void CloseProxyHandles() {
   g_proxy = {};
 }
 
+// Starts a hidden child suspended, puts it in the tray's job, then lets it
+// run, so it is never outside the job for even one instruction (M44).
+BOOL CreateSupervisedProcess(const std::filesystem::path& executable,
+                             std::wstring command, STARTUPINFOW& startup,
+                             PROCESS_INFORMATION& process) {
+  std::vector<wchar_t> mutable_command(command.begin(), command.end());
+  mutable_command.push_back(L'\0');
+  if (!CreateProcessW(executable.c_str(), mutable_command.data(), nullptr,
+                      nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED,
+                      nullptr, g_install_dir.c_str(), &startup, &process)) {
+    return FALSE;
+  }
+  if (g_job != nullptr) AssignProcessToJobObject(g_job, process.hProcess);
+  ResumeThread(process.hThread);
+  return TRUE;
+}
+
 // Starts one hidden child with its arguments file, logging to `log_path`.
 // Returns an empty string on success, else the reason it could not start.
 std::wstring LaunchChild(const std::filesystem::path& executable,
                          const std::filesystem::path& config_path,
                          const std::filesystem::path& log_path,
                          PROCESS_INFORMATION& out) {
-  if (!std::filesystem::exists(executable)) return L"Executable missing";
-  if (!std::filesystem::exists(config_path)) return L"Configuration missing";
-  std::filesystem::create_directories(log_path.parent_path());
+  if (!PathExists(executable)) return L"Executable missing";
+  if (!PathExists(config_path)) return L"Configuration missing";
+  if (!EnsureDirectory(log_path.parent_path())) return L"Cannot create log folder";
   SECURITY_ATTRIBUTES security{};
   security.nLength = sizeof(security);
   security.bInheritHandle = TRUE;
@@ -351,8 +437,6 @@ std::wstring LaunchChild(const std::filesystem::path& executable,
   for (const auto& argument : LoadArguments(config_path)) {
     command += L" " + Quote(argument);
   }
-  std::vector<wchar_t> mutable_command(command.begin(), command.end());
-  mutable_command.push_back(L'\0');
   STARTUPINFOW startup{};
   startup.cb = sizeof(startup);
   startup.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
@@ -361,9 +445,8 @@ std::wstring LaunchChild(const std::filesystem::path& executable,
   startup.hStdOutput = log;
   startup.hStdError = log;
   PROCESS_INFORMATION process{};
-  const BOOL created = CreateProcessW(
-      executable.c_str(), mutable_command.data(), nullptr, nullptr, TRUE,
-      CREATE_NO_WINDOW, nullptr, g_install_dir.c_str(), &startup, &process);
+  const BOOL created =
+      CreateSupervisedProcess(executable, command, startup, process);
   CloseHandle(null_input);
   CloseHandle(log);
   if (!created) return L"Start failed";
@@ -374,17 +457,18 @@ std::wstring LaunchChild(const std::filesystem::path& executable,
 // The host adapter is optional: no host_adapter.args means none is wanted.
 void StartAdapter(Instance& instance) {
   if (instance.adapter.hProcess != nullptr ||
-      !std::filesystem::exists(instance.adapter_config_path)) {
+      !PathExists(instance.adapter_config_path)) {
     return;
   }
-  if (!LaunchChild(g_install_dir / L"fraktal_host_adapter.exe",
-                   instance.adapter_config_path, instance.adapter_log_path,
-                   instance.adapter)
-           .empty()) {
+  if (LaunchChild(g_install_dir / L"fraktal_host_adapter.exe",
+                  instance.adapter_config_path, instance.adapter_log_path,
+                  instance.adapter)
+          .empty()) {
+    instance.adapter_started_at = GetTickCount64();
+  } else {
     ++instance.adapter_failures;
     instance.adapter_restart_after =
-        GetTickCount64() +
-        std::min<ULONGLONG>(30000, 1000ULL << std::min(instance.adapter_failures, 5U));
+        GetTickCount64() + Backoff(instance.adapter_failures);
   }
 }
 
@@ -437,12 +521,16 @@ void StopInstance(Instance& instance, bool user_stopped) {
 bool StartProxy() {
   if (!ProxyConfigured() || g_proxy.hProcess != nullptr) return true;
   const auto executable = g_install_dir / L"caddy.exe";
-  if (!std::filesystem::exists(executable)) {
+  if (!PathExists(executable)) {
     SetTrayStatus(L"HTTPS proxy executable missing",
                   LoadIconW(nullptr, IDI_ERROR));
     return false;
   }
-  std::filesystem::create_directories(g_proxy_log_path.parent_path());
+  if (!EnsureDirectory(g_proxy_log_path.parent_path())) {
+    SetTrayStatus(L"Cannot create HTTPS proxy log folder",
+                  LoadIconW(nullptr, IDI_ERROR));
+    return false;
+  }
   SECURITY_ATTRIBUTES security{};
   security.nLength = sizeof(security);
   security.bInheritHandle = TRUE;
@@ -468,8 +556,6 @@ bool StartProxy() {
   std::wstring command = Quote(executable.wstring()) +
       L" run --config " + Quote(g_proxy_config_path.wstring()) +
       L" --adapter caddyfile";
-  std::vector<wchar_t> mutable_command(command.begin(), command.end());
-  mutable_command.push_back(L'\0');
   STARTUPINFOW startup{};
   startup.cb = sizeof(startup);
   startup.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
@@ -478,9 +564,8 @@ bool StartProxy() {
   startup.hStdOutput = log;
   startup.hStdError = log;
   PROCESS_INFORMATION process{};
-  const BOOL created = CreateProcessW(
-      executable.c_str(), mutable_command.data(), nullptr, nullptr, TRUE,
-      CREATE_NO_WINDOW, nullptr, g_install_dir.c_str(), &startup, &process);
+  const BOOL created =
+      CreateSupervisedProcess(executable, command, startup, process);
   CloseHandle(null_input);
   CloseHandle(log);
   if (!created) {
@@ -488,6 +573,7 @@ bool StartProxy() {
     return false;
   }
   g_proxy = process;
+  g_proxy_started_at = GetTickCount64();
   return true;
 }
 
@@ -559,6 +645,12 @@ void MonitorProxy() {
         GetTickCount64() >= g_proxy_restart_after) {
       if (StartProxy()) {
         g_proxy_restart_after = 0;
+      } else {
+        // A proxy that cannot start backs off like one that crashes, instead
+        // of being retried on every 2 s tick (M45).
+        ++g_proxy_restart_failures;
+        g_proxy_restart_after =
+            GetTickCount64() + Backoff(g_proxy_restart_failures);
       }
     }
     return;
@@ -569,9 +661,7 @@ void MonitorProxy() {
     CloseProxyHandles();
     if (g_exiting) return;
     ++g_proxy_restart_failures;
-    const ULONGLONG delay = std::min<ULONGLONG>(
-        30000, 1000ULL << std::min(g_proxy_restart_failures, 5U));
-    g_proxy_restart_after = GetTickCount64() + delay;
+    g_proxy_restart_after = GetTickCount64() + Backoff(g_proxy_restart_failures);
   }
 }
 
@@ -590,10 +680,12 @@ void MonitorAdapter(Instance& instance) {
   if (!GetExitCodeProcess(instance.adapter.hProcess, &exit_code) ||
       exit_code != STILL_ACTIVE) {
     CloseProcessHandles(instance.adapter);
+    if (GetTickCount64() - instance.adapter_started_at >= kStableUptimeMs) {
+      instance.adapter_failures = 0;
+    }
     ++instance.adapter_failures;
     instance.adapter_restart_after =
-        GetTickCount64() +
-        std::min<ULONGLONG>(30000, 1000ULL << std::min(instance.adapter_failures, 5U));
+        GetTickCount64() + Backoff(instance.adapter_failures);
   }
 }
 
@@ -602,7 +694,13 @@ void MonitorInstance(Instance& instance) {
   if (instance.child.hProcess == nullptr) {
     if (!instance.user_stopped && instance.restart_after != 0 &&
         GetTickCount64() >= instance.restart_after) {
-      StartInstance(instance);
+      if (StartInstance(instance)) {
+        instance.restart_after = 0;
+      } else {
+        ++instance.restart_failures;
+        instance.restart_after =
+            GetTickCount64() + Backoff(instance.restart_failures);
+      }
     }
     return;
   }
@@ -616,9 +714,7 @@ void MonitorInstance(Instance& instance) {
       return;
     }
     ++instance.restart_failures;
-    const ULONGLONG delay = std::min<ULONGLONG>(
-        30000, 1000ULL << std::min(instance.restart_failures, 5U));
-    instance.restart_after = GetTickCount64() + delay;
+    instance.restart_after = GetTickCount64() + Backoff(instance.restart_failures);
     instance.state = InstanceState::kFailed;
     instance.status = L"Failed - retrying";
     return;
@@ -629,7 +725,7 @@ void MonitorInstance(Instance& instance) {
     instance.status = ProxyConfigured() && !instance.web_origin.empty()
                           ? L"Ready - secure remote access"
                           : L"Ready";
-    if (std::filesystem::exists(instance.adapter_config_path) &&
+    if (PathExists(instance.adapter_config_path) &&
         instance.adapter.hProcess == nullptr) {
       instance.status += L" - host adapter restarting";
     }
@@ -648,7 +744,10 @@ void MonitorAll() {
   }
   // Clear the proxy backoff only from an observed healthy state, never merely
   // because a start call returned — a crash loop must keep backing off.
-  if (anyReady && g_proxy.hProcess != nullptr) g_proxy_restart_failures = 0;
+  if (anyReady && g_proxy.hProcess != nullptr &&
+      GetTickCount64() - g_proxy_started_at >= kProxyHealthyAfterMs) {
+    g_proxy_restart_failures = 0;
+  }
   UpdateAggregateStatus();
 }
 
@@ -657,6 +756,7 @@ void OpenPath(const std::filesystem::path& path) {
 }
 
 void OpenUrl(const std::wstring& url) {
+  if (!IsWebUrl(url)) return;  // never a program or a file (H48)
   ShellExecuteW(g_window, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
@@ -691,7 +791,6 @@ void ShowMenu() {
   POINT point{};
   GetCursorPos(&point);
   HMENU menu = CreatePopupMenu();
-  std::vector<HMENU> submenus;
   if (g_instances.size() == 1) {
     // The common single-PLC install keeps the flat menu it always had.
     AppendInstanceCommands(menu, 0);
@@ -703,7 +802,6 @@ void ShowMenu() {
     for (size_t index = 0; index < g_instances.size(); ++index) {
       HMENU submenu = CreatePopupMenu();
       AppendInstanceCommands(submenu, index);
-      submenus.push_back(submenu);
       const Instance& instance = g_instances[index];
       AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(submenu),
                   (instance.name + L"  (" + instance.status + L")").c_str());
@@ -726,7 +824,8 @@ void ShowMenu() {
   SetForegroundWindow(g_window);
   TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
                  point.x, point.y, 0, g_window, nullptr);
-  for (HMENU submenu : submenus) DestroyMenu(submenu);
+  // DestroyMenu destroys every submenu attached with MF_POPUP; destroying
+  // them first as well freed each handle twice (M45).
   DestroyMenu(menu);
 }
 
@@ -820,7 +919,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
         case kMenuGuide: {
           const auto walkthrough =
               g_install_dir / L"WEB_HMI_GATEWAY_DEPLOYMENT.md";
-          OpenPath(std::filesystem::exists(walkthrough)
+          OpenPath(PathExists(walkthrough)
                        ? walkthrough
                        : g_install_dir / L"DEPLOYMENT.md");
           break;
@@ -838,6 +937,15 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
         } else {
           MonitorAll();
         }
+      }
+      return 0;
+    case WM_ENDSESSION:
+      // Windows is logging off or shutting down and will not send WM_DESTROY
+      // first: stop the children now rather than leave them running (M44).
+      if (wparam) {
+        g_exiting = true;
+        StopAll(true);
+        Shell_NotifyIconW(NIM_DELETE, &g_tray);
       }
       return 0;
     case WM_DESTROY:
@@ -876,11 +984,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     }
     HANDLE existing = OpenMutexW(
         SYNCHRONIZE, FALSE, L"Local\\FraktalGatewayTray");
+    int result = 0;
     if (existing != nullptr) {
-      WaitForSingleObject(existing, 5000);
+      // An installer waiting on --stop must know when the tray did not stop
+      // in time, instead of replacing files it still holds (M45).
+      if (WaitForSingleObject(existing, 5000) == WAIT_TIMEOUT) result = 1;
       CloseHandle(existing);
     }
-    return 0;
+    return result;
   }
   HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\FraktalGatewayTray");
   if (mutex == nullptr || GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -889,6 +1000,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
   }
   g_stop_event = CreateEventW(
       nullptr, TRUE, FALSE, L"Local\\FraktalGatewayTrayStop");
+  // The event is manual-reset and named: a stop signalled to an earlier tray
+  // may still be set and would end this one on its first tick (M45).
+  if (g_stop_event != nullptr) ResetEvent(g_stop_event);
+  g_job = CreateJobObjectW(nullptr, nullptr);
+  if (g_job != nullptr) {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &limits,
+                            sizeof(limits));
+  }
   wchar_t module_path[MAX_PATH]{};
   GetModuleFileNameW(nullptr, module_path, MAX_PATH);
   g_install_dir = std::filesystem::path(module_path).parent_path();
@@ -900,7 +1021,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
   g_logs_dir = g_data_dir / L"logs";
   g_proxy_config_path = g_data_dir / L"proxy" / L"Caddyfile";
   g_proxy_log_path = g_logs_dir / L"proxy.log";
-  std::filesystem::create_directories(g_logs_dir);
+  EnsureDirectory(g_logs_dir);
   DiscoverInstances();
 
   g_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");

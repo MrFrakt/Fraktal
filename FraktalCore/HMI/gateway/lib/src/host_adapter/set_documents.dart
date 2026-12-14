@@ -38,12 +38,32 @@ final class SetRejected implements Exception {
 typedef Line = Map<String, Object?>;
 typedef Document = List<Line>;
 
+/// A root name the controller may publish: one Logix tag name. It becomes a
+/// folder name, so a separator, `..` or a name Windows refuses must never
+/// reach the file system (M43).
+final _rootName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,39}$');
+final _serialName = RegExp(r'^[0-9A-Fa-f]{8}$');
+
 /// The set store's folder: one per commissioned root and controller serial.
+///
+/// [FRAKTAL_AB_CONFIG_SET_DIR] names the folder itself for a single root.
+/// When one adapter serves several roots ([shared]), each root gets its own
+/// `<serial>-<root>` folder under it, so their sets never mix (M43).
 Directory directoryFor(String root, String serial,
-    [Map<String, String>? environment]) {
+    [Map<String, String>? environment, bool shared = false]) {
+  if (!_rootName.hasMatch(root)) {
+    throw FormatException('root is not a single tag name', root);
+  }
+  if (!_serialName.hasMatch(serial)) {
+    throw FormatException('serial is not eight hex digits', serial);
+  }
   final environ = environment ?? Platform.environment;
   final chosen = environ[setDirEnv];
-  if (chosen != null && chosen.isNotEmpty) return Directory(chosen);
+  if (chosen != null && chosen.isNotEmpty) {
+    return Directory(shared
+        ? '$chosen${Platform.pathSeparator}$serial-$root'
+        : chosen);
+  }
   final base = environ['LOCALAPPDATA'] ??
       environ['HOME'] ??
       Directory.current.path;

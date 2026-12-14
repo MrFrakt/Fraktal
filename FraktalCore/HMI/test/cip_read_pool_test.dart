@@ -433,6 +433,33 @@ void main() {
     }
   });
 
+  test('a transport that failed inside a lease is replaced before reuse (L13)',
+      () async {
+    final peer = await network.Peer.open();
+    final pool =
+        await CipReadPool.connect(host: '127.0.0.1', port: peer.server.port);
+    try {
+      await expectLater(pool.withGroup((wire) async {
+        await wire.request(0x0e, cipObjectPath(1, 1, 6));
+        // A terminal failure that is not an idle peer close.
+        wire.abort();
+        throw StateError('row failed');
+      }), throwsA(isA<StateError>()));
+      expect(peer.connections.length, 4);
+      // Every slot is leased at once, so the failed transport is handed out
+      // again; it must arrive renewed rather than fail this row too.
+      final replies = await Future.wait(List.generate(
+          4, (_) => pool.request(0x0e, cipObjectPath(1, 1, 6))));
+      for (final reply in replies) {
+        reply.requireSuccess();
+      }
+      expect(peer.connections.length, 5);
+    } finally {
+      await pool.close();
+      await peer.close();
+    }
+  });
+
   test('queued read packets retain their validated bytes after caller mutation',
       () async {
     final received = <Uint8List>[];

@@ -27,7 +27,7 @@ while ($true) {
     foreach ($pattern in $ProcessNames) {
       if ($instance -like $pattern) { $matched = $true; break }
     }
-    if (-not $matched -or $instance -in @ '_total', 'idle') { continue }
+    if (-not $matched -or $instance -in @('_total', 'idle')) { continue }
     $percent = [math]::Round($counter.CookedValue / $cores, 1)
     "$stamp,$instance,$percent" | Add-Content -Encoding utf8 $OutFile
   }

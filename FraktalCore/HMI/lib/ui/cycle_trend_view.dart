@@ -133,6 +133,9 @@ class _CycleTrendViewState extends State<CycleTrendView> {
 
   void _pick(double dx, double width) {
     final n = widget.history.length;
+    // A zero-width or unlaid box would divide by zero and floor() of an
+    // infinite or NaN quotient throws (M8).
+    if (n == 0 || !width.isFinite || width <= 0 || !dx.isFinite) return;
     final index = (dx / (width / n)).floor().clamp(0, n - 1);
     if (index != _hover) setState(() => _hover = index);
   }

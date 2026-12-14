@@ -91,7 +91,10 @@ class TreeMenu extends StatelessWidget {
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String?>(
               isExpanded: true,
-              value: app.scopedRoot,
+              // Never a value no item carries (H11).
+              value: app.forest.any((r) => r.path == app.scopedRoot)
+                  ? app.scopedRoot
+                  : null,
               items: [
                 const DropdownMenuItem(
                     value: null, child: LText('All stations')),

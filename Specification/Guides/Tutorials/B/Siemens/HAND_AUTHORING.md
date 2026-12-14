@@ -4,6 +4,10 @@ This chapter changes a copy of the TIA starter by hand, as [Add PartPresent and 
 
 The screenshots were taken with starter 0.2.1 on the qualified capture machine and are drafts pending human review.
 
+**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
+
+## Add the PartPresent module
+
 <a id="tia-hand-authoring-001"></a>
 
 ### 1. Open your copy of the starter
@@ -11,8 +15,6 @@ The screenshots were taken with starter 0.2.1 on the qualified capture machine a
 **Do:** Open your copy of the TIA starter project in TIA Portal; keep the original untouched.
 
 **Expect:** Portal reports that the project Starter was opened successfully.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hand-authoring-002"></a>
 
@@ -22,8 +24,6 @@ The screenshots were taken with starter 0.2.1 on the qualified capture machine a
 
 **Expect:** The Station data block opens: CylinderHal, SimHoldCylinder, SimFeedbackBlocked and Abort.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hand-authoring-003"></a>
 
 ### 3. Insert a row
@@ -31,8 +31,6 @@ The screenshots were taken with starter 0.2.1 on the qualified capture machine a
 **Do:** Right-click the row below CylinderHal and click Insert row.
 
 **Expect:** The context menu offers Insert row, which inserts above the clicked row.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hand-authoring-004"></a>
 
@@ -56,8 +54,6 @@ PartPresentHal
 
 **Expect:** Row 3 holds PartPresentHal of type "ST_DigitalInputHal" from the runtime library.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hand-authoring-005"></a>
 
 ### 5. Match the cylinder HAL's access
@@ -66,8 +62,6 @@ PartPresentHal
 
 **Expect:** PartPresentHal has the same external access as CylinderHal: the HAL is not published to the HMI.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hand-authoring-006"></a>
 
 ### 6. Open FB_CellUnit's interface
@@ -75,8 +69,6 @@ PartPresentHal
 **Do:** Double-click FB_CellUnit [FB9]. In the interface collapse Input and Output so InOut shows.
 
 **Expect:** InOut holds CylinderHal and AutoChart.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hand-authoring-007"></a>
 
@@ -100,8 +92,6 @@ PartPresentHal
 
 **Expect:** InOut now also holds PartPresentHal.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hand-authoring-008"></a>
 
 ### 8. Add the PartPresent module
@@ -124,8 +114,6 @@ PartPresent
 
 **Expect:** Static holds PartPresent of type "FB_DigitalInputCM", the library's digital input control module, right after Pusher.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hand-authoring-009"></a>
 
 ### 9. Find the Pusher call
@@ -133,8 +121,6 @@ PartPresent
 **Do:** In the code press Ctrl+F, search for #Pusher(ParentIndex and click Find.
 
 **Expect:** The editor jumps to the Pusher call in section 4: apply the release, then scan the child.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hand-authoring-010"></a>
 
@@ -152,8 +138,6 @@ PartPresent
 ```
 
 **Expect:** The release and the call of PartPresent follow the Pusher's, so the Unit scans the new child once per cycle.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hand-authoring-011"></a>
 
@@ -178,8 +162,6 @@ PartPresentHal := "Station".PartPresentHal,
 
 **Expect:** Main feeds the new HAL. The call is underlined until FB_CellUnit is compiled.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hand-authoring-012"></a>
 
 ### 12. Compile the software
@@ -188,7 +170,7 @@ PartPresentHal := "Station".PartPresentHal,
 
 **Expect:** Compiling finished (errors: 0; warnings: 0).
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
+## Rename the root and check it online
 
 <a id="tia-hand-authoring-013"></a>
 
@@ -197,8 +179,6 @@ PartPresentHal := "Station".PartPresentHal,
 **Do:** In Program blocks right-click Cell [DB26] and click Rename.
 
 **Expect:** The context menu offers Rename (F2).
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hand-authoring-014"></a>
 
@@ -216,8 +196,6 @@ Line
 
 **Expect:** The data block is called Line; its number stays DB26.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hand-authoring-015"></a>
 
 ### 15. Check Main
@@ -225,8 +203,6 @@ Line
 **Do:** Press Enter and look at Main.
 
 **Expect:** Portal renamed the call too: Main now calls "Line", with the PartPresent argument and AutoChart unchanged.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hand-authoring-016"></a>
 
@@ -236,8 +212,6 @@ Line
 
 **Expect:** Compiling finished (errors: 0; warnings: 0); Line (DB26) is among the compiled blocks.
 
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
-
 <a id="tia-hand-authoring-017"></a>
 
 ### 17. Download to the simulated CPU
@@ -245,8 +219,6 @@ Line
 **Do:** Download to device > Hardware and software (only changes) to your identified PLCSIM instance, as in the starter chapter; in the results choose Start module.
 
 **Expect:** Downloading to device completed without error; Start modules is set to Start module.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
 <a id="tia-hand-authoring-018"></a>
 
@@ -263,5 +235,3 @@ Line
 ```
 
 **Expect:** The root is Line, the new module is Line.PartPresent with Value and Quality TRUE, and the Pusher and Cylinder sit under Line.
-
-**Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).

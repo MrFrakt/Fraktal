@@ -35,6 +35,7 @@ class S7WebCredentialStore {
   bool _ready = false;
   Future<Map<String, S7WebLogin>?>? _loading;
   Future<void>? _writes;
+  Map<String, S7WebLogin> _durable = {};
 
   /// Replaces the vault and starts over as a fresh HMI process would: no
   /// login in memory, the remembered ones read again by [ready].
@@ -45,6 +46,7 @@ class S7WebCredentialStore {
     _ready = false;
     _loading = null;
     _writes = null;
+    _durable = {};
     _byTarget.clear();
     _rejected.clear();
   }
@@ -56,6 +58,7 @@ class S7WebCredentialStore {
     if (_ready) return;
     try {
       _saved = await (_loading ??= _vault.load());
+      _durable = Map.of(_saved ?? const {});
     } on Object catch (error) {
       debugPrint('[Fraktal/Connection] stage=s7web-vault-unavailable '
           'detail=$error');
@@ -134,9 +137,13 @@ class S7WebCredentialStore {
       if (previous != null) await previous;
       try {
         await vault.save(snapshot);
+        _durable = Map.of(snapshot);
       } on Object catch (error) {
         debugPrint(
             '[Fraktal/Connection] stage=s7web-vault-write-failed detail=$error');
+        // Only the newest failure may restore memory; an older failure must
+        // not clobber a mutation that a later queued write is about to save.
+        if (identical(_writes, current)) _saved = Map.of(_durable);
       }
       if (identical(_writes, current)) _writes = null;
     }();

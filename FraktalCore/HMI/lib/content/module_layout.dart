@@ -1,8 +1,7 @@
 library;
 
-import 'dart:convert';
-
 import '../domain/types.dart';
+import 'module_image_codec.dart';
 
 /// The Unit modes in which auto-opening operator guidance is appropriate: the
 /// SETUP modes, where the operator is being walked through a procedure.
@@ -402,8 +401,12 @@ class ModuleRotation {
       _ => null,
     };
     if (number == null || !number.isFinite) return minDegrees;
-    final t = ((number - minimum) / (maximum - minimum)).clamp(0.0, 1.0);
-    return minDegrees + (maxDegrees - minDegrees) * t;
+    final span = maximum - minimum;
+    final delta = maxDegrees - minDegrees;
+    if (!span.isFinite || span <= 0 || !delta.isFinite) return minDegrees;
+    final t = ((number - minimum) / span).clamp(0.0, 1.0);
+    final degrees = minDegrees + delta * t;
+    return degrees.isFinite ? degrees : minDegrees;
   }
 
   Map<String, Object?> toJson() => {
@@ -530,7 +533,7 @@ bool moduleCompare(ModuleCompare compare, double constant, Object? value) {
     String s => double.tryParse(s),
     _ => null,
   };
-  if (number == null) return false;
+  if (number == null || !number.isFinite || !constant.isFinite) return false;
   return switch (compare) {
     ModuleCompare.isTrue => number != 0,
     ModuleCompare.isFalse => number == 0,
@@ -660,12 +663,14 @@ class ModuleGridCell {
 
   /// Whether this cell lies wholly inside a [columns] x [rows] grid.
   bool fits(int columns, int rows) =>
+      columns >= 1 &&
+      rows >= 1 &&
       column >= 0 &&
       row >= 0 &&
       columnSpan >= 1 &&
       rowSpan >= 1 &&
-      column + columnSpan <= columns &&
-      row + rowSpan <= rows;
+      columnSpan <= columns - column &&
+      rowSpan <= rows - row;
 
   /// The cell as fractions (0..1) of its container.
   ({double x, double y, double width, double height}) fractionIn(
@@ -998,7 +1003,7 @@ class ModuleTabBackground {
     if (image is! String || image.isEmpty) return null;
     if (image.length > ((maxImageBytes * 4 / 3).ceil() + 16)) return null;
     try {
-      if (base64Decode(image).length > maxImageBytes) return null;
+      if (decodeModuleImage(image).length > maxImageBytes) return null;
     } on FormatException {
       return null;
     }
@@ -1270,7 +1275,7 @@ class ModuleControlSettings {
           return '$at/imageBase64';
         }
         try {
-          if (base64Decode(image).length > ModuleControlDefinition.maxImageBytes) {
+          if (decodeModuleImage(image).length > ModuleControlDefinition.maxImageBytes) {
             return '$at/imageBase64';
           }
         } on FormatException {
@@ -1716,7 +1721,7 @@ class ModuleControlDefinition {
     if (image.length > ((maxImageBytes * 4 / 3).ceil() + 16)) return null;
     if (image.isNotEmpty) {
       try {
-        if (base64Decode(image).length > maxImageBytes) return null;
+        if (decodeModuleImage(image).length > maxImageBytes) return null;
       } on FormatException {
         return null;
       }

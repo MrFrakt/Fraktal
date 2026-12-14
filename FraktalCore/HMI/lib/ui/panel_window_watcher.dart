@@ -30,6 +30,8 @@ class PanelWindowWatcher extends StatefulWidget {
 class _PanelWindowWatcherState extends State<PanelWindowWatcher>
     with WidgetsBindingObserver {
   bool _fullscreen = false;
+  bool? _target;
+  int _syncGeneration = 0;
   Size? _lastSize;
 
   @override
@@ -86,9 +88,25 @@ class _PanelWindowWatcherState extends State<PanelWindowWatcher>
     const slack = 96.0;
     final maximized = logical.width >= display.width - slack &&
         logical.height >= display.height - slack;
-    if (maximized == _fullscreen) return;
-    final reached = await platform.setFullscreen(maximized);
-    if (mounted) _fullscreen = reached;
+    // Compare with the state last asked for, not the state last reached: a
+    // maximize then a quick restore must send the restore even while the
+    // first request is still in flight, and only the newest answer counts,
+    // or the window stays fullscreen (M13).
+    if (maximized == (_target ?? _fullscreen)) return;
+    _target = maximized;
+    final generation = ++_syncGeneration;
+    bool reached;
+    try {
+      reached = await platform.setFullscreen(maximized);
+    } on Object {
+      // A failed channel call must not leave _target set forever, which
+      // would swallow every later change as "already asked for".
+      if (generation == _syncGeneration) _target = null;
+      return;
+    }
+    if (!mounted || generation != _syncGeneration) return;
+    _fullscreen = reached;
+    _target = null;
   }
 
   @override

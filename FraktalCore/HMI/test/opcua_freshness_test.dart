@@ -142,12 +142,15 @@ void main() {
     repository.setModuleDetailActive('Press', true, containers: {'History'});
     await client.paused.future.timeout(const Duration(seconds: 2));
     try {
-      await Future<void>.delayed(const Duration(milliseconds: 180));
+      final stale = repository
+          .linkState()
+          .firstWhere((state) => state == LinkState.stale)
+          .timeout(const Duration(seconds: 1));
+      expect(await stale, LinkState.stale,
+          reason: 'waiting for tiers cannot renew the old station sample');
       expect(client.snapshotsDuringUpdate, 0,
           reason:
               'an excluded-but-not-yet-slow detail must never enter a snapshot');
-      expect(await repository.linkState().first, LinkState.stale,
-          reason: 'waiting for tiers cannot renew the old station sample');
     } finally {
       client.release.complete();
     }
@@ -631,6 +634,33 @@ void main() {
         fields['effectiveAgeUs'], greaterThanOrEqualTo(fields['fastGoodUs']!));
   });
 
+  test('repeated late samples preserve the original timestamp and expire DOWN',
+      () async {
+    final client = _LateSampleClient();
+    final repository = await OpcUaRepository.connectWithClient(client);
+    addTearDown(repository.dispose);
+    expect(await repository.linkState().first, LinkState.live);
+    await repository
+        .linkState()
+        .firstWhere((state) => state == LinkState.down)
+        .timeout(const Duration(seconds: 2));
+    expect(client.snapshotCalls, greaterThan(2));
+    expect(await repository.forest().first, isEmpty,
+        reason: 'a late poll must not renew the last complete sample');
+  });
+
+  test('non-finite and overflowing source ages are rejected', () {
+    for (final age in [
+      double.nan,
+      double.infinity,
+      double.maxFinite,
+      1e20,
+      1.2e18, // beyond a Duration, written as a JS-safe double
+    ]) {
+      expect(() => OpcUaFreshnessBudget.age(age), throwsFormatException);
+    }
+  });
+
   test('a present malformed profile cannot fall back to a legacy live frame',
       () async {
     final client = _Client()..profile = {...budget, 'schemaVersion': 2};
@@ -934,6 +964,14 @@ class _SlowSampleClient extends _Client {
     concurrent--;
     if (starts.length == 4 && !fourthRead.isCompleted) fourthRead.complete();
     return {...doc, 'responseProcessingMs': acquisition.elapsedMilliseconds};
+  }
+}
+
+class _LateSampleClient extends _Client {
+  @override
+  Future<Map<String, Object?>> snapshot() {
+    serverAge = snapshotCalls == 0 ? 0 : 200;
+    return super.snapshot();
   }
 }
 

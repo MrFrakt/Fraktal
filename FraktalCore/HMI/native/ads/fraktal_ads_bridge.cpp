@@ -29,7 +29,11 @@
 #include "TcAdsDef.h"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
@@ -66,7 +70,15 @@ enum : int8_t { kDaUnset = -1, kDaHidden = 0, kDaPublished = 1 };
 // reply is N x errorCode (uint32) followed by N data blocks in order.
 constexpr uint32_t kSumRead = 0xF080;   // ADSIGRP_SUMUP_READ
 constexpr uint32_t kSumHndByName = 0xF082;  // ADSIGRP_SUMUP_READWRITE (name->hnd)
-constexpr uint32_t kSumWrite = 0xF085;  // ADSIGRP_SUMUP_WRITE
+// A sum WRITE is an ADS ReadWrite: the request carries n headers plus the
+// data, the reply n error codes. 0xF085 is ADSIGRP_SUMUP_ADDDEVNOTE.
+constexpr uint32_t kSumWrite = 0xF081;  // ADSIGRP_SUMUP_WRITE
+constexpr uint32_t kSumChunk = 500;     // entries per sum request
+
+// Upper bounds on what a PLC may make this process allocate in one reply.
+constexpr uint32_t kMaxUploadBytes = 256u * 1024u * 1024u;  // symbol/datatype
+constexpr uint32_t kMaxLeafBytes = 64u * 1024u;             // one scalar value
+constexpr long long kMaxFieldbusNodes = 4096;
 
 constexpr size_t kMaxLeaves = 40000;   // guardrail (mirrors the OPC UA cap)
 constexpr unsigned kMaxDepth = 24;
@@ -121,7 +133,7 @@ struct Leaf {
 
 // One array dimension of a symbol/member/datatype (AdsDatatypeArrayInfo).
 struct ArrayDim {
-  uint32_t lBound;
+  int32_t lBound;  // ARRAY[-5..5] has a negative lower bound
   uint32_t elements;
 };
 
@@ -177,8 +189,21 @@ struct Reader {
     p += n;
     return s;
   }
-  void skip(size_t n) { p = (p + n <= end) ? p + n : end; }
+  // A truncated entry is a malformed reply, not a shorter one.
+  void skip(size_t n) {
+    if (static_cast<size_t>(end - p) < n) { ok = false; p = end; return; }
+    p += n;
+  }
+  size_t remaining() const { return static_cast<size_t>(end - p); }
 };
+
+// An entry's own length must cover its fixed header and stay inside what was
+// read; zero would loop on the same bytes forever.
+bool entryFits(const Reader& r, uint32_t entryLength, uint32_t header) {
+  return entryLength >= header && entryLength <= r.remaining();
+}
+constexpr uint32_t kDtHeaderBytes = 42;   // AdsDatatypeEntry fixed part
+constexpr uint32_t kSymHeaderBytes = 30;  // AdsSymbolEntry fixed part
 
 struct ClientContext {
   long port = 0;
@@ -216,23 +241,34 @@ struct ClientContext {
     uint32_t n = 0;
     forEachLeaf([&](Leaf& lf) { if (lf.handle) ++n; });
     if (n == 0) return;
-    // Sum-write request: n x {iGroup=SYM_RELEASEHND, iOffs=0, size=4} header,
-    // then the 4-byte handle values concatenated.
-    std::vector<uint8_t> req(static_cast<size_t>(n) * 12 + static_cast<size_t>(n) * 4);
+    std::vector<uint32_t> handles;
+    handles.reserve(n);
+    forEachLeaf([&](Leaf& lf) { if (lf.handle) handles.push_back(lf.handle); });
+    // Sum-write request: k x {iGroup=SYM_RELEASEHND, iOffs=0, size=4} headers,
+    // then the 4-byte handle values; reply k x error code. Chunked, so one
+    // request stays a short native call. Best-effort: the port closes next.
     const uint32_t ig = kSymReleaseHnd, io = 0, sz = 4;
-    size_t h = 0, d = static_cast<size_t>(n) * 12;
-    forEachLeaf([&](Leaf& lf) {
-      if (!lf.handle) return;
-      std::memcpy(&req[h + 0], &ig, 4);
-      std::memcpy(&req[h + 4], &io, 4);
-      std::memcpy(&req[h + 8], &sz, 4);
-      h += 12;
-      std::memcpy(&req[d], &lf.handle, 4);
-      d += 4;
-    });
-    // Best-effort: ignore the reply/error codes. The port closes next regardless.
-    AdsSyncWriteReqEx(port, &server, kSumWrite, n,
-                      static_cast<uint32_t>(req.size()), req.data());
+    for (size_t base = 0; base < handles.size(); base += kSumChunk) {
+      const uint32_t k = static_cast<uint32_t>(
+          std::min<size_t>(kSumChunk, handles.size() - base));
+      std::vector<uint8_t> req(static_cast<size_t>(k) * 16);
+      for (uint32_t i = 0; i < k; ++i) {
+        std::memcpy(&req[i * 12 + 0], &ig, 4);
+        std::memcpy(&req[i * 12 + 4], &io, 4);
+        std::memcpy(&req[i * 12 + 8], &sz, 4);
+        std::memcpy(&req[static_cast<size_t>(k) * 12 + i * 4],
+                    &handles[base + i], 4);
+      }
+      std::vector<uint8_t> codes(static_cast<size_t>(k) * 4);
+      unsigned long read = 0;
+      const long err = AdsSyncReadWriteReqEx2(
+          port, &server, kSumWrite, k, static_cast<uint32_t>(codes.size()),
+          codes.data(), static_cast<uint32_t>(req.size()), req.data(), &read);
+      // An unreachable PLC times out every chunk; giving up at the first
+      // failure keeps the release inside the client's call timeout, so the
+      // port still closes (and the PLC reclaims the handles itself).
+      if (err != 0) break;
+    }
   }
 
   // Close the AMS port, which releases EVERY value handle opened on it in one
@@ -254,7 +290,7 @@ struct ClientContext {
 void readArrays(Reader& r, uint16_t arrayDim, std::vector<ArrayDim>& out) {
   for (uint16_t i = 0; i < arrayDim && r.ok; ++i) {
     ArrayDim a;
-    a.lBound = r.u32();
+    a.lBound = static_cast<int32_t>(r.u32());
     a.elements = r.u32();
     out.push_back(a);
   }
@@ -270,6 +306,7 @@ int8_t readDaAttribute(Reader& r) {
     const uint8_t valueLen = r.u8();
     const std::string name = r.str(nameLen); r.skip(1);
     const std::string value = r.str(valueLen); r.skip(1);
+    if (!r.ok) break;
     if (name == "OPC.UA.DA")
       da = value == "0" ? kDaHidden : value == "1" ? kDaPublished : kDaUnset;
   }
@@ -283,19 +320,19 @@ int8_t readEntryDa(Reader r, uint32_t flags, uint32_t size, uint16_t subItems) {
   for (uint16_t s = 0; s < subItems && r.ok; ++s) {  // inline sub-entries
     const uint8_t* sub = r.p;
     const uint32_t len = r.u32();
-    if (len < 4) return kDaUnset;
     r.p = sub;
-    if (r.p + len > r.end) return kDaUnset;
+    if (!r.ok || !entryFits(r, len, kDtHeaderBytes)) return kDaUnset;
     r.p += len;
   }
-  if (flags & kDtFlagTypeGuid) r.str(16);
-  if (flags & kDtFlagCopyMask) r.str(size);
+  if (flags & kDtFlagTypeGuid) r.skip(16);
+  if (flags & kDtFlagCopyMask) r.skip(size);
   if (flags & kDtFlagMethodInfos) {
     const uint16_t n = r.u16();
     for (uint16_t i = 0; i < n && r.ok; ++i) {
       const uint8_t* method = r.p;
       const uint32_t len = r.u32();
-      if (len < 4 || method + len > r.end) return kDaUnset;
+      r.p = method;
+      if (!r.ok || !entryFits(r, len, 4)) return kDaUnset;
       r.p = method + len;
     }
   }
@@ -307,43 +344,51 @@ int8_t readEntryDa(Reader r, uint32_t flags, uint32_t size, uint16_t subItems) {
 // the entry's own entryLength; fills `m`. Layout mirrors AdsDatatypeEntry.
 bool parseMember(Reader& r, Member& m) {
   const uint8_t* start = r.p;
-  uint32_t entryLength = r.u32();
-  r.u32();  // version
-  r.u32();  // hashValue
-  r.u32();  // typeHashValue
-  uint32_t size = r.u32();
-  uint32_t offs = r.u32();
-  uint32_t adsType = r.u32();
-  const uint32_t flags = r.u32();
-  uint16_t nameLen = r.u16();
-  uint16_t typeLen = r.u16();
-  uint16_t commentLen = r.u16();
-  uint16_t arrayDim = r.u16();
-  uint16_t subItems = r.u16();
-  std::string name = r.str(nameLen); r.skip(1);
-  std::string typeName = r.str(typeLen); r.skip(1);
-  r.skip(commentLen + 1);
-  readArrays(r, arrayDim, m.arrays);  // array info follows the strings
-  if (!r.ok) return false;
-  m.name = name;
-  m.typeName = typeName;
+  const uint32_t entryLength = r.u32();
+  r.p = start;
+  if (!r.ok || !entryFits(r, entryLength, kDtHeaderBytes)) {
+    r.ok = false;
+    return false;
+  }
+  // Every field is read inside this entry: a lying length cannot reach the
+  // next entry, and the outer reader always resumes at the entry's end.
+  const uint8_t* entryEnd = start + entryLength;
+  Reader e{start + 4, entryEnd};
+  e.u32();  // version
+  e.u32();  // hashValue
+  e.u32();  // typeHashValue
+  const uint32_t size = e.u32();
+  const uint32_t offs = e.u32();
+  const uint32_t adsType = e.u32();
+  const uint32_t flags = e.u32();
+  const uint16_t nameLen = e.u16();
+  const uint16_t typeLen = e.u16();
+  const uint16_t commentLen = e.u16();
+  const uint16_t arrayDim = e.u16();
+  const uint16_t subItems = e.u16();
+  std::string name = e.str(nameLen); e.skip(1);
+  std::string typeName = e.str(typeLen); e.skip(1);
+  e.skip(static_cast<size_t>(commentLen) + 1);
+  readArrays(e, arrayDim, m.arrays);  // array info follows the strings
+  r.p = entryEnd;
+  if (!e.ok) return false;
+  m.name = std::move(name);
+  m.typeName = std::move(typeName);
   m.offs = offs;
   m.adsType = adsType;
   m.size = size;
   m.subItems = subItems;
-  const uint8_t* entryEnd = start + entryLength;
-  if (entryEnd <= r.end && r.p <= entryEnd)
-    m.da = readEntryDa(Reader{r.p, entryEnd}, flags, size, subItems);
-  // Advance to the entry end (skips any inline sub-entries we do not need,
-  // because members resolve by typeName in the datatype map).
-  r.p = start + entryLength;
-  if (r.p > r.end) { r.ok = false; return false; }
+  m.da = readEntryDa(Reader{e.p, entryEnd}, flags, size, subItems);
   return true;
 }
 
 // Read the datatype table (0xF00E) into a name->DataType map.
 bool uploadDatatypes(ClientContext& ctx, uint32_t nDt, uint32_t nDtSize,
                      std::unordered_map<std::string, DataType>& types) {
+  if (nDtSize > kMaxUploadBytes) {
+    ctx.lastError = "DT upload too large: " + std::to_string(nDtSize);
+    return false;
+  }
   std::vector<uint8_t> blob(nDtSize);
   unsigned long read = 0;
   long err = AdsSyncReadReqEx2(ctx.port, &ctx.server, kSymDtUpload, 0, nDtSize,
@@ -352,42 +397,45 @@ bool uploadDatatypes(ClientContext& ctx, uint32_t nDt, uint32_t nDtSize,
     ctx.lastError = "DT upload failed: " + std::to_string(err);
     return false;
   }
-  Reader r{blob.data(), blob.data() + read};
+  Reader r{blob.data(), blob.data() + std::min<size_t>(read, blob.size())};
   for (uint32_t i = 0; i < nDt && r.ok && r.p < r.end; ++i) {
     const uint8_t* start = r.p;
-    uint32_t entryLength = r.u32();
-    r.u32();  // version
-    r.u32();  // hashValue
-    r.u32();  // typeHashValue
-    uint32_t size = r.u32();
-    r.u32();  // offs (0 at top level)
-    uint32_t adsType = r.u32();
-    r.u32();  // flags
-    uint16_t nameLen = r.u16();
-    uint16_t typeLen = r.u16();
-    uint16_t commentLen = r.u16();
-    uint16_t arrayDim = r.u16();
-    uint16_t subItems = r.u16();
-    std::string name = r.str(nameLen); r.skip(1);
-    std::string typeName = r.str(typeLen); r.skip(1);
-    r.skip(commentLen + 1);
-    if (!r.ok) break;
+    const uint32_t entryLength = r.u32();
+    r.p = start;
+    if (!r.ok || !entryFits(r, entryLength, kDtHeaderBytes)) break;
+    const uint8_t* entryEnd = start + entryLength;
+    Reader e{start + 4, entryEnd};
+    e.u32();  // version
+    e.u32();  // hashValue
+    e.u32();  // typeHashValue
+    const uint32_t size = e.u32();
+    e.u32();  // offs (0 at top level)
+    const uint32_t adsType = e.u32();
+    e.u32();  // flags
+    const uint16_t nameLen = e.u16();
+    const uint16_t typeLen = e.u16();
+    const uint16_t commentLen = e.u16();
+    const uint16_t arrayDim = e.u16();
+    const uint16_t subItems = e.u16();
+    std::string name = e.str(nameLen); e.skip(1);
+    std::string typeName = e.str(typeLen); e.skip(1);
+    e.skip(static_cast<size_t>(commentLen) + 1);
+    r.p = entryEnd;
+    if (!e.ok) continue;  // this entry is malformed; the next may not be
     DataType dt;
     dt.name = name;
     dt.elementType = typeName;  // element/base type for array or alias datatypes
     dt.adsType = adsType;
     dt.size = size;
     // Array info precedes the sub-entries (AdsDatatypeEntry layout).
-    readArrays(r, arrayDim, dt.arrays);
+    readArrays(e, arrayDim, dt.arrays);
     // Sub-entries (members) follow inline for struct datatypes.
-    for (uint16_t s = 0; s < subItems && r.ok; ++s) {
+    for (uint16_t s = 0; s < subItems && e.ok; ++s) {
       Member m;
-      if (!parseMember(r, m)) break;
+      if (!parseMember(e, m)) break;
       dt.members.push_back(std::move(m));
     }
     types[name] = std::move(dt);
-    r.p = start + entryLength;
-    if (r.p > r.end) break;
   }
   return true;
 }
@@ -429,7 +477,8 @@ void expand(ClientContext& ctx,
     const std::string seg = path.substr(path.rfind('/') + 1);
     for (uint32_t k = 0; k < dim.elements; ++k) {
       if (ctx.leaves.size() >= kMaxLeaves) return;
-      const std::string ix = "[" + std::to_string(dim.lBound + k) + "]";
+      const std::string ix =
+          "[" + std::to_string(static_cast<int64_t>(dim.lBound) + k) + "]";
       expand(ctx, types, symbol + ix, path + "/" + seg + ix, elemType,
              elemAdsType, elemSize, rest, depth + 1);
     }
@@ -561,7 +610,7 @@ bool discover(ClientContext& ctx) {
   unsigned long read = 0;
   long err = AdsSyncReadReqEx2(ctx.port, &ctx.server, kSymUploadInfo2, 0,
                                sizeof(info), info, &read);
-  if (err) {
+  if (err || read < 16) {
     ctx.lastError = "SYM_UPLOADINFO2 failed: " + std::to_string(err);
     return false;
   }
@@ -573,6 +622,10 @@ bool discover(ClientContext& ctx) {
   std::unordered_map<std::string, DataType> types;
   if (!uploadDatatypes(ctx, nDt, nDtSize, types)) return false;
 
+  if (nSymSize > kMaxUploadBytes) {
+    ctx.lastError = "SYM_UPLOAD too large: " + std::to_string(nSymSize);
+    return false;
+  }
   std::vector<uint8_t> symBlob(nSymSize);
   err = AdsSyncReadReqEx2(ctx.port, &ctx.server, kSymUpload, 0, nSymSize,
                           symBlob.data(), &read);
@@ -587,36 +640,39 @@ bool discover(ClientContext& ctx) {
   };
   std::vector<TopSymbol> symbols;
   bool anyPublished = false;
-  Reader r{symBlob.data(), symBlob.data() + read};
+  Reader r{symBlob.data(),
+           symBlob.data() + std::min<size_t>(read, symBlob.size())};
   for (uint32_t i = 0; i < nSym && r.ok && r.p < r.end; ++i) {
     const uint8_t* start = r.p;
-    uint32_t entryLength = r.u32();
-    r.u32();  // iGroup
-    r.u32();  // iOffs
-    uint32_t size = r.u32();
-    uint32_t adsType = r.u32();
-    const uint32_t flagWord = r.u32();  // TC3: u16 flags, u16 arrayDim
-    uint16_t nameLen = r.u16();
-    uint16_t typeLen = r.u16();
-    uint16_t commentLen = r.u16();
-    std::string name = r.str(nameLen); r.skip(1);
-    std::string typeName = r.str(typeLen); r.skip(1);
-    r.skip(commentLen + 1);
-    if (!r.ok) break;
+    const uint32_t entryLength = r.u32();
+    r.p = start;
+    if (!r.ok || !entryFits(r, entryLength, kSymHeaderBytes)) break;
     const uint8_t* entryEnd = start + entryLength;
+    Reader e{start + 4, entryEnd};
+    e.u32();  // iGroup
+    e.u32();  // iOffs
+    const uint32_t size = e.u32();
+    const uint32_t adsType = e.u32();
+    const uint32_t flagWord = e.u32();  // TC3: u16 flags, u16 arrayDim
+    const uint16_t nameLen = e.u16();
+    const uint16_t typeLen = e.u16();
+    const uint16_t commentLen = e.u16();
+    std::string name = e.str(nameLen); e.skip(1);
+    std::string typeName = e.str(typeLen); e.skip(1);
+    e.skip(static_cast<size_t>(commentLen) + 1);
+    r.p = entryEnd;
+    if (!e.ok) continue;
     int8_t da = kDaUnset;
-    if (entryEnd <= r.end && r.p <= entryEnd) {
-      Reader tr{r.p, entryEnd};
+    {
+      Reader tr{e.p, entryEnd};
       const uint16_t flags = static_cast<uint16_t>(flagWord & 0xFFFF);
       std::vector<ArrayDim> ignored;
       readArrays(tr, static_cast<uint16_t>(flagWord >> 16), ignored);
-      if (flags & kSymFlagTypeGuid) tr.str(16);
+      if (flags & kSymFlagTypeGuid) tr.skip(16);
       if (tr.ok && (flags & kSymFlagAttributes)) da = readDaAttribute(tr);
     }
     anyPublished = anyPublished || da == kDaPublished;
     symbols.push_back({std::move(name), std::move(typeName), adsType, size, da});
-    r.p = entryEnd;
-    if (r.p > r.end) break;
   }
   // Discover what the PLC publishes (DA=1 roots, as TF6100 does). An image that
   // marks nothing keeps the pre-attribute MAIN.* / *Fieldbus* scope.
@@ -648,19 +704,35 @@ bool ensureHandle(ClientContext& ctx, Leaf& lf) {
   return true;
 }
 
-// Read a small integer leaf value now (used at discovery time); -1 on failure.
+// Read a small integer leaf value now (used at discovery time); -1 on failure
+// or on a value that is not a non-negative count.
 long long readIntLeaf(ClientContext& ctx, Leaf& lf) {
   if (!ensureHandle(ctx, lf)) return -1;
   uint8_t buf[8] = {0};
   unsigned long read = 0;
   uint32_t sz = lf.size ? lf.size : 4;
-  if (sz > 8) sz = 8;
+  if (sz > 8) return -1;
   if (AdsSyncReadReqEx2(ctx.port, &ctx.server, kSymValByHnd, lf.handle, sz, buf,
                         &read))
     return -1;
-  long long v = 0;
-  std::memcpy(&v, buf, read < sz ? read : sz);
-  return v;
+  if (read < sz) return -1;
+  long long v = -1;
+  switch (lf.adsType) {
+    case ADST_INT8: v = static_cast<int8_t>(buf[0]); break;
+    case ADST_UINT8: v = buf[0]; break;
+    case ADST_INT16: { int16_t x; std::memcpy(&x, buf, 2); v = x; break; }
+    case ADST_UINT16: { uint16_t x; std::memcpy(&x, buf, 2); v = x; break; }
+    case ADST_INT32: { int32_t x; std::memcpy(&x, buf, 4); v = x; break; }
+    case ADST_UINT32: { uint32_t x; std::memcpy(&x, buf, 4); v = x; break; }
+    case ADST_INT64: { int64_t x; std::memcpy(&x, buf, 8); v = x; break; }
+    case ADST_UINT64: {
+      uint64_t x; std::memcpy(&x, buf, 8);
+      v = x > static_cast<uint64_t>(INT64_MAX) ? -1 : static_cast<long long>(x);
+      break;
+    }
+    default: return -1;
+  }
+  return v < 0 ? -1 : v;
 }
 
 // The integer inside the first "[...]" following `marker` in `path`; -1 if none.
@@ -697,9 +769,11 @@ void pruneFieldbus(ClientContext& ctx) {
   Leaf* nc = findLeaf(ctx, topo + "/NodeCount");
   if (!nc) return;
   const long long nodeCount = readIntLeaf(ctx, *nc);
-  if (nodeCount < 0) return;
+  // A count outside the published array's possible range is not trusted:
+  // keep everything rather than loop on it.
+  if (nodeCount < 0 || nodeCount > kMaxFieldbusNodes) return;
   std::unordered_map<int, long long> chan;  // active node index -> channel count
-  for (int i = 1; i <= nodeCount; ++i) {
+  for (int i = 1; i <= static_cast<int>(nodeCount); ++i) {
     Leaf* cc = findLeaf(ctx, nodesPrefix + std::to_string(i) + "]/ChannelCount");
     if (cc) chan[i] = readIntLeaf(ctx, *cc);
   }
@@ -734,30 +808,73 @@ void pruneFieldbus(ClientContext& ctx) {
     ctx.leafByPath[ctx.leaves[i].path] = i;
 }
 
+// TwinCAT STRING is Windows-1252. Code points 0x80..0x9F of that page.
+constexpr uint16_t kCp1252High[32] = {
+    0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0xFFFD, 0x017D, 0xFFFD,
+    0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0xFFFD, 0x017E, 0x0178};
+
+// Windows-1252 bytes as UTF-8, so one PLC string can never make the whole
+// snapshot undecodable.
+std::string cp1252ToUtf8(const uint8_t* d, size_t n) {
+  std::string out;
+  out.reserve(n);
+  for (size_t i = 0; i < n; ++i) {
+    const uint8_t b = d[i];
+    const uint32_t cp = b < 0x80 ? b : b < 0xA0 ? kCp1252High[b - 0x80] : b;
+    if (cp < 0x80) {
+      out += static_cast<char>(cp);
+    } else if (cp < 0x800) {
+      out += static_cast<char>(0xC0 | (cp >> 6));
+      out += static_cast<char>(0x80 | (cp & 0x3F));
+    } else {
+      out += static_cast<char>(0xE0 | (cp >> 12));
+      out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+      out += static_cast<char>(0x80 | (cp & 0x3F));
+    }
+  }
+  return out;
+}
+
+// A finite number in shortest round-trip form; JSON has no NaN or Infinity.
+// std::to_chars ignores the C locale, so a comma-decimal locale on the panel
+// cannot turn it into invalid JSON the way "%g" would.
+template <typename F>
+std::string jsonNumber(F v) {
+  if (!std::isfinite(v)) return "null";
+  char buf[64];
+  const std::to_chars_result r = std::to_chars(buf, buf + sizeof(buf), v);
+  if (r.ec != std::errc()) return "null";
+  return std::string(buf, r.ptr);
+}
+
+template <typename T>
+bool load(const uint8_t* d, size_t len, T& out) {
+  if (len < sizeof(T)) return false;
+  std::memcpy(&out, d, sizeof(T));
+  return true;
+}
+
 // Encode one leaf's raw bytes into JSON per its ADS scalar type; "" if
-// undecodable. Shared by the per-symbol (readLeaf) and sum-read paths.
+// undecodable or shorter than the type. Shared by the per-symbol (readLeaf)
+// and sum-read paths.
 std::string encodeScalar(uint32_t adsType, const uint8_t* d, size_t len) {
-  auto rdI = [&](int bytes, bool sign) -> long long {
-    long long v = 0;
-    std::memcpy(&v, d, bytes);
-    if (sign) { const int sh = (8 - bytes) * 8; v = (v << sh) >> sh; }
-    return v;
-  };
   switch (adsType) {
-    case ADST_BIT: return d[0] ? "true" : "false";
-    case ADST_UINT8: return std::to_string((unsigned)d[0]);
-    case ADST_INT8: return std::to_string((int)(int8_t)d[0]);
-    case ADST_INT16: return std::to_string((short)rdI(2, true));
-    case ADST_UINT16: return std::to_string((unsigned short)rdI(2, false));
-    case ADST_INT32: return std::to_string((int)rdI(4, true));
-    case ADST_UINT32: return std::to_string((unsigned)rdI(4, false));
-    case ADST_INT64: return std::to_string((long long)rdI(8, true));
-    case ADST_UINT64: { unsigned long long v; std::memcpy(&v, d, 8); return std::to_string(v); }
-    case ADST_REAL32: { float f; std::memcpy(&f, d, 4); return std::to_string(f); }
-    case ADST_REAL64: { double f; std::memcpy(&f, d, 8); return std::to_string(f); }
+    case ADST_BIT: { uint8_t v; return load(d, len, v) ? (v ? "true" : "false") : ""; }
+    case ADST_UINT8: { uint8_t v; return load(d, len, v) ? std::to_string(v) : ""; }
+    case ADST_INT8: { int8_t v; return load(d, len, v) ? std::to_string(v) : ""; }
+    case ADST_INT16: { int16_t v; return load(d, len, v) ? std::to_string(v) : ""; }
+    case ADST_UINT16: { uint16_t v; return load(d, len, v) ? std::to_string(v) : ""; }
+    case ADST_INT32: { int32_t v; return load(d, len, v) ? std::to_string(v) : ""; }
+    case ADST_UINT32: { uint32_t v; return load(d, len, v) ? std::to_string(v) : ""; }
+    case ADST_INT64: { int64_t v; return load(d, len, v) ? std::to_string(v) : ""; }
+    case ADST_UINT64: { uint64_t v; return load(d, len, v) ? std::to_string(v) : ""; }
+    case ADST_REAL32: { float f; return load(d, len, f) ? jsonNumber(f) : ""; }
+    case ADST_REAL64: { double f; return load(d, len, f) ? jsonNumber(f) : ""; }
     case ADST_STRING: {
       size_t n = 0; while (n < len && d[n] != 0) ++n;
-      return "\"" + jsonEscape(std::string((const char*)d, n)) + "\"";
+      return "\"" + jsonEscape(cp1252ToUtf8(d, n)) + "\"";
     }
     default: return {};
   }
@@ -768,6 +885,7 @@ std::string encodeScalar(uint32_t adsType, const uint8_t* d, size_t len) {
 bool readLeaf(ClientContext& ctx, Leaf& lf, std::ostringstream& out,
               bool& first) {
   if (!ensureHandle(ctx, lf)) return true;  // skip unresolved
+  if (lf.size > kMaxLeafBytes) return true;  // not a scalar this bridge reads
   std::vector<uint8_t> buf(lf.size > 0 ? lf.size : 4);
   unsigned long read = 0;
   long err = AdsSyncReadReqEx2(ctx.port, &ctx.server, kSymValByHnd, lf.handle,
@@ -777,7 +895,8 @@ bool readLeaf(ClientContext& ctx, Leaf& lf, std::ostringstream& out,
     lf.handle = 0;  // stale handle (online change) -> re-resolve next time
     return true;
   }
-  std::string encoded = encodeScalar(lf.adsType, buf.data(), read);
+  std::string encoded =
+      encodeScalar(lf.adsType, buf.data(), std::min<size_t>(read, buf.size()));
   if (encoded.empty()) return true;  // undecodable -> skip
   if (!first) out << ',';
   first = false;
@@ -785,49 +904,72 @@ bool readLeaf(ClientContext& ctx, Leaf& lf, std::ostringstream& out,
   return true;
 }
 
-// Sum-read the given leaves in ONE ADS round trip, appending "path":value pairs.
-// Falls back to false if the sum service is unavailable (caller then per-reads).
-bool sumRead(ClientContext& ctx, const std::vector<Leaf*>& leaves,
-             std::ostringstream& out, bool& first) {
-  if (leaves.empty()) return true;
-  const uint32_t n = static_cast<uint32_t>(leaves.size());
+// Sum-read the given leaves, appending "path":value pairs, in chunks of
+// kSumChunk. Returns false if the sum service is unavailable or answers short
+// (the caller then per-reads), before anything was appended.
+bool sumReadChunk(ClientContext& ctx, const std::vector<Leaf*>& leaves,
+                  size_t base, size_t count, std::string& out, bool& first) {
+  const uint32_t n = static_cast<uint32_t>(count);
   // Request: n x {iGroup, iOffs=handle, length}
-  std::vector<uint8_t> req(n * 12);
-  uint32_t totalData = 0;
+  std::vector<uint8_t> req(static_cast<size_t>(n) * 12);
+  size_t totalData = 0;
   for (uint32_t i = 0; i < n; ++i) {
-    uint32_t ig = kSymValByHnd, io = leaves[i]->handle,
-             ln = leaves[i]->size ? leaves[i]->size : 4;
+    const Leaf* lf = leaves[base + i];
+    const uint32_t ig = kSymValByHnd, io = lf->handle,
+                   ln = lf->size ? lf->size : 4;
+    if (ln > kMaxLeafBytes) return false;
     std::memcpy(&req[i * 12 + 0], &ig, 4);
     std::memcpy(&req[i * 12 + 4], &io, 4);
     std::memcpy(&req[i * 12 + 8], &ln, 4);
     totalData += ln;
   }
-  std::vector<uint8_t> resp(n * 4 + totalData);
+  const size_t expected = static_cast<size_t>(n) * 4 + totalData;
+  if (expected > UINT32_MAX) return false;
+  std::vector<uint8_t> resp(expected);
   unsigned long read = 0;
   long err = AdsSyncReadWriteReqEx2(ctx.port, &ctx.server, kSumRead, n,
                                     static_cast<uint32_t>(resp.size()), resp.data(),
                                     static_cast<uint32_t>(req.size()), req.data(),
                                     &read);
-  if (err) return false;  // service unsupported / failed -> caller per-reads
+  // A short reply cannot be split into the requested blocks.
+  if (err || read < expected) return false;
   const uint8_t* codes = resp.data();
-  const uint8_t* data = resp.data() + n * 4;
+  const uint8_t* data = resp.data() + static_cast<size_t>(n) * 4;
   size_t off = 0;
   for (uint32_t i = 0; i < n; ++i) {
+    Leaf* lf = leaves[base + i];
     uint32_t code;
     std::memcpy(&code, codes + i * 4, 4);
-    const uint32_t ln = leaves[i]->size ? leaves[i]->size : 4;
+    const uint32_t ln = lf->size ? lf->size : 4;
     if (code == 0) {
-      std::string enc = encodeScalar(leaves[i]->adsType, data + off, ln);
+      std::string enc = encodeScalar(lf->adsType, data + off, ln);
       if (!enc.empty()) {
-        if (!first) out << ',';
+        if (!first) out += ',';
         first = false;
-        out << '"' << jsonEscape(leaves[i]->path) << "\":" << enc;
+        out += '"';
+        out += jsonEscape(lf->path);
+        out += "\":";
+        out += enc;
       }
     } else {
-      leaves[i]->handle = 0;  // stale -> re-resolve next discovery
+      lf->handle = 0;  // stale -> re-resolve next discovery
     }
     off += ln;
   }
+  return true;
+}
+
+bool sumRead(ClientContext& ctx, const std::vector<Leaf*>& leaves,
+             std::ostringstream& out, bool& first) {
+  if (leaves.empty()) return true;
+  std::string values;
+  bool f = first;
+  for (size_t base = 0; base < leaves.size(); base += kSumChunk) {
+    const size_t count = std::min<size_t>(kSumChunk, leaves.size() - base);
+    if (!sumReadChunk(ctx, leaves, base, count, values, f)) return false;
+  }
+  out << values;
+  first = f;
   return true;
 }
 
@@ -880,14 +1022,20 @@ void batchEnsureHandles(ClientContext& ctx, const std::vector<Leaf*>& leaves) {
                                       static_cast<uint32_t>(rbuf.size()), rbuf.data(),
                                       static_cast<uint32_t>(wbuf.size()), wbuf.data(),
                                       &read);
-    if (err) return;  // service unsupported -> per-symbol fallback keeps handle 0
+    // Service unsupported, or a reply too short for its own headers: the
+    // per-symbol fallback resolves these leaves instead.
+    const size_t received = std::min<size_t>(read, rbuf.size());
+    const size_t headers = static_cast<size_t>(n) * 8;
+    if (err || received < headers) return;
     const uint8_t* hdr = rbuf.data();
-    const uint8_t* data = rbuf.data() + static_cast<size_t>(n) * 8;
+    const uint8_t* data = rbuf.data() + headers;
+    const size_t dataBytes = received - headers;
     size_t off = 0;
     for (uint32_t i = 0; i < n; ++i) {
       uint32_t code = 0, len = 0;
       std::memcpy(&code, hdr + i * 8, 4);
       std::memcpy(&len, hdr + i * 8 + 4, 4);
+      if (len > dataBytes - off) break;  // the rest of this reply is not there
       if (code == 0 && len >= 4) {
         uint32_t h = 0;
         std::memcpy(&h, data + off, 4);
@@ -896,6 +1044,24 @@ void batchEnsureHandles(ClientContext& ctx, const std::vector<Leaf*>& leaves) {
       off += len;
     }
   }
+}
+
+// Runs [body] for the context behind [handle]; an exception (an allocation a
+// PLC reply made impossible, a container error) becomes [fallback] and a last
+// error instead of unwinding across the C ABI into the Dart isolate, which
+// would terminate the process.
+template <typename R, typename F>
+R guarded(void* handle, R fallback, F body) {
+  auto* ctx = static_cast<ClientContext*>(handle);
+  if (!ctx) return fallback;
+  try {
+    return body(ctx);
+  } catch (const std::exception& e) {
+    try { ctx->lastError = std::string("internal error: ") + e.what(); } catch (...) {}
+  } catch (...) {
+    try { ctx->lastError = "internal error"; } catch (...) {}
+  }
+  return fallback;
 }
 
 char* dup(const std::string& s) {
@@ -908,49 +1074,71 @@ char* dup(const std::string& s) {
 
 extern "C" {
 
-FrkAdsHandle frk_ads_create(void) { return new ClientContext(); }
+FrkAdsHandle frk_ads_create(void) {
+  try {
+    return new ClientContext();
+  } catch (...) {
+    return nullptr;
+  }
+}
 
 void frk_ads_destroy(FrkAdsHandle handle) {
   auto* ctx = static_cast<ClientContext*>(handle);
   if (!ctx) return;
-  ctx->closePort();  // bulk-releases the port's value handles
+  try {
+    ctx->closePort();  // releases the port's value handles
+  } catch (...) {
+  }
   delete ctx;
 }
 
-int32_t frk_ads_connect(FrkAdsHandle handle, const char* ams_net_id,
-                        uint16_t ams_port) {
-  auto* ctx = static_cast<ClientContext*>(handle);
-  if (!ctx) return 0;
-  ctx->lastError.clear();
-  // The Dart worker reuses one ClientContext across reconnects and re-issues
-  // `connect` on the SAME context. Closing the old AMS port releases every value
-  // handle opened on it in one operation, so we must close it BEFORE opening a
-  // new one — otherwise every reconnect leaks the port AND orphans the whole
-  // prior handle set on the PLC symbol server (CAdsWatchServerR0 "no more
-  // handles"). Closing the port is the bulk release; per-handle SYM_RELEASEHND
-  // here would be ~2670 synchronous round trips (tens of seconds) for nothing.
-  if (ctx->port) {
-    AdsPortCloseEx(ctx->port);
-    ctx->port = 0;
+// "a.b.c.d.e.f", each octet 0..255, nothing after the last one.
+static bool parseNetId(const char* text, uint8_t out[6]) {
+  if (!text) return false;
+  const char* p = text;
+  for (int i = 0; i < 6; ++i) {
+    if (*p < '0' || *p > '9') return false;
+    unsigned v = 0;
+    int digits = 0;
+    while (*p >= '0' && *p <= '9') {
+      v = v * 10 + static_cast<unsigned>(*p - '0');
+      if (++digits > 3 || v > 255) return false;
+      ++p;
+    }
+    out[i] = static_cast<uint8_t>(v);
+    if (i < 5) {
+      if (*p != '.') return false;
+      ++p;
+    }
   }
+  return *p == '\0';
+}
+
+static int32_t connectImpl(ClientContext* ctx, const char* ams_net_id,
+                    uint16_t ams_port) {
+  ctx->lastError.clear();
+  // A failed reconnect must not look connected on a closed port.
+  ctx->connected = false;
+  // The Dart worker reuses one ClientContext across reconnects and re-issues
+  // `connect` on the SAME context. closePort() releases the held value
+  // handles explicitly (a routed target does not always reclaim them on port
+  // close) and then closes the port, so a reconnect can never orphan the prior
+  // handle set on the PLC symbol server (CAdsWatchServerR0 "no more handles").
+  ctx->closePort();
   ctx->leaves.clear();
   ctx->leafByPath.clear();
   ctx->unpublished.clear();
   ctx->unresolved.clear();
   ctx->publishedRoots.clear();
   ctx->discovered = false;
-  ctx->port = AdsPortOpenEx();
-  if (!ctx->port) { ctx->lastError = "AdsPortOpenEx failed"; return 0; }
-  // Parse "a.b.c.d.e.f".
-  unsigned vals[6] = {0};
-  if (std::sscanf(ams_net_id, "%u.%u.%u.%u.%u.%u", &vals[0], &vals[1], &vals[2],
-                  &vals[3], &vals[4], &vals[5]) != 6) {
-    ctx->lastError = std::string("bad AmsNetId: ") + ams_net_id;
-    AdsPortCloseEx(ctx->port);
-    ctx->port = 0;
+  uint8_t net[6] = {0};
+  if (!parseNetId(ams_net_id, net)) {
+    ctx->lastError = std::string("bad AmsNetId: ") + (ams_net_id ? ams_net_id : "");
     return 0;
   }
-  for (int i = 0; i < 6; ++i) ctx->server.netId.b[i] = (uint8_t)vals[i];
+  ctx->port = AdsPortOpenEx();
+  if (!ctx->port) { ctx->lastError = "AdsPortOpenEx failed"; return 0; }
+  for (int i = 0; i < 6; ++i) ctx->server.netId.b[i] = net[i];
   ctx->server.port = ams_port;
   // Bound every subsequent ADS round trip. This shortens (though does not always
   // fully cap) a hang to an unreachable/black-holed target; the Dart client also
@@ -960,16 +1148,23 @@ int32_t frk_ads_connect(FrkAdsHandle handle, const char* ams_net_id,
   // when it is perfectly reachable, so a probe would false-negative live PLCs.
   AdsSyncSetTimeoutEx(ctx->port, kAdsTimeoutMs);
   ctx->connected = true;
-  ctx->discovered = false;
   return 1;
 }
 
+int32_t frk_ads_connect(FrkAdsHandle handle, const char* ams_net_id,
+                        uint16_t ams_port) {
+  return guarded(handle, 0, [&](ClientContext* ctx) {
+    return connectImpl(ctx, ams_net_id, ams_port);
+  });
+}
+
 void frk_ads_disconnect(FrkAdsHandle handle) {
-  auto* ctx = static_cast<ClientContext*>(handle);
-  if (!ctx) return;
-  ctx->closePort();  // bulk-releases the port's value handles
-  ctx->connected = false;
-  ctx->discovered = false;
+  guarded(handle, 0, [](ClientContext* ctx) {
+    ctx->connected = false;
+    ctx->discovered = false;
+    ctx->closePort();  // releases the port's value handles, then closes it
+    return 0;
+  });
 }
 
 int32_t frk_ads_is_connected(FrkAdsHandle handle) {
@@ -982,7 +1177,7 @@ const char* frk_ads_last_error(FrkAdsHandle handle) {
   return ctx ? ctx->lastError.c_str() : "";
 }
 
-char* frk_ads_snapshot_json(FrkAdsHandle handle) {
+static char* frk_ads_snapshot_json_impl(FrkAdsHandle handle) {
   auto* ctx = static_cast<ClientContext*>(handle);
   if (!ctx || !ctx->connected) return nullptr;
   ctx->lastError.clear();
@@ -1026,7 +1221,7 @@ char* frk_ads_snapshot_json(FrkAdsHandle handle) {
   return dup(doc.str());
 }
 
-char* frk_ads_read_values_json(FrkAdsHandle handle, const char* paths) {
+static char* frk_ads_read_values_json_impl(FrkAdsHandle handle, const char* paths) {
   auto* ctx = static_cast<ClientContext*>(handle);
   if (!ctx || !ctx->connected) return nullptr;
   if (!ctx->discovered && !discover(*ctx)) return nullptr;
@@ -1065,7 +1260,7 @@ char* frk_ads_read_values_json(FrkAdsHandle handle, const char* paths) {
   return dup(doc.str());
 }
 
-int32_t frk_ads_set_excluded_paths(FrkAdsHandle handle, const char* paths) {
+static int32_t frk_ads_set_excluded_paths_impl(FrkAdsHandle handle, const char* paths) {
   auto* ctx = static_cast<ClientContext*>(handle);
   if (!ctx) return 0;
   ctx->excluded.clear();
@@ -1085,8 +1280,33 @@ int32_t frk_ads_set_excluded_paths(FrkAdsHandle handle, const char* paths) {
 
 // --- writes: resolve the leaf handle by path and write by handle ---
 namespace {
+enum class WriteKind { boolean, int32, uint32, int64, real64, text };
+
+// Whether a value of [kind] and [len] bytes may be written to [lf] as is: the
+// leaf's own type and size, so a write can never overrun or half-fill it.
+bool writeFits(const Leaf& lf, WriteKind kind, uint32_t len) {
+  switch (kind) {
+    case WriteKind::boolean:
+      return (lf.adsType == ADST_BIT || lf.adsType == ADST_UINT8 ||
+              lf.adsType == ADST_INT8) && lf.size == 1;
+    case WriteKind::int32:
+      return lf.adsType == ADST_INT32 && lf.size == 4;
+    case WriteKind::uint32:
+      return lf.adsType == ADST_UINT32 && lf.size == 4;
+    case WriteKind::int64:
+      return (lf.adsType == ADST_INT64 || lf.adsType == ADST_UINT64) &&
+             lf.size == 8;
+    case WriteKind::real64:
+      return lf.adsType == ADST_REAL64 && lf.size == 8;
+    case WriteKind::text:
+      // The terminator is part of [len]; STRING(n) holds n characters + NUL.
+      return lf.adsType == ADST_STRING && len <= lf.size;
+  }
+  return false;
+}
+
 int32_t writeByPath(ClientContext* ctx, const char* path, const void* data,
-                    uint32_t len) {
+                    uint32_t len, WriteKind kind) {
   if (!ctx || !ctx->connected || !path) return 0;
   Leaf* found = findLeaf(*ctx, path);
   if (!found) {
@@ -1094,34 +1314,77 @@ int32_t writeByPath(ClientContext* ctx, const char* path, const void* data,
     return 0;
   }
   Leaf& lf = *found;
+  if (!writeFits(lf, kind, len)) {
+    ctx->lastError = std::string("value does not fit ") + path;
+    return 0;
+  }
   if (!ensureHandle(*ctx, lf)) return 0;
   long err = AdsSyncWriteReqEx(ctx->port, &ctx->server, kSymValByHnd, lf.handle,
                                len, const_cast<void*>(data));
-  if (err) { ctx->lastError = "write failed: " + std::to_string(err); return 0; }
+  if (err) {
+    lf.handle = 0;  // possibly stale (online change): resolve again next time
+    ctx->lastError = "write failed: " + std::to_string(err);
+    return 0;
+  }
   return 1;
 }
 }  // namespace
 
 int32_t frk_ads_write_bool(FrkAdsHandle h, const char* p, int32_t v) {
   uint8_t b = v ? 1 : 0;
-  return writeByPath(static_cast<ClientContext*>(h), p, &b, 1);
+  return guarded(h, 0, [&](ClientContext* ctx) {
+    return writeByPath(ctx, p, &b, 1, WriteKind::boolean);
+  });
 }
 int32_t frk_ads_write_int32(FrkAdsHandle h, const char* p, int32_t v) {
-  return writeByPath(static_cast<ClientContext*>(h), p, &v, 4);
+  return guarded(h, 0, [&](ClientContext* ctx) {
+    return writeByPath(ctx, p, &v, 4, WriteKind::int32);
+  });
 }
 int32_t frk_ads_write_uint32(FrkAdsHandle h, const char* p, uint32_t v) {
-  return writeByPath(static_cast<ClientContext*>(h), p, &v, 4);
+  return guarded(h, 0, [&](ClientContext* ctx) {
+    return writeByPath(ctx, p, &v, 4, WriteKind::uint32);
+  });
 }
 int32_t frk_ads_write_int64(FrkAdsHandle h, const char* p, int64_t v) {
-  return writeByPath(static_cast<ClientContext*>(h), p, &v, 8);
+  return guarded(h, 0, [&](ClientContext* ctx) {
+    return writeByPath(ctx, p, &v, 8, WriteKind::int64);
+  });
 }
 int32_t frk_ads_write_double(FrkAdsHandle h, const char* p, double v) {
-  return writeByPath(static_cast<ClientContext*>(h), p, &v, 8);
+  return guarded(h, 0, [&](ClientContext* ctx) {
+    return writeByPath(ctx, p, &v, 8, WriteKind::real64);
+  });
 }
 int32_t frk_ads_write_string(FrkAdsHandle h, const char* p, const char* v) {
   const char* s = v ? v : "";
-  return writeByPath(static_cast<ClientContext*>(h), p, s,
-                     static_cast<uint32_t>(std::strlen(s) + 1));
+  const size_t n = std::strlen(s) + 1;
+  return guarded(h, 0, [&](ClientContext* ctx) {
+    if (n > kMaxLeafBytes) {
+      // Say why, like every other refusal: frk_ads_last_error is read next.
+      ctx->lastError = "String value is longer than a published leaf";
+      return 0;
+    }
+    return writeByPath(ctx, p, s, static_cast<uint32_t>(n), WriteKind::text);
+  });
+}
+
+char* frk_ads_snapshot_json(FrkAdsHandle handle) {
+  return guarded<char*>(handle, nullptr, [&](ClientContext*) {
+    return frk_ads_snapshot_json_impl(handle);
+  });
+}
+
+char* frk_ads_read_values_json(FrkAdsHandle handle, const char* paths) {
+  return guarded<char*>(handle, nullptr, [&](ClientContext*) {
+    return frk_ads_read_values_json_impl(handle, paths);
+  });
+}
+
+int32_t frk_ads_set_excluded_paths(FrkAdsHandle handle, const char* paths) {
+  return guarded(handle, 0, [&](ClientContext*) {
+    return frk_ads_set_excluded_paths_impl(handle, paths);
+  });
 }
 
 void frk_ads_free_string(char* value) { std::free(value); }

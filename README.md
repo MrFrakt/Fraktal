@@ -4,7 +4,7 @@ A standard and reference implementation for composing PLC equipment from reusabl
 
 Documentation and tutorials: **[fraktalautomation.org](https://fraktalautomation.org)**.
 
-**Alpha 1.** This repository contains the TwinCAT libraries and three-module starters for [TwinCAT 3](FraktalCore/PLC/TwinCAT/Starter/README.md), [Siemens TIA Portal](FraktalCore/PLC/Siemens/Starter/README.md) and [Allen-Bradley Studio 5000](FraktalCore/PLC/Allen-Bradley/Starter/README.md), with native tests and the generic HMI/gateway. [Versions and compatibility](Specification/COMPATIBILITY.md) lists what each starter has passed. Dated evidence states the scope actually built and run.
+**Alpha 1.** This repository contains the TwinCAT libraries, the Siemens and Allen-Bradley runtime libraries, and three-module starters for [TwinCAT 3](FraktalCore/PLC/TwinCAT/Starter/README.md), [Siemens TIA Portal](FraktalCore/PLC/Siemens/Starter/README.md) and [Allen-Bradley Studio 5000](FraktalCore/PLC/Allen-Bradley/Starter/README.md), with native tests and the generic HMI/gateway. [Versions and compatibility](Specification/COMPATIBILITY.md) lists what each starter has passed. Dated evidence states the scope actually built and run.
 
 ## Start here
 
@@ -36,10 +36,16 @@ The HMI uses the published model, so adding an equipment module does not require
 | `FraktalCore/PLC/TwinCAT/Starter/` | One Cell Unit, Pusher EM and library Cylinder CM; separate native acceptance tests |
 | `FraktalCore/PLC/TwinCAT/scaffold/` | Copy template for implementing a new CM type |
 | `FraktalCore/PLC/TwinCAT/tools/` | Public source checks, graph readers and native verification helpers |
+| `FraktalCore/PLC/Siemens/Library/` | TIA Portal runtime sources (SCL) |
+| `FraktalCore/PLC/Siemens/Starter/` | The TIA Portal starter: the same Cell, Pusher and Cylinder, with its tests and hand-authoring guide |
+| `FraktalCore/PLC/Siemens/tools/` | The standalone TIA source lint |
+| `FraktalCore/PLC/Allen-Bradley/Library/` | The released Allen-Bradley runtime library (L5X) |
+| `FraktalCore/PLC/Allen-Bradley/Starter/` | The Studio 5000 starter (L5X) and its hand-authoring guide |
+| `FraktalCore/PLC/Allen-Bradley/tools/` | The public L5X lint |
 | `FraktalCore/HMI/` | Flutter HMI, native transport adapters, gateway and packaging |
 | `tools/` | Cross-artifact consistency checks |
 
-The Allen-Bradley and Siemens draft PLC bindings are deferred to Alpha 2 with their public hand-authoring models. Existing transport adapters in the HMI/gateway have their own qualified scope; they do not constitute a released starter/runtime for either binding.
+The Siemens TIA Portal and Allen-Bradley starters ship in Alpha 1 with their runtime libraries and hand-authoring guides; each was qualified on the simulated target that [Versions and compatibility](Specification/COMPATIBILITY.md) names (S7-PLCSIM Advanced, FactoryTalk Logix Echo). Their bindings are younger than TwinCAT's: each starter's README lists what is qualified and what is still open. A physical controller is commissioned with your own checks.
 
 ## Verify a checkout
 
@@ -52,6 +58,10 @@ Build/install Core before Modules and reload application placeholders. For HMI w
 The [evidence summaries](Specification/Evidence/) identify compiler/runtime versions, source revisions, results and raw-file hashes. They distinguish a native object check, a usermode runtime test and physical commissioning. Records are append-only; corrections get superseding records.
 
 Fraktal is not a safety controller. Physical output authority, electrical mappings and safety-system integration require station-specific commissioning. Simulation and ordinary HMI hold-to-run do not validate those functions.
+
+## Downloads
+
+Each file on a [release page](https://github.com/MrFrakt/Fraktal/releases) has a published SHA-256. [VERIFY.md](VERIFY.md) shows how to check it on Windows, Linux and macOS, and how to rebuild a starter archive from this repository.
 
 ## License
 

@@ -17,7 +17,8 @@ import 'dart:math' as math;
 
 import 'package:image/image.dart' as img;
 
-import 'photo_annotations.dart' show AnnotationPoint;
+import 'photo_annotations.dart' show AnnotationLimits, AnnotationPoint;
+import 'photo_pixels.dart';
 
 enum RedactionKind { blur, pixelate }
 
@@ -61,6 +62,19 @@ class RedactOp extends RasterOp {
 
   static const double minRadius = 0.01;
   static const double maxRadius = 0.2;
+
+  /// A finite radius and at most [AnnotationLimits.maxPointsPerStroke]
+  /// points, each a finite fraction 0..1. Anything else is refused: a NaN
+  /// slips through `clamp`, and a huge coordinate makes the stroke walk
+  /// effectively unbounded.
+  bool get isValid =>
+      radius.isFinite &&
+      radius > 0 &&
+      points.isNotEmpty &&
+      points.length <= AnnotationLimits.maxPointsPerStroke &&
+      points.every((p) => _unit(p.x) && _unit(p.y));
+
+  static bool _unit(double v) => v.isFinite && v >= 0 && v <= 1;
 }
 
 abstract final class RedactionTuning {
@@ -78,7 +92,7 @@ abstract final class RedactionTuning {
 
 /// Applies [ops] in order and returns the result; [source] is not modified.
 img.Image applyRasterOps(img.Image source, List<RasterOp> ops) {
-  var image = img.Image.from(source);
+  var image = opaqueRgbCopy(source);
   for (final op in ops) {
     switch (op) {
       case CropOp():
@@ -91,6 +105,9 @@ img.Image applyRasterOps(img.Image source, List<RasterOp> ops) {
       case RotateOp():
         image = img.copyRotate(image, angle: 90);
       case RedactOp():
+        // Fail closed: a redaction that cannot be applied must not produce a
+        // picture that silently lacks it.
+        if (!op.isValid) throw ArgumentError('redaction out of bounds');
         _redact(image, op);
     }
   }

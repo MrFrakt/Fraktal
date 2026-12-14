@@ -9,7 +9,8 @@ import '../data/panel_platform.dart';
 import '../data/plc_repository.dart';
 import '../domain/module_node.dart';
 import '../domain/fieldbus.dart';
-import '../domain/connection_settings.dart' show kDefaultThemeIndex;
+import '../domain/connection_settings.dart'
+    show ConnectionSettings, kDefaultThemeIndex;
 import '../domain/types.dart';
 import '../localization/reason_catalog.g.dart';
 import '../content/module_content_controller.dart';
@@ -194,6 +195,13 @@ class AppState extends ChangeNotifier {
         trends.removeWhere((path, tab, buffer) => !exists(path));
         _moduleViews.removeWhere((path, _) => !exists(path));
       }
+      // A scoped root the PLC no longer publishes leaves the scope, or the
+      // tree's scope picker would hold a value none of its items carry (H11).
+      if (_scopedRoot != null &&
+          forest.isNotEmpty &&
+          !forest.any((root) => root.path == _scopedRoot)) {
+        scopedRoot = null;
+      }
       final selectionVisible = forest.any(
           (root) => selectedPath != null && root.find(selectedPath!) != null);
       // An empty forest can be a temporary withdrawal of stale PLC values.
@@ -232,7 +240,10 @@ class AppState extends ChangeNotifier {
   Future<ReleaseReport> Function()?
       _releaseQuery; // re-run at a controlled rate while the panel is open
   Timer? _releaseTimer;
-  bool _releaseRefreshing = false;
+  // The query whose fetch is in flight. A different query (another control
+  // tapped) starts at once instead of being dropped behind it (M23).
+  Future<ReleaseReport> Function()? _releaseInFlight;
+  bool _disposed = false;
   LinkState link = LinkState.connecting;
   bool showOverview =
       true; // land on the plant overview (dashboard-first pattern)
@@ -288,6 +299,12 @@ class AppState extends ChangeNotifier {
     }
     selectedPath = path;
     showOverview = false;
+    // An alarm or a link can select a module outside the Fieldbus page or
+    // the scoped root; showing it means leaving both (M9).
+    showFieldbus = false;
+    if (_scopedRoot != null && rootOf(path)?.path != _scopedRoot) {
+      scopedRoot = null;
+    }
     _syncOnDemandScopes();
     notifyListeners();
   }
@@ -392,7 +409,7 @@ class AppState extends ChangeNotifier {
     releaseLoading = true;
     notifyListeners();
     await _refreshRelease();
-    if (identical(_releaseQuery, query)) {
+    if (!_disposed && identical(_releaseQuery, query)) {
       _releaseTimer = Timer.periodic(
         const Duration(seconds: 2),
         (_) => _refreshRelease(),
@@ -404,18 +421,20 @@ class AppState extends ChangeNotifier {
   /// repository snapshot. OPC UA query acknowledgements themselves publish a
   /// snapshot, so snapshot-driven re-querying creates an unbounded feedback loop.
   Future<void> _refreshRelease() async {
-    if (_releaseQuery == null || _releaseRefreshing) return;
-    final query = _releaseQuery!;
-    _releaseRefreshing = true;
+    final query = _releaseQuery;
+    if (_disposed || query == null || identical(_releaseInFlight, query)) {
+      return;
+    }
+    _releaseInFlight = query;
     try {
       final r = await query();
-      if (identical(_releaseQuery, query)) {
+      if (!_disposed && identical(_releaseQuery, query)) {
         releaseReport = r;
         releaseLoading = false;
         notifyListeners();
       }
     } on Object {
-      if (identical(_releaseQuery, query)) {
+      if (!_disposed && identical(_releaseQuery, query)) {
         releaseReport = const ReleaseReport(false, [
           ReleaseReason('std.release.transportUnavailable', ReleaseKind.other),
         ]);
@@ -423,7 +442,7 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
     } finally {
-      _releaseRefreshing = false;
+      if (identical(_releaseInFlight, query)) _releaseInFlight = null;
     }
   }
 
@@ -512,7 +531,16 @@ class AppState extends ChangeNotifier {
   }
 
   void scopeTo(String? rootPath) {
+    if (rootPath != null && !forest.any((root) => root.path == rootPath)) {
+      return;
+    }
     scopedRoot = rootPath;
+    // The selection follows the scope, so the detail, its on-demand reads
+    // and the access session all belong to the root on screen (H11).
+    if (rootPath != null && rootOf(selectedPath ?? '')?.path != rootPath) {
+      selectedPath = rootPath;
+    }
+    _syncOnDemandScopes();
     notifyListeners();
   }
 
@@ -557,6 +585,10 @@ class AppState extends ChangeNotifier {
   /// The panel's media quota (cluster spec §6.4), ADMIN only, logged.
   bool setMediaQuotaMiB(int mib) {
     if (session.level != AccessLevel.admin) return false;
+    // The same bounds a restart applies, so the value set is the value kept
+    // and a quota of zero or less is never configured (L10).
+    mib = mib.clamp(ConnectionSettings.minMediaQuotaMiB,
+        ConnectionSettings.maxMediaQuotaMiB);
     final bytes = mib * 1024 * 1024;
     if (bytes == notes.quotaBytes) return true;
     notes.configure(
@@ -580,6 +612,10 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    // A release query still awaiting must neither notify nor start its
+    // refresh timer once the state is gone (H10).
+    _disposed = true;
+    _releaseQuery = null;
     content.removeListener(_pruneTrends);
     _releaseTimer?.cancel();
     _sub.cancel();
