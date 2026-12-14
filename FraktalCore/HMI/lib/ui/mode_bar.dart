@@ -4,6 +4,8 @@
 /// MANUAL shows no play/stop/step (no automatic sequence).
 library;
 
+import 'dart:async';
+
 import '../localization/localized_text.dart';
 import 'package:flutter/material.dart';
 import '../domain/module_node.dart';
@@ -45,25 +47,27 @@ class ModeBar extends StatelessWidget {
     return Container(
       width: m.railWidth,
       color: cs.surfaceContainerLow,
-      child: Column(children: [
-        const SizedBox(height: 8),
-        // ---- mode selector: current mode icon on top ----
-        _modeSelector(context, u, canMode),
-        const Divider(),
-        const Spacer(),
-        // ---- run controls (not in MANUAL: no sequence) ----
-        if (!isManual) ...[
-          _stepToggle(context, u, canMode),
+      child: Column(
+        children: [
           const SizedBox(height: 8),
-          if (u.runStyle == RunStyle.holdToRun)
-            _holdToRun(context, u, s)
-          else if (u.runStyle == RunStyle.singleStep)
-            _stepButton(context, u, s),
-          const SizedBox(height: 8),
-          _playStop(context, u, s),
+          // ---- mode selector: current mode icon on top ----
+          _modeSelector(context, u, canMode),
+          const Divider(),
+          const Spacer(),
+          // ---- run controls (not in MANUAL: no sequence) ----
+          if (!isManual) ...[
+            _stepToggle(context, u, canMode),
+            const SizedBox(height: 8),
+            if (u.runStyle == RunStyle.holdToRun)
+              _HoldToRun(app: app, unit: u, session: s)
+            else if (u.runStyle == RunStyle.singleStep)
+              _stepButton(context, u, s),
+            const SizedBox(height: 8),
+            _playStop(context, u, s),
+          ],
+          const SizedBox(height: 12),
         ],
-        const SizedBox(height: 12),
-      ]),
+      ),
     );
   }
 
@@ -205,21 +209,156 @@ class ModeBar extends StatelessWidget {
     );
   }
 
-  Widget _holdToRun(BuildContext context, ModuleNode u, AccessSession s) {
-    // NON-SAFETY convenience (§3.4.2): advances only while pressed.
+  Widget _playStop(BuildContext context, ModuleNode u, AccessSession s) =>
+      _PlayStop(app: app, unit: u, session: s);
+}
+
+/// NON-SAFETY convenience (§3.4.2): advances only while pressed. The PLC also
+/// expires the request; the refresh here keeps a deliberate press alive.
+class _HoldToRun extends StatefulWidget {
+  final AppState app;
+  final ModuleNode unit;
+  final AccessSession session;
+
+  const _HoldToRun({
+    required this.app,
+    required this.unit,
+    required this.session,
+  });
+
+  @override
+  State<_HoldToRun> createState() => _HoldToRunState();
+}
+
+class _HoldToRunState extends State<_HoldToRun> with WidgetsBindingObserver {
+  static const _refreshPeriod = Duration(milliseconds: 300);
+  Timer? _refresh;
+  Future<void> Function(bool held)? _send;
+  int? _pointer;
+  bool _writing = false;
+  // A release still in flight. A new press waits for it, as on
+  // HeldManualButton, so the press can never be overtaken by its own
+  // predecessor's release (PR 48 review).
+  bool _releasing = false;
+  int _generation = 0;
+
+  bool get _routeCurrent => ModalRoute.of(context)?.isCurrent ?? true;
+
+  bool get _allowed =>
+      widget.session.permits(GatedAction.startStop) &&
+      widget.app.link == LinkState.live &&
+      _routeCurrent &&
+      (WidgetsBinding.instance.lifecycleState == null ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _start(PointerDownEvent event) {
+    if (_pointer != null || _send != null || _releasing) return;
+    if (!_allowed) {
+      widget.app.showReleaseReportAction(
+        widget.unit.path,
+        GatedAction.startStop,
+        'Hold-to-run blocked',
+      );
+      return;
+    }
+    // Pin the request's destination. A rebuild or scope change must release the
+    // Unit that was actually pressed, not whichever Unit is selected later.
+    final repository = widget.app.repo;
+    final unitPath = widget.unit.path;
+    _pointer = event.pointer;
+    _send = (held) async {
+      try {
+        await repository.setHoldRun(unitPath, held);
+      } on Object {
+        // The controller deadline remains the final release guard.
+      }
+    };
+    _refresh = Timer.periodic(_refreshPeriod, (_) => _refreshHold());
+    _sendHold(true);
+  }
+
+  void _sendHold(bool held) {
+    final send = _send;
+    if (send == null || _writing) return;
+    _writing = true;
+    final generation = _generation;
+    unawaited(
+      send(held).whenComplete(() {
+        if (generation == _generation) _writing = false;
+      }),
+    );
+  }
+
+  void _refreshHold() {
+    if (!_allowed) {
+      _stop();
+      return;
+    }
+    _sendHold(true);
+  }
+
+  void _stop() {
+    final send = _send;
+    _generation++;
+    _writing = false;
+    _pointer = null;
+    _refresh?.cancel();
+    _refresh = null;
+    _send = null;
+    if (send == null) return;
+    _releasing = true;
+    unawaited(send(false).whenComplete(() => _releasing = false));
+  }
+
+  void _end(PointerEvent event) {
+    if (_pointer == event.pointer) _stop();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HoldToRun oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.app != widget.app ||
+        oldWidget.unit.path != widget.unit.path ||
+        !_allowed) {
+      _stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_routeCurrent) _stop();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _stop();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Manual trigger prevents Tooltip's own long-press recognizer from
+    // cancelling the raw pointer gesture after its 500 ms deadline.
     final mm = ControlScaleScope.of(context);
-    return GestureDetector(
-      onTapDown: (_) {
-        if (s.permits(GatedAction.startStop)) {
-          app.repo.setHoldRun(u.path, true);
-        } else {
-          app.showReleaseReportAction(
-              u.path, GatedAction.startStop, 'Hold-to-run blocked');
-        }
-      },
-      onTapUp: (_) => app.repo.setHoldRun(u.path, false),
-      onTapCancel: () => app.repo.setHoldRun(u.path, false),
+    return Listener(
+      onPointerDown: _start,
+      onPointerUp: _end,
+      onPointerCancel: _end,
       child: Tooltip(
+        triggerMode: TooltipTriggerMode.manual,
         message: context.tr('Hold to run (non-safety)'),
         child: Container(
           width: mm.touchTarget,
@@ -233,9 +372,6 @@ class ModeBar extends StatelessWidget {
       ),
     );
   }
-
-  Widget _playStop(BuildContext context, ModuleNode u, AccessSession s) =>
-      _PlayStop(app: app, unit: u, session: s);
 }
 
 /// The run/stop button. Green runs, red stops gracefully, amber inspects.

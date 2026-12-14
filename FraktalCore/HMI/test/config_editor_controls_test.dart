@@ -181,4 +181,24 @@ void main() {
         reason: 'a model the root does not offer is refused');
     app.dispose();
   });
+
+  testWidgets('a changeover to the model on screen returns to the running one',
+      (tester) async {
+    final (repo, app) = await pumpCards(tester);
+    await tester.tap(find.byKey(const ValueKey('cfg-model-select')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('A300').last);
+    await tester.pump(const Duration(seconds: 1));
+    // The model shown becomes the running one: its row leaves the list (H21).
+    expect(await repo.setModel('StationA', 'A300'), isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+    expect(
+        tester
+            .widget<DropdownButton<int>>(
+                find.byKey(const ValueKey('cfg-model-select')))
+            .value,
+        0);
+    app.dispose();
+  });
 }

@@ -6,6 +6,7 @@ import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:io';
 import 'package:ffi/ffi.dart';
+import 'native_worker_channel.dart';
 import 'opcua_session_client.dart';
 
 const String kOpcUaBasic256Sha256 =
@@ -74,6 +75,14 @@ class OpcUaSecurityOptions {
         'The production OPC UA profile requires an authenticated user.',
       );
     }
+    // The native bridge refuses this too: an anonymous profile never sends
+    // a user token, so a configured user would otherwise be ignored silently.
+    if (profile == OpcUaSecurityProfile.secureAnonymous &&
+        username.isNotEmpty) {
+      throw ArgumentError(
+        'The secure anonymous OPC UA profile takes no user name.',
+      );
+    }
   }
 }
 
@@ -81,16 +90,9 @@ class OpcUaSecurityOptions {
 /// off Flutter's UI isolate; request/reply messages contain only Dart values.
 class NativeOpcUaClient
     implements OpcUaTieredReadClient, OpcUaBulkReadClient {
-  final Isolate _isolate;
-  final SendPort _worker;
-  final ReceivePort _responses;
-  final StreamSubscription<Object?> _subscription;
-  final Map<int, Completer<Object?>> _pending = {};
-  int _nextId = 1;
-  bool _closed = false;
+  final NativeWorkerChannel _channel;
 
-  NativeOpcUaClient._(
-      this._isolate, this._worker, this._responses, this._subscription);
+  NativeOpcUaClient._(this._channel);
 
   static Future<NativeOpcUaClient> connect(
     Uri endpoint, {
@@ -101,67 +103,73 @@ class NativeOpcUaClient
         const OpcUaSecurityOptions.commissioningAnonymous(),
   }) async {
     security.validate(username: username);
-    // A ReceivePort is single-subscription: the same listener must carry the
-    // SendPort handshake and every later response for the client's lifetime.
-    final responses = ReceivePort();
-    final ready = Completer<SendPort>();
-    NativeOpcUaClient? client;
-    final subscription = responses.listen((message) {
-      if (message is SendPort) {
-        if (!ready.isCompleted) ready.complete(message);
-        return;
-      }
-      client?._onResponse(message);
-    });
-    Isolate? isolate;
+    final channel = await NativeWorkerChannel.spawn(
+      _opcUaWorkerMain,
+      label: 'OPC UA',
+      debugName: 'fraktal-opcua',
+      readyTimeout: timeout,
+      error: StateError.new,
+    );
     try {
-      isolate = await Isolate.spawn(_opcUaWorkerMain, responses.sendPort,
-          debugName: 'fraktal-opcua');
-      final worker = await ready.future.timeout(timeout);
-      client = NativeOpcUaClient._(isolate, worker, responses, subscription);
-      await client._call('connect', {
-        'endpoint': endpoint.toString(),
-        'username': username,
-        'password': password,
-        'timeoutMs': timeout.inMilliseconds,
-        'securityProfile': security.nativeProfile,
-        'securityPolicyUri': security.securityPolicyUri,
-        'applicationUri': security.applicationUri,
-        'clientCertificatePath': security.clientCertificatePath,
-        'clientPrivateKeyPath': security.clientPrivateKeyPath,
-        'clientPrivateKeyPassword': security.clientPrivateKeyPassword,
-        'trustListPath': security.trustListPath,
-        'revocationListPath': security.revocationListPath,
-      });
-      return client;
+      // The native connect has its own timeout per service call; a secure
+      // handshake makes several, so the bound here is deliberately wider. A
+      // connect that still does not return leaves the worker stuck in native
+      // code, and the channel then kills it.
+      await channel.call('connect',
+          arguments: {
+            'endpoint': checkNativeText(endpoint.toString(), 'endpoint'),
+            'username': checkNativeText(username, 'username'),
+            'password': checkNativeText(password, 'password'),
+            'timeoutMs': timeout.inMilliseconds,
+            'securityProfile': security.nativeProfile,
+            'securityPolicyUri':
+                checkNativeText(security.securityPolicyUri, 'securityPolicyUri'),
+            'applicationUri':
+                checkNativeText(security.applicationUri, 'applicationUri'),
+            'clientCertificatePath':
+                checkNativeText(security.clientCertificatePath, 'clientCertificatePath'),
+            'clientPrivateKeyPath':
+                checkNativeText(security.clientPrivateKeyPath, 'clientPrivateKeyPath'),
+            'clientPrivateKeyPassword': checkNativeText(
+                security.clientPrivateKeyPassword, 'clientPrivateKeyPassword'),
+            'trustListPath':
+                checkNativeText(security.trustListPath, 'trustListPath'),
+            'revocationListPath':
+                checkNativeText(security.revocationListPath, 'revocationListPath'),
+          },
+          timeout: timeout * 3 + const Duration(seconds: 5));
+      return NativeOpcUaClient._(channel);
     } on Object {
-      await subscription.cancel();
-      responses.close();
-      isolate?.kill(priority: Isolate.immediate);
+      // The worker already released the native handle of a failed connect;
+      // close also covers a channel the bound above aborted.
+      await channel.close();
       rethrow;
     }
   }
 
   @override
   Future<Map<String, Object?>> snapshot() async {
-    final value = await _call('snapshot');
+    final value = await _channel.call('snapshot');
     if (value is! Map) throw StateError('Native OPC UA snapshot is not a map.');
     return Map<String, Object?>.from(value);
   }
 
   @override
-  Future<bool> write(String path, OpcUaWriteType type, Object value) async =>
-      (await _call('write', {
-        'path': path,
-        'valueType': type.name,
-        'value': value,
-      })) ==
-      true;
+  Future<bool> write(String path, OpcUaWriteType type, Object value) async {
+    checkNativeText(path, 'path');
+    if (value is String) checkNativeText(value, 'value');
+    return (await _channel.call('write', arguments: {
+          'path': path,
+          'valueType': type.name,
+          'value': value,
+        })) ==
+        true;
+  }
 
   @override
   Future<Map<String, Object?>> readValues(List<String> browsePaths) async {
-    final value =
-        await _call('readValues', {'paths': browsePaths.join('\n')});
+    final value = await _channel
+        .call('readValues', arguments: {'paths': joinNativePaths(browsePaths)});
     if (value is! Map) return const {};
     final raw = value['values'];
     if (raw is! Map) return const {};
@@ -170,64 +178,23 @@ class NativeOpcUaClient
 
   @override
   Future<void> setSlowPaths(Iterable<String> browsePaths) async {
-    await _call('setSlowPaths', {'paths': browsePaths.join('\n')});
+    await _channel.call('setSlowPaths',
+        arguments: {'paths': joinNativePaths(browsePaths)});
   }
 
   @override
   Future<void> refreshSlowPaths() async {
-    await _call('refreshSlow');
+    await _channel.call('refreshSlow');
   }
 
   @override
   Future<void> setExcludedPaths(Iterable<String> browsePaths) async {
-    await _call('setExcludedPaths', {'paths': browsePaths.join('\n')});
-  }
-
-  Future<Object?> _call(String operation, [Map<String, Object?>? arguments]) {
-    if (_closed) return Future.error(StateError('OPC UA client is closed.'));
-    final id = _nextId++;
-    final completer = Completer<Object?>();
-    _pending[id] = completer;
-    _worker.send({
-      'id': id,
-      'operation': operation,
-      ...?arguments,
-    });
-    return completer.future;
-  }
-
-  void _onResponse(Object? message) {
-    if (message is! Map) return;
-    final id = message['id'];
-    if (id is! int) return;
-    final completer = _pending.remove(id);
-    if (completer == null) return;
-    if (message['ok'] == true) {
-      completer.complete(message['value']);
-    } else {
-      completer.completeError(StateError('${message['error']}'));
-    }
+    await _channel.call('setExcludedPaths',
+        arguments: {'paths': joinNativePaths(browsePaths)});
   }
 
   @override
-  Future<void> close() async {
-    if (_closed) return;
-    try {
-      await _call('close').timeout(const Duration(seconds: 2));
-    } on Object {
-      // The isolate is terminated below even if native disconnect failed.
-    }
-    _closed = true;
-    for (final completer in _pending.values) {
-      if (!completer.isCompleted) {
-        completer.completeError(StateError('OPC UA client closed.'));
-      }
-    }
-    _pending.clear();
-    await _subscription.cancel();
-    _responses.close();
-    _isolate.kill(priority: Isolate.immediate);
-  }
+  Future<void> close() => _channel.close();
 }
 
 void _opcUaWorkerMain(SendPort host) async {
@@ -243,7 +210,19 @@ void _opcUaWorkerMain(SendPort host) async {
     if (id is! int || operation is! String) continue;
     try {
       bindings ??= _NativeBindings.open();
-      if (handle == nullptr) handle = bindings.create();
+      // Closing a worker that holds no client (a failed connect released
+      // it) only ends the worker: allocating one just to destroy it is waste.
+      if (operation == 'close' && handle == nullptr) {
+        host.send({'id': id, 'ok': true, 'value': true});
+        inbox.close();
+        continue;
+      }
+      if (handle == nullptr) {
+        handle = bindings.create();
+        if (handle == nullptr) {
+          throw StateError('Could not allocate a native OPC UA client.');
+        }
+      }
       switch (operation) {
         case 'connect':
           final endpoint = '${message['endpoint']}'.toNativeUtf8();
@@ -279,16 +258,24 @@ void _opcUaWorkerMain(SendPort host) async {
                   revocationListPath,
                 ) ==
                 1;
-            if (!connected) throw StateError(bindings.error(handle));
+            if (!connected) {
+              final reason = bindings.error(handle);
+              // A failed connect leaves nothing worth keeping: release the
+              // native client now rather than when the isolate is killed.
+              bindings.disconnect(handle);
+              bindings.destroy(handle);
+              handle = nullptr;
+              throw StateError(reason);
+            }
           } finally {
             malloc.free(endpoint);
             malloc.free(username);
-            malloc.free(password);
+            freeNativeSecret(password);
             malloc.free(policy);
             malloc.free(applicationUri);
             malloc.free(certificatePath);
             malloc.free(privateKeyPath);
-            malloc.free(privateKeyPassword);
+            freeNativeSecret(privateKeyPassword);
             malloc.free(trustListPath);
             malloc.free(revocationListPath);
           }

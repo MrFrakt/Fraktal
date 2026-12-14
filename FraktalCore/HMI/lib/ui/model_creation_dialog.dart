@@ -4,6 +4,7 @@ import '../domain/module_node.dart';
 import '../domain/types.dart';
 import '../localization/localized_text.dart';
 import '../state/app_state.dart';
+import 'touch_text_field.dart';
 
 Future<void> showModelCreationDialog(
         BuildContext context, AppState app, ModuleNode root,
@@ -52,8 +53,14 @@ class _ModelCreationDialogState extends State<_ModelCreationDialog> {
       _busy = true;
       _error = '';
     });
-    final ok = await widget.app.repo.createModel(widget.root.path, code,
-        sourceModel: _source, sourceSet: widget.sourceSet);
+    // A transport error releases the dialog too, Cancel included (H26).
+    bool ok;
+    try {
+      ok = await widget.app.repo.createModel(widget.root.path, code,
+          sourceModel: _source, sourceSet: widget.sourceSet);
+    } on Object {
+      ok = false;
+    }
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);
@@ -82,7 +89,7 @@ class _ModelCreationDialogState extends State<_ModelCreationDialog> {
                 const LText(
                     'Creates an inactive copy. Edit its values, then use Changeover to activate it.'),
                 const SizedBox(height: 16),
-                TextField(
+                TouchTextField(
                     controller: _code,
                     enabled: !_busy,
                     maxLength: 80,

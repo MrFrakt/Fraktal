@@ -75,7 +75,11 @@ class FileMediaStore extends MediaStore {
     return _exclusive(() async {
       final sha = await _hashOffIsolate(bytes);
       // Same bytes under any kind are one object, as in the memory store.
-      if (await _find(sha) != null) return sha;
+      final existing = await _find(sha);
+      if (existing != null) {
+        await existing.$1.setLastModified(DateTime.now());
+        return sha;
+      }
       final used = await usedBytes();
       if (used + bytes.length > quotaBytes) {
         throw MediaQuotaExceeded(used, bytes.length, quotaBytes);

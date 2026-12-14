@@ -264,7 +264,7 @@ The same choices are available silently through `install_fraktal.cmd`, for
 Group-Policy or AppLocker hosts:
 
 ```cmd
-install_fraktal.cmd -Components HMI,Gateway -HmiEndpoint ads://192.168.1.6.1.1:851 -GatewayEndpoint ads://192.168.1.6.1.1:851
+install_fraktal.cmd -Components HMI,Gateway -HmiEndpoint ads://5.1.2.3.1.1:851 -GatewayEndpoint ads://5.1.2.3.1.1:851
 ```
 
 For a multi-PLC host, pass one repeatable `-GatewayInstance` spec per PLC
@@ -273,7 +273,7 @@ instead of `-GatewayEndpoint`. Only `endpoint` is required; `name` defaults to
 
 ```cmd
 install_fraktal.cmd -Components Gateway ^
-  -GatewayInstance "name=press;endpoint=ads://192.168.1.6.1.1:851;port=8080;writeroot=PneumaticPress" ^
+  -GatewayInstance "name=press;endpoint=ads://5.1.2.3.1.1:851;port=8080;writeroot=PneumaticPress" ^
   -GatewayInstance "name=oven;endpoint=opc.tcp://192.168.1.9:4840;port=8081"
 ```
 
@@ -305,7 +305,10 @@ configuration sets and live documents. An instance runs
   PLC-memory-only station.
 - It keeps sets in `%LOCALAPPDATA%\Fraktal\ConfigSets\<serial>-<root>`
   (overridden by `FRAKTAL_AB_CONFIG_SET_DIR`), with live documents in its
-  `live` folder.
+  `live` folder. When the controller publishes more than one root, each root
+  keeps its own `<serial>-<root>` folder under the override as well, so roots
+  never share a set store. A root name that is not a single Logix tag name is
+  refused rather than used as a folder name.
 - It delivers the controller's host events, at least once, to
   `events\host_events.jsonl` there, with its acknowledged cursor in
   `events\cursor.json`. A consumer deduplicates by each record's

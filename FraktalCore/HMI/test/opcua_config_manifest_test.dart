@@ -139,6 +139,29 @@ void main() {
     expect(values, isEmpty);
   });
 
+  test('fractional numeric values survive and invalid/secret values stay safe',
+      () {
+    final values = synthesizeManifestValues(
+      const [
+        ConfigManifestEntry('PneumaticPress', 'ParCfg/Pressure', '12.75',
+            valueType: 0),
+        ConfigManifestEntry('PneumaticPress', 'ParCfg/NotANumber', 'NaN',
+            valueType: 0),
+        ConfigManifestEntry('PneumaticPress', 'ParCfg/Infinite', 'Infinity',
+            valueType: 0),
+        ConfigManifestEntry('PneumaticPress', 'StationCfg/Secret', 'hidden',
+            readable: false),
+      ],
+      browseBaseByModulePath: bases,
+      topologyBase: null,
+    );
+    expect(values['PLC1/MAIN/PneumaticPress/ParCfg/Pressure'], 12.75);
+    expect(values['PLC1/MAIN/PneumaticPress/ParCfg/NotANumber'], 0);
+    expect(values['PLC1/MAIN/PneumaticPress/ParCfg/Infinite'], 0);
+    expect(
+        values.keys.any((key) => key.endsWith('/StationCfg/Secret')), isFalse);
+  });
+
   test('malformed integer text degrades to 0, never a crash or a string', () {
     final values = synthesizeManifestValues(
       const [ConfigManifestEntry('PneumaticPress', 'CatalogCount', 'garbage')],

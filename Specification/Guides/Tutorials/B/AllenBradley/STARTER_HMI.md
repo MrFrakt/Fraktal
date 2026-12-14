@@ -10,7 +10,9 @@ Not covered here: the Pusher's manual Push and Retract. They need a login, and t
 
 Every action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
-## Start a read-only gateway
+**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
+
+## Connect the Web HMI read-only
 
 <a id="ab-hmi-001"></a>
 
@@ -28,8 +30,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** The command names the controller by address, slot and serial number, a port of its own and the Web HMI folder. It has no --write-root.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-002"></a>
 
 ### 2. Read its first lines
@@ -37,10 +37,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Press Enter.
 
 **Expect:** The gateway warns that it is READ-ONLY and every HMI command will be refused, connects to the controller by its serial number (stage=connected transport=cip) and listens on 127.0.0.1:8081.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Connect the Web HMI
 
 <a id="ab-hmi-003"></a>
 
@@ -50,8 +46,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** The gateway serves the HMI. Its first-run wizard asks for the operator languages; the device language is ticked.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-004"></a>
 
 ### 4. Keep the appearance
@@ -59,8 +53,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Click Continue.
 
 **Expect:** Step 2 of 5 offers the themes; Process Grey is selected.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-005"></a>
 
@@ -70,8 +62,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** Control size and Continue are at the end of the page.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-006"></a>
 
 ### 6. Keep the panel access
@@ -79,8 +69,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Click Continue.
 
 **Expect:** Step 3 of 5: the panel can only add requirements on top of the PLC's own access policy. Keep the defaults.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-007"></a>
 
@@ -90,8 +78,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** Step 4 of 5 fills the endpoint from the page's own origin: ws://127.0.0.1:8081/fraktal.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-008"></a>
 
 ### 8. Find the root Unit
@@ -99,8 +85,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Click Save and connect.
 
 **Expect:** Discovery found one root Unit, Cell.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-009"></a>
 
@@ -110,8 +94,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** Save assignment is enabled.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-010"></a>
 
 ### 10. See the station
@@ -119,8 +101,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Click Save assignment.
 
 **Expect:** Cell is in MANUAL with good count 0. The simulation notice (a commissioning gate) is shown and cannot be dismissed.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-011"></a>
 
@@ -130,8 +110,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** Exactly Cell, Pusher and Cylinder. Cell is READY in MANUAL.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-012"></a>
 
 ### 12. Read discovery in the gateway
@@ -139,10 +117,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Look at the gateway window.
 
 **Expect:** One client is connected; discovery revision 1 published 4941 paths.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## A read-only gateway refuses commands
 
 <a id="ab-hmi-013"></a>
 
@@ -152,8 +126,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** Cell.Pusher is READY.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-014"></a>
 
 ### 14. Open the mode menu
@@ -161,8 +133,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Click MANUAL on the right-hand rail.
 
 **Expect:** The menu offers AUTO, MANUAL and HOME.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-015"></a>
 
@@ -172,9 +142,7 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 
 **Expect:** Mode change blocked: the read-only gateway refused it before the controller saw it, and the mode stays MANUAL. The HMI names the cause: this gateway is read-only for this Unit and refuses commands before the PLC receives them.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Read the controller directly from the desktop HMI
+## Command the Cell: HOME and AUTO
 
 <a id="ab-hmi-016"></a>
 
@@ -183,8 +151,6 @@ Every action below has a stable capture ID. The screenshots were taken on a deve
 **Do:** Start the desktop HMI (fraktal_hmi.exe) on the same computer.
 
 **Expect:** A new installation opens the same first-run wizard. Continue through languages, appearance and access as in the Web HMI.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-017"></a>
 
@@ -202,8 +168,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 
 **Expect:** The endpoint names address, slot and serial number: cip://127.0.0.1?slot=0&serial=601FC87B.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-018"></a>
 
 ### 18. Find Cell
@@ -212,8 +176,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 
 **Expect:** The desktop HMI discovered Cell itself, with no gateway.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-019"></a>
 
 ### 19. Read-only by design
@@ -221,10 +183,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 **Do:** Tick Cell, click Save assignment and expand Pusher.
 
 **Expect:** The top bar says read-only: no mode rail, no Start button, Login disabled. Direct desktop CIP only reads; commands go through a write-enabled gateway.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Command the starter through a write-enabled gateway
 
 <a id="ab-hmi-020"></a>
 
@@ -242,8 +200,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 
 **Expect:** The same command, now on port 8080, with --write-root Cell.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-021"></a>
 
 ### 21. Check the write root
@@ -251,8 +207,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 **Do:** Press Enter.
 
 **Expect:** writeRoots=Cell, connected by serial number, listening on 127.0.0.1:8080. Only your own Echo controller may be commanded this way; a real controller also needs the authenticated proxy.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-022"></a>
 
@@ -262,10 +216,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 
 **Expect:** The same three modules, now through the write-enabled gateway.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Home the Cell
-
 <a id="ab-hmi-023"></a>
 
 ### 23. Choose HOME
@@ -273,8 +223,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 **Do:** Select Cell, open the mode menu and choose HOME.
 
 **Expect:** The rail shows HOME and a Start button appears. No login is needed: the starter's PLC user table is empty and its access gates are level 0, so authentication is the gateway's.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-024"></a>
 
@@ -284,10 +232,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 
 **Expect:** HOME retracts the cylinder and Cell reports DONE.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Run AUTO and stop gracefully
-
 <a id="ab-hmi-025"></a>
 
 ### 25. Open the mode menu
@@ -295,8 +239,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 **Do:** Click HOME on the rail.
 
 **Expect:** AUTO, MANUAL and HOME.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-026"></a>
 
@@ -306,8 +248,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 
 **Expect:** Cell is READY in AUTO.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-027"></a>
 
 ### 27. Start AUTO
@@ -315,8 +255,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 **Do:** Click Start, then open the Sequence tab.
 
 **Expect:** Cell is BUSY. The chart lists N0, N100 Push (Pusher.PUSH) and N999, with the active step and its time.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-028"></a>
 
@@ -326,8 +264,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 
 **Expect:** Step 100 repeats; its time is measured by the PLC.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-029"></a>
 
 ### 29. Count good parts
@@ -335,8 +271,6 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 **Do:** Click the overview button in the top bar.
 
 **Expect:** Cell in AUTO with Good 38: at least ten complete cycles.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-030"></a>
 
@@ -346,9 +280,7 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 
 **Expect:** The running cycle finishes; Cell is READY, the cylinder retracted.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Inject a fault and read the diagnosis
+## Inject a fault and recover
 
 <a id="ab-hmi-031"></a>
 
@@ -366,8 +298,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 
 **Expect:** FRK_Cell_FaultCylinder is 0 and the cylinder is idle.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-032"></a>
 
 ### 32. Start AUTO
@@ -375,8 +305,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 **Do:** In the HMI, click Start in AUTO.
 
 **Expect:** Cell is BUSY at step 100.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-033"></a>
 
@@ -394,8 +322,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 
 **Expect:** The simulated cylinder stops moving; after its travel timeout it reports ErrorID 10101 (not extended).
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-034"></a>
 
 ### 34. Read the diagnosis
@@ -403,8 +329,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 **Do:** Look at the HMI.
 
 **Expect:** Cylinder not extended, source Cell.Pusher.Cylinder: the cylinder's first-out, adopted by Pusher and Cell. The awaited row N100 is marked.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-035"></a>
 
@@ -414,10 +338,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 
 **Expect:** Cell.Pusher.Cylinder is in ERROR.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
-## Recover with one reset
-
 <a id="ab-hmi-036"></a>
 
 ### 36. Clear the cause
@@ -425,8 +345,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 **Do:** In Studio, set FRK_Cell_FaultCylinder back to 0.
 
 **Expect:** The cause is gone; the latched fault stays until a reset.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-037"></a>
 
@@ -436,8 +354,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 
 **Expect:** Cell is still in ERROR; the reset button at the top right is red.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-038"></a>
 
 ### 38. Reset once
@@ -445,8 +361,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 **Do:** Click the reset button once.
 
 **Expect:** Reset accepted by 1 Unit(s). Cell is READY.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-039"></a>
 
@@ -456,8 +370,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 
 **Expect:** Cell in HOME, READY.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-040"></a>
 
 ### 40. Start HOME
@@ -465,8 +377,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 **Do:** Click Start.
 
 **Expect:** Retract to home runs and Cell reports DONE.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
 <a id="ab-hmi-041"></a>
 
@@ -476,8 +386,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 
 **Expect:** Cell is BUSY in AUTO.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-042"></a>
 
 ### 42. Count again
@@ -486,8 +394,6 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 
 **Expect:** Good 84: production resumed after one reset.
 
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
-
 <a id="ab-hmi-043"></a>
 
 ### 43. Stop and leave it idle
@@ -495,5 +401,3 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 **Do:** Select Cell and click Stop.
 
 **Expect:** The cycle finishes and Cell is READY. Stop the gateway with Ctrl+C when you are done.
-
-**Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).

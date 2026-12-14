@@ -215,6 +215,38 @@ void main() {
         [replacement.document, replacement.document]);
     expect(factoryCalls, 2);
   });
+
+  test('a waiter that joins a failing reconnect gets the wrapped error (H39)',
+      () async {
+    final first = _Session(failSnapshotTransportOnce: true);
+    final connectStarted = Completer<void>();
+    final releaseConnect = Completer<void>();
+    var factoryCalls = 0;
+    final client = await ReconnectingOpcUaSessionClient.connect(
+      factory: () async {
+        factoryCalls++;
+        if (factoryCalls == 1) return first;
+        connectStarted.complete();
+        await releaseConnect.future;
+        throw StateError('handshake refused');
+      },
+      baseBackoff: const Duration(milliseconds: 1),
+      maxBackoff: const Duration(milliseconds: 1),
+    );
+    addTearDown(client.close);
+    await expectLater(
+        client.snapshot(), throwsA(isA<OpcUaTransportException>()));
+    await Future<void>.delayed(const Duration(milliseconds: 3));
+
+    final a = client.snapshot();
+    await connectStarted.future;
+    final b = client.snapshot();
+    releaseConnect.complete();
+    // Both callers see the transport wrapper, never the raw factory error.
+    await expectLater(a, throwsA(isA<OpcUaTransportException>()));
+    await expectLater(b, throwsA(isA<OpcUaTransportException>()));
+    expect(factoryCalls, 2);
+  });
 }
 
 /// A session whose read services all find the transport gone.

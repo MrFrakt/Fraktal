@@ -141,11 +141,11 @@ const standardEnglish = <String, String>{
   'std.connection.s7webLoginMissing': 'Enter both the CPU web user and its password.',
   'std.connection.s7webLoginConnect': 'Log in and connect',
   'std.connection.adsNetIdInvalid':
-      'An ADS AmsNetId has six parts, e.g. ads://192.168.1.6.1.1:851.',
+      'An ADS AmsNetId has six parts, e.g. ads://5.1.2.3.1.1:851.',
   'std.connection.transportHelp':
       'External connectivity requires a deployed OPC UA or Web gateway adapter; an IP address or ping alone is not a PLC data connection.',
   'std.connection.adsHelp':
-      'ADS (native TwinCAT): ads://<AmsNetId>:<port>. The AmsNetId is the six-part local/target ID from TwinCAT\'s “Choose Target System” dialog (e.g. 192.168.1.6.1.1); the port is the PLC runtime — 851 for the first runtime, 852/853/… for additional ones.',
+      'ADS (native TwinCAT): ads://<AmsNetId>:<port>. The AmsNetId is the six-part local/target ID from TwinCAT\'s “Choose Target System” dialog (e.g. 5.1.2.3.1.1); the port is the PLC runtime — 851 for the first runtime, 852/853/… for additional ones.',
   'std.connection.connecting': 'Connecting to PLC…',
   'std.connection.loading': 'Loading connection settings…',
   'std.connection.edit': 'Edit connection settings',
@@ -184,6 +184,7 @@ const standardEnglish = <String, String>{
   'std.login.required': 'Enter both a user name and PIN.',
   'std.login.unavailable':
       'The PLC did not complete the login request. Check the connection and try again.',
+  'std.login.noStation': 'No station is connected to log in to.',
   'std.nav.modules': 'Modules',
   'std.nav.fieldbus': 'Fieldbus',
   // Core-owned operator text. These are raised by the framework itself, so they
@@ -285,6 +286,7 @@ const standardEnglish = <String, String>{
   'std.fieldbus.forceScope':
       'The force is applied only while this Unit is idle in MANUAL. Starting it, or leaving MANUAL, withdraws every force immediately — the module owns its outputs and its interlocks throughout.',
   'std.fieldbus.forceValue': 'Force value',
+  'std.fieldbus.forceInvalid': 'Enter a number, for example 12.5 or -3.',
   'std.fieldbus.forceApply': 'Force',
   'std.fieldbus.forceClear': 'Clear force',
   'std.fieldbus.forceApplied': 'Channel forced (logged)',
@@ -1665,9 +1667,9 @@ const standardSpanish = <String, String>{
   'std.connection.s7webLoginMissing': 'Introduzca el usuario web de la CPU y su contraseña.',
   'std.connection.s7webLoginConnect': 'Iniciar sesión y conectar',
   'std.connection.adsNetIdInvalid':
-      'Un AmsNetId de ADS tiene seis partes, p. ej. ads://192.168.1.6.1.1:851.',
+      'Un AmsNetId de ADS tiene seis partes, p. ej. ads://5.1.2.3.1.1:851.',
   'std.connection.adsHelp':
-      'ADS (TwinCAT nativo): ads://<AmsNetId>:<puerto>. El AmsNetId es el identificador local/destino de seis partes del diálogo «Choose Target System» de TwinCAT (p. ej. 192.168.1.6.1.1); el puerto es el runtime del PLC: 851 para el primero, 852/853/… para los siguientes.',
+      'ADS (TwinCAT nativo): ads://<AmsNetId>:<puerto>. El AmsNetId es el identificador local/destino de seis partes del diálogo «Choose Target System» de TwinCAT (p. ej. 5.1.2.3.1.1); el puerto es el runtime del PLC: 851 para el primero, 852/853/… para los siguientes.',
   'std.connection.connecting': 'Conectando al PLC…',
   'std.connection.loading': 'Cargando configuración de conexión…',
   'std.connection.edit': 'Editar configuración de conexión',
@@ -1704,6 +1706,7 @@ const standardSpanish = <String, String>{
   'std.login.required': 'Ingrese el usuario y el PIN.',
   'std.login.unavailable':
       'El PLC no completó la solicitud de inicio de sesión. Verifique la conexión e inténtelo de nuevo.',
+  'std.login.noStation': 'No hay ninguna estación conectada para iniciar sesión.',
   'std.nav.modules': 'Módulos',
   'std.nav.fieldbus': 'Bus de campo',
   'std.interlock.areaSafe': 'Área segura',
@@ -1805,6 +1808,7 @@ const standardSpanish = <String, String>{
   'std.fieldbus.forceScope':
       'El forzado se aplica solo mientras esta unidad está inactiva en MANUAL. Arrancarla, o salir de MANUAL, retira de inmediato todos los forzados: el módulo conserva sus salidas y sus enclavamientos en todo momento.',
   'std.fieldbus.forceValue': 'Valor forzado',
+  'std.fieldbus.forceInvalid': 'Introduzca un número, por ejemplo 12.5 o -3.',
   'std.fieldbus.forceApply': 'Forzar',
   'std.fieldbus.forceClear': 'Quitar forzado',
   'std.fieldbus.forceApplied': 'Canal forzado (registrado)',

@@ -13,7 +13,8 @@ import 'ads_session_client.dart';
 import 'opcua_gateway_client_io.dart';
 import 'opcua_native_client.dart';
 import 'opcua_repository.dart';
-import 'opcua_session_client.dart' show OpcUaRemoteException;
+import 'opcua_session_client.dart'
+    show OpcUaRemoteException, OpcUaSessionClient;
 import 'plc_repository.dart';
 import 'reconnecting_opcua_session_client.dart';
 import 's7web_credentials.dart';
@@ -57,41 +58,66 @@ Future<PlcRepository> createExternalRepository(
     if (!fromEnvironment && entered == null) {
       throw const S7WebLoginRequired(rejected: false);
     }
-    final user = fromEnvironment ? environmentUser : entered!.user;
-    final password = fromEnvironment ? environmentPassword : entered!.password;
     debugPrint('[Fraktal/Connection] stage=s7web-connect '
         'host=${target.host} port=${target.port} '
         'login=${fromEnvironment ? 'environment' : s7WebCredentials.isRemembered(target) ? 'remembered' : 'entered'} '
         'pin=${target.pinSha256.substring(0, 16)}… batch=${target.batchSize}');
-    final ReconnectingOpcUaSessionClient client;
-    try {
-      client = await ReconnectingOpcUaSessionClient.connect(
-        factory: () => WebApiSessionClient.connect(
+    // Every attempt, the first and each reconnect, reads the login afresh and
+    // stops at the first refusal. A refused login is never offered again:
+    // retrying it on the reconnect backoff would count against the CPU's
+    // lockout of that web user (H9).
+    var environmentRejected = false;
+    Future<OpcUaSessionClient> openSession() async {
+      if (environmentRejected) {
+        throw const OpcUaRemoteException(
+            'CPU web login from the environment was rejected.',
+            code: WebApiSessionClient.loginRejectedCode);
+      }
+      final login = fromEnvironment
+          ? S7WebCredentials(environmentUser, environmentPassword)
+          : s7WebCredentials.lookup(target);
+      if (login == null) {
+        throw S7WebLoginRequired(
+            rejected: s7WebCredentials.wasRejected(target));
+      }
+      try {
+        return await WebApiSessionClient.connect(
           transport: HttpsWebApiTransport.fingerprint(
             host: target.host,
             port: target.port,
             sha256Fingerprint: target.pinSha256,
           ),
-          user: user,
-          password: password,
+          user: login.user,
+          password: login.password,
           roots: target.roots,
           batchSize: target.batchSize,
-          onLoginRejected: fromEnvironment ? null : () {
-            final current = s7WebCredentials.lookup(target);
-            if (current?.user == user && current?.password == password) {
-              s7WebCredentials.reject(target);
-            }
-          },
-        ),
-        log: debugPrint,
-      );
-    } on OpcUaRemoteException catch (error) {
-      // The CPU answered Api.Login with a refusal: an entered login is
-      // dropped so it is not offered again; an environment login cannot be
-      // corrected from the HMI, so that failure stays a diagnostic.
-      if (error.code != WebApiSessionClient.loginRejectedCode || fromEnvironment) rethrow;
-      throw const S7WebLoginRequired(rejected: true);
+          onLoginRejected: fromEnvironment
+              ? null
+              : () {
+                  final current = s7WebCredentials.lookup(target);
+                  if (current?.user == login.user &&
+                      current?.password == login.password) {
+                    s7WebCredentials.reject(target);
+                  }
+                },
+        );
+      } on OpcUaRemoteException catch (error) {
+        if (error.code != WebApiSessionClient.loginRejectedCode) rethrow;
+        // An environment login cannot be corrected from the HMI, so its
+        // refusal stays a diagnostic; an entered one was dropped above and
+        // the connection screen asks the operator again.
+        if (fromEnvironment) {
+          environmentRejected = true;
+          rethrow;
+        }
+        throw const S7WebLoginRequired(rejected: true);
+      }
     }
+
+    final client = await ReconnectingOpcUaSessionClient.connect(
+      factory: openSession,
+      log: debugPrint,
+    );
     return OpcUaRepository.connectWithClient(client);
   }
   if (endpoint.scheme == 'ws' || endpoint.scheme == 'wss') {

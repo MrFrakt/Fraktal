@@ -60,7 +60,10 @@ function Invoke-ComponentInstall(
   $childArgs += $Arguments
   $outFile = [System.IO.Path]::GetTempFileName()
   $errFile = [System.IO.Path]::GetTempFileName()
-  $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $childArgs `
+  $commandLine = (@($childArgs | ForEach-Object {
+        ConvertTo-CommandLineArgument ([string]$_)
+      }) -join ' ')
+  $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $commandLine `
     -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput $outFile -RedirectStandardError $errFile
 
@@ -119,7 +122,14 @@ $script:InstallTimeoutMs = 900000  # 15 minutes
 $script:LogLines = New-Object System.Collections.Generic.List[string]
 function Write-WizardLog([string]$Line) {
   $script:LogLines.Add($line) | Out-Null
-  if ($script:progressBox) { $script:progressBox.AppendText("$line`r`n") }
+  if ($script:progressBox) {
+    $script:progressBox.AppendText("$line`r`n")
+  } else {
+    # Silent -Components mode has no window: the log goes to the console,
+    # or a scripted install that fails says nothing about why (L18). Not
+    # Write-Output, which would join the caller's return value.
+    [Console]::Out.WriteLine($line)
+  }
 }
 
 function Run-SelectedInstalls(
@@ -334,6 +344,28 @@ try {
 
 $installedProxyConfig = Join-Path (Get-FraktalDataRoot) 'proxy\Caddyfile'
 $proxyAlreadyConfigured = Test-Path -LiteralPath $installedProxyConfig
+# The account an upgrade preserves is the stored one; prefill its user name
+# rather than 'fraktal', which may not be it (M47).
+$storedProxyUser = $null
+$storedCredential = Join-Path (Get-FraktalDataRoot) 'proxy\basic-auth.txt'
+try {
+  if (Test-Path -LiteralPath $storedCredential) {
+    $parts = ((Get-Content -LiteralPath $storedCredential -Raw).Trim()) -split '\s+', 2
+    if ($parts.Count -eq 2 -and $parts[1].StartsWith('$argon2id$')) {
+      $storedProxyUser = $parts[0]
+    }
+  }
+  if (-not $storedProxyUser -and $proxyAlreadyConfigured) {
+    foreach ($line in (Get-Content -LiteralPath $installedProxyConfig)) {
+      if ($line -match '^\s*(\S+)\s+(\$argon2id\$\S+)\s*$') {
+        $storedProxyUser = $Matches[1]
+        break
+      }
+    }
+  }
+} catch {
+  $storedProxyUser = $null
+}
 $localAds = Get-LocalAdsEndpoint
 
 # Prefill from the installation on this PC when there is one, so an upgrade
@@ -764,7 +796,7 @@ $userLabel.ForeColor = $cMuted
 $userLabel.Location = New-Object System.Drawing.Point((Px 34), (Px 38))
 $userLabel.Size = New-Object System.Drawing.Size((Px 204), (Px 18))
 $userBox = New-Object System.Windows.Forms.TextBox
-$userBox.Text = 'fraktal'
+$userBox.Text = if ($storedProxyUser) { $storedProxyUser } else { 'fraktal' }
 $userBox.Location = New-Object System.Drawing.Point((Px 34), (Px 58))
 $userBox.Size = New-Object System.Drawing.Size((Px 204), (Px 24))
 
@@ -1100,7 +1132,7 @@ function Show-InstanceDialog(
     }
     if (-not (Test-FraktalEndpoint $endpointBox.Text)) {
       [System.Windows.Forms.MessageBox]::Show($dialog,
-        'Enter a valid PLC endpoint, e.g. ads://192.168.1.6.1.1:851 (six dot-separated parts), opc.tcp://192.168.1.6:4840, s7web://192.168.0.1?pin=<SHA-256 fingerprint>, or cip://192.168.1.6?slot=0&serial=601FC87B.',
+        'Enter a valid PLC endpoint, e.g. ads://5.1.2.3.1.1:851 (six dot-separated parts), opc.tcp://192.168.1.20:4840, s7web://192.168.0.1?pin=<SHA-256 fingerprint>, or cip://192.168.1.20?slot=0&serial=601FC87B.',
         'Invalid PLC endpoint', 0, 48)
       return
     }
@@ -1373,7 +1405,7 @@ $nextBtn.Add_Click({
     if (($hmiCheck.Checked -or $sharedGatewayEndpoint) -and
         -not (Test-FraktalEndpoint $hmiEpBox.Text)) {
       [System.Windows.Forms.MessageBox]::Show($form,
-        'Enter a valid local PLC endpoint, e.g. ads://192.168.1.6.1.1:851 (six dot-separated parts).',
+        'Enter a valid local PLC endpoint, e.g. ads://5.1.2.3.1.1:851 (six dot-separated parts).',
         'Invalid local PLC endpoint', 0, 48)
       return
     }
@@ -1411,7 +1443,12 @@ $nextBtn.Add_Click({
           'Invalid username', 0, 48)
         return
       }
-      $preserveExistingPassword = $proxyAlreadyConfigured -and
+      # Only the stored account can be kept with blank password fields. That
+      # account is what configure_reverse_proxy.ps1 keeps: basic-auth.txt,
+      # or a legacy Caddyfile line. Gating on the Caddyfile alone refused a
+      # blank password after remote access was turned off and on again.
+      $preserveExistingPassword = $null -ne $storedProxyUser -and
+        $userBox.Text -ceq $storedProxyUser -and
         [string]::IsNullOrEmpty($passwordBox.Text) -and
         [string]::IsNullOrEmpty($confirmBox.Text)
       if (-not $preserveExistingPassword -and $passwordBox.Text.Length -lt 12) {

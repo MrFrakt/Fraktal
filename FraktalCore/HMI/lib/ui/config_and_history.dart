@@ -86,7 +86,11 @@ class _ConfigEditorState extends State<ConfigEditor> {
         (oldWidget.node.path != _node.path ||
             _model > _node.availableModels.length ||
             _model > oldWidget.node.availableModels.length ||
-            oldWidget.node.availableModels[_model - 1] != _node.availableModels[_model - 1])) {
+            oldWidget.node.availableModels[_model - 1] != _node.availableModels[_model - 1] ||
+            // A changeover made the shown model the running one: its row
+            // left the list, so the selection follows it to entry 0 (H21).
+            _node.availableModels[_model - 1] ==
+                (widget.app.rootOf(_node.path)?.modelCode ?? ''))) {
       _select(0);
     }
   }
@@ -236,7 +240,13 @@ class _ConfigEditorState extends State<ConfigEditor> {
         Flexible(
           child: DropdownButton<int>(
             key: const ValueKey('cfg-model-select'),
-            value: _model,
+            // Never a value no item carries, even for the frame before
+            // didUpdateWidget's reset lands (H21).
+            value: _model == 0 ||
+                    _model > models.length ||
+                    models[_model - 1] == running
+                ? 0
+                : _model,
             isExpanded: true,
             items: [
               DropdownMenuItem(
@@ -382,10 +392,37 @@ class _HistoryBrowserState extends State<HistoryBrowser> {
 }
 
 /// §6.11 — operator decision prompt (typed request; answer written back).
-class DecisionPrompt extends StatelessWidget {
+class DecisionPrompt extends StatefulWidget {
   final AppState app;
   final ModuleNode node;
   const DecisionPrompt({super.key, required this.app, required this.node});
+
+  @override
+  State<DecisionPrompt> createState() => _DecisionPromptState();
+}
+
+class _DecisionPromptState extends State<DecisionPrompt> {
+  // One answer at a time: a second tap while the first is in flight could
+  // answer the NEXT prompt the PLC raises in the same place (M11).
+  bool _busy = false;
+
+  AppState get app => widget.app;
+  ModuleNode get node => widget.node;
+
+  Future<void> _answer(int option) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final accepted = await app.repo.setDecisionAnswer(node.path, option);
+      if (!accepted) {
+        await app.showReleaseReportAction(
+            node.path, GatedAction.startStop, 'Decision answer blocked');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = node.decision;
@@ -408,14 +445,7 @@ class DecisionPrompt extends StatelessWidget {
           Wrap(spacing: kInlineItemGap, runSpacing: kInlineItemGap, children: [
             for (var i = 0; i < d.options.length; i++)
               FilledButton.tonal(
-                onPressed: () async {
-                  final accepted =
-                      await app.repo.setDecisionAnswer(node.path, i + 1);
-                  if (!accepted) {
-                    await app.showReleaseReportAction(node.path,
-                        GatedAction.startStop, 'Decision answer blocked');
-                  }
-                },
+                onPressed: _busy ? null : () => _answer(i + 1),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   LText(d.options[i]),
                   if (i == d.defaultOption)

@@ -234,6 +234,44 @@ final class CipHostLayout {
         !dint(values, count))
       throw const FormatException(
           'Host reply snapshot layout differs from V6.11.');
+    // encode() writes at the controller's own offsets, so every member it
+    // writes must lie inside its structure and no two may share bytes; an
+    // offset from a damaged Template would otherwise raise RangeError or
+    // overwrite the header (M31).
+    int width(CipTemplateMember m) {
+      final one = m.isStructure
+          ? decoder.templates[m.handle]!.byteSize
+          : switch (m.atomic) {
+              0xc2 => 1,
+              0xc3 => 2,
+              0xc4 => 4,
+              _ => throw const FormatException(
+                  'Host layout member has an unexpected atomic type.'),
+            };
+      return one * (m.isArray ? m.info : 1);
+    }
+
+    void spans(CipTemplate owner) {
+      final sorted = [...owner.members]
+        ..sort((a, b) => a.offset.compareTo(b.offset));
+      var end = 0;
+      for (final m in sorted) {
+        final size = width(m);
+        if (m.offset < end || m.offset + size > owner.byteSize)
+          throw FormatException(
+              'Host layout member ${m.name} overlaps or exceeds ${owner.name}.');
+        end = m.offset + size;
+      }
+    }
+
+    spans(outer);
+    spans(chunk);
+    for (final m in [
+      for (final name in CipHost.texts.keys) fields[name]!,
+      keys!,
+    ]) {
+      spans(decoder.templates[m.handle]!);
+    }
     final handle = namespace.templates[request.handle]!.structureHandle;
     if (handle < 0 || handle > 0xffff)
       throw const FormatException(
@@ -401,7 +439,7 @@ final class CipHostIngress implements CipHostPort {
   final Duration answer, poll;
   CipCommandTransport? _command;
   List<CipHostCapability>? _capabilities;
-  Map<int, String>? _keys;
+  Future<Map<int, String>>? _keys;
   late final CipTemplateDecoder _facts;
 
   CipHostIngress(this.wire, this.open, this.namespace, this.manifest,
@@ -478,8 +516,10 @@ final class CipHostIngress implements CipHostPort {
     } finally {
       payload.fillRange(0, payload.length, 0);
     }
-    final deadline = DateTime.now().add(answer);
-    while (DateTime.now().isBefore(deadline)) {
+    // A monotonic clock: a wall-clock step (NTP, an operator setting the
+    // time) must neither cut the wait short nor stretch it (M30).
+    final waited = Stopwatch()..start();
+    while (waited.elapsed < answer) {
       final answer = await reply();
       if (((answer['AckSequence'] as int) & 0xffffffff) == sequence) return answer;
       await wait();
@@ -536,15 +576,24 @@ final class CipHostIngress implements CipHostPort {
 
   @override
   Future<String> keyText(int numeric) async {
-    if (_keys == null) {
+    // The table is cached only once it was read whole: a failed read leaves
+    // no partial map that would answer '' for the keys it never reached, and
+    // concurrent callers share one read (M30).
+    final load = _keys ??= () async {
       final symbol = namespace.symbols[command['KeysSymbol']]!;
-      _keys = {};
+      final keys = <int, String>{};
       for (var i = 0; i < (command['KeysCount'] as int); i++) {
         final r = await _record('${command['KeysSymbol']}[$i]', symbol.handle);
-        _keys![r['NumericKey'] as int] = r['PortableKey'] as String;
+        keys[r['NumericKey'] as int] = r['PortableKey'] as String;
       }
+      return Map<int, String>.unmodifiable(keys);
+    }();
+    try {
+      return (await load)[numeric] ?? '';
+    } on Object {
+      if (identical(_keys, load)) _keys = null;
+      rethrow;
     }
-    return _keys![numeric] ?? '';
   }
 
   Future<void> close() async {

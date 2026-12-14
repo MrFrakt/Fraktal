@@ -25,18 +25,31 @@ MediaStore createMediaStore(
         {int quotaBytes = MediaLimits.defaultQuotaBytes}) =>
     WebMediaStore(quotaBytes: quotaBytes);
 
-Future<JSAny?> _request(web.IDBRequest request) {
+Future<JSAny?> _request(web.IDBRequest request, {bool blockedFails = false}) {
   final done = Completer<JSAny?>();
-  request.onsuccess = ((web.Event _) => done.complete(request.result)).toJS;
-  request.onerror = ((web.Event _) =>
-          done.completeError(StateError('IndexedDB request failed')))
-      .toJS;
+  request.onsuccess = ((web.Event _) {
+    if (!done.isCompleted) done.complete(request.result);
+  }).toJS;
+  request.onerror = ((web.Event _) {
+    if (!done.isCompleted) {
+      done.completeError(StateError('IndexedDB request failed'));
+    }
+  }).toJS;
+  if (blockedFails) {
+    (request as web.IDBOpenDBRequest).onblocked = ((web.Event _) {
+      if (!done.isCompleted) {
+        done.completeError(StateError('IndexedDB open is blocked'));
+      }
+    }).toJS;
+  }
   return done.future;
 }
 
 Future<void> _finished(web.IDBTransaction transaction) {
   final done = Completer<void>();
-  transaction.oncomplete = ((web.Event _) => done.complete()).toJS;
+  transaction.oncomplete = ((web.Event _) {
+    if (!done.isCompleted) done.complete();
+  }).toJS;
   transaction.onerror = ((web.Event _) {
     if (!done.isCompleted) done.completeError(StateError('transaction failed'));
   }).toJS;
@@ -69,9 +82,26 @@ class WebMediaStore extends MediaStore {
 
   Future<web.IDBDatabase>? _opened;
 
-  Future<web.IDBDatabase> _database() => _opened ??= _open();
+  Future<web.IDBDatabase> _database() {
+    final existing = _opened;
+    if (existing != null) return existing;
+    late final Future<web.IDBDatabase> opening;
+    // A close or version change only forgets THIS connection: a newer
+    // opening that already replaced it stays.
+    opening = _open(() {
+      if (identical(_opened, opening)) _opened = null;
+    });
+    _opened = opening;
+    // A rejected Future must not become the permanent state of the store.
+    // Attach the observer now as well, so an unlucky caller cannot leave an
+    // unhandled error behind when it stops awaiting the open.
+    opening.then<void>((_) {}, onError: (Object _, StackTrace __) {
+      if (identical(_opened, opening)) _opened = null;
+    });
+    return opening;
+  }
 
-  Future<web.IDBDatabase> _open() async {
+  Future<web.IDBDatabase> _open(void Function() forget) async {
     final request = web.window.indexedDB.open(databaseName, 1);
     request.onupgradeneeded = ((web.Event _) {
       final db = request.result as web.IDBDatabase;
@@ -80,13 +110,27 @@ class WebMediaStore extends MediaStore {
       }
       if (!db.objectStoreNames.contains(_meta)) db.createObjectStore(_meta);
     }).toJS;
-    final database = await _request(request) as web.IDBDatabase;
+    final database = await _request(request, blockedFails: true)
+        as web.IDBDatabase;
+    var closed = false;
+    database.onversionchange = ((web.Event _) {
+      database.close();
+      closed = true;
+      forget();
+    }).toJS;
+    database.onclose = ((web.Event _) {
+      closed = true;
+      forget();
+    }).toJS;
     try {
       _persistent =
           (await web.window.navigator.storage.persist().toDart).toDart;
     } on Object {
       _persistent = false;
     }
+    // Closed while the persistence prompt was answered: fail this open so
+    // the next caller opens a live connection instead of a dead one.
+    if (closed) throw StateError('IndexedDB closed while opening');
     return database;
   }
 
@@ -105,7 +149,8 @@ class WebMediaStore extends MediaStore {
         [for (final s in stores) s.toJS].toJS, mode);
   }
 
-  /// `sha → [kind, bytes, storedAtMs]`.
+  /// `sha → [kind, bytes, storedAtMs]`. Corrupt metadata fails closed: an
+  /// empty fallback would both bypass the quota and strand every object.
   static Future<Map<String, List<Object?>>> _index(
       web.IDBTransaction transaction) async {
     final raw =
@@ -113,22 +158,35 @@ class WebMediaStore extends MediaStore {
     if (raw == null) return {};
     final Object? decoded;
     try {
-      // A cast, not `isA` (Dart 3.4): the package floor is 3.0. Anything that
-      // is not the JSON string this store writes reads as an empty index.
       decoded = jsonDecode((raw as JSString).toDart);
     } on Object {
-      return {};
+      throw StateError('Invalid media index');
     }
-    if (decoded is! Map) return {};
-    return {
-      for (final entry in decoded.entries)
-        if (isMediaHash(entry.key) && entry.value is List)
-          entry.key as String: List<Object?>.from(entry.value as List),
-    };
+    if (decoded is! Map) throw StateError('Invalid media index');
+    final result = <String, List<Object?>>{};
+    for (final entry in decoded.entries) {
+      final key = entry.key;
+      final value = entry.value;
+      if (!isMediaHash(key) || value is! List || value.length != 3) {
+        throw StateError('Invalid media index entry');
+      }
+      final kind = MediaKind.byName(value[0]);
+      final size = value[1];
+      final storedAt = value[2];
+      if (kind == null ||
+          size is! int ||
+          size <= 0 ||
+          size > MediaLimits.maxBytesFor(kind) ||
+          storedAt is! int ||
+          storedAt < 0) {
+        throw StateError('Invalid media index entry');
+      }
+      result[key as String] = List<Object?>.from(value);
+    }
+    return result;
   }
 
-  static int _size(List<Object?> row) =>
-      row.length > 1 && row[1] is int ? row[1] as int : 0;
+  static int _size(List<Object?> row) => row[1] as int;
 
   @override
   Future<String> put(Uint8List bytes, MediaKind kind) async {
@@ -137,28 +195,48 @@ class WebMediaStore extends MediaStore {
       final sha = sha256Hex(bytes);
       final transaction = await _transaction([_objects, _meta], 'readwrite');
       final finished = _finished(transaction);
-      final index = await _index(transaction);
-      if (!index.containsKey(sha)) {
-        final used = index.values.fold<int>(0, (sum, row) => sum + _size(row));
-        if (used + bytes.length > quotaBytes) {
-          transaction.abort();
-          await finished.catchError((Object _) {});
-          throw MediaQuotaExceeded(used, bytes.length, quotaBytes);
+      // Observe transaction errors even if reading the index fails before the
+      // normal `await finished` is reached.
+      finished.catchError((Object _) {});
+      try {
+        final index = await _index(transaction);
+        final existing = index[sha];
+        if (existing == null) {
+          final used = index.values.fold<int>(0, (sum, row) => sum + _size(row));
+          if (used + bytes.length > quotaBytes) {
+            transaction.abort();
+            await finished.catchError((Object _) {});
+            throw MediaQuotaExceeded(used, bytes.length, quotaBytes);
+          }
+          index[sha] = [
+            kind.name,
+            bytes.length,
+            DateTime.now().millisecondsSinceEpoch,
+          ];
+          transaction
+              .objectStore(_objects)
+              .put(Uint8List.fromList(bytes).toJS, sha.toJS);
+        } else {
+          index[sha] = [
+            existing[0],
+            existing[1],
+            DateTime.now().millisecondsSinceEpoch,
+          ];
         }
-        index[sha] = [
-          kind.name,
-          bytes.length,
-          DateTime.now().millisecondsSinceEpoch,
-        ];
-        transaction
-            .objectStore(_objects)
-            .put(Uint8List.fromList(bytes).toJS, sha.toJS);
         transaction
             .objectStore(_meta)
             .put(jsonEncode(index).toJS, _indexKey.toJS);
+        await finished;
+        return sha;
+      } on Object {
+        // Aborting an already-finished transaction is itself an exception.
+        try {
+          transaction.abort();
+        } on Object {
+          // It has already completed or aborted.
+        }
+        rethrow;
       }
-      await finished;
-      return sha;
     });
   }
 
@@ -201,22 +279,44 @@ class WebMediaStore extends MediaStore {
       _exclusive(() async {
         final transaction = await _transaction([_objects, _meta], 'readwrite');
         final finished = _finished(transaction);
-        final index = await _index(transaction);
-        final now = DateTime.now().millisecondsSinceEpoch;
-        var freed = 0;
-        for (final sha in index.keys.toList()) {
-          if (referenced.contains(sha)) continue;
-          final row = index[sha]!;
-          final storedAt = row.length > 2 && row[2] is int ? row[2] as int : 0;
-          if (now - storedAt < minAge.inMilliseconds) continue;
-          transaction.objectStore(_objects).delete(sha.toJS);
-          freed += _size(row);
-          index.remove(sha);
+        finished.catchError((Object _) {});
+        try {
+          final index = await _index(transaction);
+          final objects = transaction.objectStore(_objects);
+          final keys = await _request(objects.getAllKeys()) as JSArray<JSAny?>;
+          // An object without metadata cannot contribute to quota and was
+          // invisible to the old index-only collector. Reconcile both sides.
+          for (final key in keys.toDart) {
+            // `is JSString` is always true under dart2wasm, where every JS
+            // value shares one representation type; typeof checks the JS value.
+            final sha = key != null && key.typeofEquals('string')
+                ? (key as JSString).toDart
+                : null;
+            if (sha == null || !index.containsKey(sha)) objects.delete(key);
+          }
+          final now = DateTime.now().millisecondsSinceEpoch;
+          var freed = 0;
+          for (final sha in index.keys.toList()) {
+            if (referenced.contains(sha)) continue;
+            final row = index[sha]!;
+            final storedAt = row[2] as int;
+            if (now - storedAt < minAge.inMilliseconds) continue;
+            objects.delete(sha.toJS);
+            freed += _size(row);
+            index.remove(sha);
+          }
+          transaction
+              .objectStore(_meta)
+              .put(jsonEncode(index).toJS, _indexKey.toJS);
+          await finished;
+          return freed;
+        } on Object {
+          try {
+            transaction.abort();
+          } on Object {
+            // It has already completed or aborted.
+          }
+          rethrow;
         }
-        transaction
-            .objectStore(_meta)
-            .put(jsonEncode(index).toJS, _indexKey.toJS);
-        await finished;
-        return freed;
       });
 }

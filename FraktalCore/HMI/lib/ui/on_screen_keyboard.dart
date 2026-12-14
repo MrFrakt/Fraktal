@@ -22,7 +22,10 @@ class _ActiveField {
   final TextInputType keyboardType;
   final bool obscure;
   final VoidCallback? onSubmit;
-  _ActiveField(this.controller, this.keyboardType, this.obscure, this.onSubmit);
+  final ValueChanged<String>? onChanged;
+  final int? maxLength;
+  _ActiveField(this.controller, this.keyboardType, this.obscure, this.onSubmit,
+      this.onChanged, this.maxLength);
 }
 
 /// Owns keyboard visibility and dispatches key presses to the focused field.
@@ -76,9 +79,12 @@ class OnScreenKeyboardController extends ChangeNotifier {
     TextInputType keyboardType, {
     bool obscure = false,
     VoidCallback? onSubmit,
+    ValueChanged<String>? onChanged,
+    int? maxLength,
   }) {
     if (!enabled) return;
-    _field = _ActiveField(controller, keyboardType, obscure, onSubmit);
+    _field = _ActiveField(
+        controller, keyboardType, obscure, onSubmit, onChanged, maxLength);
     notifyListeners();
   }
 
@@ -87,6 +93,14 @@ class OnScreenKeyboardController extends ChangeNotifier {
     if (_field == null) return;
     _field = null;
     notifyListeners();
+  }
+
+  /// The field feeding [controller] lost focus. Hides only when that field
+  /// is still the one served: focus moving between fields attaches the new
+  /// one before the old one reports the loss (H23).
+  void hideIf(TextEditingController controller) {
+    if (_field?.controller != controller) return;
+    hide();
   }
 
   /// A field that is going away. Drops it only if it is the one being fed, and
@@ -101,11 +115,34 @@ class OnScreenKeyboardController extends ChangeNotifier {
   void _replace(String text, TextSelection selection) {
     final field = _field;
     if (field == null) return;
+    // The same rules a typed key meets: the field's length limit holds, and
+    // the field hears about the edit (H23).
+    final limit = field.maxLength;
+    if (limit != null &&
+        limit > 0 &&
+        text.characters.length > limit &&
+        text.length > field.controller.text.length) {
+      return;
+    }
+    if (text == field.controller.text) {
+      field.controller.selection = selection;
+      return;
+    }
     field.controller.value = TextEditingValue(
       text: text,
       selection: selection,
       composing: TextRange.empty,
     );
+    field.onChanged?.call(text);
+  }
+
+  /// Puts a leading minus sign on the value, or takes it off.
+  void toggleSign() {
+    final field = _field;
+    if (field == null) return;
+    final text = field.controller.text;
+    final out = text.startsWith('-') ? text.substring(1) : '-$text';
+    _replace(out, TextSelection.collapsed(offset: out.length));
   }
 
   /// Insert [text] at the cursor, replacing any selection.
@@ -138,9 +175,12 @@ class OnScreenKeyboardController extends ChangeNotifier {
         TextSelection.collapsed(offset: pos - 1),
       );
     } else {
+      // A selection can outlive a shorter text (L6).
+      final start = sel.start.clamp(0, c.text.length);
+      final end = sel.end.clamp(start, c.text.length);
       _replace(
-        c.text.substring(0, sel.start) + c.text.substring(sel.end),
-        TextSelection.collapsed(offset: sel.start),
+        c.text.substring(0, start) + c.text.substring(end),
+        TextSelection.collapsed(offset: start),
       );
     }
   }
@@ -170,7 +210,8 @@ bool keyboardTypeIsNumeric(TextInputType? t) {
   if (t == null) return false;
   // Compare to the named numeric instances — `number` is a static const here,
   // not an instance getter, so we test equality rather than a boolean flag.
-  return t == TextInputType.number ||
-      t == const TextInputType.numberWithOptions(decimal: true) ||
-      t == TextInputType.phone;
+  // Every numberWithOptions variant (signed, decimal or both) is numeric;
+  // comparing whole values missed the signed ones (H23).
+  return t.index == TextInputType.number.index ||
+      t.index == TextInputType.phone.index;
 }

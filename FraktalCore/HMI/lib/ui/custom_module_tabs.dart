@@ -645,7 +645,7 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
       ModuleGridLayout layout, ModuleControlDefinition control) async {
     final cell = await showGridCellEditor(context,
         layout: layout, existing: layout.cells[control.id]);
-    if (cell != null) {
+    if (cell != null && mounted) { // L4
       widget.onGridChanged
           ?.call(grid.withLayout(_gridScale, layout.place(control.id, cell)));
     }
@@ -700,7 +700,9 @@ class _CustomModuleTabViewState extends State<CustomModuleTabView> {
                 for (final control in flow)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _renderControl(context, control),
+                    // dimmedWhen applies beside the picture too (L1).
+                    child: _withOpacity(
+                        control, _renderControl(context, control)),
                   ),
               ]);
     final canvas = layerBar == null
