@@ -2,11 +2,16 @@
 // in for the PLC; the OPC UA adapter's tiering is proven separately, because
 // the listing and the export lines only exist as answers read right after a
 // request - they must never ride in the cyclic snapshot.
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fraktal_hmi/data/opcua_field_tier.dart';
 import 'package:fraktal_hmi/data/plc_repository.dart';
 import 'package:fraktal_hmi/data/sim_repository.dart';
 import 'package:fraktal_hmi/domain/types.dart';
+import 'package:fraktal_hmi/localization/localization_controller.dart';
+import 'package:fraktal_hmi/localization/localized_text.dart';
+import 'package:fraktal_hmi/state/app_state.dart';
+import 'package:fraktal_hmi/ui/config_sets_dialog.dart';
 
 void main() {
   group('parameter sets through the repository', () {
@@ -15,7 +20,9 @@ void main() {
     tearDown(() => repo.dispose());
 
     test('save, list, export, delete, import round trip', () async {
-      expect(await repo.saveConfigSet('StationA', 'commissioned', CfgKind.stationCfg),
+      expect(
+          await repo.saveConfigSet(
+              'StationA', 'commissioned', CfgKind.stationCfg),
           isTrue);
       final sets = await repo.listConfigSets('StationA');
       expect(sets, isNotNull);
@@ -33,7 +40,8 @@ void main() {
           reason: 'deleting what is not there is refused');
 
       expect(await repo.importConfigSet('StationA', document), isTrue);
-      expect((await repo.listConfigSets('StationA'))!.single.name, 'commissioned');
+      expect(
+          (await repo.listConfigSets('StationA'))!.single.name, 'commissioned');
       expect(await repo.loadConfigSet('StationA', 'commissioned'), isTrue);
     });
 
@@ -53,8 +61,8 @@ void main() {
           isFalse,
           reason: 'the store never evicts somebody\'s set');
       expect(await repo.deleteConfigSet('StationA', 'a'), isTrue);
-      expect(await repo.saveConfigSet('StationA', 'e', CfgKind.stationCfg),
-          isTrue,
+      expect(
+          await repo.saveConfigSet('StationA', 'e', CfgKind.stationCfg), isTrue,
           reason: 'a deleted slot takes a new name');
     });
 
@@ -71,7 +79,9 @@ void main() {
       expect(pieces.map((p) => p.length), [255, 145]);
       expect(pieces.join(), line, reason: 'joined, the pieces are the line');
       expect(configSetLinePieces('{"a":1}'), ['{"a":1}']);
-      expect(configSetLinePieces(List.filled(510, 'y').join()).map((p) => p.length),
+      expect(
+          configSetLinePieces(List.filled(510, 'y').join())
+              .map((p) => p.length),
           [255, 255]);
     });
   });
@@ -87,4 +97,39 @@ void main() {
           () => expect(OpcUaFieldTier.classify(path), FieldTier.onDemand));
     }
   });
+
+  // A transport error must release the parameter-set dialog: it used to leave
+  // _busy set, every button disabled, until the dialog was closed (H26).
+  group('Dialog recovery', () {
+    testWidgets('a failed request releases the dialog', (tester) async {
+      final repo = _FailingRepository();
+      final app = AppState(repo);
+      await tester.pumpWidget(LocalizationScope(
+        controller: LocalizationController(
+            enabledLanguages: {'en'}, activeLanguage: 'en'),
+        child: MaterialApp(
+          home: Scaffold(
+            body: ConfigSetsDialog(app: app, rootPath: 'StationA'),
+          ),
+        ),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(find.text('The request did not reach the PLC'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing,
+          reason: 'the dialog is no longer busy');
+      await tester.pumpWidget(const SizedBox());
+      app.dispose();
+    });
+  });
+}
+
+class _FailingRepository extends SimRepository {
+  bool fail = true;
+
+  @override
+  Future<List<ConfigSetInfo>?> listConfigSets(String rootPath) async {
+    if (fail) throw StateError('link lost');
+    return super.listConfigSets(rootPath);
+  }
 }

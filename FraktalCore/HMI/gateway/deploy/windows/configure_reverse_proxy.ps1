@@ -242,7 +242,10 @@ foreach ($site in $sites) {
 $($site.Origin) {
 	tls internal
 
-	basic_auth argon2id {
+	# The HMI cluster's other panels have no login here. The gateway answers a
+	# request on this path only when a panel of the controller's list signed it.
+	@operators not path /fraktal/peer/v1/*
+	basic_auth @operators argon2id {
 		$Username $passwordHash
 	}
 

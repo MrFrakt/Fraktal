@@ -63,7 +63,21 @@ class LocalizationController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// An audit record is its key followed by who and what (`std.audit.login:
+  /// maria`). The key is translated; the details are machine data and stay.
+  static final _auditRecord = RegExp(r'^(std\.audit\.[A-Za-z0-9.]+)([^A-Za-z0-9.].*)$');
+
   String resolve(String keyOrDefault, [Map<String, Object?> args = const {}]) {
+    final record = _auditRecord.firstMatch(keyOrDefault);
+    if (record != null) {
+      // Older TwinCAT libraries named the accepted-action record differently.
+      final key = record[1] == 'std.audit.hmiAccepted'
+          ? 'std.audit.operatorAction'
+          : record[1]!;
+      final text = resolve(key, args);
+      return '${text.endsWith('.') ? text.substring(0, text.length - 1) : text}'
+          '${record[2]}';
+    }
     final isExplicitKey = keyOrDefault.startsWith('std.') ||
         keyOrDefault.startsWith('fraktal.') ||
         keyOrDefault.startsWith('project.') ||

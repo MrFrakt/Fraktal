@@ -1,7 +1,7 @@
 name: fraktal_hmi
 description: Fraktal generic operator HMI (Core 3.13 / HMI_CONTRACT.md) - Material 3, module-tree driven.
 publish_to: 'none'
-version: 0.1.0
+version: 0.2.0
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -42,10 +42,19 @@ dependencies:
   # Headless transport package shared with the standalone Web gateway.
   fraktal_opcua_client:
     path: packages/fraktal_opcua_client
+  # Authenticated panel-to-panel service of the HMI cluster (spec §4). Brings in
+  # `cryptography` for the panel's Ed25519 key; native panels only.
+  fraktal_peer:
+    path: packages/fraktal_peer
+  fraktal_cluster:
+    path: packages/fraktal_cluster
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Dart-team package flutter_test already brings in; tests of sample age run on
+  # its fake clock. Test only: nothing extra ships.
+  fake_async: ^1.3.3
   fraktal_gateway:
     path: gateway
   # SDK test-only package: the profile-build desktop acceptance target

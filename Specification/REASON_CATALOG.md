@@ -12,7 +12,7 @@ Every diagnostic a Fraktal module raises carries one of these codes (Core §8.8)
 
 Shelving: Shelving suppresses annunciation only, never control, and expires automatically.
 
-97 codes.
+99 codes.
 
 ## Framework reasons (Fraktal_Core, `E_Reason`)
 
@@ -154,7 +154,7 @@ Shelving: Shelving suppresses annunciation only, never control, and expires auto
 |---:|---|---|---|---|---|---|
 | 10301 | `ROBOT_POINT_UNREACHABLE`<br>Robot point unreachable. | Medium | Process | No | Check that the correct tool and frame are selected for this product, then verify the taught point is still within reach. Re-teach the point if the fixture or gripper has changed. | The move is refused before it starts because the robot cannot reach the commanded point with the tool and frame now active. |
 | 10302 | `ROBOT_POINT_UNKNOWN`<br>Robot point unknown. | Medium | Process | No | Check the point, path or pallet number the command names; teach it on the robot controller, or correct the number in the program or in the manual move declaration. | The move is refused before the robot moves; it is never sent to a default position. |
-| 10303 | `ROBOT_MOVE_TIMEOUT`<br>Robot move timeout. | High | Process | No | Check for obstruction along the taught path, then acknowledge and repeat the command. If the robot reports its own fault, read it on the pendant first. | The robot stopped mid-motion and the sequence cannot advance until the move is repeated. |
+| 10303 | `ROBOT_MOVE_TIMEOUT`<br>Robot move timeout. | Medium | Process | No | Check for obstruction along the taught path, then acknowledge and repeat the command. If the robot reports its own fault, read it on the pendant first. | The robot stopped mid-motion and the sequence cannot advance until the move is repeated. |
 | 10304 | `ROBOT_CONTROLLER_FAULT`<br>Robot controller fault. | High | Process | No | Read the fault on the robot's own teach pendant or controller display - its text is carried in the diagnostic - clear the cause there, then acknowledge the controller before restarting the sequence. | The robot has stopped and will accept no motion command until its own fault is acknowledged. |
 | 10305 | `ROBOT_NOT_REFERENCED`<br>Robot not referenced. | Medium | Process | No | Home the robot before commanding motion. Run the HOME command, or reference from the robot controller, and wait for Referenced to turn true. | Motion is refused because the robot has no valid position reference. |
 | 10307 | `ROBOT_SAFETY_DROPPED`<br>Robot safety dropped. | High | Safety | No | Find why the safety function stopped the robot (guard, E-stop, safe zone); once the safety system is reset, power the robot on deliberately and restart from a defined position. | The robot was stopped and its drives switched off; it does not restart by itself. |
@@ -163,7 +163,7 @@ Shelving: Shelving suppresses annunciation only, never control, and expires auto
 | 10311 | `ROBOT_MODE_NOT_PERMITTED`<br>Robot mode not permitted. | Medium | Process | No | Set the robot controller to Automatic/Remote mode and wait for the reported mode to change, then repeat the command. Jogging requires a manual mode instead. | Motion is refused because the controller mode does not permit it. |
 | 10313 | `ROBOT_PROTECTIVE_STOP`<br>Robot protective stop. | High | Process | No | Clear the collision or crash-protection trip at the robot controller, check the tool and fixture for damage, then acknowledge the controller before restarting. | The robot stopped on its protective device and accepts no motion until the trip is acknowledged there. |
 | 10314 | `ROBOT_PARAM_OOR`<br>Robot param oor. | Medium | Process | No | Correct the commanded speed scale to the configured range for this product, or have engineering widen the band if the product genuinely needs it. | The command is refused before motion because a parameter is outside its configured band. |
-| 10315 | `ROBOT_RESUME_INVALID`<br>Robot resume invalid. | High | Process | No | The arm was moved while the sequence was held. Recover by driving to a defined position from the current area, or jog back to a known position, then restart the step. | The held motion cannot resume where it stopped; recovery is required before the sequence continues. |
+| 10315 | `ROBOT_RESUME_INVALID`<br>Robot resume invalid. | Medium | Process | No | The arm was moved while the sequence was held. Recover by driving to a defined position from the current area, or jog back to a known position, then restart the step. | The held motion cannot resume where it stopped; recovery is required before the sequence continues. |
 | 10316 | `ROBOT_CFG_INVALID`<br>Robot configuration invalid. | Medium | System | No | Correct the robot configuration (positive, ordered speed band at most 100 percent, ceilings 0-100, a real default mode, non-zero timeouts) and reload it. | The robot module cannot run with valid supervision; its configuration was not applied. |
 | 10317 | `ROBOT_ROUTINE_FAILED`<br>Robot routine failed. | High | Safety | No | Read the robot controller's own report of the brake test or safe reference run, and have the brakes or the position sensing checked by a qualified person before the robot runs again. | The controller still asks for the routine; it decides what the robot may do until the routine passes. |
 
@@ -211,3 +211,17 @@ Shelving: Shelving suppresses annunciation only, never control, and expires auto
 | Code | Reason | Priority | Category | Shelvable | Operator action | If nobody acts |
 |---:|---|---|---|---|---|---|
 | 11001 | `CLAMP_NOT_CONFIRMED`<br>Clamp not confirmed. | Medium | Process | No | Inspect every clamp child and restore the first unconfirmed clamp condition. | The equipment module cannot prove the requested clamp state. |
+
+## Siemens TIA binding
+
+### Alarm recovery (2044)
+
+| Code | Reason | Priority | Category | Shelvable | Operator action | If nobody acts |
+|---:|---|---|---|---|---|---|
+| 2044 | `TIA_ALARM_RECOVERY_IMAGE_INVALID`<br>Tia alarm recovery image invalid. | High | System | No | Check the machine state before resetting: alarms raised before the restart may be missing. Have the controller's retained memory checked. | The alarm list and alarm durations from before the restart are lost. |
+
+### Event delivery (11002)
+
+| Code | Reason | Priority | Category | Shelvable | Operator action | If nobody acts |
+|---:|---|---|---|---|---|---|
+| 11002 | `TIA_EVENT_DELIVERY_RESTORE_LOST`<br>Tia event delivery restore lost. | Low | System | No | Have an engineer check which events reached the plant system, then acknowledge or discard the lost deliveries. | Events that were waiting for delivery before the restart may never reach the plant system. |

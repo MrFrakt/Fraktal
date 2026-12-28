@@ -6,7 +6,7 @@ Before you start: finish the [starter chapter](STARTER.md) and *Connect the gene
 
 Not covered here: the Pusher's manual Push and Retract, and the hold flag `"Station".SimHoldCylinder`.
 
-The screenshots were taken with starter 0.2.1 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
+The screenshots were taken with starter 0.2.2 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
 **Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
@@ -84,13 +84,13 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Do:** Wait for the plant overview.
 
-**Expect:** The Cell tile shows model DEFAULT, MANUAL and Good 0. The strips say the program is a commissioning build and its simulation driver holds the physical outputs off.
+**Expect:** The Cell tile shows model DEFAULT, MANUAL and Good 0. The strip says the program is a commissioning build and that its simulation driver holds the physical outputs off.
 
 <a id="tia-hmi-009"></a>
 
 ### 9. Open the Cell
 
-**Do:** Click Cell in the tree.
+**Do:** Open the arrow beside Pusher, then click Cell in the tree.
 
 **Expect:** The tree shows Cell, its Pusher and the Pusher's Cylinder. The Cell is READY in MANUAL.
 
@@ -116,7 +116,7 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Do:** Click Start, then open the Sequence tab.
 
-**Expect:** HOME has run: N10, Retract the pusher, commanded Pusher.RETRACT, and the chain reached N999, Home position reached. The Cell is READY again.
+**Expect:** HOME has run: N100, Retract to home, commanded Pusher.RETRACT, and the chain reached N999, Sequence complete. The Cell is READY again.
 
 <a id="tia-hmi-013"></a>
 
@@ -132,7 +132,7 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Do:** Click Start and open the Sequence tab.
 
-**Expect:** The Cell is BUSY. The chart names AUTO's steps; N10 waits for Pusher retracted, and the active step, N20 Push and retract (Pusher.PUSH), is highlighted with its PLC-measured time.
+**Expect:** The Cell is BUSY. After a few seconds the chart names AUTO's steps. The active step, N100 Push (Pusher.PUSH), is highlighted with its PLC-measured time; PUSH extends the cylinder, waits the dwell and retracts it.
 
 <a id="tia-hmi-015"></a>
 
@@ -148,7 +148,7 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 "Station".SimFeedbackBlocked := TRUE
 ```
 
-**Expect:** The cylinder's timeout stops the Cell: the banner reads Cylinder not retracted and names Cell.Pusher.Cylinder, all three modules are in ERROR and the awaited step N20 is marked.
+**Expect:** The cylinder's timeout stops the Cell: the banner names Cell.Pusher.Cylinder and reads Cylinder not extended (or Cylinder not retracted, if the return stroke was blocked), all three modules are in ERROR and the awaited step N100 is marked.
 
 <a id="tia-hmi-016"></a>
 
@@ -164,7 +164,7 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 **Do:** Click the plant overview button in the toolbar.
 
-**Expect:** The Cell tile is red and repeats the first-out text, Cylinder not retracted, under AUTO and the good-part count.
+**Expect:** The Cell tile is red and repeats the first-out text, Cylinder not extended, under AUTO and the good-part count.
 
 <a id="tia-hmi-018"></a>
 
@@ -194,9 +194,9 @@ s7web://169.254.212.59?pin=<SHA-256 fingerprint of the CPU web server certificat
 
 ### 20. Run AUTO again
 
-**Do:** Open the Cell and click Start. The cylinder is already retracted, so AUTO starts directly; run HOME first if it is not.
+**Do:** Open the Cell and click Start. If the HMI answers Start blocked, Retract the cylinder with HOME before starting AUTO, the push was interrupted: select HOME and click Start, then select AUTO and click Start again.
 
-**Expect:** The Cell is BUSY in AUTO again and the chart runs N20, Push and retract.
+**Expect:** The Cell is BUSY in AUTO again and the chart runs N100, Push. For this picture the push had been interrupted, so HOME was run first.
 
 <a id="tia-hmi-021"></a>
 

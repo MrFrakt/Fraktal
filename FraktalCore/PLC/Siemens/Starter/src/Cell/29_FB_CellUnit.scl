@@ -116,14 +116,14 @@ BEGIN
         #InstancePath := GetInstancePath(SIZE := 0);
         "FRK_SetIdentity"(Core := #Core, Status := #Status, InstancePath := #InstancePath,
             ModuleType := 1, TypeId := 1, Capabilities := DWORD#16#00000000,
-            ParentIndex := #ParentIndex, TypeKey := 'project.starter.cell');
+            ParentIndex := #ParentIndex, TypeKey := 'project.moduleType.cell');
         #Status.DisplayNameKey := 'project.starter.cell';
         #Status.DescriptionKey := 'project.starter.cellDescription';
         // Synthetic identity of the example machine; replace it with the real nameplate.
         #Nameplate.ManufacturerName := 'Example Machines';
         #Nameplate.ProductDesignation := 'Fraktal Starter';
         #Nameplate.SerialNumber := 'SN-0001';
-        #Nameplate.SoftwareVersion := 'starter-tia-v0.2.1';
+        #Nameplate.SoftwareVersion := 'starter-tia-v0.2.2';
         #Nameplate.ProductUri := WSTRING#'urn:example-machines:starter:SN-0001';
         #SupportedModesPublished[#MODE_AUTO] := TRUE;
         #SupportedModesPublished[#MODE_MANUAL] := TRUE;

@@ -1,7 +1,7 @@
 # Fraktal/AB — Allen-Bradley (Logix) Binding (Part III)
 *Unified PLC Programming Standard · **Part III: the Allen-Bradley Logix binding of Fraktal Core***
 
-**Status:** **Draft — R0–R6 all record PASS; Phase 4 in progress: the runtime base runs in its generated form and the press demo executes on the bench.** Part III of III (Part I: `Fraktal_Core_Part_I.md`; Part II: `Fraktal_TC3_Part_II.md`)
+**Status:** **Draft. R0–R6 record PASS at their stated scope. The current deliverables and what each has qualified are in `COMPATIBILITY.md`.** Part III of IV (Part I: `Fraktal_Core_Part_I.md`; Part II: `Fraktal_TC3_Part_II.md`; Part IV: `Fraktal_TIA_Part_IV.md`)
 **Platform:** Rockwell Automation Logix (ControlLogix / CompactLogix / GuardLogix) · Studio 5000 Logix Designer · IEC 61131-3 subset **without** the OOP extensions
 
 > Every clause in this Part **binds** a Core contract and cites it as **Core §x.y**; a binding clause carries the number of the Core clause it realizes. Nothing here introduces new normative model content — tiers, contracts, state machines, diagnostics and routing live in Part I. A port to another platform re-implements this document only (Core §1.1 O8).

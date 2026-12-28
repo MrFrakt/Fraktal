@@ -31,5 +31,9 @@ fi
 if [ -n "${FRAKTAL_GATEWAY_TRUST_LIST:-}" ]; then
   set -- "$@" --trust-list "$FRAKTAL_GATEWAY_TRUST_LIST"
 fi
+if [ -n "${FRAKTAL_GATEWAY_CLUSTER_ADDRESS:-}" ]; then
+  set -- "$@" --cluster-address "$FRAKTAL_GATEWAY_CLUSTER_ADDRESS" \
+    --cluster-data "${STATE_DIRECTORY:?}/cluster-${INSTANCE:-default}"
+fi
 
 exec "$SCRIPT_DIR/fraktal_gateway" "$@"

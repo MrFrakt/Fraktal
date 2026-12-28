@@ -132,7 +132,7 @@ Starter
 
 **Do:** Double-click Main.
 
-**Expect:** From line 10, Main sets the simulation inputs. With USE_SIMULATION set, FRK_Cell_FaultCylinder and FRK_Cell_HoldCylinder reach the cylinder; without it the unmapped physical stub keeps them at 0.
+**Expect:** From line 10, Main sets the simulation inputs. With USE_SIMULATION set, FRK_Cell_FaultCylinder and FRK_Cell_HoldCylinder reach the cylinder; without it they stay at 0. From line 19, Main tells the cylinder whether its end sensors are simulated or real. The ELSE branch is where you map real sensors and the area-safe condition.
 
 <a id="ab-starter-013"></a>
 
@@ -140,7 +140,7 @@ Starter
 
 **Do:** Scroll down in Main.
 
-**Expect:** JSR(Pusher, 0) runs the equipment module, FRK_NativeUnitV1 runs the released Unit, and the manual commands follow from line 28.
+**Expect:** JSR(Pusher, 0) runs the equipment module, FRK_NativeUnitV1 runs the released Unit, and the manual commands follow from line 35.
 
 <a id="ab-starter-014"></a>
 
@@ -148,7 +148,7 @@ Starter
 
 **Do:** Double-click Pusher in the organizer.
 
-**Expect:** Pusher begins with FRK_ModuleBeginV1 and calls the library cylinder FRK_M_CylinderR8RevL1, whose timeout comes from NativeR1PusherCylinderParCfg.MoveTimeout.
+**Expect:** Pusher begins with FRK_ModuleBeginV1 and calls the library cylinder FRK_M_CylinderR9RevL1, whose timeout comes from NativeR1PusherCylinderParCfg.MoveTimeout.
 
 <a id="ab-starter-015"></a>
 

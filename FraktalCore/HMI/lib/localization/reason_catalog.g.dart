@@ -113,6 +113,9 @@ const generatedReasonEnglish = <String, String>{
   "std.reason.2042.consequence": "The parameter set was not applied; the machine kept its previous parametrization in full.",
   "std.reason.2043": "Config set applied.",
   "std.reason.2043.consequence": "A named parameter set replaced this root's configuration; the set name and record count are in the audit record.",
+  "std.reason.2044": "Tia alarm recovery image invalid.",
+  "std.reason.2044.action": "Check the machine state before resetting: alarms raised before the restart may be missing. Have the controller's retained memory checked.",
+  "std.reason.2044.consequence": "The alarm list and alarm durations from before the restart are lost.",
   "std.reason.2901": "Test fault.",
   "std.reason.2901.consequence": "Framework self-test fault; never raised in production.",
   "std.reason.10001": "Sep no carrier at.",
@@ -289,6 +292,9 @@ const generatedReasonEnglish = <String, String>{
   "std.reason.11001": "Clamp not confirmed.",
   "std.reason.11001.action": "Inspect every clamp child and restore the first unconfirmed clamp condition.",
   "std.reason.11001.consequence": "The equipment module cannot prove the requested clamp state.",
+  "std.reason.11002": "Tia event delivery restore lost.",
+  "std.reason.11002.action": "Have an engineer check which events reached the plant system, then acknowledge or discard the lost deliveries.",
+  "std.reason.11002.consequence": "Events that were waiting for delivery before the restart may never reach the plant system.",
 };
 
 const generatedReasonSymbolByCode = <int, String>{
@@ -330,6 +336,7 @@ const generatedReasonSymbolByCode = <int, String>{
   2041: "CONFIG_PERSIST_FAILED",
   2042: "CONFIG_SET_REJECTED",
   2043: "EVENT_CONFIG_SET_APPLIED",
+  2044: "TIA_ALARM_RECOVERY_IMAGE_INVALID",
   2901: "TEST_FAULT",
   10001: "SEP_NO_CARRIER_AT",
   10002: "SEP_CARRIER_NOT_CLEARED",
@@ -389,6 +396,7 @@ const generatedReasonSymbolByCode = <int, String>{
   10903: "CURVE_INCOMPLETE",
   10904: "CURVE_SPEC_INVALID",
   11001: "CLAMP_NOT_CONFIRMED",
+  11002: "TIA_EVENT_DELIVERY_RESTORE_LOST",
 };
 
 const generatedReasonPriorityByCode = <int, int>{
@@ -430,6 +438,7 @@ const generatedReasonPriorityByCode = <int, int>{
   2041: 1,
   2042: 0,
   2043: 0,
+  2044: 2,
   2901: 0,
   10001: 1,
   10002: 1,
@@ -456,7 +465,7 @@ const generatedReasonPriorityByCode = <int, int>{
   10209: 1,
   10301: 1,
   10302: 1,
-  10303: 2,
+  10303: 1,
   10304: 2,
   10305: 1,
   10307: 2,
@@ -465,7 +474,7 @@ const generatedReasonPriorityByCode = <int, int>{
   10311: 1,
   10313: 2,
   10314: 1,
-  10315: 2,
+  10315: 1,
   10316: 1,
   10317: 2,
   10401: 1,
@@ -489,6 +498,7 @@ const generatedReasonPriorityByCode = <int, int>{
   10903: 1,
   10904: 1,
   11001: 1,
+  11002: 0,
 };
 
 const generatedReasonCategoryByCode = <int, int>{
@@ -530,6 +540,7 @@ const generatedReasonCategoryByCode = <int, int>{
   2041: 2,
   2042: 2,
   2043: 2,
+  2044: 2,
   2901: 2,
   10001: 0,
   10002: 0,
@@ -589,6 +600,7 @@ const generatedReasonCategoryByCode = <int, int>{
   10903: 0,
   10904: 2,
   11001: 0,
+  11002: 2,
 };
 
 const generatedReasonShelvableByCode = <int, bool>{
@@ -630,6 +642,7 @@ const generatedReasonShelvableByCode = <int, bool>{
   2041: false,
   2042: false,
   2043: false,
+  2044: false,
   2901: false,
   10001: false,
   10002: false,
@@ -689,6 +702,7 @@ const generatedReasonShelvableByCode = <int, bool>{
   10903: false,
   10904: false,
   11001: false,
+  11002: false,
 };
 
 const generatedReasonHasOperatorAction = <int>{
@@ -725,6 +739,7 @@ const generatedReasonHasOperatorAction = <int>{
   2040,
   2041,
   2042,
+  2044,
   10001,
   10002,
   10003,
@@ -783,6 +798,7 @@ const generatedReasonHasOperatorAction = <int>{
   10903,
   10904,
   11001,
+  11002,
 };
 
 /// Core §7.5.2: a commissioning-gate event's description names WHICH gate.

@@ -1,0 +1,484 @@
+// The HMI panel registry (Core 3.10.3, HMI cluster): one row per panel that takes part,
+// kept through a power cycle. One table per PLC program; the first root Unit that calls
+// FRK_UnitFramePanels owns it and its mailbox is the only write path. Adding a panel,
+// changing its key, name or gated bits, and removing it need the ACCESS_POLICY level. A
+// heartbeat changes only where a panel is reached and what it reports about itself.
+// Arguments are fixed-order fields separated by '|'; a wrong field refuses the request.
+
+// Splits an argument into FRK_Panels.Part. Result: the number of fields.
+FUNCTION "FRK_PanelSplit" : Int
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Text : String;
+END_VAR
+VAR_TEMP
+    Size : Int;
+    Index : Int;
+    Start : Int;
+    Used : Int;
+    Field : Int;
+    AtEnd : Bool;
+END_VAR
+BEGIN
+    FOR #Index := 1 TO 3 DO
+        "FRK_Panels".Part[#Index] := '';
+        "FRK_Panels".PartLong[#Index] := FALSE;
+    END_FOR;
+    #Size := LEN(#Text);
+    #Start := 1;
+    #Field := 1;
+    FOR #Index := 1 TO #Size + 1 DO
+        #AtEnd := #Index > #Size;
+        IF NOT #AtEnd THEN #AtEnd := CHAR_TO_BYTE(#Text[#Index]) = BYTE#16#7C; END_IF;
+        IF #AtEnd THEN
+            #Used := #Index - #Start;
+            IF #Field <= 3 AND #Used > 0 THEN
+                IF #Used <= 64 THEN "FRK_Panels".Part[#Field] := MID(IN := #Text, L := #Used, P := #Start);
+                ELSE "FRK_Panels".PartLong[#Field] := TRUE; END_IF;
+            END_IF;
+            #Start := #Index + 1;
+            IF #Index <= #Size THEN #Field := #Field + 1; END_IF;
+        END_IF;
+    END_FOR;
+    #FRK_PanelSplit := #Field;
+END_FUNCTION
+
+// Rule 1: a panel id (lowercase UUID). 2: a name. 3: an IP address or host name.
+// 4: a key, 64 lowercase hexadecimal characters. 5: a hash, the same or empty.
+FUNCTION "FRK_PanelText" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Text : String;
+    Rule : Int;
+END_VAR
+VAR_TEMP
+    Size : Int;
+    Index : Int;
+    Code : USInt;
+    Hex : Bool;
+    Good : Bool;
+END_VAR
+BEGIN
+    #FRK_PanelText := FALSE;
+    #Size := LEN(#Text);
+    CASE #Rule OF
+        1: #Good := #Size = 36;
+        2: #Good := #Size >= 1 AND #Size <= 32;
+        3: #Good := #Size >= 1 AND #Size <= 64;
+        4: #Good := #Size = 64;
+        5: #Good := #Size = 64 OR #Size = 0;
+        ELSE #Good := FALSE;
+    END_CASE;
+    IF NOT #Good THEN RETURN; END_IF;
+    FOR #Index := 1 TO #Size DO
+        #Code := BYTE_TO_USINT(CHAR_TO_BYTE(#Text[#Index]));
+        #Hex := (#Code >= 48 AND #Code <= 57) OR (#Code >= 97 AND #Code <= 102);
+        CASE #Rule OF
+            1:
+                IF #Index = 9 OR #Index = 14 OR #Index = 19 OR #Index = 24 THEN #Good := #Code = 45;
+                ELSE #Good := #Hex; END_IF;
+            2: #Good := #Code >= 32 AND #Code <= 126 AND #Code <> 124;
+            3: #Good := (#Code >= 48 AND #Code <= 58) OR (#Code >= 65 AND #Code <= 90)
+                OR (#Code >= 97 AND #Code <= 122) OR #Code = 45 OR #Code = 46;
+            ELSE #Good := #Hex;
+        END_CASE;
+        IF NOT #Good THEN RETURN; END_IF;
+    END_FOR;
+    #FRK_PanelText := TRUE;
+END_FUNCTION
+
+FUNCTION "FRK_PanelFind" : Int
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    PanelId : String;
+END_VAR
+VAR_TEMP
+    Index : Int;
+END_VAR
+BEGIN
+    #FRK_PanelFind := 0;
+    FOR #Index := 1 TO "FRK_Panels".Table.Count DO
+        IF "FRK_Panels".Table.Rows[#Index].PanelId = #PanelId THEN #FRK_PanelFind := #Index; RETURN; END_IF;
+    END_FOR;
+END_FUNCTION
+
+FUNCTION "FRK_PanelCrcText" : DWord
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Previous : DWord;
+    Text : String;
+END_VAR
+VAR_TEMP
+    Work : DWord;
+    Index : Int;
+    Size : Int;
+END_VAR
+BEGIN
+    #Size := LEN(#Text);
+    #Work := "FRK_CrcNumber"(Previous := #Previous, Value := INT_TO_UDINT(#Size));
+    FOR #Index := 1 TO #Size DO
+        #Work := "FRK_CrcByte"(Previous := #Work, Value := CHAR_TO_BYTE(#Text[#Index]));
+    END_FOR;
+    #FRK_PanelCrcText := #Work;
+END_FUNCTION
+
+// LastSeen is not part of the checksum: it is advisory and says nothing about trust.
+FUNCTION "FRK_PanelRowCrc" : DWord
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Row : "ST_HmiPanel";
+END_VAR
+VAR_TEMP
+    Work : DWord;
+    Stamp : ULInt;
+END_VAR
+BEGIN
+    #Work := "FRK_PanelCrcText"(Previous := DWORD#16#FFFFFFFF, Text := #Row.PanelId);
+    #Work := "FRK_PanelCrcText"(Previous := #Work, Text := #Row.Name);
+    #Work := "FRK_PanelCrcText"(Previous := #Work, Text := #Row.Address);
+    #Work := "FRK_PanelCrcText"(Previous := #Work, Text := #Row.PeerKey);
+    #Work := "FRK_PanelCrcText"(Previous := #Work, Text := #Row.ContentHash);
+    #Work := "FRK_CrcNumber"(Previous := #Work, Value := UINT_TO_UDINT(#Row.Port));
+    #Work := "FRK_CrcNumber"(Previous := #Work, Value := DWORD_TO_UDINT(#Row.Flags));
+    #Stamp := LDT_TO_ULINT(#Row.KeyChanged);
+    #Work := "FRK_CrcNumber"(Previous := #Work, Value := ULINT_TO_UDINT(#Stamp / ULINT#4294967296));
+    #Work := "FRK_CrcNumber"(Previous := #Work, Value := ULINT_TO_UDINT(#Stamp MOD ULINT#4294967296));
+    #FRK_PanelRowCrc := NOT #Work;
+END_FUNCTION
+
+FUNCTION "FRK_PanelStoreCrc" : DWord
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_TEMP
+    Work : DWord;
+    Index : Int;
+END_VAR
+BEGIN
+    #Work := "FRK_CrcNumber"(Previous := DWORD#16#FFFFFFFF, Value := UINT_TO_UDINT("FRK_PanelStore".SchemaVersion));
+    #Work := "FRK_CrcNumber"(Previous := #Work, Value := "FRK_PanelStore".Generation);
+    #Work := "FRK_CrcNumber"(Previous := #Work, Value := INT_TO_UDINT("FRK_PanelStore".Count));
+    FOR #Index := 1 TO "FRK_PanelStore".Count DO
+        #Work := "FRK_CrcNumber"(Previous := #Work, Value := DWORD_TO_UDINT("FRK_PanelStore".RowCrc[#Index]));
+    END_FOR;
+    #FRK_PanelStoreCrc := NOT #Work;
+END_FUNCTION
+
+// Keeps one changed row, or the count alone (Slot 0).
+FUNCTION "FRK_PanelSave" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Slot : Int;
+END_VAR
+BEGIN
+    IF #Slot >= 1 AND #Slot <= 8 THEN
+        "FRK_PanelStore".Rows[#Slot] := "FRK_Panels".Table.Rows[#Slot];
+        "FRK_PanelStore".RowCrc[#Slot] := "FRK_PanelRowCrc"(Row := "FRK_PanelStore".Rows[#Slot]);
+    END_IF;
+    "FRK_PanelStore".SchemaVersion := 1;
+    "FRK_PanelStore".Generation := "FRK_AccessNext"(Previous := "FRK_PanelStore".Generation);
+    "FRK_PanelStore".Count := "FRK_Panels".Table.Count;
+    "FRK_PanelStore".Checksum := "FRK_PanelStoreCrc"();
+END_FUNCTION
+
+// Whole or nothing: checksums, then every row by the rules a request is held to.
+FUNCTION "FRK_PanelStoreValid" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_TEMP
+    Index : Int;
+    Other : Int;
+END_VAR
+BEGIN
+    #FRK_PanelStoreValid := FALSE;
+    IF "FRK_PanelStore".SchemaVersion <> 1 OR "FRK_PanelStore".Count < 0 OR "FRK_PanelStore".Count > 8 THEN RETURN; END_IF;
+    IF "FRK_PanelStore".Checksum <> "FRK_PanelStoreCrc"() THEN RETURN; END_IF;
+    FOR #Index := 1 TO "FRK_PanelStore".Count DO
+        IF "FRK_PanelStore".RowCrc[#Index] <> "FRK_PanelRowCrc"(Row := "FRK_PanelStore".Rows[#Index]) THEN RETURN; END_IF;
+        IF NOT "FRK_PanelText"(Text := "FRK_PanelStore".Rows[#Index].PanelId, Rule := 1)
+            OR NOT "FRK_PanelText"(Text := "FRK_PanelStore".Rows[#Index].Name, Rule := 2)
+            OR NOT "FRK_PanelText"(Text := "FRK_PanelStore".Rows[#Index].Address, Rule := 3)
+            OR NOT "FRK_PanelText"(Text := "FRK_PanelStore".Rows[#Index].PeerKey, Rule := 4)
+            OR NOT "FRK_PanelText"(Text := "FRK_PanelStore".Rows[#Index].ContentHash, Rule := 5)
+            OR "FRK_PanelStore".Rows[#Index].Port = 0
+            OR ("FRK_PanelStore".Rows[#Index].Flags AND DWORD#16#FFFFFFF1) <> DWORD#0 THEN RETURN; END_IF;
+        FOR #Other := 1 TO #Index - 1 DO
+            IF "FRK_PanelStore".Rows[#Other].PanelId = "FRK_PanelStore".Rows[#Index].PanelId THEN RETURN; END_IF;
+        END_FOR;
+    END_FOR;
+    #FRK_PanelStoreValid := TRUE;
+END_FUNCTION
+
+// The first root after a start takes the table over. FALSE: a retained table was lost.
+FUNCTION "FRK_PanelBoot" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Scope : String;
+END_VAR
+VAR_TEMP
+    Index : Int;
+END_VAR
+BEGIN
+    #FRK_PanelBoot := TRUE;
+    "FRK_Panels".Table.OwnerPath := #Scope;
+    "FRK_Panels".Table.Count := 0;
+    IF "FRK_PanelStore".SchemaVersion <> 0 OR "FRK_PanelStore".Generation <> 0
+        OR "FRK_PanelStore".Checksum <> DWORD#0 OR "FRK_PanelStore".Count <> 0 THEN
+        #FRK_PanelBoot := "FRK_PanelStoreValid"();
+    END_IF;
+    IF #FRK_PanelBoot THEN
+        FOR #Index := 1 TO "FRK_PanelStore".Count DO
+            "FRK_Panels".Table.Rows[#Index] := "FRK_PanelStore".Rows[#Index];
+        END_FOR;
+        "FRK_Panels".Table.Count := "FRK_PanelStore".Count;
+    ELSE
+        FOR #Index := 1 TO 8 DO
+            "FRK_PanelStore".Rows[#Index] := "FRK_Panels".Blank;
+            "FRK_PanelStore".RowCrc[#Index] := DWORD#0;
+        END_FOR;
+        "FRK_PanelSave"(Slot := 0);
+    END_IF;
+    "FRK_Panels".Table.Generation := "FRK_AccessNext"(Previous := "FRK_PanelStore".Generation);
+END_FUNCTION
+
+// Where a panel is reached and what it reports about itself: no level needed. Kept
+// when a value moved, or once a day for LastSeen alone.
+FUNCTION "FRK_PanelAdvisory" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Slot : Int;
+    Address : String;
+    ContentHash : String;
+    Port : DInt;
+    Flags : DWord;
+    Now : LDT;
+END_VAR
+VAR_TEMP
+    Next : DWord;
+    Moved : Bool;
+END_VAR
+BEGIN
+    IF #Slot < 1 OR #Slot > "FRK_Panels".Table.Count THEN RETURN; END_IF;
+    #Next := ("FRK_Panels".Table.Rows[#Slot].Flags AND DWORD#16#FFFFFFFD) OR (#Flags AND DWORD#16#2);
+    #Moved := "FRK_Panels".Table.Rows[#Slot].Address <> #Address OR "FRK_Panels".Table.Rows[#Slot].ContentHash <> #ContentHash
+        OR UINT_TO_DINT("FRK_Panels".Table.Rows[#Slot].Port) <> #Port OR "FRK_Panels".Table.Rows[#Slot].Flags <> #Next;
+    "FRK_Panels".Table.Rows[#Slot].Address := #Address;
+    "FRK_Panels".Table.Rows[#Slot].ContentHash := #ContentHash;
+    "FRK_Panels".Table.Rows[#Slot].Port := DINT_TO_UINT(#Port);
+    "FRK_Panels".Table.Rows[#Slot].Flags := #Next;
+    "FRK_Panels".Table.Rows[#Slot].LastSeen := #Now;
+    "FRK_Panels".Table.Rows[#Slot].TimeSynchronized := FALSE;
+    "FRK_Panels".Table.Generation := "FRK_AccessNext"(Previous := "FRK_Panels".Table.Generation);
+    IF #Moved OR LDT_TO_LINT(#Now) - LDT_TO_LINT("FRK_PanelStore".Rows[#Slot].LastSeen) >= LINT#86400000000000 THEN
+        "FRK_PanelSave"(Slot := #Slot);
+    END_IF;
+END_FUNCTION
+
+// One request against the table. An empty diagnostic means accepted. Changed: a row was
+// added, rewritten or removed; Denied: refused for the level.
+FUNCTION "FRK_PanelApply" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    LevelOk : Bool;
+END_VAR
+VAR_OUTPUT
+    Changed : Bool;
+    Denied : Bool;
+END_VAR
+VAR_IN_OUT
+    Request : "ST_HmiRequest";
+    Diagnostic : WString;
+END_VAR
+VAR_TEMP
+    PanelId : String[64];
+    "Name" : String[64];
+    Address : String[64];
+    PeerKey : String[64];
+    ContentHash : String[64];
+    Parts : Int;
+    Slot : Int;
+    Index : Int;
+    Flags : DWord;
+    Now : LDT;
+    IsNew : Bool;
+    IsStatic : Bool;
+    KeyMoved : Bool;
+    Good : Bool;
+END_VAR
+BEGIN
+    #Changed := FALSE;
+    #Denied := FALSE;
+    #Diagnostic := WSTRING#'std.error.panelArgumentInvalid';
+    #Now := "FRK_Now"();
+    #Flags := UDINT_TO_DWORD(#Request.DurationMs);
+    #Parts := "FRK_PanelSplit"(Text := #Request.NameValue);
+    #PanelId := "FRK_Panels".Part[1];
+    #Name := "FRK_Panels".Part[2];
+    IF "FRK_Panels".PartLong[1] OR "FRK_Panels".PartLong[2] OR NOT "FRK_PanelText"(Text := #PanelId, Rule := 1) THEN RETURN; END_IF;
+    IF #Request.Kind = 39 THEN
+        #Good := #Parts = 2 AND "FRK_PanelText"(Text := #Name, Rule := 2);
+    ELSE
+        #Good := #Parts = 1;
+    END_IF;
+    IF NOT #Good THEN RETURN; END_IF;
+    #Slot := "FRK_PanelFind"(PanelId := #PanelId);
+
+    IF #Request.Kind = 40 THEN
+        IF #Slot = 0 THEN #Diagnostic := WSTRING#'std.error.panelUnknown'; RETURN; END_IF;
+        IF NOT #LevelOk THEN #Denied := TRUE; #Diagnostic := WSTRING#'std.error.panelLevelRequired'; RETURN; END_IF;
+        // The rows after it move up, so Rows[1..Count] has no gap.
+        FOR #Index := #Slot TO "FRK_Panels".Table.Count - 1 DO
+            "FRK_Panels".Table.Rows[#Index] := "FRK_Panels".Table.Rows[#Index + 1];
+            "FRK_PanelStore".Rows[#Index] := "FRK_PanelStore".Rows[#Index + 1];
+            "FRK_PanelStore".RowCrc[#Index] := "FRK_PanelStore".RowCrc[#Index + 1];
+        END_FOR;
+        #Index := "FRK_Panels".Table.Count;
+        "FRK_Panels".Table.Rows[#Index] := "FRK_Panels".Blank;
+        "FRK_PanelStore".Rows[#Index] := "FRK_Panels".Blank;
+        "FRK_PanelStore".RowCrc[#Index] := DWORD#0;
+        "FRK_Panels".Table.Count := #Index - 1;
+        "FRK_Panels".Table.Generation := "FRK_AccessNext"(Previous := "FRK_Panels".Table.Generation);
+        "FRK_PanelSave"(Slot := 0);
+        #Changed := TRUE;
+        #Diagnostic := WSTRING#'';
+        RETURN;
+    END_IF;
+
+    IF LEN(#Request.TextValue) > 194 OR #Request.IntValue < 1 OR #Request.IntValue > 65535 OR (#Flags AND DWORD#16#FFFFFFF1) <> DWORD#0 THEN RETURN; END_IF;
+    #Parts := "FRK_PanelSplit"(Text := WSTRING_TO_STRING(#Request.TextValue));
+    IF "FRK_Panels".PartLong[1] OR "FRK_Panels".PartLong[2] OR "FRK_Panels".PartLong[3] THEN RETURN; END_IF;
+    #Address := "FRK_Panels".Part[1];
+    IF #Request.Kind = 39 THEN
+        #PeerKey := "FRK_Panels".Part[2];
+        #ContentHash := "FRK_Panels".Part[3];
+        #Good := #Parts = 3 AND "FRK_PanelText"(Text := #PeerKey, Rule := 4);
+    ELSE
+        #ContentHash := "FRK_Panels".Part[2];
+        #Good := #Parts = 2;
+    END_IF;
+    IF NOT #Good OR NOT "FRK_PanelText"(Text := #Address, Rule := 3) OR NOT "FRK_PanelText"(Text := #ContentHash, Rule := 5) THEN RETURN; END_IF;
+
+    #IsNew := #Slot = 0;
+    #IsStatic := FALSE;
+    IF NOT #IsNew THEN #IsStatic := ("FRK_Panels".Table.Rows[#Slot].Flags AND DWORD#16#8) <> DWORD#0; END_IF;
+    IF #Request.Kind = 41 THEN
+        IF #IsNew THEN #Diagnostic := WSTRING#'std.error.panelUnknown';
+        ELSIF #IsStatic THEN #Diagnostic := WSTRING#'std.error.panelStaticRow';
+        ELSE
+            "FRK_PanelAdvisory"(Slot := #Slot, Address := #Address, ContentHash := #ContentHash, Port := #Request.IntValue, Flags := #Flags, Now := #Now);
+            #Diagnostic := WSTRING#'';
+        END_IF;
+        RETURN;
+    END_IF;
+
+    #KeyMoved := #IsNew;
+    IF NOT #IsNew THEN
+        #KeyMoved := "FRK_Panels".Table.Rows[#Slot].PeerKey <> #PeerKey;
+        // The same registration again is a heartbeat.
+        IF NOT #KeyMoved AND NOT #IsStatic AND "FRK_Panels".Table.Rows[#Slot].Name = #Name
+            AND ("FRK_Panels".Table.Rows[#Slot].Flags AND DWORD#16#C) = (#Flags AND DWORD#16#C) THEN
+            "FRK_PanelAdvisory"(Slot := #Slot, Address := #Address, ContentHash := #ContentHash, Port := #Request.IntValue, Flags := #Flags, Now := #Now);
+            #Diagnostic := WSTRING#'';
+            RETURN;
+        END_IF;
+    END_IF;
+    IF NOT #LevelOk THEN
+        #Denied := TRUE;
+        IF #IsNew THEN #Diagnostic := WSTRING#'std.error.panelLevelRequired';
+        ELSIF #KeyMoved THEN #Diagnostic := WSTRING#'std.error.panelKeyChangeRefused';
+        ELSIF #IsStatic THEN #Diagnostic := WSTRING#'std.error.panelStaticRow';
+        ELSE #Diagnostic := WSTRING#'std.error.panelLevelRequired'; END_IF;
+        RETURN;
+    END_IF;
+    IF #IsNew THEN
+        IF "FRK_Panels".Table.Count >= 8 THEN #Diagnostic := WSTRING#'std.error.panelRegistryFull'; RETURN; END_IF;
+        #Slot := "FRK_Panels".Table.Count + 1;
+        "FRK_Panels".Table.Count := #Slot;
+        "FRK_Panels".Table.Rows[#Slot] := "FRK_Panels".Blank;
+        "FRK_Panels".Table.Rows[#Slot].PanelId := #PanelId;
+    END_IF;
+    IF #KeyMoved THEN "FRK_Panels".Table.Rows[#Slot].KeyChanged := #Now; END_IF;
+    "FRK_Panels".Table.Rows[#Slot].Name := #Name;
+    "FRK_Panels".Table.Rows[#Slot].Address := #Address;
+    "FRK_Panels".Table.Rows[#Slot].Port := DINT_TO_UINT(#Request.IntValue);
+    "FRK_Panels".Table.Rows[#Slot].PeerKey := #PeerKey;
+    "FRK_Panels".Table.Rows[#Slot].ContentHash := #ContentHash;
+    "FRK_Panels".Table.Rows[#Slot].Flags := #Flags;
+    "FRK_Panels".Table.Rows[#Slot].LastSeen := #Now;
+    "FRK_Panels".Table.Rows[#Slot].TimeSynchronized := FALSE;
+    "FRK_Panels".Table.Generation := "FRK_AccessNext"(Previous := "FRK_Panels".Table.Generation);
+    "FRK_PanelSave"(Slot := #Slot);
+    #Changed := TRUE;
+    #Diagnostic := WSTRING#'';
+END_FUNCTION
+
+// 7d. HMI panel list (Core 3.10.3). A root Unit calls it between FRK_UnitFrameEnd and
+// FRK_UnitFrameFinish and publishes the table as Panels. The PLC clock has no quality
+// signal here, so every row says its time is not synchronized.
+FUNCTION "FRK_UnitFramePanels" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    AlarmLog : "FRK_AlarmLog";
+    Panels : "ST_HmiPanels";
+END_VAR
+VAR_TEMP
+    Path : WString[255];
+    What : WString[160];
+    Diagnostic : WString[80];
+    LevelOk : Bool;
+    Changed : Bool;
+    Denied : Bool;
+END_VAR
+BEGIN
+    IF #Core.RegIndex < 1 OR #Core.ParentIndex <> 0 THEN RETURN; END_IF;
+    #Path := CONCAT(IN1 := STRING_TO_WSTRING(#Status.Name), IN2 := WSTRING#'.Panels');
+    IF "FRK_Panels".Table.OwnerPath = '' THEN
+        IF NOT "FRK_PanelBoot"(Scope := #Status.Name) THEN
+            "FRK_AlarmMessage"(AlarmLog := #AlarmLog, Reason := 2040,
+                Description := WSTRING#'std.error.panelRegistryRestoreLost', SourcePath := #Path);
+        END_IF;
+    END_IF;
+    IF #Unit.RequestPending AND (#Unit.Request.Kind = 39
+        OR #Unit.Request.Kind = 40 OR #Unit.Request.Kind = 41) THEN
+        #Changed := FALSE;
+        #Denied := FALSE;
+        #Diagnostic := WSTRING#'std.error.panelWrongRoot';
+        IF "FRK_Panels".Table.OwnerPath = #Status.Name THEN
+            #LevelOk := NOT #Access.PolicyLost AND #Access.CurrentLevel >= #Access.Policy.Required[8];
+            "FRK_PanelApply"(LevelOk := #LevelOk, Request := #Unit.Request, Diagnostic := #Diagnostic, Changed => #Changed, Denied => #Denied);
+        END_IF;
+        #HmiResponse.Accepted := #Diagnostic = WSTRING#'';
+        #HmiResponse.Diagnostic := #Diagnostic;
+        #HmiResponse.Report.Count := 0;
+        #HmiResponse.Report.Released := TRUE;
+        IF NOT #HmiResponse.Accepted THEN
+            "FRK_ReleaseReason"(Report := #HmiResponse.Report, Description := #HmiResponse.Diagnostic,
+                Reason := 2002, Path := STRING_TO_WSTRING(#Status.Name), Kind := 4);
+        END_IF;
+        // A changed row and a denied change are audited. A heartbeat never is.
+        IF #Changed OR #Denied THEN
+            IF #Changed THEN #What := WSTRING#'std.audit.operatorAction kind='; ELSE #What := WSTRING#'std.audit.accessDenied kind='; END_IF;
+            #What := CONCAT(IN1 := #What, IN2 := DINT_TO_WSTRING(#Unit.Request.Kind));
+            #What := CONCAT(IN1 := #What, IN2 := WSTRING#' panel=');
+            #What := CONCAT(IN1 := #What, IN2 := STRING_TO_WSTRING(LEFT(IN := #Unit.Request.NameValue, L := 36)));
+            "FRK_AccessAudit"(AlarmLog := #AlarmLog, What := #What, Who := #Unit.RequestUser, SourcePath := #Path);
+        END_IF;
+    END_IF;
+    IF #Panels.OwnerPath <> "FRK_Panels".Table.OwnerPath OR #Panels.Generation <> "FRK_Panels".Table.Generation THEN
+        #Panels := "FRK_Panels".Table;
+    END_IF;
+END_FUNCTION

@@ -1,6 +1,8 @@
 /// §3.8a persistent-data editor + §8.3 history browser + §6.11 decision prompt.
 library;
 
+import 'dart:async';
+
 import '../localization/localized_text.dart';
 import '../data/plc_repository.dart';
 import 'package:flutter/material.dart';
@@ -91,7 +93,7 @@ class _ConfigEditorState extends State<ConfigEditor> {
             // left the list, so the selection follows it to entry 0 (H21).
             _node.availableModels[_model - 1] ==
                 (widget.app.rootOf(_node.path)?.modelCode ?? ''))) {
-      _select(0);
+      unawaited(_select(0));
     }
   }
 
@@ -259,7 +261,7 @@ class _ConfigEditorState extends State<ConfigEditor> {
                   DropdownMenuItem(value: i + 1, child: Text(models[i])),
             ],
             onChanged: (value) {
-              if (value != null && value != _model) _select(value);
+              if (value != null && value != _model) unawaited(_select(value));
             },
           ),
         ),

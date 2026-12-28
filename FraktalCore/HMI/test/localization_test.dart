@@ -72,11 +72,13 @@ void main() {
         values: const {'std.site.extra': 'Extra del sitio'},
       ),
     );
-    for (final scope in CatalogScope.values) {
-      final before = controller.exportValues(scope, 'es');
-      await controller.importCsv(
-          scope, 'es', controller.exportCsv(scope, 'es'));
-      expect(controller.exportValues(scope, 'es'), before);
+    for (final language in ['en', 'es']) {
+      for (final scope in CatalogScope.values) {
+        final before = controller.exportValues(scope, language);
+        await controller.importCsv(
+            scope, language, controller.exportCsv(scope, language));
+        expect(controller.exportValues(scope, language), before);
+      }
     }
     expect(controller.exportValues(CatalogScope.standard, 'es'),
         containsPair('std.site.extra', 'Extra del sitio'));
@@ -154,6 +156,23 @@ void main() {
     expect(controller.resolve('std.n'), isNot('null'));
     expect(controller.exportValues(CatalogScope.standard, 'en'),
         isNot(contains('project.wrong')));
+  });
+
+  test('an audit record translates its key and keeps who and what', () {
+    final controller = LocalizationController(
+      store: MemoryCatalogStore(),
+      enabledLanguages: {'en', 'es'},
+      activeLanguage: 'es',
+    );
+    expect(controller.resolve('std.audit.login: maria'),
+        '${controller.resolve('std.audit.login')}: maria');
+    expect(controller.resolve('std.audit.operatorAction: ana [kind=14]'),
+        'Acción de operador aceptada: ana [kind=14]');
+    // The form TwinCAT libraries wrote before IMPLEMENTATION_NOTES §196.
+    expect(controller.resolve('std.audit.hmiAccepted kind=14 user=ana'),
+        'Acción de operador aceptada kind=14 user=ana');
+    expect(controller.resolve('std.audit.oeeReset: Cell'),
+        '${controller.resolve('std.audit.oeeReset').replaceAll('.', '')}: Cell');
   });
 
   test('CSV rejects wrong scope and duplicate keys', () {

@@ -13,6 +13,7 @@ import 'package:flutter/gestures.dart';
 import 'theme_surfaces.dart';
 import 'theme_chrome.dart';
 import '../content/module_layout.dart' show ModuleStateToken;
+import '../domain/module_node.dart';
 import '../domain/types.dart';
 
 /// Touch-first scrolling on EVERY platform and in EVERY app surface.
@@ -899,7 +900,11 @@ Color foregroundOn(BuildContext context, Color fill) {
     // alarm chip measured 2.54:1 that way, while black on the same fill is
     // 5.9:1. WCAG's own crossover is ~0.179, but deriving it is cheap and
     // cannot drift.
-    _ => _betterOf(Colors.black, Colors.white, fill),
+    // A translucent tint is judged as the operator sees it, over the surface:
+    // its own luminance is that of the full-strength hue, which put white text
+    // on the pale-blue Manual commands card.
+    _ => _betterOf(
+        Colors.black, Colors.white, Color.alphaBlend(fill, scheme.surface)),
   };
 }
 
@@ -946,6 +951,15 @@ Color stateColor(BuildContext ctx, ExecState s) {
     case ExecState.aborted:
       return warningColor(ctx);
   }
+}
+
+/// The state dot of a module: filled, or a ring while it is held (Core §6.1).
+BoxDecoration moduleStateDot(BuildContext ctx, ModuleNode node) {
+  final color = stateColor(ctx, node.state);
+  return node.held
+      ? BoxDecoration(
+          border: Border.all(color: color, width: 2.5), shape: BoxShape.circle)
+      : BoxDecoration(color: color, shape: BoxShape.circle);
 }
 
 /// The GLYPH colour (3:1 on the surface) of an authored overlay state. Built on

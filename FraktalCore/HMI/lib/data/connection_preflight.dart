@@ -1,7 +1,7 @@
 library;
 
 import 'connection_preflight_io.dart'
-    if (dart.library.html) 'connection_preflight_web.dart' as implementation;
+    if (dart.library.js_interop) 'connection_preflight_web.dart' as implementation;
 import 'connection_preflight_result.dart';
 
 Future<ConnectionPreflightResult> preflightExternalEndpoint(

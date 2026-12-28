@@ -23,6 +23,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../domain/fieldbus.dart';
+import '../domain/hmi_panel.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
 import 'plc_repository.dart';
@@ -1204,14 +1205,16 @@ class SimRepository implements PlcRepository {
       _rootOfPath(e.sourcePath) == root &&
       e.resetClass == ResetClass.manualReset);
 
-  void _audit(String what, String who) {
+  /// [what] is a `std.audit.*` key; who and [detail] follow it as data, the
+  /// form every PLC binding publishes.
+  void _audit(String what, String who, [String detail = '']) {
     // §8.3: operator actions are logged events (audit trail); come+gone ->
     // they land in the ring of the root they acted on.
     final ring = _rings[
         _rings.containsKey(_rootOfPath(who)) ? _rootOfPath(who) : 'StationA']!;
     ring.add(AlarmEvent(
         severity: Severity.low,
-        description: '$what: $who',
+        description: '$what: $who${detail.isEmpty ? '' : ' [$detail]'}',
         sourcePath: 'Access',
         resetClass: ResetClass.autoReset,
         state: AlarmState.closed,
@@ -1793,6 +1796,7 @@ class SimRepository implements PlcRepository {
       ringEvents: List.of(_rings['StationA']!.reversed),
       access: _sessionWithClasses(session),
       configPersist: _persistStatus('StationA'),
+      panels: _panels,
       safety: SafetyFacet(
         allSafe: !_doorOpen && !_safetyResetRequired,
         demandActive: _doorOpen,
@@ -1900,7 +1904,9 @@ class SimRepository implements PlcRepository {
         memoryAvailableMb: 2048,
         ipcAvailable: true,
         ipcTemperatureC: 46.5,
+        fanAvailable: true,
         fanHealthy: true,
+        storageAvailable: true,
         storageHealthPct: 97,
         fieldbusAvailable: true,
         fieldbusMasterHealthy: true,
@@ -2180,6 +2186,7 @@ class SimRepository implements PlcRepository {
       ringEvents: List.of(_rings['ConveyorB']!.reversed),
       access: _access['ConveyorB'],
       configPersist: _persistStatus('ConveyorB', store: false),
+      panels: _panels,
       controlPower: _power('ConveyorB'),
       running: unit.running,
       stopPending: unit.stopRequested,
@@ -2322,6 +2329,7 @@ class SimRepository implements PlcRepository {
       ringEvents: List.of(_rings['PackerC']!.reversed),
       access: _access['PackerC'],
       configPersist: _persistStatus('PackerC', kind: ConfigStoreKind.fileJson),
+      panels: _panels,
       controlPower: _power('PackerC'),
       safety: const SafetyFacet(devices: [
         SafetyDeviceStatus(
@@ -2913,24 +2921,24 @@ class SimRepository implements PlcRepository {
         (channel.modulePath == rootPath ||
             channel.modulePath.startsWith('$rootPath.'));
     if (!owned || channel.dir != ChannelDir.output || !channel.forceable) {
-      _audit('Force REJECTED (identity/direction/capability)', channelPath);
+      _audit('std.audit.channelForceRejected', channelPath);
       return false;
     }
     // §7.7: MANUAL gate, PLC-side re-check (the client also greys the control)
     if (!_accessFor(rootPath).permits(GatedAction.manual)) {
-      _audit('Force DENIED', channelPath);
+      _audit('std.audit.accessDenied', channelPath);
       return false;
     }
     if (_owningUnit(channel.modulePath)?.mode != UnitMode.manual) {
-      _audit('Force REJECTED (not MANUAL)', channelPath);
+      _audit('std.audit.channelForceRejected', channelPath);
       return false;
     }
     if (force) {
       _forced[channelPath] = (b: boolValue, a: analogValue);
-      _audit('Channel FORCED', channelPath);
+      _audit('std.audit.channelForced', channelPath);
     } else {
       _forced.remove(channelPath);
-      _audit('Channel force cleared', channelPath);
+      _audit('std.audit.channelForceCleared', channelPath);
     }
     _publishBus();
     return true;
@@ -2987,7 +2995,8 @@ class SimRepository implements PlcRepository {
             loginFailed: prior.loginFailed,
             required: List.unmodifiable(required),
             sessionTimeout: prior.sessionTimeout));
-    _audit('Access policy changed: ${action.name}=${level.name}', rootPath);
+    _audit('std.audit.accessPolicyChanged', rootPath,
+        '${action.name}=${level.name}');
     return true;
   }
 
@@ -3007,8 +3016,131 @@ class SimRepository implements PlcRepository {
             loginFailed: prior.loginFailed,
             required: prior.required,
             sessionTimeout: timeout));
-    _audit('Session timeout changed: ${timeout.inMinutes} min', rootPath);
+    _audit('std.audit.sessionTimeoutChanged', rootPath,
+        '${timeout.inMinutes} min');
     return true;
+  }
+
+  // Core §3.10.3: Station A owns the registry and every root shows the table.
+  // The two rows are examples (documentation addresses); nothing answers there.
+  late PanelRegistry _panels = PanelRegistry(
+    ownerPath: 'StationA',
+    capacity: 8,
+    generation: 1,
+    rows: [
+      HmiPanel(
+        panelId: '5b0c7a52-3c1e-4d0f-9a27-6e1f0d8c4b11',
+        name: 'Control desk',
+        address: '192.0.2.21',
+        port: 8443,
+        peerKey: '1f' * 32,
+        contentHash: 'a4' * 32,
+        flags: HmiPanel.flagPeerServiceUp,
+        lastSeen: _now.toUtc(),
+        timeSynchronized: true,
+        keyChanged: _now.toUtc(),
+      ),
+      HmiPanel(
+        panelId: 'c2d94e08-71ab-4f36-8f55-20b7a9e3d6f4',
+        name: 'Line office',
+        address: 'line-office.example',
+        port: 443,
+        peerKey: '2e' * 32,
+        flags: HmiPanel.flagViaGateway | HmiPanel.flagStaticEntry,
+      ),
+    ],
+  );
+
+  /// The rules of `FB_PanelRegistry`, in its order of checks.
+  @override
+  Future<String> registerPanel(String rootPath, HmiPanel panel) async {
+    if (rootPath != _panels.ownerPath) return 'std.error.panelWrongRoot';
+    if (!PanelRequest.isValid(panel)) return 'std.error.panelArgumentInvalid';
+    final row = _panels.byId(panel.panelId);
+    const gated = HmiPanel.flagViaGateway | HmiPanel.flagStaticEntry;
+    final keyChanges = row != null && row.peerKey != panel.peerKey;
+    if (row != null &&
+        !keyChanges &&
+        !row.isStatic &&
+        row.name == panel.name &&
+        row.flags & gated == panel.flags & gated) {
+      return panelHeartbeat(rootPath, panel);
+    }
+    if (!_accessFor(rootPath).permits(GatedAction.accessPolicy)) {
+      if (keyChanges) return 'std.error.panelKeyChangeRefused';
+      if (row?.isStatic ?? false) return 'std.error.panelStaticRow';
+      return 'std.error.panelLevelRequired';
+    }
+    if (row == null && _panels.rows.length >= _panels.capacity) {
+      return 'std.error.panelRegistryFull';
+    }
+    final now = _now.toUtc();
+    final stored = panel.copyWith(
+        lastSeen: now,
+        timeSynchronized: true,
+        keyChanged: row == null || keyChanges ? now : row.keyChanged);
+    _setPanels([
+      for (final r in _panels.rows)
+        if (r.panelId == panel.panelId) stored else r,
+      if (row == null) stored,
+    ]);
+    _audit('std.audit.operatorAction', '$rootPath.Panels',
+        'panel=${panel.panelId}');
+    return '';
+  }
+
+  @override
+  Future<String> panelHeartbeat(String rootPath, HmiPanel panel) async {
+    if (rootPath != _panels.ownerPath) return 'std.error.panelWrongRoot';
+    final row = _panels.byId(panel.panelId);
+    if (row == null) return 'std.error.panelUnknown';
+    if (row.isStatic) return 'std.error.panelStaticRow';
+    if (!PanelRequest.isAddress(panel.address) ||
+        !PanelRequest.isPort(panel.port) ||
+        !PanelRequest.isHash(panel.contentHash)) {
+      return 'std.error.panelArgumentInvalid';
+    }
+    const up = HmiPanel.flagPeerServiceUp;
+    _setPanels([
+      for (final r in _panels.rows)
+        if (r.panelId == panel.panelId)
+          r.copyWith(
+              address: panel.address,
+              port: panel.port,
+              contentHash: panel.contentHash,
+              flags: (r.flags & ~up) | (panel.flags & up),
+              lastSeen: _now.toUtc(),
+              timeSynchronized: true)
+        else
+          r,
+    ]);
+    return '';
+  }
+
+  @override
+  Future<String> removePanel(String rootPath, String panelId) async {
+    if (rootPath != _panels.ownerPath) return 'std.error.panelWrongRoot';
+    final row = _panels.byId(panelId);
+    if (row == null) return 'std.error.panelUnknown';
+    if (!_accessFor(rootPath).permits(GatedAction.accessPolicy)) {
+      return 'std.error.panelLevelRequired';
+    }
+    _setPanels([
+      for (final r in _panels.rows)
+        if (r.panelId != panelId) r,
+    ]);
+    _audit('std.audit.operatorAction', '$rootPath.Panels',
+        'panel=${row.panelId}');
+    return '';
+  }
+
+  void _setPanels(List<HmiPanel> rows) {
+    _panels = PanelRegistry(
+        ownerPath: _panels.ownerPath,
+        capacity: _panels.capacity,
+        generation: _panels.generation + 1,
+        rows: List.unmodifiable(rows));
+    _publish();
   }
 
   /// §3.8d(b): only Station A declares data classes; the PLC answers any other
@@ -3027,9 +3159,8 @@ class SimRepository implements PlcRepository {
         labelKey: policy.labelKey,
         readLevel: forWrite ? policy.readLevel : level,
         writeLevel: forWrite ? level : policy.writeLevel);
-    _audit(
-        'Data class ${forWrite ? 'write' : 'read'} level: $classId=${level.name}',
-        rootPath);
+    _audit('std.audit.dataClassLevelChanged', rootPath,
+        '$classId ${forWrite ? 'write' : 'read'}=${level.name}');
     return true;
   }
 
@@ -3056,7 +3187,7 @@ class SimRepository implements PlcRepository {
         _decision = null;
       }
     }
-    _audit('Mode changed: ${mode.name}', unitPath);
+    _audit('std.audit.modeChanged', unitPath, mode.name);
     return true;
   }
 
@@ -3125,7 +3256,7 @@ class SimRepository implements PlcRepository {
     // The certified safety circuit grants the enable, never the HMI: while it
     // demands a safe state the request is refused, not queued (§9.8).
     if (domain.id == 'Cell1' && (_doorOpen || _safetyResetRequired)) {
-      _audit('Control On REFUSED (safety)', unitPath);
+      _audit('std.audit.controlOnRefused', unitPath);
       return false;
     }
     domain.requested = true;
@@ -3134,7 +3265,7 @@ class SimRepository implements PlcRepository {
       domain.on = false;
       domain.energizingUntil = _tick + _ticksOf(const Duration(seconds: 1));
     }
-    _audit('Control On', unitPath);
+    _audit('std.audit.controlOn', unitPath);
     return true;
   }
 
@@ -3153,7 +3284,7 @@ class SimRepository implements PlcRepository {
         if (_rootOfPath(unit.path) == member) unit.running = false;
       }
     }
-    _audit('Control Off', unitPath);
+    _audit('std.audit.controlOff', unitPath);
     return true;
   }
 
@@ -3192,7 +3323,7 @@ class SimRepository implements PlcRepository {
       return false;
     }
     _lampTestUntil = _tick + _ticksOf(const Duration(seconds: 3));
-    _audit('Signal tower lamp test', unitPath);
+    _audit('std.audit.lampTest', unitPath);
     return true;
   }
 
@@ -3213,7 +3344,7 @@ class SimRepository implements PlcRepository {
       _toolWorn = false;
       _clear('StationA.Robot', 'project.reason.toolChange');
     }
-    _audit('Decision accepted: option $option', unitPath);
+    _audit('std.audit.decisionOperatorResolved', unitPath, 'option=$option');
     return true;
   }
 
@@ -3321,7 +3452,7 @@ class SimRepository implements PlcRepository {
   Future<bool> shelveAlarm(String unitPath, String sourcePath,
       String description, Duration duration) async {
     if (!_accessFor(unitPath).permits(GatedAction.alarmShelve)) {
-      _audit('Shelve DENIED', sourcePath);
+      _audit('std.audit.accessDenied', sourcePath);
       return false;
     }
     final event = _active
@@ -3332,11 +3463,11 @@ class SimRepository implements PlcRepository {
     final meta =
         _alarmMeta.where((m) => m.reasonCode == event?.reason).firstOrNull;
     if (event == null || meta == null || !meta.shelvable) {
-      _audit('Shelve REFUSED (not shelvable)', sourcePath);
+      _audit('std.audit.alarmShelveRefused', sourcePath);
       return false;
     }
     _shelved.add(event.id);
-    _audit('Shelved', sourcePath);
+    _audit('std.audit.alarmShelved', sourcePath);
     return true;
   }
 
@@ -3345,7 +3476,7 @@ class SimRepository implements PlcRepository {
       String unitPath, String sourcePath, String description) async {
     if (!_accessFor(unitPath).permits(GatedAction.alarmShelve)) return false;
     _shelved.remove('$sourcePath|$description');
-    _audit('Unshelved', sourcePath);
+    _audit('std.audit.alarmUnshelved', sourcePath);
     return true;
   }
 
@@ -3353,14 +3484,14 @@ class SimRepository implements PlcRepository {
   Future<bool> resetOee(String unitPath) async {
     final unit = _units[unitPath];
     if (unit == null || !_accessFor(unitPath).permits(GatedAction.dataWrite)) {
-      _audit('OEE reset DENIED', unitPath);
+      _audit('std.audit.accessDenied', unitPath);
       return false;
     }
     unit.good = 0;
     unit.nok = 0;
     unit.rework = 0;
     unit.oeeTrend.clear();
-    _audit('OEE reset', unitPath);
+    _audit('std.audit.oeeReset', unitPath);
     return true;
   }
 
@@ -3425,7 +3556,7 @@ class SimRepository implements PlcRepository {
     final sets = _sets[rootPath]!;
     if (!sets.containsKey(name) && sets.length >= 4) return false;
     sets[name] = (kind, records, _now.toUtc());
-    _audit('Parameter set saved', '$rootPath.$name');
+    _audit('std.audit.configSetSaved', '$rootPath.$name');
     return true;
   }
 
@@ -3448,7 +3579,7 @@ class SimRepository implements PlcRepository {
       _store(byKey[entry.key]!, entry.value);
     }
     _setRejection = '';
-    _audit('Parameter set loaded', '$rootPath.$name');
+    _audit('std.audit.configSetApplied', '$rootPath.$name');
     return true;
   }
 
@@ -3492,7 +3623,7 @@ class SimRepository implements PlcRepository {
     }
     _settleByModel[code] = value;
     _stationAModels.add(code);
-    _audit('Model created', rootPath);
+    _audit('std.audit.modelCreated', rootPath);
     return true;
   }
 
@@ -3551,12 +3682,12 @@ class SimRepository implements PlcRepository {
     // screen showed. The sim applies the same gate so a demo cannot teach a
     // habit the real station refuses.
     if (!_accessFor(rootPath).permits(GatedAction.dataWrite)) {
-      _audit('Config restore ack DENIED', rootPath);
+      _audit('std.audit.accessDenied', rootPath);
       return false;
     }
     if (!restoreLost) return false;
     _restoreAcknowledged = true;
-    _audit('Config restore loss acknowledged', rootPath);
+    _audit('std.audit.configRestoreAcknowledged', rootPath);
     return true;
   }
 
@@ -3585,26 +3716,26 @@ class SimRepository implements PlcRepository {
       }
     }
     if (capability == null || !capability.canWriteIn(session)) {
-      _audit('Config write DENIED', '$nodePath.${field.name}');
+      _audit('std.audit.accessDenied', '$nodePath.${field.name}');
       return false;
     }
     final trimmed = value.trim();
     if (!capability.hasWriteCapability ||
         capability.writeRevision != field.writeRevision ||
         !capability.accepts(trimmed)) {
-      _audit('Config write REJECTED', '$nodePath.${field.name}');
+      _audit('std.audit.configWriteRejected', '$nodePath.${field.name}');
       return false;
     }
     String? model;
     if (capability.modelScoped) {
       model = _modelAt(modelIndex);
       if (model == null) {
-        _audit('Config write REJECTED', '$nodePath.${field.name}');
+        _audit('std.audit.configWriteRejected', '$nodePath.${field.name}');
         return false;
       }
     }
     _store(capability, trimmed, model: model);
-    _audit('Config write', '$nodePath.${capability.name}');
+    _audit('std.audit.configWritten', '$nodePath.${capability.name}');
     // Accepted means live. Durability is a separate claim and it is not true
     // yet (§3.8b).
     _persistPendingSince ??= _now.toUtc();
@@ -3662,7 +3793,7 @@ class SimRepository implements PlcRepository {
     // §7.6.1: MANUAL mode of the owning Unit AND MANUAL access, else reject
     final report = await releaseReportManual(unitPath, targetPath, value);
     if (!report.released) {
-      _audit('Manual cmd rejected', targetPath);
+      _audit('std.audit.manualCommandRejected', targetPath);
       return false;
     }
     _commandBusyUntil[targetPath] =
@@ -3689,7 +3820,7 @@ class SimRepository implements PlcRepository {
         _liftUp = v == 1;
       default:
     }
-    _audit('Manual cmd: $targetPath = $value', targetPath);
+    _audit('std.audit.manualCommandAccepted', targetPath, 'value=$value');
     return true;
   }
 
@@ -3724,8 +3855,8 @@ class SimRepository implements PlcRepository {
   @override
   void dispose() {
     _timer?.cancel();
-    _ctrl.close();
-    _link.close();
-    _bus.close();
+    unawaited(_ctrl.close());
+    unawaited(_link.close());
+    unawaited(_bus.close());
   }
 }

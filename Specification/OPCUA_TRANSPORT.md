@@ -9,8 +9,9 @@ first-class, selectable HMI transport for remote and non-Beckhoff PLCs. ADS is a
 drop-in `OpcUaSessionClient` that emits the identical `fraktal.opcua.snapshot.v1`
 document, so the mapper, config-manifest, and mailbox contracts apply unchanged
 to both direct transports. Read-tier behavior is capability-negotiated: the
-current direct ADS/OPC UA clients provide targeted/tiered reads, while the Web
-gateway currently relays a complete server-side snapshot. The ADS
+direct clients provide targeted/tiered reads, and the Web gateway offers the same
+through `setReadTiers` and `readValues`; a gateway without them relays a complete
+server-side snapshot. The ADS
 transport is specified in `ADS_TRANSPORT_MIGRATION.md`; the summary is below.
 
 ## Platform routing
@@ -661,7 +662,7 @@ pipe-separated exact `EnumDomain`. Missing or conflicting metadata fails closed.
 not part of the contract. The PLC owning handler rechecks access, owner, revision,
 type, domain/range, state, and transactional recipe invariants.
 
-**Parameter sets (Core ?3.8b).** Append-only request kinds are `SAVE_CONFIG_SET = 28`,
+**Parameter sets (Core §3.8b).** Append-only request kinds are `SAVE_CONFIG_SET = 28`,
 `LOAD_CONFIG_SET = 29`, `LIST_CONFIG_SETS = 30`, `EXPORT_CONFIG_SET = 32`,
 `IMPORT_CONFIG_SET = 33`, and `DELETE_CONFIG_SET = 35`; `CAPTURE_CONFIG = 27`
 is the separate teach-capture request. Named operations use `TextValue`; Save
@@ -704,7 +705,9 @@ session activity, and heartbeats are not audited. A refusal answers one of
 `panelRegistryAbsent` or `panelRegistryRestoring`. Every root that references
 the registry publishes the same read-only table as `Panels` (`OwnerPath`, `Count`,
 `Generation`, `Rows[1..MAX_HMI_PANELS]`); a root with none publishes an empty
-table with `OwnerPath = ''`. Older bindings refuse the three kinds as unsupported.
+table with `OwnerPath = ''`. Older bindings refuse the three kinds as unsupported. On TIA the table belongs to
+the first root Unit that calls `FRK_UnitFramePanels`; a Unit without the call
+publishes no `Panels` and refuses the three kinds as unsupported.
 
 **HMI behavior.** The repository fetches all pages when a forest is live and
 the `ConfigRev` signature is new (startup, reconnect to a restarted PLC,

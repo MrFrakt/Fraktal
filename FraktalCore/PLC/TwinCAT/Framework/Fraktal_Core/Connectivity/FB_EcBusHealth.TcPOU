@@ -11,6 +11,47 @@
 // This is not a module tier and owns no process image. It calls
 // FB_IoTopologyPublisher.M_SetNodeState for each mapped node.
 FUNCTION_BLOCK FB_EcBusHealth
+VAR_OUTPUT
+    // Diagnostics so a fieldbus read failure is visible instead of silently
+    // showing every node as faulted. Published for the HMI/engineer.
+    ReadOk : BOOL;                // last slave-state read succeeded
+    LastErrorId : UDINT;          // ADS error of the last failed read (0 = none)
+    SlavesReported : UINT;        // slaves the master reports (nSlaves output)
+    NetIdMissing : BOOL;          // TRUE = InfoData.AmsNetId not linked (all zero)
+    MasterNetId : T_AmsNetId;     // the resolved master NetId actually being used
+    // TRUE = the master reports a different slave count than the project
+    // topology declares (missing/extra hardware, or a config not activated).
+    // §10.5.1: an unmatched mapping is a commissioning error, never guessed.
+    CountMismatch : BOOL;
+
+    // ---- Raw read-back diagnostics (commissioning aid) --------------------
+    // The decoded E_NodeState alone cannot distinguish "the master said INIT"
+    // from "we indexed or decoded it wrong". These publish the EXACT bytes the
+    // master returned plus how each was interpreted, so a disagreement with XAE
+    // is attributable to hardware, indexing, or decode without attaching a
+    // debugger. Deliberately PUBLISHED (no 'OPC.UA.DA' := '0'): the point is
+    // that an engineer can read them remotely over ADS/OPC UA.
+    // Read them as: slot k holds slave k (master scan order), which this
+    // library maps to topology node DiagNodeIndex[k].
+    DiagRawDeviceState : ARRAY[1..8] OF BYTE;   // deviceState byte, as received
+    DiagRawLinkState : ARRAY[1..8] OF BYTE;     // linkState byte, as received
+    DiagDecodedState : ARRAY[1..8] OF INT;      // E_NodeState after decoding
+    DiagNodeIndex : ARRAY[1..8] OF INT;         // topology node each slave maps to
+    DiagBufferBytes : UDINT;                    // cbBufLen passed to the FB
+    DiagEntrySize : UDINT;                      // SIZEOF(ST_EcSlaveState)
+    DiagScanCount : UDINT;                      // completed reads (proves polling)
+    DiagScanRequested : BOOL;                   // the §10.5.1 demand-gate state
+    DiagFirstScanDone : BOOL;
+
+    // ---- Master health (§8.12/§10.5): sampled every second, never gated ----
+    MasterAvailable : BOOL;     // state, frame and CRC counters read within 3 s
+    MasterDevState  : WORD;     // raw master device state (F_ConvMasterDevStateToString)
+    MasterHealthy   : BOOL;     // available and no MASTER_FAULT_BITS set
+    LostFrameCount  : UDINT;    // lost cyclic+queued frames: current or last 10 s window
+    SlaveErrorCount : UDINT;    // summed slave CRC errors: current or last 10 s window
+    DcSynchronized  : BOOL;     // available and DC not reported out of sync
+    MasterErrorId   : UDINT;    // ADS error of the last failed master read (0 = none)
+END_VAR
 VAR
     {attribute 'OPC.UA.DA' := '0'}
     _pub : POINTER TO FB_IoTopologyPublisher;
@@ -104,47 +145,6 @@ VAR CONSTANT
     MASTER_POLL : TIME := T#1S;
     MASTER_WINDOW : TIME := T#10S;
     MASTER_FRESH_FOR : TIME := T#3S;
-END_VAR
-VAR_OUTPUT
-    // Diagnostics so a fieldbus read failure is visible instead of silently
-    // showing every node as faulted. Published for the HMI/engineer.
-    ReadOk : BOOL;                // last slave-state read succeeded
-    LastErrorId : UDINT;          // ADS error of the last failed read (0 = none)
-    SlavesReported : UINT;        // slaves the master reports (nSlaves output)
-    NetIdMissing : BOOL;          // TRUE = InfoData.AmsNetId not linked (all zero)
-    MasterNetId : T_AmsNetId;     // the resolved master NetId actually being used
-    // TRUE = the master reports a different slave count than the project
-    // topology declares (missing/extra hardware, or a config not activated).
-    // §10.5.1: an unmatched mapping is a commissioning error, never guessed.
-    CountMismatch : BOOL;
-
-    // ---- Raw read-back diagnostics (commissioning aid) --------------------
-    // The decoded E_NodeState alone cannot distinguish "the master said INIT"
-    // from "we indexed or decoded it wrong". These publish the EXACT bytes the
-    // master returned plus how each was interpreted, so a disagreement with XAE
-    // is attributable to hardware, indexing, or decode without attaching a
-    // debugger. Deliberately PUBLISHED (no 'OPC.UA.DA' := '0'): the point is
-    // that an engineer can read them remotely over ADS/OPC UA.
-    // Read them as: slot k holds slave k (master scan order), which this
-    // library maps to topology node DiagNodeIndex[k].
-    DiagRawDeviceState : ARRAY[1..8] OF BYTE;   // deviceState byte, as received
-    DiagRawLinkState : ARRAY[1..8] OF BYTE;     // linkState byte, as received
-    DiagDecodedState : ARRAY[1..8] OF INT;      // E_NodeState after decoding
-    DiagNodeIndex : ARRAY[1..8] OF INT;         // topology node each slave maps to
-    DiagBufferBytes : UDINT;                    // cbBufLen passed to the FB
-    DiagEntrySize : UDINT;                      // SIZEOF(ST_EcSlaveState)
-    DiagScanCount : UDINT;                      // completed reads (proves polling)
-    DiagScanRequested : BOOL;                   // the §10.5.1 demand-gate state
-    DiagFirstScanDone : BOOL;
-
-    // ---- Master health (§8.12/§10.5): sampled every second, never gated ----
-    MasterAvailable : BOOL;     // state, frame and CRC counters read within 3 s
-    MasterDevState  : WORD;     // raw master device state (F_ConvMasterDevStateToString)
-    MasterHealthy   : BOOL;     // available and no MASTER_FAULT_BITS set
-    LostFrameCount  : UDINT;    // lost cyclic+queued frames: current or last 10 s window
-    SlaveErrorCount : UDINT;    // summed slave CRC errors: current or last 10 s window
-    DcSynchronized  : BOOL;     // available and DC not reported out of sync
-    MasterErrorId   : UDINT;    // ADS error of the last failed master read (0 = none)
 END_VAR]]></Declaration>
     <Implementation><ST><![CDATA[;]]></ST></Implementation>
     <Method Name="Setup" Id="{b7e14a02-9c3d-4f18-8a26-2d5f6c810a01}">

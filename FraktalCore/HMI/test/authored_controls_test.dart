@@ -33,6 +33,37 @@ ModuleContentController controller() => ModuleContentController(
     );
 
 void main() {
+  test('authored cards are told apart by their own id, not by kind and tab',
+      () async {
+    final second = group.copyWith(id: 'second');
+    final tab = overview.copyWith(controls: [
+      group,
+      child,
+      second,
+    ], cards: const [
+      ModuleCardPlacement(ModuleCardKind.authored, groupId: 'faceplate'),
+      ModuleCardPlacement(ModuleCardKind.authored, groupId: 'second'),
+    ]);
+    final restored = ModuleTabDefinition.fromJson(
+        jsonDecode(jsonEncode(tab.toJson())) as Map<String, dynamic>)!;
+    expect(restored.cards.map((card) => card.groupId), ['faceplate', 'second']);
+
+    // One card twice is still one card, and publishing it twice is refused.
+    final doubled =
+        tab.copyWith(cards: [...tab.cards, tab.cards.first]);
+    expect(
+        ModuleTabDefinition.fromJson(
+                jsonDecode(jsonEncode(doubled.toJson()))
+                    as Map<String, dynamic>)!
+            .cards,
+        hasLength(2));
+    final content = controller();
+    await expectLater(
+        content.publishTabs('Station', [doubled], caps, author: 'admin'),
+        throwsFormatException);
+    content.dispose();
+  });
+
   test('publishing validates group membership and card tab limits', () async {
     final content = controller();
     Future<void> publish(ModuleTabDefinition tab) =>

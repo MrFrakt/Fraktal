@@ -5,6 +5,8 @@
 /// (§3.8d(e)), and a refusal shows the record the PLC named.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'theme_surfaces.dart' show kInlineItemGap;
 import 'parameter_set_export.dart';
@@ -47,7 +49,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    unawaited(_refresh());
   }
 
   @override
@@ -253,10 +255,10 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
                       ? () {
                           final name = _name.text.trim();
                           if (name.isEmpty) return;
-                          _run(
+                          unawaited(_run(
                               () => _repo.saveConfigSet(
                                   widget.rootPath, name, _kind),
-                              'Parameter set saved');
+                              'Parameter set saved'));
                         }
                       : null,
                 ),

@@ -1,0 +1,11 @@
+TYPE "ST_TimeQuality"
+VERSION : 0.1
+   STRUCT
+      "Available" {ExternalWritable := 'False'} : Bool;
+      "Synchronized" {ExternalWritable := 'False'} : Bool;
+      "Source" {ExternalWritable := 'False'} : String[32];
+      "OffsetUs" {ExternalWritable := 'False'} : DInt;
+      "LastSyncAt" {ExternalWritable := 'False'} : LDT;
+      "ObservedAt" {ExternalWritable := 'False'} : LDT;
+   END_STRUCT;
+END_TYPE

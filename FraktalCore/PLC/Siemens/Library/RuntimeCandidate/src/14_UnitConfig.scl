@@ -56,7 +56,7 @@ BEGIN
         #Action := 1;
     ELSIF "FRK_Modules".Rows[#Index].ConfigRewrite THEN
         #Action := 2;
-    ELSIF "FRK_CfgRoute".Owner > 0 AND "FRK_CfgRoute".Kind <> 4 THEN
+    ELSIF "FRK_CfgRoute".Owner > 0 AND ("FRK_CfgRoute".Kind <> 4 OR "FRK_CfgRoute".FromSet) THEN
         IF "FRK_CfgRoute".Owner = #Index OR "FRK_ModuleServed"(Owner := "FRK_CfgRoute".Owner, Index := #Index) THEN
             CASE "FRK_CfgRoute".Kind OF
                 1:
@@ -70,6 +70,10 @@ BEGIN
                     END_IF;
                 3:
                     #Action := 5;
+                5:
+                    #Action := 6;
+                4:
+                    #Action := 7;
                 ELSE
                     #Action := 0;
             END_CASE;
@@ -316,6 +320,14 @@ BEGIN
         3:
             "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(TIME_TO_DINT(#Value));
             "FRK_CfgFieldEmit"(Status := #Status);
+        6:
+            #Stage := #Value;
+            "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(TIME_TO_DINT(#Value));
+            IF "FRK_CfgSetField"(Core := #Core, Status := #Status) THEN
+                #Stage := DINT_TO_TIME(LINT_TO_DINT("FRK_ConfigScratch".Value.Number));
+            END_IF;
+        7:
+            "FRK_CfgSetCommit"(Status := #Status);
         4:
             IF "FRK_CfgFieldWrite"(Status := #Status) THEN
                 #Value := DINT_TO_TIME(LINT_TO_DINT("FRK_ConfigScratch".Value.Number));
@@ -372,6 +384,14 @@ BEGIN
         3:
             "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Value);
             "FRK_CfgFieldEmit"(Status := #Status);
+        6:
+            #Stage := #Value;
+            "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Value);
+            IF "FRK_CfgSetField"(Core := #Core, Status := #Status) THEN
+                #Stage := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+            END_IF;
+        7:
+            "FRK_CfgSetCommit"(Status := #Status);
         4:
             IF "FRK_CfgFieldWrite"(Status := #Status) THEN
                 #Value := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
@@ -429,6 +449,14 @@ BEGIN
         3:
             IF #Value THEN "FRK_ConfigScratch".Entry.ValueText := WSTRING#'true'; ELSE "FRK_ConfigScratch".Entry.ValueText := WSTRING#'false'; END_IF;
             "FRK_CfgFieldEmit"(Status := #Status);
+        6:
+            #Stage := #Value;
+            IF #Value THEN "FRK_ConfigScratch".Entry.ValueText := WSTRING#'true'; ELSE "FRK_ConfigScratch".Entry.ValueText := WSTRING#'false'; END_IF;
+            IF "FRK_CfgSetField"(Core := #Core, Status := #Status) THEN
+                #Stage := "FRK_ConfigScratch".Value.Flag;
+            END_IF;
+        7:
+            "FRK_CfgSetCommit"(Status := #Status);
         4:
             IF "FRK_CfgFieldWrite"(Status := #Status) THEN
                 #Value := "FRK_ConfigScratch".Value.Flag;
@@ -554,6 +582,7 @@ END_VAR
 BEGIN
     "FRK_CfgRoute".Owner := 0;
     "FRK_CfgRoute".Kind := 0;
+    "FRK_CfgRoute".FromSet := FALSE;
     "FRK_ConfigScratch".AccessRejected := FALSE;
     #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
     IF #Core.ParentIndex <> 0 OR #Root = 0 THEN RETURN; END_IF;
@@ -567,8 +596,10 @@ BEGIN
         OR #Unit.Request.Kind = 19 OR #Unit.Request.Kind = 27
         OR #Unit.Request.Kind = 4 OR #Unit.Request.Kind = 31);
     IF "FRK_ConfigRuntime".CommitPending[#Root] THEN
-        // The model change accepted last scan; its staged records are committed now.
+        // The model change or set load accepted last scan; its staged records are committed now.
         "FRK_ConfigRuntime".CommitPending[#Root] := FALSE;
+        "FRK_CfgRoute".FromSet := "FRK_ConfigRuntime".CommitSet[#Root];
+        "FRK_ConfigRuntime".CommitSet[#Root] := FALSE;
         "FRK_CfgRoute".Owner := #Core.RegIndex;
         "FRK_CfgRoute".Kind := 4;
         "FRK_CfgRoute".Model := "FRK_ConfigRuntime".CommitModel[#Root];
@@ -599,9 +630,17 @@ BEGIN
                     "FRK_ConfigUnit"(Scope := #Status.Name, Policy := #ModePolicy, ModelCount := #Count, ReadLevel := #Access.Policy.Required[0],
                         Readable := #Access.CurrentLevel >= #Access.Policy.Required[0], Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
                     "FRK_EngineeringManifest"(Scope := #Status.Name, Access := #Access, Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+                    IF "FRK_SetRuntime".Used[#Root] THEN
+                        "FRK_ConfigAppend"(Scope := #Status.Name, Item := 'Features/ExportCurrentConfig', ValueText := WSTRING#'true', ValueType := 2,
+                            ReadLevel := #Access.Policy.Required[0], Readable := #Access.CurrentLevel >= #Access.Policy.Required[0],
+                            Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+                    END_IF;
                     FOR #Index := 1 TO #Count DO
                         "FRK_CfgModelEntry"(Scope := #Status.Name, Index := #Index, Code := "FRK_ConfigModelCode"(RootIndex := #Root, ModelIndex := DINT_TO_UDINT(#Index)), Access := #Access);
                     END_FOR;
+                    IF "FRK_Line".Joined[#Root] THEN
+                        "FRK_LineManifest"(Scope := #Status.Name, Access := #Access, State := "FRK_Line".Data, Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+                    END_IF;
                 END_IF;
             END_IF;
         19, 27:
@@ -703,6 +742,7 @@ BEGIN
                 #HmiResponse.Accepted := TRUE;
                 #HmiResponse.Diagnostic := WSTRING#'';
             2:
+                "FRK_CfgLineWrite"(Core := #Core, Status := #Status);
                 #HmiResponse.Accepted := "FRK_CfgRoute".Matched AND "FRK_CfgRoute".Ok;
                 IF #HmiResponse.Accepted THEN
                     "FRK_ConfigWriteAudit"(Scope := "FRK_ConfigScratch".CommittedScope, Key := #Unit.Request.NameValue, Value := "FRK_ConfigScratch".CommittedText,

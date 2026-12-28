@@ -6,6 +6,8 @@
 ///   bundle, so every panel of a cluster agrees).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../content/module_content_controller.dart';
@@ -64,9 +66,9 @@ class _FieldNotesSettingsState extends State<FieldNotesSettings> {
   }
 
   void _refreshUsage() {
-    widget.app.notes.media.usedBytes().then((used) {
+    unawaited(widget.app.notes.media.usedBytes().then((used) {
       if (mounted) setState(() => _usedBytes = used);
-    }, onError: (Object _) {});
+    }, onError: (Object _) {}));
   }
 
   Future<void> _setCapture(bool enabled) async {

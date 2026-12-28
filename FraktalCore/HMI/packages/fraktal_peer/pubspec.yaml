@@ -1,0 +1,17 @@
+name: fraktal_peer
+description: Authenticated panel-to-panel service of the Fraktal HMI cluster (cluster spec 4).
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  # Ed25519 signatures of the panel identity (HMI cluster spec 4.3). dint.dev,
+  # Apache-2.0, pure Dart; reviewed in
+  # planning/2026-12-07-hmi-cluster/P0B_SPIKES.md a. Pinned to the reviewed
+  # version: it holds a long-lived private key, so review every update.
+  cryptography: 2.9.0
+
+dev_dependencies:
+  test: ^1.25.0

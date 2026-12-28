@@ -17,6 +17,21 @@ const availableLanguages = <String, String>{
 /// Standard-owned defaults. Project/module defaults live in their own catalog
 /// and never overwrite this map.
 const standardEnglish = <String, String>{
+  // Emitted by the Siemens binding.
+  'std.config.cylinderTimeout': 'Cylinder move timeout',
+  'std.engineering.registerFull':
+      'The commissioning gate register is full; a gate is not listed.',
+  'std.error.configRestoreUnacknowledged':
+      'Restored configuration data has not been acknowledged.',
+  'std.error.partRecordRejected': 'The part record was rejected.',
+  'std.error.partRecordTableFull': 'The part record table is full.',
+  'std.error.permissiveNotMet': 'A required condition is not met.',
+  'std.event.childModeUnsupported':
+      'A child module does not support the requested mode.',
+  'std.event.configSetApplied': 'Parameter set applied.',
+  'std.release.commandOwned':
+      'The module is running a command from its parent.',
+  'std.release.decisionInterlock': 'This choice is blocked by an interlock.',
   'std.clock.qualityUnavailable': 'TIME QUALITY UNAVAILABLE',
   'std.clock.qualityUnavailable.note':
       'The controller has not provided verified clock synchronization quality.',
@@ -122,7 +137,7 @@ const standardEnglish = <String, String>{
   'std.connection.saveConnect': 'Save and connect',
   'std.connection.endpointInvalid': 'Enter a complete endpoint URI.',
   'std.connection.schemeInvalid':
-      'Use ws, wss, http, https, opc.tcp, ads, s7web, or cip.',
+      'Use ws, wss, opc.tcp, ads, s7web, or cip.',
   'std.connection.s7webInvalid':
       'An s7web endpoint is s7web://<CPU address>?pin=<SHA-256 fingerprint of the CPU web server certificate>; batch (1-200) and roots are optional.',
   'std.connection.s7webNative':
@@ -478,6 +493,8 @@ const standardEnglish = <String, String>{
   'std.module.sectionAccess': 'Section access',
   'std.module.sectionAccessHelp':
       'Minimum access required to view each section of this module.',
+  'std.module.sectionAccessFailed':
+      'The panel could not store the access level; the previous level stays.',
   'std.module.documentTitle': 'Document title',
   'std.module.pdfOnly': 'Select a PDF file.',
   'std.module.pdfTooLarge': 'The PDF exceeds the configured size limit.',
@@ -545,6 +562,224 @@ const standardEnglish = <String, String>{
   'std.error.storageUnreadable':
       'Saved data could not be read from permanent storage. The station keeps retrying and neither uses nor overwrites it until it can.',
   // HMI cluster SPEC §3 - the PLC panel registry.
+  'std.panels.title':
+      'Panels',
+  'std.panels.help':
+      'The operator panels that keep each other up to date on this station. The controller stores this list.',
+  'std.panels.count':
+      '{count} of {capacity} panels in use',
+  'std.panels.empty':
+      'No panel is in the cluster yet.',
+  'std.panels.openWarning':
+      'Anybody on the network can add a panel to this list, because the access policy needs no login on this controller. Set a level for it in the PLC access policy.',
+  'std.panels.markThis':
+      'This panel',
+  'std.panels.markStatic':
+      'Fixed entry',
+  'std.panels.markStale':
+      'Not seen for 30 days',
+  'std.panels.markGateway':
+      'Web gateway',
+  'std.panels.markServiceDown':
+      'Not sharing now',
+  'std.panels.lastSeen':
+      'Last seen {time}',
+  'std.panels.lastSeenUnsynchronized':
+      'Last seen {time} (controller clock not synchronized)',
+  'std.panels.keyChanged':
+      'Key set {time}',
+  'std.panels.remove':
+      'Remove panel',
+  'std.panels.removeTitle':
+      'Remove this panel?',
+  'std.panels.removeConfirm':
+      '{name} will no longer exchange changes with the other panels. It can be added again at that panel.',
+  'std.panels.removeBlocked':
+      'Removing a panel is blocked',
+  'std.panels.addressChanges':
+      'Address changes',
+  'std.panels.addressChangesHelp':
+      'Seen since this app was started.',
+  'std.panels.clusterUpdate':
+      'Cluster update',
+  'std.panels.clusterUpdateHelp':
+      'This panel joins the others in the list below and shares changes with them.',
+  'std.panels.unsupported':
+      'This panel cannot take part. A browser needs a web gateway that is set up for it.',
+  'std.panels.busy':
+      'Another change is still in progress. Try again in a moment.',
+  'std.panels.joinTitle':
+      'Add this panel to the cluster',
+  'std.panels.joinHelp':
+      'The other panels reach this one with these details. The controller stores them.',
+  'std.panels.join':
+      'Add panel',
+  'std.panels.name':
+      'Panel name',
+  'std.panels.nameHelp':
+      'For example: Press front',
+  'std.panels.nameInvalid':
+      'Enter 1 to 32 letters, digits or signs, without accents and without the sign |.',
+  'std.panels.address':
+      'Address',
+  'std.panels.addressHelp':
+      'The address of this panel on the plant network, as the other panels reach it.',
+  'std.panels.addressInvalid':
+      'Enter an IP address or a host name.',
+  'std.panels.port':
+      'Port',
+  'std.panels.portHelp':
+      'Must be allowed by the firewall of this panel.',
+  'std.panels.portInvalid':
+      'Enter a number from 1 to 65535.',
+  'std.panels.portInUse':
+      'The port cannot be opened on this panel. Another program may be using it; choose another port.',
+  'std.panels.keyStoreFailed':
+      'This panel cannot store its key safely, so it cannot take part. Check the secure storage of its operating system.',
+  'std.panels.keyMissing':
+      'The key of this panel is missing. Switch Cluster update off and on again to create a new one.',
+  'std.panels.removed':
+      'This panel was removed from the list at another panel. Switch Cluster update off and on again to add it.',
+  'std.panels.check':
+      'Check the other panels',
+  'std.panels.peerChecking':
+      'Checking…',
+  'std.panels.peerReachable':
+      'Connected',
+  'std.panels.peerUnreachable':
+      'Not reachable',
+  'std.panels.peerUntrusted':
+      'Key does not match',
+  'std.panels.revisionFrom':
+      'Cluster update from {name}',
+  'std.panels.joinDeclined':
+      'This panel was not added. It shows what it showed before.',
+  'std.panels.contentInStep':
+      'Same layouts',
+  'std.panels.contentWaiting':
+      'Changes wait for an administrator',
+  'std.panels.contentOff':
+      'Cluster update off',
+  'std.panels.contentOtherVersion':
+      'Other HMI version',
+  'std.panels.contentFailed':
+      'Changes could not be exchanged',
+  'std.merge.waiting':
+      'Another panel changed the same things as this one. Choose what to keep.',
+  'std.merge.waitingAdmin':
+      'Changes from another panel are waiting for an administrator.',
+  'std.merge.review':
+      'Choose',
+  'std.merge.title':
+      'Differences with {name}',
+  'std.merge.help':
+      'Both panels changed what is listed here. Choose which one to keep. Everything else is already combined.',
+  'std.merge.thisPanel':
+      'This panel',
+  'std.merge.changedBy':
+      'last changed by {name}, {time}',
+  'std.merge.allMine':
+      'Keep all of this panel',
+  'std.merge.allTheirs':
+      'Take all from {name}',
+  'std.merge.open':
+      'Still to choose: {count}',
+  'std.merge.allAnswered':
+      'Everything is chosen.',
+  'std.merge.apply':
+      'Apply on all panels',
+  'std.merge.preview':
+      'Compare',
+  'std.merge.invalid':
+      'The combination chosen for {name} does not work. Take it whole from one panel:',
+  'std.merge.default':
+      'Default',
+  'std.merge.absent':
+      'Not there',
+  'std.merge.present':
+      'Keep it as it is there',
+  'std.merge.type':
+      'All of type {name}',
+  'std.merge.tab':
+      'Tab {name}',
+  'std.merge.control':
+      'Element {name}',
+  'std.merge.card':
+      'Card {name}',
+  'std.merge.texts':
+      'Texts',
+  'std.merge.policies':
+      'Access levels',
+  'std.merge.tiles':
+      'Station tiles',
+  'std.merge.documents':
+      'Documents',
+  'std.merge.logo':
+      'Logo',
+  'std.merge.prop.title':
+      'Title',
+  'std.merge.prop.label':
+      'Label',
+  'std.merge.prop.text':
+      'Text',
+  'std.merge.prop.kind':
+      'Kind',
+  'std.merge.prop.unit':
+      'Unit',
+  'std.merge.prop.width':
+      'Width',
+  'std.merge.prop.requiredLevel':
+      'Access level',
+  'std.merge.prop.columns':
+      'Columns',
+  'std.merge.prop.background':
+      'Background',
+  'std.merge.prop.viewClass':
+      'View class',
+  'std.merge.prop.tabIcon':
+      'Icon',
+  'std.merge.prop.readBudget':
+      'Read limit',
+  'std.merge.prop.groupId':
+      'Group',
+  'std.merge.prop.layer':
+      'Layer',
+  'std.merge.prop.placement':
+      'Position on the picture',
+  'std.merge.prop.visibleWhen':
+      'Visible when',
+  'std.merge.prop.enabledWhen':
+      'Enabled when',
+  'std.merge.prop.layerConditions':
+      'Layer conditions',
+  'std.merge.prop.format':
+      'Number format',
+  'std.merge.prop.faultNotes':
+      'Access level for fault notes',
+  'std.merge.prop.guidanceNotes':
+      'Access level for guidance notes',
+  'std.merge.prop.data':
+      'Linked values',
+  'std.merge.prop.range':
+      'Range',
+  'std.merge.prop.action':
+      'Action',
+  'std.merge.prop.image':
+      'Picture',
+  'std.merge.prop.trigger':
+      'When it opens',
+  'std.merge.prop.order':
+      'Order',
+  'std.merge.prop.defaultTab':
+      'Tab shown first',
+  'std.merge.prop.cell':
+      'Position in the grid',
+  'std.merge.prop.cellAt':
+      'Position in the grid ({size})',
+  'std.panels.gatewayNoAnswer':
+      'The web gateway did not answer. Try again in a moment.',
+  'std.panels.noAnswer':
+      'The controller did not answer. Check the connection and try again.',
   'std.error.panelRegistryRestoring':
       'The panel registry is still being read from permanent storage. Try again in a moment.',
   'std.error.panelArgumentInvalid':
@@ -776,7 +1011,32 @@ const standardEnglish = <String, String>{
   'std.audit.logout': 'Logout',
   'std.audit.autoLogout': 'Automatic logout',
   'std.audit.accessDenied': 'Access denied',
+  'std.audit.accessPolicyRecordInvalid':
+      'Access policy recovery record unreadable; check the access levels',
+  'std.audit.accessPolicyRestored': 'Access policy restored from its record',
   'std.audit.operatorAction': 'Accepted operator action',
+  'std.health.fanOk': 'Fan OK',
+  'std.health.fanFault': 'Fan fault',
+  'std.health.storage': 'Storage health {percent}%',
+  'std.connection.cipInvalid':
+      'A CIP endpoint is cip://<controller address>?slot=<n>&serial=<8 hex digits>; slot and serial are optional.',
+  'std.connection.webSchemeOnly':
+      'A browser connects through the Fraktal gateway: use a ws:// or wss:// endpoint.',
+  'std.audit.accessPolicyChanged': 'Access level changed.',
+  'std.audit.sessionTimeoutChanged': 'Session timeout changed.',
+  'std.audit.dataClassLevelChanged': 'Data class level changed.',
+  'std.audit.modeChanged': 'Mode changed.',
+  'std.audit.controlOn': 'Control on.',
+  'std.audit.controlOnRefused': 'Control on refused by the safety state.',
+  'std.audit.controlOff': 'Control off.',
+  'std.audit.lampTest': 'Signal tower lamp test.',
+  'std.audit.alarmShelveRefused':
+      'Shelving refused: this alarm cannot be shelved.',
+  'std.audit.configSetSaved': 'Parameter set saved.',
+  'std.audit.modelCreated': 'Model created.',
+  'std.audit.configRestoreAcknowledged':
+      'Loss of stored configuration acknowledged.',
+  'std.audit.configWriteRejected': 'Configuration value rejected.',
   'std.error.accessLoginBusy':
       'A login is already being checked. Try again shortly.',
   'std.error.accessPolicyInvalid':
@@ -1551,6 +1811,23 @@ const standardEnglish = <String, String>{
 };
 
 const standardSpanish = <String, String>{
+  // Emitted by the Siemens binding.
+  'std.config.cylinderTimeout': 'Tiempo límite de movimiento del cilindro',
+  'std.engineering.registerFull':
+      'El registro de puesta en marcha está lleno; falta una entrada en la lista.',
+  'std.error.configRestoreUnacknowledged':
+      'Los datos de configuración restaurados no se han confirmado.',
+  'std.error.partRecordRejected': 'Se rechazó el registro de la pieza.',
+  'std.error.partRecordTableFull':
+      'La tabla de registros de la pieza está llena.',
+  'std.error.permissiveNotMet': 'No se cumple una condición requerida.',
+  'std.event.childModeUnsupported':
+      'Un módulo hijo no admite el modo solicitado.',
+  'std.event.configSetApplied': 'Conjunto de parámetros aplicado.',
+  'std.release.commandOwned':
+      'El módulo está ejecutando un comando de su módulo padre.',
+  'std.release.decisionInterlock':
+      'Esta opción está bloqueada por un enclavamiento.',
   'std.release.manualHierarchyBusy': 'Un módulo padre o hijo está ocupado.',
   'std.config.cylinder.moveTimeout': 'Tiempo límite de movimiento del cilindro',
   'std.clock.qualityUnavailable': 'CALIDAD DEL RELOJ NO DISPONIBLE',
@@ -1940,6 +2217,8 @@ const standardSpanish = <String, String>{
   'std.settings.logoRemove': 'Quitar',
   'std.settings.logoInvalid':
       'Elija una imagen PNG, JPEG o WebP de 1 MB como máximo.',
+  'std.module.sectionAccessFailed':
+      'El panel no pudo guardar el nivel de acceso; se mantiene el anterior.',
   'std.settings.logoSaveFailed':
       'El panel no pudo guardar el cambio de logotipo; se mantiene el anterior.',
   'std.settings.logoPickFailed':
@@ -1999,6 +2278,28 @@ const standardSpanish = <String, String>{
   'std.error.catalogImported': 'Catálogo de idioma importado.',
   'std.error.accessDenied': 'La sesión actual del PLC no está autorizada.',
   'std.audit.operatorAction': 'Acción de operador aceptada',
+  'std.health.fanOk': 'Ventilador correcto',
+  'std.health.fanFault': 'Fallo del ventilador',
+  'std.health.storage': 'Estado del almacenamiento {percent} %',
+  'std.connection.cipInvalid':
+      'Un punto de conexión CIP es cip://<dirección del controlador>?slot=<n>&serial=<8 dígitos hexadecimales>; slot y serial son opcionales.',
+  'std.connection.webSchemeOnly':
+      'Un navegador se conecta a través de la pasarela Fraktal: use una dirección ws:// o wss://.',
+  'std.audit.accessPolicyChanged': 'Nivel de acceso cambiado.',
+  'std.audit.sessionTimeoutChanged': 'Tiempo de sesión cambiado.',
+  'std.audit.dataClassLevelChanged': 'Nivel de la clase de datos cambiado.',
+  'std.audit.modeChanged': 'Modo cambiado.',
+  'std.audit.controlOn': 'Control activado.',
+  'std.audit.controlOnRefused':
+      'Activación del control rechazada por el estado de seguridad.',
+  'std.audit.controlOff': 'Control desactivado.',
+  'std.audit.lampTest': 'Prueba de la torre de señales.',
+  'std.audit.alarmShelveRefused': 'No se puede archivar esta alarma.',
+  'std.audit.configSetSaved': 'Juego de parámetros guardado.',
+  'std.audit.modelCreated': 'Modelo creado.',
+  'std.audit.configRestoreAcknowledged':
+      'Pérdida de la configuración guardada confirmada.',
+  'std.audit.configWriteRejected': 'Valor de configuración rechazado.',
   'std.error.accessLoginBusy':
       'Ya se está verificando un inicio de sesión. Intente de nuevo en un momento.',
   'std.error.accessPolicyInvalid':
@@ -2022,6 +2323,224 @@ const standardSpanish = <String, String>{
   'std.error.storageUnreadable':
       'No se pudieron leer los datos guardados de la memoria permanente. La estación sigue reintentando y no los usa ni los sobrescribe hasta poder leerlos.',
   // HMI cluster SPEC §3 - el registro de paneles del PLC.
+  'std.panels.title':
+      'Paneles',
+  'std.panels.help':
+      'Los paneles de operador que se mantienen al día entre sí en esta estación. El controlador guarda esta lista.',
+  'std.panels.count':
+      '{count} de {capacity} paneles en uso',
+  'std.panels.empty':
+      'Todavía no hay ningún panel en el clúster.',
+  'std.panels.openWarning':
+      'Cualquiera en la red puede añadir un panel a esta lista, porque la política de acceso no pide sesión en este controlador. Fije un nivel en la política de acceso del PLC.',
+  'std.panels.markThis':
+      'Este panel',
+  'std.panels.markStatic':
+      'Entrada fija',
+  'std.panels.markStale':
+      'Sin señal desde hace 30 días',
+  'std.panels.markGateway':
+      'Pasarela web',
+  'std.panels.markServiceDown':
+      'No comparte ahora',
+  'std.panels.lastSeen':
+      'Visto por última vez {time}',
+  'std.panels.lastSeenUnsynchronized':
+      'Visto por última vez {time} (reloj del controlador sin sincronizar)',
+  'std.panels.keyChanged':
+      'Clave fijada {time}',
+  'std.panels.remove':
+      'Quitar panel',
+  'std.panels.removeTitle':
+      '¿Quitar este panel?',
+  'std.panels.removeConfirm':
+      '{name} dejará de intercambiar cambios con los demás paneles. Se puede volver a añadir en ese panel.',
+  'std.panels.removeBlocked':
+      'Quitar un panel está bloqueado',
+  'std.panels.addressChanges':
+      'Cambios de dirección',
+  'std.panels.addressChangesHelp':
+      'Vistos desde que se inició esta aplicación.',
+  'std.panels.clusterUpdate':
+      'Actualización de grupo',
+  'std.panels.clusterUpdateHelp':
+      'Este panel se une a los de la lista de abajo y comparte los cambios con ellos.',
+  'std.panels.unsupported':
+      'Este panel no puede participar. Un navegador necesita una pasarela web configurada para ello.',
+  'std.panels.busy':
+      'Todavía hay otro cambio en curso. Inténtelo de nuevo en un momento.',
+  'std.panels.joinTitle':
+      'Añadir este panel al grupo',
+  'std.panels.joinHelp':
+      'Los demás paneles llegan a este con estos datos. El controlador los guarda.',
+  'std.panels.join':
+      'Añadir panel',
+  'std.panels.name':
+      'Nombre del panel',
+  'std.panels.nameHelp':
+      'Por ejemplo: Prensa frente',
+  'std.panels.nameInvalid':
+      'Escriba de 1 a 32 letras, cifras o signos, sin acentos y sin el signo |.',
+  'std.panels.address':
+      'Dirección',
+  'std.panels.addressHelp':
+      'La dirección de este panel en la red de planta, tal como llegan a ella los demás paneles.',
+  'std.panels.addressInvalid':
+      'Escriba una dirección IP o un nombre de equipo.',
+  'std.panels.port':
+      'Puerto',
+  'std.panels.portHelp':
+      'El cortafuegos de este panel debe permitirlo.',
+  'std.panels.portInvalid':
+      'Escriba un número de 1 a 65535.',
+  'std.panels.portInUse':
+      'No se puede abrir el puerto en este panel. Puede que otro programa lo esté usando; elija otro puerto.',
+  'std.panels.keyStoreFailed':
+      'Este panel no puede guardar su clave de forma segura, por lo que no puede participar. Revise el almacenamiento seguro de su sistema operativo.',
+  'std.panels.keyMissing':
+      'Falta la clave de este panel. Apague y encienda la actualización de grupo para crear una nueva.',
+  'std.panels.removed':
+      'Este panel se quitó de la lista desde otro panel. Apague y encienda la actualización de grupo para añadirlo.',
+  'std.panels.check':
+      'Comprobar los demás paneles',
+  'std.panels.peerChecking':
+      'Comprobando…',
+  'std.panels.peerReachable':
+      'Conectado',
+  'std.panels.peerUnreachable':
+      'No se puede acceder',
+  'std.panels.peerUntrusted':
+      'La clave no coincide',
+  'std.panels.revisionFrom':
+      'Actualización del clúster desde {name}',
+  'std.panels.joinDeclined':
+      'Este panel no se agregó. Muestra lo mismo que antes.',
+  'std.panels.contentInStep':
+      'Mismos diseños',
+  'std.panels.contentWaiting':
+      'Hay cambios que esperan a un administrador',
+  'std.panels.contentOff':
+      'Actualización del clúster desactivada',
+  'std.panels.contentOtherVersion':
+      'Otra versión del HMI',
+  'std.panels.contentFailed':
+      'No se pudieron intercambiar los cambios',
+  'std.merge.waiting':
+      'Otro panel cambió lo mismo que este. Elija qué conservar.',
+  'std.merge.waitingAdmin':
+      'Hay cambios de otro panel que esperan a un administrador.',
+  'std.merge.review':
+      'Elegir',
+  'std.merge.title':
+      'Diferencias con {name}',
+  'std.merge.help':
+      'Los dos paneles cambiaron lo que aparece aquí. Elija cuál conservar. Todo lo demás ya está combinado.',
+  'std.merge.thisPanel':
+      'Este panel',
+  'std.merge.changedBy':
+      'último cambio de {name}, {time}',
+  'std.merge.allMine':
+      'Conservar todo lo de este panel',
+  'std.merge.allTheirs':
+      'Tomar todo de {name}',
+  'std.merge.open':
+      'Por elegir: {count}',
+  'std.merge.allAnswered':
+      'Todo está elegido.',
+  'std.merge.apply':
+      'Aplicar en todos los paneles',
+  'std.merge.preview':
+      'Comparar',
+  'std.merge.invalid':
+      'La combinación elegida para {name} no funciona. Tómela completa de un panel:',
+  'std.merge.default':
+      'Valor predeterminado',
+  'std.merge.absent':
+      'No existe',
+  'std.merge.present':
+      'Conservar como está ahí',
+  'std.merge.type':
+      'Todos los de tipo {name}',
+  'std.merge.tab':
+      'Pestaña {name}',
+  'std.merge.control':
+      'Elemento {name}',
+  'std.merge.card':
+      'Tarjeta {name}',
+  'std.merge.texts':
+      'Textos',
+  'std.merge.policies':
+      'Niveles de acceso',
+  'std.merge.tiles':
+      'Mosaicos de estación',
+  'std.merge.documents':
+      'Documentos',
+  'std.merge.logo':
+      'Logotipo',
+  'std.merge.prop.title':
+      'Título',
+  'std.merge.prop.label':
+      'Etiqueta',
+  'std.merge.prop.text':
+      'Texto',
+  'std.merge.prop.kind':
+      'Tipo',
+  'std.merge.prop.unit':
+      'Unidad',
+  'std.merge.prop.width':
+      'Ancho',
+  'std.merge.prop.requiredLevel':
+      'Nivel de acceso',
+  'std.merge.prop.columns':
+      'Columnas',
+  'std.merge.prop.background':
+      'Fondo',
+  'std.merge.prop.viewClass':
+      'Clase de vista',
+  'std.merge.prop.tabIcon':
+      'Icono',
+  'std.merge.prop.readBudget':
+      'Límite de lecturas',
+  'std.merge.prop.groupId':
+      'Grupo',
+  'std.merge.prop.layer':
+      'Capa',
+  'std.merge.prop.placement':
+      'Posición en la imagen',
+  'std.merge.prop.visibleWhen':
+      'Visible cuando',
+  'std.merge.prop.enabledWhen':
+      'Habilitado cuando',
+  'std.merge.prop.layerConditions':
+      'Condiciones de las capas',
+  'std.merge.prop.format':
+      'Formato numérico',
+  'std.merge.prop.faultNotes':
+      'Nivel de acceso para notas de fallas',
+  'std.merge.prop.guidanceNotes':
+      'Nivel de acceso para notas de guía',
+  'std.merge.prop.data':
+      'Valores vinculados',
+  'std.merge.prop.range':
+      'Rango',
+  'std.merge.prop.action':
+      'Acción',
+  'std.merge.prop.image':
+      'Imagen',
+  'std.merge.prop.trigger':
+      'Cuándo se abre',
+  'std.merge.prop.order':
+      'Orden',
+  'std.merge.prop.defaultTab':
+      'Pestaña que se muestra primero',
+  'std.merge.prop.cell':
+      'Posición en la cuadrícula',
+  'std.merge.prop.cellAt':
+      'Posición en la cuadrícula ({size})',
+  'std.panels.gatewayNoAnswer':
+      'La pasarela web no respondió. Inténtelo de nuevo en un momento.',
+  'std.panels.noAnswer':
+      'El controlador no respondió. Revise la conexión e inténtelo de nuevo.',
   'std.error.panelRegistryRestoring':
       'El registro de paneles todavía se está leyendo de la memoria permanente. Inténtelo de nuevo en un momento.',
   'std.error.panelArgumentInvalid':
@@ -2954,6 +3473,26 @@ const standardSpanish = <String, String>{
 };
 
 const projectEnglish = <String, String>{
+  // Emitted by the Siemens binding.
+  'project.condition.LoadDone': 'Load position reached',
+  'project.condition.ModeStartAirPressureOk': 'Air pressure OK to start',
+  'project.condition.RamAirPressureOk': 'Air pressure OK for the ram',
+  'project.condition.RamDevicesHealthy': 'Ram, door and slide are fault-free',
+  'project.condition.RamGuardClosed': 'Door closed for the ram',
+  'project.condition.RamSlideInside': 'Slide inside for the ram',
+  'project.condition.RamTwoHandHeld': 'Two-hand control held',
+  'project.config.requireTwoHandStart': 'Require two-hand start',
+  'project.pressDemo': 'Pneumatic press',
+  'project.sequence.invalidStep':
+      'The sequence reached a step that does not exist.',
+  'project.starter.config.cellTimeout': 'Cell timeout',
+  'project.starter.config.dwell': 'Pusher dwell time',
+  'project.step.pressHomeDoorAndSlide': 'Home the door and slide',
+  'project.step.pressLoadPositionComplete': 'Load position complete',
+  'project.step.pressReturnDoor': 'Open the door',
+  'project.step.pressReturnRam': 'Retract the ram',
+  'project.step.pressReturnSlide': 'Move the slide out',
+  'project.step.pressReturnToLoad': 'Return to the load position',
   'project.demo.tab.cellView': 'Cell view',
   'project.demo.guardDoor': 'Guard door',
   'project.demo.clamp': 'Clamp',
@@ -3665,6 +4204,28 @@ const projectEnglish = <String, String>{
 /// Shipped project translation for the demo. Imported project CSV values still
 /// take precedence, so integrators can change terminology without PLC edits.
 const projectSpanish = <String, String>{
+  // Emitted by the Siemens binding.
+  'project.condition.LoadDone': 'Posición de carga alcanzada',
+  'project.condition.ModeStartAirPressureOk':
+      'Presión de aire correcta para iniciar',
+  'project.condition.RamAirPressureOk':
+      'Presión de aire correcta para la prensa',
+  'project.condition.RamDevicesHealthy':
+      'Prensa, puerta y corredera sin fallas',
+  'project.condition.RamGuardClosed': 'Puerta cerrada para la prensa',
+  'project.condition.RamSlideInside': 'Corredera adentro para la prensa',
+  'project.condition.RamTwoHandHeld': 'Mando bimanual presionado',
+  'project.config.requireTwoHandStart': 'Requerir inicio bimanual',
+  'project.pressDemo': 'Prensa neumática',
+  'project.sequence.invalidStep': 'La secuencia llegó a un paso que no existe.',
+  'project.starter.config.cellTimeout': 'Tiempo límite de la celda',
+  'project.starter.config.dwell': 'Tiempo de espera del empujador',
+  'project.step.pressHomeDoorAndSlide': 'Llevar puerta y corredera a inicio',
+  'project.step.pressLoadPositionComplete': 'Posición de carga completa',
+  'project.step.pressReturnDoor': 'Abrir la puerta',
+  'project.step.pressReturnRam': 'Retraer la prensa',
+  'project.step.pressReturnSlide': 'Sacar la corredera',
+  'project.step.pressReturnToLoad': 'Volver a la posición de carga',
   'project.demo.tab.cellView': 'Vista de la celda',
   'project.demo.guardDoor': 'Puerta de protección',
   'project.demo.clamp': 'Sujeción',

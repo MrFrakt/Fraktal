@@ -77,7 +77,7 @@ BEGIN
     ELSE
         #Stats[#Slot].Id := #Book.OpenNo; #Stats[#Slot].Label := #Book.OpenName;
         #Stats[#Slot].TimeClass := #Book.OpenClass;
-        "FRK_TimingUpdate"(DurationMs := #DurationMs, Row := #Stats[#Slot]);
+        "FRK_TimingUpdate"(DurationMs := #DurationMs, Row := #Stats[#Slot], Rest := #Book.StatsRest[#Slot]);
     END_IF;
     #Book.HasOpen := FALSE;
 END_FUNCTION

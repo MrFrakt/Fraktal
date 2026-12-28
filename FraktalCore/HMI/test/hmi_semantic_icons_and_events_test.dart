@@ -24,7 +24,7 @@ class EventRepository extends SimRepository {
   Stream<List<ModuleNode>> forest() => updates.stream;
   @override
   void dispose() {
-    updates.close();
+    unawaited(updates.close());
     super.dispose();
   }
 }

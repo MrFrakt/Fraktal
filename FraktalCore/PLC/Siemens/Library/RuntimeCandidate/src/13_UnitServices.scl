@@ -1153,6 +1153,9 @@ BEGIN
         23, 15,
         16, 17,
         1: RETURN;
+        // Panel traffic is not operator activity; FRK_UnitFramePanels audits what it changed.
+        39, 40,
+        41: RETURN;
         2:
             "FRK_AccessAudit"(AlarmLog := #AlarmLog, What := WSTRING#'std.audit.logout', Who := #Unit.RequestUser, SourcePath := #SourcePath);
             #Revision := "FRK_ConfigRevision"(Previous := #Revision);
@@ -1805,6 +1808,145 @@ BEGIN
     "FRK_HostEmit"(Kind := 2, Scope := #Status.Name, PartUid := #Part.Uid, Subject := '', Value := '', Verdict := 0, Reason := 0);
 END_FUNCTION
 
+// Core 3.16.5, the NOK-part limit. The project states the policy; the verdict path
+// counts and FRK_UnitFinish keeps the trip alarm. FALSE: not well formed, and the
+// previous policy stays in force. Repeating the policy in force changes nothing, so
+// a Unit may state it every scan; a new one counts afresh.
+FUNCTION "FRK_SetNokPolicy" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    InSeries : Int;
+    WindowCount : Int;
+    WindowNok : Int;
+END_VAR
+VAR_IN_OUT
+    Unit : "FRK_Unit";
+END_VAR
+BEGIN
+    #FRK_SetNokPolicy := FALSE;
+    IF #InSeries < 0 OR #WindowCount < 0 OR #WindowCount > 32 THEN RETURN; END_IF;
+    IF #WindowCount = 0 AND #WindowNok <> 0 THEN RETURN; END_IF;
+    IF #WindowCount > 0 AND (#WindowNok < 1 OR #WindowNok > #WindowCount) THEN RETURN; END_IF;
+    #FRK_SetNokPolicy := TRUE;
+    IF #Unit.NokInSeries = #InSeries AND #Unit.NokWindowCount = #WindowCount AND #Unit.NokWindowNok = #WindowNok THEN RETURN; END_IF;
+    #Unit.NokInSeries := #InSeries;
+    #Unit.NokWindowCount := #WindowCount;
+    #Unit.NokWindowNok := #WindowNok;
+    "FRK_NokClear"(Unit := #Unit);
+END_FUNCTION
+
+FUNCTION "FRK_NokClear" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Unit : "FRK_Unit";
+END_VAR
+VAR_TEMP
+    Index : Int;
+END_VAR
+BEGIN
+    #Unit.NokSeries := 0;
+    #Unit.NokInWindow := 0;
+    #Unit.NokFill := 0;
+    #Unit.NokNext := 1;
+    FOR #Index := 1 TO 32 DO #Unit.NokRing[#Index] := FALSE; END_FOR;
+END_FUNCTION
+
+// One judged part: NOK extends the series and enters the window, OK ends the series.
+// REWORK is not counted. A trip finishes the running cycle at its stop point.
+FUNCTION "FRK_NokCount" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    IsNok : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Unit : "FRK_Unit";
+END_VAR
+BEGIN
+    IF #Unit.NokInSeries = 0 AND #Unit.NokWindowCount = 0 THEN RETURN; END_IF;
+    IF NOT #IsNok THEN #Unit.NokSeries := 0;
+    ELSIF #Unit.NokSeries < 32767 THEN #Unit.NokSeries := #Unit.NokSeries + 1; END_IF;
+    IF #Unit.NokWindowCount > 0 THEN
+        IF #Unit.NokNext < 1 OR #Unit.NokNext > #Unit.NokWindowCount THEN #Unit.NokNext := 1; END_IF;
+        IF #Unit.NokFill >= #Unit.NokWindowCount THEN
+            // The oldest part leaves the window.
+            IF #Unit.NokRing[#Unit.NokNext] THEN #Unit.NokInWindow := #Unit.NokInWindow - 1; END_IF;
+        ELSE
+            #Unit.NokFill := #Unit.NokFill + 1;
+        END_IF;
+        #Unit.NokRing[#Unit.NokNext] := #IsNok;
+        IF #IsNok THEN #Unit.NokInWindow := #Unit.NokInWindow + 1; END_IF;
+        #Unit.NokNext := #Unit.NokNext MOD #Unit.NokWindowCount + 1;
+    END_IF;
+    IF #Unit.NokTripped THEN RETURN; END_IF;
+    IF (#Unit.NokInSeries > 0 AND #Unit.NokSeries >= #Unit.NokInSeries)
+        OR (#Unit.NokWindowCount > 0 AND #Unit.NokInWindow >= #Unit.NokWindowNok) THEN
+        #Unit.NokTripped := TRUE;
+        #Unit.NokSlot := 0;
+        IF #Core.Exec = 1 THEN #Unit.StopReq := TRUE; END_IF;
+    END_IF;
+END_FUNCTION
+
+// The verdict path of a Unit without a part carrier: count one reject (Core 8.11.2).
+// A reject names its reason; without one the Unit faults and nothing is counted.
+FUNCTION "FRK_CountNok" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Reason : DInt;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Unit : "FRK_Unit";
+    Status : "ST_ModuleStatus";
+END_VAR
+BEGIN
+    #FRK_CountNok := FALSE;
+    IF #Reason = 0 THEN
+        "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 2023, Description := WSTRING#'std.error.nokReasonRequired');
+        RETURN;
+    END_IF;
+    IF #Unit.Nok < UDINT#4294967295 THEN #Unit.Nok := #Unit.Nok + 1; END_IF;
+    #Unit.NokReason := #Reason;
+    "FRK_NokCount"(IsNok := TRUE, Core := #Core, Unit := #Unit);
+    "FRK_HostEmit"(Kind := 10, Scope := #Status.Name, PartUid := '', Subject := '', Value := '', Verdict := 2, Reason := #Reason);
+    #FRK_CountNok := TRUE;
+END_FUNCTION
+
+// A trip never outlives its alarm and is never lost: it is raised again while the
+// alarm table has no room, and re-armed once the operator reset has closed it.
+FUNCTION "FRK_NokCyclic" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Unit : "FRK_Unit";
+    Status : "ST_ModuleStatus";
+    AlarmLog : "FRK_AlarmLog";
+END_VAR
+VAR_TEMP
+    Diag : "ST_Diagnostic";
+END_VAR
+BEGIN
+    IF NOT #Unit.NokTripped THEN RETURN; END_IF;
+    IF #Unit.NokSlot < 1 OR #Unit.NokSlot > 16 THEN
+        #Diag := "FRK_UnitScratch".EmptyDiagnostic;
+        #Diag.ReasonCode := 2028;
+        #Diag.Description := WSTRING#'std.error.nokLimitReached';
+        #Diag.SourcePath := STRING_TO_WSTRING(#Status.Name);
+        #Diag.Severity := 1;
+        #Diag.Category := 0;
+        #Unit.NokSlot := "FRK_AlarmRaise"(AlarmLog := #AlarmLog, Diag := #Diag, ResetClass := 1);
+    ELSIF #AlarmLog.Active[#Unit.NokSlot].State = 0
+        OR #AlarmLog.Active[#Unit.NokSlot].ReasonCode <> 2028 THEN
+        "FRK_NokClear"(Unit := #Unit);
+        #Unit.NokTripped := FALSE;
+        #Unit.NokSlot := 0;
+    END_IF;
+END_FUNCTION
+
 FUNCTION "FRK_PartProcessed" : Bool
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
@@ -1858,6 +2000,7 @@ BEGIN
         3: IF #Unit.Rework < UDINT#4294967295 THEN #Unit.Rework := #Unit.Rework + 1; END_IF;
         ELSE RETURN;
     END_CASE;
+    IF #Verdict <> 3 THEN "FRK_NokCount"(IsNok := #Verdict = 2, Core := #Core, Unit := #Unit); END_IF;
     // The provider result is written before publishing EVENT_PART_PROCESSED.
     "FRK_PartEvent"(AlarmLog := #AlarmLog, Reason := 2026, Uid := #Part.Uid, SourcePath := #Status.Name);
     "FRK_HostEmit"(Kind := 3, Scope := #Status.Name, PartUid := #Part.Uid, Subject := '', Value := '', Verdict := #Verdict, Reason := #Reason);
@@ -2250,6 +2393,7 @@ BEGIN
             "FRK_PartAborted"(Core := #Core, Unit := #Unit, Status := #Status, Part := #Part, AlarmLog := #AlarmLog);
         END_IF;
     END_IF;
+    "FRK_NokCyclic"(Unit := #Unit, Status := #Status, AlarmLog := #AlarmLog);
     #Unit.PrevError := #Core.Exec = 3;
     IF #Core.Exec = 2 OR #Core.Exec = 4 THEN #Unit.RunReq := FALSE; END_IF;
     IF #Unit.Clearing AND #Core.Exec = 0 THEN

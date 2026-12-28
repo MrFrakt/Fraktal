@@ -7,7 +7,7 @@ Before you start: finish *Build and run the Allen-Bradley starter*, so `Starter.
 After the export, run the L5X lint from the repository root on your file; it must exit 0 and list four modules, `Cell.Pusher.PartPresent` among them:
 
 ```powershell
-python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\Fraktal\Projects\StarterSensor.L5X FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.6.L5X
+python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\Fraktal\Projects\StarterSensor.L5X FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.8.L5X
 ```
 
 Renaming the root from `Cell` to `Line` is not a Studio procedure: it touches about 127 names and the root's text pool, so it is an edit of the exported L5X. It is written out, without screenshots, in [the starter's hand-authoring notes](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md#rename-the-root-instance).

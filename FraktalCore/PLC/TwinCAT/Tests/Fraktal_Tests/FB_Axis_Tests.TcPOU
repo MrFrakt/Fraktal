@@ -36,6 +36,12 @@ VAR
     _v1 : ST_ProbeAxisParCfgV1;
     _model : ST_ModelId;
     _ok : BOOL;
+    // §6.1 rows: a hold pauses the timeout, a flutter does not escape it.
+    _axFlutter, _axHold : AXIS_REF;
+    _cmFlutter, _cmHold : FB_AxisCM;
+    _flutterStep, _holdStep : INT;
+    _flutterT0, _holdT0 : TIME;
+    _flutterOk, _flutterHeld : BOOL;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Library_declares_no_interlocks_and_the_application_owns_safe_motion_status();
@@ -56,6 +62,8 @@ Override_outside_of_0_100_refused_and_kept();
 Invalid_speed_band_refused_at_prepare();
 Stored_v1_parcfg_record_refused();
 Inverted_limits_or_no_velocity_refused_at_prepare();
+A_hold_costs_no_home_time();
+A_fluttering_interlock_still_times_out();
 ]]></ST>
     </Implementation>
     <Method Name="Library_declares_no_interlocks_and_the_application_owns_safe_motion_status" Id="{dc7882ed-4046-424d-8286-f48c13823ecd}">
@@ -420,6 +428,62 @@ IF NOT _d11 THEN
     AssertEquals_DWORD(Expected := TO_DWORD(PL_ModuleReasons.AXIS_CFG_INVALID),
         Actual := _cm12.ErrorID, Message := 'with the configuration reason (velocity)');
     _d11 := TRUE;
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="A_hold_costs_no_home_time" Id="{b0401fef-45c0-44e4-86ea-b04882b6119b}">
+      <Declaration><![CDATA[METHOD A_hold_costs_no_home_time]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_hold_costs_no_home_time');
+IF _holdStep = 99 THEN
+    RETURN;
+END_IF
+IF _holdStep = 0 THEN
+    _cmHold.ParCfg.HomeTimeout := T#100MS;
+    _cmHold.Setup(Name := 'AxisHold', AxisRef := _axHold, Recipe := 0);
+    _cmHold.DeclareCondition(Index := 1, DescriptionKey := 'std.interlock.areaSafe',
+        Reason := E_Reason.INTERLOCK_DROPPED, Bypassable := FALSE);
+    _holdT0 := TIME();
+    _holdStep := 1;
+END_IF
+_cmHold.Command := E_AxisCommand.HOME;         // the condition stays lost
+_cmHold.Execute := TRUE;
+_cmHold();
+IF _cmHold.Error OR (TIME() - _holdT0 >= T#400MS) THEN
+    AssertFalse(Condition := _cmHold.Error, Message := 'four times HomeTimeout in a hold is no timeout');
+    AssertTrue(Condition := _cmHold.Held AND _cmHold.Busy, Message := 'the command still waits');
+    _cmHold.Execute := FALSE;
+    _holdStep := 99;
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="A_fluttering_interlock_still_times_out" Id="{8246e1e8-e3e8-4287-8a5b-426892e069de}">
+      <Declaration><![CDATA[METHOD A_fluttering_interlock_still_times_out]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_fluttering_interlock_still_times_out');
+// The condition is back every other scan only, so the command never leaves its first
+// step. HOME needs no datum, and no MC_Home is issued before step 20.
+IF _flutterStep = 99 THEN
+    RETURN;
+END_IF
+IF _flutterStep = 0 THEN
+    _cmFlutter.ParCfg.HomeTimeout := T#100MS;
+    _cmFlutter.Setup(Name := 'AxisFlutter', AxisRef := _axFlutter, Recipe := 0);
+    _cmFlutter.DeclareCondition(Index := 1, DescriptionKey := 'std.interlock.areaSafe',
+        Reason := E_Reason.INTERLOCK_DROPPED, Bypassable := FALSE);
+    _flutterT0 := TIME();
+    _flutterStep := 1;
+END_IF
+_flutterOk := NOT _flutterOk;
+_cmFlutter.SetCondition(Index := 1, Ok := _flutterOk);
+_cmFlutter.Command := E_AxisCommand.HOME;
+_cmFlutter.Execute := TRUE;
+_cmFlutter();
+_flutterHeld := _flutterHeld OR _cmFlutter.Held;
+IF _cmFlutter.Error OR (TIME() - _flutterT0 >= T#5S) THEN
+    AssertTrue(Condition := _flutterHeld, Message := 'the lost condition holds the command');
+    AssertEquals_DWORD(Expected := TO_DWORD(PL_ModuleReasons.AXIS_MOVE_TIMEOUT),
+        Actual := _cmFlutter.ErrorID, Message := 'and the scans between the holds add up to a timeout');
+    _cmFlutter.Execute := FALSE;
+    _flutterStep := 99;
     TEST_FINISHED();
 END_IF]]></ST></Implementation>
     </Method>

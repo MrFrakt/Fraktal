@@ -927,7 +927,7 @@ Complete"</v>
       <Implementation>
         <ST><![CDATA[// N000: FB_CellAuto's step 0 without M_Advance. The chart's transition reads
 // `_retVal = E_StepResult.ADVANCE`; the chart runtime owns the transition.
-M_Step(StepNo := 0, StepName := 'project.starter.sequenceStart', Awaits := 0,
+M_Step(StepNo := 0, StepName := 'project.step.sequenceStart', Awaits := 0,
     AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
 _retVal := E_StepResult.ADVANCE;]]></ST>
       </Implementation>
@@ -935,7 +935,7 @@ _retVal := E_StepResult.ADVANCE;]]></ST>
     <Action Name="A100_Push" Id="{b55e2dc9-b449-4c9d-af35-10f80418e60f}">
       <Implementation>
         <ST><![CDATA[// N100: issue PUSH once per visit, advance when the pusher reports Done.
-M_Step(StepNo := 100, StepName := 'project.starter.push', Awaits := _pusher,
+M_Step(StepNo := 100, StepName := 'project.step.push', Awaits := _pusher,
     AwaitingLabel := 'Pusher.PUSH', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
 IF M_TryIssue(Steppable := TRUE) THEN
     _pusher.Abort := FALSE;
@@ -951,7 +951,7 @@ END_IF]]></ST>
     <Action Name="A999_CycleComplete" Id="{e770d547-f105-41f2-9921-db0e4f8147d8}">
       <Implementation>
         <ST><![CDATA[// N999: count the part; the transition loops to N100 unless a stop is pending.
-M_Step(StepNo := 999, StepName := 'project.starter.sequenceComplete', Awaits := 0,
+M_Step(StepNo := 999, StepName := 'project.step.sequenceComplete', Awaits := 0,
     AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
 M_CountGood();
 IF M_EndOfCycle() THEN _retVal := E_StepResult.ADVANCE; END_IF]]></ST>

@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fraktal_hmi/data/opcua_session_client.dart';
 import 'package:fraktal_hmi/data/opcua_snapshot_mapper.dart';
 import 'package:fraktal_hmi/domain/module_node.dart';
 import 'package:fraktal_hmi/domain/types.dart';
@@ -199,7 +203,8 @@ void main() {
     expect(projection.forest, isEmpty);
   });
 
-  test('maps a curve record: its length always, the record once it is read', () {
+  test('maps a curve record: its length always, the record once it is read',
+      () {
     const unit = {
       'PLC1/MAIN/Packer/Status/Name': 'Packer',
       'PLC1/MAIN/Packer/Status/ModuleType': 1,
@@ -263,8 +268,10 @@ void main() {
     expect(curve.judgedSamples, 3);
 
     // A module that publishes no record has no facet.
-    expect(sealer(Map.of(unit)..remove(
-            'PLC1/MAIN/Packer/Sealer/OutImm/Curve/SampleCount')).curve,
+    expect(
+        sealer(Map.of(unit)
+              ..remove('PLC1/MAIN/Packer/Sealer/OutImm/Curve/SampleCount'))
+            .curve,
         isNull);
   });
 
@@ -281,6 +288,9 @@ void main() {
         'PLC1/MAIN/Unit/SystemHealth/ControllerAvailable': true,
         'PLC1/MAIN/Unit/SystemHealth/CpuLoadPct': 32.5,
         'PLC1/MAIN/Unit/SystemHealth/MemoryAvailableMb': 1024,
+        'PLC1/MAIN/Unit/Held': true,
+        'PLC1/MAIN/Unit/SystemHealth/FanAvailable': true,
+        'PLC1/MAIN/Unit/SystemHealth/StorageAvailable': false,
         'PLC1/MAIN/Unit/SystemHealth/FieldbusAvailable': true,
         'PLC1/MAIN/Unit/SystemHealth/FieldbusMasterHealthy': true,
         'PLC1/MAIN/Unit/SystemHealth/TimeQuality/Available': true,
@@ -300,6 +310,10 @@ void main() {
     final unit = projection.forest.single;
     expect(unit.systemHealth?.healthy, isFalse);
     expect(unit.systemHealth?.taskCycleUs, 1100);
+    expect(unit.systemHealth?.fanAvailable, isTrue);
+    expect(unit.systemHealth?.storageAvailable, isFalse);
+    expect(unit.held, isTrue);
+    expect(unit.stateLabel, 'HELD');
     expect(unit.systemHealth?.cpuLoadPct, 32.5);
     expect(unit.systemHealth?.time.source, 'PTP');
     expect(unit.systemHealth?.time.synchronized, isFalse);
@@ -611,6 +625,52 @@ void main() {
     expect(unit.cycle?.steps, isEmpty);
   });
 
+  test('any one hostile value in a real station never throws or hangs', () {
+    final station = jsonDecode(
+        File('test/fixtures/tia_webapi_spike_snapshot.json')
+            .readAsStringSync()) as Map<String, dynamic>;
+    final values = station['values'] as Map<String, dynamic>;
+    expect(OpcUaSnapshotMapper().map(station).forest, isNotEmpty);
+    const hostile = <Object?>[
+      double.nan, double.infinity, double.negativeInfinity, //
+      0x7fffffff, -0x80000000, 1e308, -1, null, '', 'text', true, //
+      <Object?>[], <String, Object?>{},
+    ];
+    final clock = Stopwatch()..start();
+    // One leaf per array element is the same reader: keep the first of each.
+    final readers = <String, String>{
+      for (final path in values.keys.toList().reversed)
+        path.replaceAll(RegExp(r'\[\d+\]|/\d+(?=/|$)'), '[]'): path,
+    };
+    for (final path in readers.values) {
+      for (final value in hostile) {
+        expect(
+            () => OpcUaSnapshotMapper().map({
+                  ...station,
+                  'values': {...values, path: value}
+                }),
+            returnsNormally,
+            reason: '$path = $value');
+      }
+    }
+    for (final value in hostile) {
+      expect(
+          () => OpcUaSnapshotMapper().map({
+                ...station,
+                'values': {
+                  for (final entry in values.entries)
+                    entry.key: entry.key.endsWith('/Status/ModuleType') ||
+                            entry.key.endsWith('/Status/Name')
+                        ? entry.value
+                        : value
+                }
+              }),
+          returnsNormally,
+          reason: 'every value = $value');
+    }
+    expect(clock.elapsed, lessThan(const Duration(seconds: 60)));
+  });
+
   test('live Boolean configuration overlays use canonical IEC text', () {
     const field = CfgField(
       'ParCfg/Enabled',
@@ -638,4 +698,40 @@ void main() {
       expect(config.single.value, measured ? 'TRUE' : 'FALSE');
     }
   });
+
+  group('Siemens Web API values', () {
+    final document = jsonDecode(
+      File('test/fixtures/tia_webapi_spike_snapshot.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+
+    test('the Web API snapshot is complete and carries Good quality', () {
+      expect(() => validateCompleteOpcUaSnapshot(document), returnsNormally);
+      final dataValues = document['dataValues'] as Map;
+      expect(dataValues, isNotEmpty);
+      expect(dataValues.values.every((v) => (v as Map)['status'] == 0), isTrue);
+    });
+
+    test('the unchanged mapper rebuilds the S7 forest from Status alone', () {
+      final projection = OpcUaSnapshotMapper().map(document);
+      expect(projection.forest, hasLength(1));
+      final unit = projection.forest.single;
+      expect(unit.path, 'SpikeUnit');
+      expect(unit.type, ModuleType.unit);
+      expect([for (final child in unit.children) child.path],
+          ['SpikeUnit.CylA', 'SpikeUnit.CylB']);
+      expect(
+          unit.children
+              .every((child) => child.type == ModuleType.controlModule),
+          isTrue);
+      expect(projection.browsePathByModulePath['SpikeUnit.CylB'],
+          'PLC1/SpikeUnit/CylB');
+      expect(projection.discardedAliases, isEmpty);
+    });
+  });
 }
+
+/// The fixture is a real snapshot served by the gateway's Web API session
+/// client from the Fraktal/TIA S2 spike on a CPU 1214C V4.7.3 (2026-10-08,
+/// `tool/probe_gateway_ws.dart`). It proves the UNCHANGED mapper rebuilds the
+/// module tree from what the licence-free Siemens transport emits — paths,
+/// quoting and array spelling included — not only from TwinCAT namespaces.

@@ -22,7 +22,7 @@ VAR
     _hal     : REFERENCE TO ST_ConfigurableCylinderHal;
     {attribute 'OPC.UA.DA' := '0'}
     _recipe  : I_RecipeProvider;
-    _tMove   : TON;
+    _tMove   : FB_MoveTimer;
     _tSettle : TON;
     _tDiscH  : TON;                             // home discrepancy timer
     _tDiscW  : TON;                             // work discrepancy timer
@@ -206,6 +206,14 @@ IF (_exec = E_ExecState.READY) AND OutImm.AtHome AND OutImm.AtWork THEN
 END_IF]]></ST>
       </Implementation>
     </Method>
+    <Method Name="OnCommandStart" Id="{5569bd29-b446-4ac0-a527-6925eac7744f}">
+      <Declaration><![CDATA[// §3.14 - one-shot on the accepted Execute edge.
+METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+_tMove.M_Reset();]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="OnAbort" Id="{067d1478-c7cf-4a5c-b8cd-3111e38e7281}">
       <Declaration><![CDATA[// §3.14.2 — fail-safe abort
 METHOD PROTECTED OnAbort : DINT]]></Declaration>
@@ -276,6 +284,19 @@ ELSE
 END_IF]]></ST>
       </Implementation>
     </Method>
+    <Method Name="_M_MoveTimedOut" Id="{09f0ac08-99c7-4be4-9f87-eb28d6f7651b}">
+      <Declaration><![CDATA[// The move used up its active time: output per ParCfg, then the direction's fault.
+METHOD PRIVATE _M_MoveTimedOut
+VAR_INPUT
+    Work : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF ParCfg.ResetOnTimeout OR _drive.Pulsing THEN
+    _M_DriveCoil(ToWork := Work, Level := FALSE);
+END_IF
+_drive.M_Reset();
+_M_FaultN(SEL(Work, PL_ModuleReasons.CYL_HOME_NOT_REACHED, PL_ModuleReasons.CYL_WORK_NOT_REACHED),
+          SEL(Work, 'std.error.cylinderHomeTimeout', 'std.error.cylinderWorkTimeout'));]]></ST></Implementation>
+    </Method>
     <Method Name="_M_DriveCoil" Id="{fe13a807-9eb4-456d-a4d7-833bf424e22f}">
       <Declaration><![CDATA[// The commanded direction's output at Level, the other off. A single-acting
 // cylinder never drives its home output: the spring is the home stroke.
@@ -298,6 +319,7 @@ VAR
     n       : INT;
     arrived : BOOL;
     coil    : BOOL;
+    expired : BOOL;
     d       : ST_Diagnostic;
 END_VAR]]></Declaration>
       <Implementation>
@@ -325,12 +347,12 @@ IF NOT Intlk.AllOk THEN
     // stroke is expected operator behaviour (a released enable is the designed
     // way to stop), so the outputs are withdrawn by the same permit and the move
     // waits; it resumes from step 10 when the condition returns, which re-drives
-    // the output and gives MoveTimeout a full window. Faulting forced an operator
+    // the output; MoveTimeout pauses and keeps what already ran. Faulting forced an operator
     // reset for a condition nobody broke.
     _hal.ToWorkOut := FALSE;
     _hal.ToHomeOut := FALSE;
     _drive.M_Reset();
-    _tMove(IN := FALSE);
+    _tMove.M_Pause();
     _tSettle(IN := FALSE);
     d := Intlk.Diagnostic;
     d.SourcePath := _name;
@@ -357,11 +379,16 @@ CASE _step OF
                 AND NOT OutImm.AtHome AND NOT OutImm.AtWork,
             MinOutputTime := ParCfg.MinOutputTime);
         _M_DriveCoil(ToWork := toWork, Level := TRUE);
-        _tMove(IN := FALSE);
         _tSettle(IN := FALSE);
+        // Time that ran before a hold counts here too: an interlock lost every other
+        // scan never lets the move past this step (§6.1). No sensors: never arrived.
+        IF _tMove.M_Start(ActiveTimeMax := ParCfg.MoveTimeout) AND NOT _M_PosArrived(Work := toWork) THEN
+            _M_MoveTimedOut(Work := toWork);
+            RETURN;
+        END_IF
         _step := 20;
     20:  // await arrival
-        _tMove(IN := TRUE, PT := ParCfg.MoveTimeout);
+        expired := _tMove.M_Run(ActiveTimeMax := ParCfg.MoveTimeout);
         IF n > 0 THEN
             arrived := _M_PosArrived(Work := toWork);        // ALL sensors agree
         ELSE
@@ -374,14 +401,8 @@ CASE _step OF
         IF arrived THEN
             _tSettle(IN := FALSE);
             _step := 30;
-        ELSIF _tMove.Q THEN
-            _tMove(IN := FALSE);
-            IF ParCfg.ResetOnTimeout OR _drive.Pulsing THEN
-                _M_DriveCoil(ToWork := toWork, Level := FALSE);
-            END_IF
-            _drive.M_Reset();
-            _M_FaultN(SEL(toWork, PL_ModuleReasons.CYL_HOME_NOT_REACHED, PL_ModuleReasons.CYL_WORK_NOT_REACHED),
-                      SEL(toWork, 'std.error.cylinderHomeTimeout', 'std.error.cylinderWorkTimeout'));
+        ELSIF expired THEN
+            _M_MoveTimedOut(Work := toWork);
         END_IF
     30:  // settle/debounce; re-confirm all sensors still agree
         _tSettle(IN := TRUE, PT := ParCfg.SettleTime);

@@ -4,6 +4,10 @@
 /// these `index` positions are the contract (Core 3.10(a'), 8.8).
 library;
 
+import 'package:fraktal_cluster/src/access_level.dart';
+
+export 'package:fraktal_cluster/src/access_level.dart';
+
 enum ExecState { ready, busy, done, error, aborted }
 
 enum ModuleType { none, unit, equipmentModule, controlModule }
@@ -31,7 +35,6 @@ enum HostEventKind {
   nok,
 }
 
-enum AccessLevel { none, operator, technician, engineer, admin }
 
 enum GatedAction {
   dataRead,
@@ -157,7 +160,9 @@ class SystemHealthFacet {
   final int memoryAvailableMb;
   final bool ipcAvailable;
   final double ipcTemperatureC;
+  final bool fanAvailable;
   final bool fanHealthy;
+  final bool storageAvailable;
   final double storageHealthPct;
   final bool fieldbusAvailable;
   final bool fieldbusMasterHealthy;
@@ -177,7 +182,9 @@ class SystemHealthFacet {
     this.memoryAvailableMb = 0,
     this.ipcAvailable = false,
     this.ipcTemperatureC = 0,
+    this.fanAvailable = false,
     this.fanHealthy = false,
+    this.storageAvailable = false,
     this.storageHealthPct = 0,
     this.fieldbusAvailable = false,
     this.fieldbusMasterHealthy = false,
@@ -845,6 +852,11 @@ class CondInfo {
 class SequenceStep {
   final int stepNo;
 
+  /// False while the row's static text (number, name) has not arrived from the
+  /// §3.10.2 manifest yet. Step 0 is a real step, so a missing number must not
+  /// be shown as N0.
+  final bool defined;
+
   /// §6.12 — which concurrent leg this step belongs to. 0 is the chain's main
   /// line, which is every step of a chain that has no parallel branch.
   final int branch;
@@ -875,6 +887,7 @@ class SequenceStep {
   final String warningSourcePath;
   const SequenceStep({
     this.stepNo = 0,
+    this.defined = true,
     this.branch = 0,
     this.stepName = '',
     this.awaitingLabel = '',
@@ -906,6 +919,9 @@ class SequenceStep {
   /// A step is click-through only when the PLC declared a target directly —
   /// through Awaits, or through the link carried by a raised error.
   bool get drillsDown => linkPath.isNotEmpty;
+
+  /// The step number as the operator reads it: `N100`, or `…` until known.
+  String get numberLabel => defined ? 'N$stepNo' : '…';
 }
 
 /// §3.12 — one published derived state flag: a fact the module recomputes every

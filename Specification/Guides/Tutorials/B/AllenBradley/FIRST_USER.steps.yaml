@@ -8,15 +8,15 @@
   "guide": "Specification/Guides/Tutorials/B/AllenBradley/FIRST_USER.md",
   "slug": "tutorials/ab-first-user",
   "status": "draft",
-  "fraktal_revision": "5d2f8125fa2847c4776d85f1beaa03f6a195c8e2",
+  "fraktal_revision": "b62e75c8cf5d39ee6f2a57562046111c474537b9",
   "versions": {
-    "starter": "starter-ab-v0.2.10",
+    "starter": "starter-ab-v0.2.12",
     "ide": "Studio 5000 Logix Designer v38",
     "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
-    "hmi": "Fraktal HMI and gateway built from 5d2f8125f (Web HMI through the gateway)",
+    "hmi": "Fraktal HMI and gateway built from 6d377b6f9 (Web HMI through the gateway)",
     "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
     "libraries": {
-      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.6 (inside Starter.L5X)"
+      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.8 (inside Starter.L5X)"
     }
   },
   "environment": {
@@ -45,18 +45,18 @@
     "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
   },
   "source_inputs": {
-    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "bfa17b639276acbac1417c2b30b9d72a8ad51864ca0fece5acc8183e9347b607"
+    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "5f43016bd112637770f226f04640d890ebc080c4df4d3490b05e4d9fe61bf096"
   },
   "steps": [
     {
       "step_id": "ab-first-user-001",
       "page_anchor": "ab-first-user-001",
       "action": "With Studio online to your controller, add FRK_Cell_AdminPin, FRK_Cell_AccessCommission.Result and FRK_Cell_AccessUsers.Count to the Quick Watch.",
-      "starting_state": "starter-ab-v0.2.10 running on your Echo controller, Studio online",
+      "starting_state": "starter-ab-v0.2.12 running on your Echo controller, Studio online",
       "input_values": {},
       "expected_result": "FRK_Cell_AdminPin is empty, Result is 0 and Count is 0: the starter ships with no PLC users.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "With Studio online to your controller, add FRK_Cell_AdminPin, FRK_Cell_AccessCommission.Result and FRK_Cell_AccessUsers.Count to the Quick Watch."
@@ -71,13 +71,13 @@
       ],
       "caption": "Watch the user table",
       "alt_text": "Watch the user table: FRK_Cell_AdminPin is empty, Result is 0 and Count is 0: the starter ships with no PLC users.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
             346,
             282,
-            560,
+            542,
             67
           ]
         }
@@ -94,7 +94,7 @@
       },
       "expected_result": "The String Browser shows the PIN you typed. It travels no further than this controller.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Click the Value cell of FRK_Cell_AdminPin, click the … button and type a PIN of 1 to 32 characters."
@@ -109,7 +109,7 @@
       ],
       "caption": "Type a PIN",
       "alt_text": "Type a PIN: The String Browser shows the PIN you typed. It travels no further than this controller.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -130,7 +130,7 @@
       "input_values": {},
       "expected_result": "FRK_Cell_AdminPin is empty again: the PLC copied the PIN and cleared the tag in the same scan. Result is 1 and Count is 1: user admin is registered at level Admin. The PLC keeps only a salted hash.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Click OK, then click another row."
@@ -145,13 +145,13 @@
       ],
       "caption": "Read the result",
       "alt_text": "Read the result: FRK_Cell_AdminPin is empty again: the PLC copied the PIN and cleared the tag in the same scan. Result is 1 and Count is 1: user admin is registered at level Admin. The PLC keeps only a salted hash.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
             346,
             282,
-            560,
+            542,
             67
           ]
         }
@@ -166,7 +166,7 @@
       "input_values": {},
       "expected_result": "Cell is in MANUAL. Login is at the top right.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Start the write-enabled gateway from *Operate the Allen-Bradley starter with the generic HMI* and open http://127.0.0.1:8080/. That chapter leaves Cell in AUTO: select Cell, choose MANUAL in the mode menu, then click the overview button."
@@ -181,7 +181,7 @@
       ],
       "caption": "Open the Web HMI",
       "alt_text": "Open the Web HMI: Cell is in MANUAL. Login is at the top right.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -194,7 +194,7 @@
         {
           "box": [
             450,
-            376,
+            336,
             87,
             30
           ]
@@ -210,7 +210,7 @@
       "input_values": {},
       "expected_result": "The Login dialog asks for a user and a PIN.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Click Login."
@@ -225,7 +225,7 @@
       ],
       "caption": "Open the Login dialog",
       "alt_text": "Open the Login dialog: The Login dialog asks for a user and a PIN.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -249,7 +249,7 @@
       },
       "expected_result": "The PIN is masked.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Type admin and your PIN."
@@ -264,7 +264,7 @@
       ],
       "caption": "Enter the user and PIN",
       "alt_text": "Enter the user and PIN: The PIN is masked.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -285,7 +285,7 @@
       "input_values": {},
       "expected_result": "The dialog closes and the top bar shows admin (admin). The PLC checked the PIN against its hash.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Click Login."
@@ -299,7 +299,7 @@
       ],
       "caption": "Log in",
       "alt_text": "Log in: The dialog closes and the top bar shows admin (admin). The PLC checked the PIN against its hash.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -320,7 +320,7 @@
       "input_values": {},
       "expected_result": "Overview now shows Manual commands with Push and Retract. Without a login the card is not shown.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Expand Cell and select Pusher."
@@ -336,12 +336,12 @@
       ],
       "caption": "Open the Pusher",
       "alt_text": "Open the Pusher: Overview now shows Manual commands with Push and Retract. Without a login the card is not shown.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
             320,
-            352,
+            312,
             586,
             156
           ]
@@ -357,7 +357,7 @@
       "input_values": {},
       "expected_result": "The HMI reports Manual command accepted and logged. The cylinder extends, waits the Dwell (250 ms) and retracts; Pusher is READY again about a second later.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Click Push."
@@ -371,12 +371,12 @@
       ],
       "caption": "Push",
       "alt_text": "Push: The HMI reports Manual command accepted and logged. The cylinder extends, waits the Dwell (250 ms) and retracts; Pusher is READY again about a second later.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
             330,
-            417,
+            377,
             72,
             44
           ]
@@ -400,7 +400,7 @@
       "input_values": {},
       "expected_result": "Manual command accepted and logged again. The cylinder is already retracted, so Pusher completes at once.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Select Cell, select Pusher again, then click Retract."
@@ -414,12 +414,12 @@
       ],
       "caption": "Retract",
       "alt_text": "Retract: Manual command accepted and logged again. The cylinder is already retracted, so Pusher completes at once.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
             403,
-            417,
+            377,
             84,
             44
           ]
@@ -443,7 +443,7 @@
       "input_values": {},
       "expected_result": "The session ends at once. Login is back and Pusher shows only its description: Manual commands need a logged-in Operator or above.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.10",
+      "project_checkpoint": "starter-ab-v0.2.12",
       "driver": "manual",
       "selector": {
         "instruction": "Click admin (admin) at the top right."
@@ -458,7 +458,7 @@
       ],
       "caption": "Log out",
       "alt_text": "Log out: The session ends at once. Login is back and Pusher shows only its description: Manual commands need a logged-in Operator or above.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-06.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -471,7 +471,7 @@
         {
           "box": [
             320,
-            260,
+            220,
             1188,
             72
           ]

@@ -39,7 +39,40 @@ ConnectionBootstrap _bootstrap({
   );
 }
 
+class _CountingContent extends ModuleContentController {
+  _CountingContent({required super.localization});
+  int listeners = 0;
+  @override
+  void addListener(VoidCallback listener) {
+    listeners++;
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    listeners--;
+    super.removeListener(listener);
+  }
+}
+
 void main() {
+  testWidgets('nothing listens to the content once the HMI is gone',
+      (tester) async {
+    final localization =
+        LocalizationController(enabledLanguages: {'en'}, activeLanguage: 'en');
+    final content = _CountingContent(localization: localization);
+    await tester.pumpWidget(ConnectionBootstrap(
+      store: MemoryConnectionSettingsStore(),
+      repositoryFactory: (_) => SimRepository(),
+      localization: localization,
+      content: content,
+    ));
+    await tester.pump();
+    expect(content.listeners, greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+    expect(content.listeners, 0);
+  });
+
   testWidgets('filter interaction and sub-frame data loss retain the unit view',
       (tester) async {
     tester.view.physicalSize = const Size(1800, 2000);
@@ -417,6 +450,42 @@ void main() {
     expect(offered, ['fraktal/secret', 'fraktal/secret']);
   });
 
+  testWidgets('the wizard refuses an address it could not open',
+      (tester) async {
+    final store = MemoryConnectionSettingsStore(const ConnectionSettings(
+        enabledLanguageCodes: ['en'],
+        activeLanguageCode: 'en',
+        languageSelectionComplete: true,
+        appearanceSetupComplete: true));
+    String? opened;
+    await tester.pumpWidget(_bootstrap(
+      store: store,
+      repositoryFactory: (settings) {
+        opened = settings.endpoint;
+        return SimRepository();
+      },
+    ));
+    await tester.pump();
+    for (final bad in [
+      'http://10.0.0.7:8080/fraktal',
+      'cip://10.0.0.7?slot=900',
+      'cip://10.0.0.7?serial=12',
+      'cip://10.0.0.7/path',
+    ]) {
+      await tester.enterText(find.byType(TextFormField).first, bad);
+      await tester.ensureVisible(find.byKey(const Key('save-connect')));
+      await tester.tap(find.byKey(const Key('save-connect')));
+      await tester.pump();
+      expect(opened, isNull, reason: bad);
+    }
+    await tester.enterText(
+        find.byType(TextFormField).first, 'cip://10.0.0.7?slot=0');
+    await tester.ensureVisible(find.byKey(const Key('save-connect')));
+    await tester.tap(find.byKey(const Key('save-connect')));
+    await tester.pump();
+    expect(opened, 'cip://10.0.0.7?slot=0');
+  });
+
   testWidgets('the wizard takes the CPU web login with an s7web endpoint',
       (tester) async {
     final endpoint = 's7web://10.0.0.7?pin=${'ab' * 32}';
@@ -754,7 +823,7 @@ class ControlledLinkRepository extends SimRepository {
 
   @override
   void dispose() {
-    _controlledLink.close();
+    unawaited(_controlledLink.close());
     super.dispose();
   }
 }
@@ -814,7 +883,7 @@ class _ControlledForestRepository extends ControlledLinkRepository {
       detailActive = active;
   @override
   void dispose() {
-    _forest.close();
+    unawaited(_forest.close());
     super.dispose();
   }
 }

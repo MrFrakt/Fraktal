@@ -1,0 +1,18 @@
+TYPE "ST_SystemHealthParCfg"
+VERSION : 0.1
+   STRUCT
+      "SchemaVersion" {ExternalWritable := 'False'} : UInt := 1;
+      "MaxTaskCycleUs" {ExternalWritable := 'False'} : UDInt := 100000;
+      "MaxTaskJitterUs" {ExternalWritable := 'False'} : UDInt := 10000;
+      "MaxCpuLoadPct" {ExternalWritable := 'False'} : LReal := 90.0;
+      "MinMemoryAvailableMb" {ExternalWritable := 'False'} : UDInt := 128;
+      "MaxIpcTemperatureC" {ExternalWritable := 'False'} : LReal := 80.0;
+      "MinStorageHealthPct" {ExternalWritable := 'False'} : LReal := 10.0;
+      "MaxLostFrames" {ExternalWritable := 'False'} : UDInt := 0;
+      "MaxSlaveErrors" {ExternalWritable := 'False'} : UDInt := 0;
+      "MaxTimeOffsetUs" {ExternalWritable := 'False'} : DInt := 1000;
+      "RequireFieldbus" {ExternalWritable := 'False'} : Bool;
+      "RequireDcSync" {ExternalWritable := 'False'} : Bool;
+      "RequireTimeSync" {ExternalWritable := 'False'} : Bool := TRUE;
+   END_STRUCT;
+END_TYPE

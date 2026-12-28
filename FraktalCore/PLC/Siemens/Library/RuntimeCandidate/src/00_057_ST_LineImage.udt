@@ -1,0 +1,10 @@
+TYPE "ST_LineImage"
+VERSION : 0.1
+   STRUCT
+      "LineId" {ExternalWritable := 'False'} : String[40];
+      "Owner" {ExternalWritable := 'False'} : String[80];
+      "Revision" {ExternalWritable := 'False'} : UDInt;
+      "Count" {ExternalWritable := 'False'} : Int;
+      "Records" {ExternalWritable := 'False'} : Array[1..32] of "ST_LineRecord";
+   END_STRUCT;
+END_TYPE

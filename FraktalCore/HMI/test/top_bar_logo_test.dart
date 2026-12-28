@@ -1,5 +1,6 @@
 // The panel's own top-bar logo: an ADMIN's image that replaces the Fraktal
 // logo, kept with the panel's content and shipped in the customization bundle.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -380,8 +381,8 @@ void main() {
         expect(tester.getRect(find.byKey(const Key('site-logo-image'))).right,
             lessThanOrEqualTo(390));
 
-        showSettingsDialog(
-            tester.element(find.byKey(const Key('shell-title'))), app);
+        unawaited(showSettingsDialog(
+            tester.element(find.byKey(const Key('shell-title'))), app));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.byKey(const Key('edit-top-bar-logo')));
         await tester.pumpAndSettle();

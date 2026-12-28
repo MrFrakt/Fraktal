@@ -1,7 +1,7 @@
 # Fraktal/TIA — Siemens TIA Portal (S7-1500 / S7-1200) Binding (Part IV)
 *Unified PLC Programming Standard · **Part IV: the Siemens TIA Portal binding of Fraktal Core***
 
-**Status:** **Draft — Phase 0. First bench run recorded 2026-10-08: S15 and S2 PASS at bench scope, the S2 fixture 17/17 three runs in a row on the physical CPU 1214C; no R-gate PASS yet.** Part IV (Part I: `Fraktal_Core_Part_I.md`; Part II: `Fraktal_TC3_Part_II.md`; Part III: `Fraktal_AB_Part_III.md`)
+**Status:** **Draft. The runtime and the starter run on a simulated S7-1500 (`COMPATIBILITY.md`). The R-gates in TIA §0 stay open where marked, and no physical S7-1500 is qualified. The measured extensions after Annex C are part of this document.** Part IV (Part I: `Fraktal_Core_Part_I.md`; Part II: `Fraktal_TC3_Part_II.md`; Part III: `Fraktal_AB_Part_III.md`)
 **Platform:** Siemens SIMATIC S7-1500 / S7-1200 · TIA Portal (STEP 7 Professional) V20 · IEC 61131-3 ST (SCL) and SFC (S7-GRAPH) **without** the IEC OOP extensions
 
 > Every clause in this Part **binds** a Core contract and cites it as **Core §x.y**; a binding clause carries the number of the Core clause it realizes. Nothing here introduces new normative model content — tiers, contracts, state machines, diagnostics and routing live in Part I. Core §1.1 O8 already names this binding **Fraktal/TIA**; a port to another platform re-implements this document only.
@@ -30,7 +30,7 @@ The runtime library shall not begin until these gates record PASS:
 
 | Gate | Status | Required evidence |
 |---|---|---|
-| R0 Core authority | **PASS by inheritance** | Core §2.2/§3.14/§5.5 already permit generated composition and §3.10/§11 define the transport-neutral Self-Description Service (AB R0). This Part needs no further Core amendment; one editorial item (Core header lists "Part I of III") is tracked in the port plan. |
+| R0 Core authority | **PASS by inheritance** | Core §2.2/§3.14/§5.5 already permit generated composition and §3.10/§11 define the transport-neutral Self-Description Service (AB R0). This Part needs no further Core amendment. |
 | R1 platform baseline | **OPEN — partly evidenced** | Bench controller identified from the controller itself (CPU 1214C DC/DC/DC `6ES7 214-1AG40-0XB0`, firmware V4.7.3, 2026-10-08); TIA Portal V20 (STEP 7 `20.00.0000`) and Openness V20; Openness access granted (group membership + new logon) and every build whitelisted by hash; PG/PC interface `Intel(R) 82574L Gigabit Network Connection` #2. Compile and download ran, so a usable STEP 7 licence is present (its exact key not yet inventoried). Still owed: licence inventory, S7-1500 target choice. No runtime licence is needed on the default (Web API) path; an OPC UA runtime licence only where a site uses that optional projection. Evidence: `TIA_R1_PLATFORM_BASELINE_2026-10-08.md`, `TIA_S2_S15_FIRST_BENCH_RUN_2026-10-08.md` |
 | R2 executable shape | **OPEN — S2 and S15 PASS (bench)** | S1W/S2/S4/S11/S12 prove the Web API data path, module FB form, source round-trip, both sequence forms and physical type map. S2/S15 passed on1214C; S11 GRAPH passed at its recorded prototype scope (`TIA_S11_GRAPH_PLCSIM_2026-10-09.md`); S1W passed functionally on1214C (`TIA_S1W_WEBAPI_2026-10-08.md`). S12 complete type layout, native Web API/HMI type/date mapping and S4 canonical SCL source leg pass on simulated1516 V3.0/Advanced7; full generated runtime and timing acceptance remain open |
 | R3 frozen contracts | OPEN | the TIA type map, Web API (and optional OPC UA) browse projection, mailbox layout and step-table encoding frozen at version 1 and gated |
@@ -990,7 +990,7 @@ derived work are compiled and exercised.
 | T-FRAME | every module FB calls `FRK_Begin` and `FRK_End` once each, in that order; CMs without management may use the exact guard of §3.14; management/child work stays active; the measured S2 Unit may use two fences driven by its one exact `LifecycleActive` predicate, with mailbox, children and mirrors outside; other frames remain unconditional pending their generator model |
 | T-CYCLIC | every child multi-instance called exactly once, unconditionally |
 | T-CORE | no authored region writes `#Core.` lifecycle members |
-| T-EXT | only `HmiRequest` is `ExternalWritable`; private members not `ExternalAccessible` |
+| T-EXT | only `HmiRequest` and the alarm-delivery receipt are `ExternalWritable`; every other type and data-block member says `ExternalWritable := 'False'` itself, because STEP 7 reads an omitted flag as `'True'`; private members not `ExternalAccessible` |
 | T-TIER | no Unit reachable inside an EM (Core §3.3) |
 | T-SEQ | every non-terminal `CASE #Seq.Step` branch ends in `FRK_Seq_Advance`; GRAPH steps/transitions equal the SCL rendition (the parity check, run on the exported chart) |
 | T-IO | no block but the project IoDriver references `IO_` tags |
@@ -999,6 +999,7 @@ derived work are compiled and exercised.
 | T-CASE | every `CASE` has an `ELSE` (Core §5.6) |
 | T-ASCII | source text is ASCII (TIA reads BOM-less sources as ANSI — TIA §2.5) |
 | T-KEYWORD | a member whose name is a source-header keyword (`Name`, …) is declared quoted (`"Name"`): unquoted, STEP 7 drops it silently (measured) |
+| T-LENGTH | an in-out `String` or `WString` parameter carries no length: STEP 7 V20 refuses it at import (measured) |
 | T-COLLIDE | no two identifiers in one block differ only in case (constants vs. parameters: `BUSY`/`Busy`), and no reserved word (`dt`, …) is used as a name |
 | T-OWNIO | a block never reads its own output nor writes its own input (TIA §3.3) |
 | T-TYPEFILE | one `TYPE` per `.udt` file, nothing before the keyword |
@@ -1158,6 +1159,8 @@ metrics (memory use, CPU load, temperature) are read where an instruction
 provides them (`RT_INFO`, `Get_IM_Data`, diagnostic buffer access on S7-1500);
 any metric the family cannot supply is a **declared exclusion**
 (`Available=FALSE`, AB press81 precedent), never a standing alarm or a healthy zero.
+The controller metrics raise `CONTROLLER_METRICS_UNAVAILABLE` only in a project that
+supplies them itself and sets `"FRK_HealthDefaults".RequireControllerMetrics`.
 
 ### TIA §8.9 Alarm rationalization
 *Binds Core §8.8/§8.9.* `reason_rationalization.json` remains the authority; the
@@ -1613,8 +1616,6 @@ evidence record on a named controller is the authority for what this binding
 | §10.5 fieldbus diagnostics | `DeviceStates`/`Get_Diag` + publisher | §10 | S3 |
 | §11 connectivity | gateway `WebApiSessionClient`; S7 OPC UA server optional | §11 | S1W, S8 (S1) |
 
-*End of Fraktal/TIA — Part IV (draft). Core: `Fraktal_Core_Part_I.md`.*
-
 ### Measured extension, 2026-10-12: wired GRAPH/ST demo and decisions
 
 Generator0.9 supplies FB_GRAPH_PressDemoAuto/Home and ST permissives in the owning
@@ -1727,8 +1728,8 @@ owner can reclaim its restored occurrence once without a duplicate come callback
 Complete schema/identity/header/event/timing/journal validation precedes publication.
 Invalid active state fails closed with a HIGH/SYSTEM MANUAL_RESET loss occurrence;
 one gated operator reset closes its retained latch without clearing a live condition.
-The binding-owned prototype extension reason is 11001, declared/rationalized in
-Framework/Core/alarm_recovery.json, independently of released Core enum layout.
+The binding-owned extension reason is 2044, registered under `bindingReasons` in
+reason_rationalization.json, independently of the released Core enum layout.
 The existing readonly alarm surface and localized description expose the cause.
 
 Duration sums controller-running observations across restart and excludes an
@@ -1870,7 +1871,8 @@ check never rewrites the baseline. A subsequent baseline shall preserve V1.
 
 `--generated <package>` and `--native <Openness-export-directory>` additionally
 require every frozen record and compare the complete ordered native interfaces,
-including ExternalAccessible/ExternalVisible/ExternalWritable. These options
+including ExternalAccessible/ExternalVisible/ExternalWritable. Only the
+`ST_HmiRequest` members are externally writable. These options
 apply to a full-profile bench, not to a station that omits optional features.
 Mailbox commit/acknowledgement behavior, codecs and session recovery retain
 their executable tests; layout checks alone do not prove behavior.
@@ -1917,9 +1919,9 @@ version 4 baseline (`TIA_FROZEN_CONTRACTS_V4.json`) is
 version 3 plus three append-only entries, `E_HmiRequestKind.REGISTER_PANEL = 39`,
 `REMOVE_PANEL = 40` and `PANEL_HEARTBEAT = 41`. Every version 3 entry is unchanged and the
 earlier files are kept byte for byte. The ordinals are reserved here so every binding
-reads one mailbox vocabulary; the TIA panel registry itself (plan row P5.3) is not
-implemented, and a TIA station refuses these kinds through the ordinary
-unsupported-request path until it is
+reads one mailbox vocabulary. A TIA root Unit keeps the panel list when it calls
+`FRK_UnitFramePanels` (source candidate, run on a simulated CPU 1516 only); a station
+without that call refuses these kinds through the ordinary unsupported-request path
 (TwinCAT evidence (`2026-12-07_TC3_PanelRegistry.md`)).
 
 <!-- TIA-CONTRACTS-V4 sha256:f416394424712b182f77d49b5dec1e2fd86dfb20b675285a6a6c438d43ead0c6 -->
@@ -1945,3 +1947,5 @@ edits affect future intervals; the active interval retains its start target.
 See native and runtime qualification (`TIA_LINE_PRESS_2026-10-17.md`).
 The bound provider contract leaves P12 OUC TCP transport separate. This measured
 extension does not close R3/R5/R6, complete HMI or physical qualification.
+
+*End of Fraktal/TIA — Part IV (draft). Core: `Fraktal_Core_Part_I.md`.*

@@ -3,7 +3,9 @@ library;
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'legacy_reason_codes.dart';
 import '../domain/fieldbus.dart';
+import '../domain/hmi_panel.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
 import 'opcua_config_manifest.dart';
@@ -62,13 +64,9 @@ enum _HmiRequestKind {
   setClassLevel,
   createModel,
   exportCurrentConfig,
-  // HMI cluster SPEC §3.2: the panel registry. Sent by the cluster service
-  // (P6), not by this repository yet.
-  // ignore: unused_field
+  // HMI cluster SPEC §3.2: the panel registry.
   registerPanel,
-  // ignore: unused_field
   removePanel,
-  // ignore: unused_field
   panelHeartbeat,
 }
 
@@ -91,7 +89,8 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   Duration? _pollPeriod;
   Duration? _refreshStarted;
   Timer? _freshnessTimer;
-  final _clock = Stopwatch()..start();
+  final Stopwatch _clock;
+  final DateTime Function() _now;
   OpcUaFreshnessBudget? _freshness;
   Duration _sampleTick = Duration.zero, _receivedAge = Duration.zero;
   Duration get _sampleAge => _receivedAge + _clock.elapsed - _sampleTick;
@@ -102,7 +101,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   var _refreshInFlightSerial = 0;
   bool _disposed = false;
   final Map<String, int> _requestSequenceByMailbox = {};
-  DateTime _lastGood = DateTime.now();
+  late DateTime _lastGood = _now();
   LinkState _link = LinkState.connecting;
   OpcUaProjection _projection = const OpcUaProjection(
       forest: [], fieldbus: [], browsePathByModulePath: {});
@@ -178,7 +177,8 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       _manualHoldEpoch = {};
   bool _flushingReleases = false;
 
-  OpcUaRepository._(this._client, this._mapper, this.refreshInterval);
+  OpcUaRepository._(this._client, this._mapper, this.refreshInterval,
+      this._clock, this._now);
 
   /// [refreshInterval] is the cyclic poll period, and it — not the work per
   /// cycle — is what sets observed I/O staleness: a change is seen after
@@ -191,12 +191,19 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
   /// riding a limit. It was 500 ms, chosen when mapping cost ~1.1 s per refresh
   /// and dominated the cycle; that cost is now ~17 ms (see
   /// `_buildParentPaths`), which is what makes the faster poll affordable.
+  ///
+  /// [clock] and [now] exist so a test can own time: sample ages decide whether
+  /// a value is usable, and a loaded machine must not decide that for the test.
+  /// [scheme] is the endpoint's, so a failed discovery can name what to check.
   static Future<OpcUaRepository> connectWithClient(
     OpcUaSessionClient client, {
+    String scheme = '',
     Duration refreshInterval = const Duration(milliseconds: 250),
+    Stopwatch? clock,
+    DateTime Function() now = DateTime.now,
   }) async {
-    final repository =
-        OpcUaRepository._(client, OpcUaSnapshotMapper(), refreshInterval);
+    final repository = OpcUaRepository._(client, OpcUaSnapshotMapper(),
+        refreshInterval, (clock ?? Stopwatch())..start(), now);
     try {
       // Apply view gating before the first acquisition. Reading the complete
       // discovered tree just to establish tiers can time out a large station
@@ -210,17 +217,27 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       await repository._refresh(propagateFailure: true);
       if (repository._projection.forest.isEmpty) {
         final keys = repository._values.keys.take(8).join(', ');
+        const rule = 'The root must publish Status : ST_ModuleStatus. ';
+        final snapshot =
+            'Snapshot contained ${repository._values.length} value nodes'
+            '${keys.isEmpty ? '' : '; first browse paths: $keys'}.';
         final onlyStandardServer = repository._values.isEmpty &&
             repository._rootChildren == '0:Server(Object)';
-        final plcNamespaceLoaded = repository._namespaceUris
-            .contains('urn:BeckhoffAutomation:Ua:PLC1');
-        final accessFiltered = onlyStandardServer && plcNamespaceLoaded;
+        // OPC UA publication rules apply to an OPC UA server only: the direct
+        // one, or one behind a gateway that shows nothing but its Server node.
+        if (scheme != 'opc.tcp' && !onlyStandardServer) {
+          throw StateError('The controller answers, but no Fraktal root Unit '
+              'was discovered. Check that the endpoint names the right '
+              'controller (and port or slot) and that the Fraktal project is '
+              'downloaded and running. $rule$snapshot');
+        }
+        final accessFiltered = onlyStandardServer &&
+            repository._namespaceUris
+                .contains('urn:BeckhoffAutomation:Ua:PLC1');
         throw StateError('The OPC UA server is reachable, but no Fraktal root '
             'Unit was discovered. '
             '${accessFiltered ? 'TF6100 reports that the PLC1 Data Access namespace is loaded, but the current OPC UA identity cannot browse it. Assign this identity to a TF6100 group/role with recursive browse/read access to PLC1; grant write only to the HmiRequest command mailbox. ' : 'For TF6100 TMC-Filtered publication, verify ${onlyStandardServer ? 'that this OPC UA identity has browse/read access to the configured PLC Data Access namespace, ' : ''}that the root Unit instance has the OPC.UA.DA publication attribute and that the updated Port_<ADS port>.tmc was downloaded and reloaded. '}'
-            'The root must publish Status : ST_ModuleStatus. '
-            'Snapshot contained ${repository._values.length} value nodes'
-            '${keys.isEmpty ? '' : '; first browse paths: $keys'}. '
+            '$rule$snapshot '
             'Objects folder children: '
             '${repository._rootChildren.isEmpty ? '(none)' : repository._rootChildren}. '
             'Server namespaces: '
@@ -265,7 +282,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
           _manifestRevSignature == null) return;
       if (_interactiveInFlight > 0 &&
           (_freshness == null || _sampleAge < _freshness!.pollPeriod)) return;
-      _refresh();
+      unawaited(_refresh());
     });
   }
 
@@ -469,7 +486,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
             'count=${aliases.length} paths=${aliases.take(12).join(', ')}');
       }
       _aliasSignature = aliasSignature;
-      _lastGood = DateTime.now();
+      _lastGood = _now();
       _maybeUpdatePathTiers();
       _updateModuleIoPaths(merged);
       _maybeFetchConfigManifest();
@@ -483,7 +500,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       _fieldbusController.add(_projection.fieldbus);
       if (freshness != null) unawaited(_readBudgetedOnDemand());
     } on Object catch (error) {
-      final age = DateTime.now().difference(_lastGood);
+      final age = _now().difference(_lastGood);
       _setLink((_freshness != null
               ? _sampleAge >= _freshness!.fastExpiry
               : age >= const Duration(seconds: 5))
@@ -992,7 +1009,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     // (it still publishes everything cyclically) — nothing to fetch.
     if (signature.isEmpty) return;
     if (signature == _manifestRevSignature) return;
-    if (DateTime.now().isBefore(_manifestRetryAfter)) return;
+    if (_now().isBefore(_manifestRetryAfter)) return;
     // Coalesce a BURST of revisions into one fetch. §3.13 rows are discovered by
     // visit and each newly appended row bumps the Unit's ConfigRev, so entering a
     // mode with a long chain used to charge one full paged refetch per row —
@@ -1006,10 +1023,10 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     if (_manifestRevSignature != null) {
       if (signature != _manifestSettlingSignature) {
         _manifestSettlingSignature = signature;
-        _manifestSignatureMovedAt = DateTime.now();
+        _manifestSignatureMovedAt = _now();
         return; // still moving — refetch once it stops
       }
-      if (DateTime.now().difference(_manifestSignatureMovedAt) <
+      if (_now().difference(_manifestSignatureMovedAt) <
           _configRevSettle) {
         return;
       }
@@ -1046,7 +1063,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
       if (readOnly || _hasConfigurationView(root.path)) {
         final view = await _readConfigurationView(root.path);
         if (view == null) {
-          _manifestRetryAfter = DateTime.now().add(const Duration(seconds: 5));
+          _manifestRetryAfter = _now().add(const Duration(seconds: 5));
           return;
         }
         entries.addAll(_readConfigPage(pageBase,
@@ -1063,7 +1080,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
         if (response == null) {
           debugPrint('[Fraktal/Connection] stage=config-manifest-failed '
               'root=${root.path} page=$page');
-          _manifestRetryAfter = DateTime.now().add(const Duration(seconds: 5));
+          _manifestRetryAfter = _now().add(const Duration(seconds: 5));
           return; // signature not stored -> retried after the backoff
         }
         pageCount = _integer(response['$pageBase/PageCount']);
@@ -1078,7 +1095,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     if (entries.isEmpty) {
       debugPrint('[Fraktal/Connection] stage=config-manifest-empty '
           'detail=pages acked but no entries parsed; will retry');
-      _manifestRetryAfter = DateTime.now().add(const Duration(seconds: 5));
+      _manifestRetryAfter = _now().add(const Duration(seconds: 5));
       return;
     }
     await _applyConfigManifest(entries, revSignature);
@@ -1472,7 +1489,7 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
               _interactiveInFlight == 0 &&
               _link == LinkState.live &&
               _client is OpcUaBulkReadClient) {
-            _refresh();
+            unawaited(_refresh());
           }
         }
       }
@@ -1578,8 +1595,8 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     final ackPath = '$base/HmiResponse/AckSequence';
     final acceptedPath = '$base/HmiResponse/Accepted';
     final diagnosticPath = '$base/HmiResponse/Diagnostic';
-    final deadline = DateTime.now().add(ackTimeout);
-    while (DateTime.now().isBefore(deadline) &&
+    final deadline = _now().add(ackTimeout);
+    while (_now().isBefore(deadline) &&
         _link == LinkState.live &&
         !_disposed) {
       int ack;
@@ -2072,7 +2089,8 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
         _enumAt(ReleaseKind.values, _integer(payload['$prefix/Kind']),
             ReleaseKind.other),
         bypassable: payload['$prefix/Bypassable'] == true,
-        reasonCode: _integer(payload['$prefix/ReasonCode']),
+        reasonCode: currentReasonCode(_integer(payload['$prefix/ReasonCode']),
+            '${payload['$prefix/Description'] ?? ''}'),
         sourcePath: '${payload['$prefix/SourcePath'] ?? ''}',
       ));
     }
@@ -2168,6 +2186,48 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
           boolValue: force,
           textValue: boolValue ? 'true' : 'false',
           nameValue: '$analogValue');
+
+  @override
+  Future<String> registerPanel(String rootPath, HmiPanel panel) async {
+    final refusal = await _panelRequest(
+        rootPath, _HmiRequestKind.registerPanel, PanelRequest.ident(panel),
+        panel: panel, text: PanelRequest.endpoint(panel));
+    if (refusal.isEmpty) _refreshPanels();
+    return refusal;
+  }
+
+  @override
+  Future<String> removePanel(String rootPath, String panelId) async {
+    final refusal = await _panelRequest(
+        rootPath, _HmiRequestKind.removePanel, panelId);
+    if (refusal.isEmpty) _refreshPanels();
+    return refusal;
+  }
+
+  @override
+  Future<String> panelHeartbeat(String rootPath, HmiPanel panel) =>
+      _panelRequest(
+          rootPath, _HmiRequestKind.panelHeartbeat, panel.panelId,
+          panel: panel, text: PanelRequest.heartbeat(panel));
+
+  Future<String> _panelRequest(
+      String rootPath, _HmiRequestKind kind, String ident,
+      {HmiPanel? panel, String text = ''}) async {
+    if (readOnly) return 'std.release.gatewayReadOnly';
+    var refusal = '';
+    final accepted = await _request(rootPath, kind,
+        nameValue: ident,
+        textValue: text,
+        intValue: panel?.port ?? 0,
+        durationMs: panel?.flags ?? 0,
+        onRefusal: (value) => refusal = value);
+    if (accepted) return '';
+    return refusal.isEmpty ? kPanelNoAnswer : refusal;
+  }
+
+  /// The table is on the slow tier; show the change an operator just made.
+  void _refreshPanels() =>
+      unawaited(_client.refreshSlowPaths().then((_) {}, onError: (_, __) {}));
 
   @override
   Future<bool> setClassLevel(String rootPath, String classId, AccessLevel level,
@@ -2438,9 +2498,9 @@ class OpcUaRepository implements PlcRepository, PlcRepositoryWritePolicy {
     } on Object {
       // Disposal must continue even when the release transport fails.
     }
-    _forestController.close();
-    _fieldbusController.close();
-    _linkController.close();
+    unawaited(_forestController.close());
+    unawaited(_fieldbusController.close());
+    unawaited(_linkController.close());
     _fieldbusViewActive = false;
     _moduleIoPath = null;
     if (_fieldbusScanRequested == true) _syncFieldbusScanRequest();

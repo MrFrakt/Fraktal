@@ -5,6 +5,7 @@ _NL = chr(10)
 from pathlib import Path
 
 from plc_lint import (
+    _test_hygiene,
     _parse_dart_enum,
     _parse_plc_enum,
     iter_sources,
@@ -89,6 +90,28 @@ Speed : LREAL; SchemaVersion : UINT; END_STRUCT END_TYPE]]></Declaration></DUT>
             "FB_Bad", declaration, "Cyclic(); OutCmd := 1;",
             _method("OnInit", "OnInit := 0;")))
         self.assertIn("H1", self._rules(root))
+
+    def test_h1_covers_the_reset_hooks(self):
+        root = self._root()
+        for base, hook in (("FB_UnitBase", "OnOperatorReset"),
+                           ("FB_SequenceBase", "OnChainReset")):
+            self._write(root, f"Framework/{base}.TcPOU", _pou(
+                base, f"FUNCTION_BLOCK ABSTRACT {base}\n", "",
+                _method(hook, "")))
+            self._write(root, f"Framework/FB_Bad{hook}.TcPOU", _pou(
+                f"FB_Bad{hook}", f"FUNCTION_BLOCK FB_Bad{hook} EXTENDS {base}\n"
+                + _contract(), "Cyclic();", _method(hook, "x := 0;")))
+        hits = [f for f in lint_repository([root]) if f.rule == "H1" and "SUPER^" in f.message]
+        self.assertEqual(len(hits), 2)
+
+    def test_n3_section_order(self):
+        root = self._root()
+        good = "FUNCTION_BLOCK FB_Good\nVAR_INPUT\n a : INT;\nEND_VAR\nVAR\n b : INT;\nEND_VAR\nVAR CONSTANT\n C : INT := 1;\nEND_VAR"
+        path = self._write(root, "Framework/FB_Good.TcPOU", _pou("FB_Good", good, ";", ""))
+        self.assertNotIn("N3", self._file_rules(path))
+        bad = "FUNCTION_BLOCK FB_Late\nVAR\n b : INT;\nEND_VAR\nVAR_OUTPUT\n a : INT;\nEND_VAR"
+        path = self._write(root, "Framework/FB_Late.TcPOU", _pou("FB_Late", bad, ";", ""))
+        self.assertIn("N3", self._file_rules(path))
 
     def test_c5_case_requires_else(self):
         root = self._root()
@@ -182,6 +205,220 @@ TYPE E_Pos : (LOW := 0, MID := 1, HIGH := 2) DINT; END_TYPE
                     "IF hit = 0 THEN\nRETURN;\nEND_IF\n"
                     "IF _size[hit] <> Size THEN\nRETURN;\nEND_IF")))
         self.assertNotIn("C7", self._rules(root))
+
+    def _guard_case(self, condition):
+        root = self._root()
+        declaration = ("FUNCTION_BLOCK FB_Case EXTENDS FB_ControlModuleBase\n"
+                       "VAR\n_size : ARRAY[0..15] OF UDINT;\nEND_VAR\n" + _contract())
+        self._write(root, "Framework/FB_Case.TcPOU", _pou(
+            "FB_Case", declaration, "Cyclic();",
+            _method("M_Load", f"IF {condition} THEN\nRETURN;\nEND_IF")))
+        return self._rules(root)
+
+    def test_c7_rejects_bounds_and_reference_guards_in_one_condition(self):
+        self.assertIn("C7", self._guard_case("(hit <= 15) AND (_size[hit] = 0)"))
+        self.assertIn("C7", self._guard_case("(hit >= 1) AND (_size[hit] = 2)"))
+        self.assertIn("C7", self._guard_case("__ISVALIDREF(r) AND r.Ok"))
+        self.assertIn("C7", self._guard_case("(hit > 15) OR (_size[hit] = 0)"))
+        self.assertIn("C7", self._guard_case("(15 >= hit) AND (_size[hit] = 0)".replace("15", "LAST")))
+        self.assertIn("C7", self._guard_case("(hit > 16) OR (_size[hit - 1] = 0)"))
+        self.assertIn("C7", self._guard_case("__ISVALIDREF(a.r) AND a.r.Ok"))
+        # one AND_THEN elsewhere orders nothing here
+        self.assertIn("C7", self._guard_case("(hit <= 15) AND (_size[hit] = 2) AND_THEN ready"))
+
+    def test_c7_accepts_ordered_evaluation(self):
+        self.assertNotIn("C7", self._guard_case("(hit <= 15) AND_THEN (_size[hit] = 2)"))
+        self.assertNotIn("C7", self._guard_case("__ISVALIDREF(r) AND_THEN r.Ok"))
+        self.assertNotIn("C7", self._guard_case(
+            "(hit < 0) OR_ELSE (hit > 15) OR_ELSE (_size[hit] = 0) OR_ELSE (hit > used)"))
+
+    def test_c10_rejects_a_hidden_persistent_variable(self):
+        declaration = ("FUNCTION_BLOCK FB_Bad\nVAR PERSISTENT\n"
+                       "{attribute 'hide'}\n_users : INT;\nEND_VAR\n")
+        root = self._root()
+        path = root / "FB_Bad.TcPOU"
+        path.write_text(_pou("FB_Bad", declaration, ""), encoding="utf-8")
+        self.assertIn("C10", self._file_rules(path))
+
+    def test_p3_rejects_a_stale_pin_and_a_missing_core_reference(self):
+        root = self._root()
+        reference = ('<PlaceholderReference Include="Fraktal_Core"><DefaultResolution>'
+                     'Fraktal_Core, {} (fraktal-automation)</DefaultResolution>'
+                     '</PlaceholderReference>')
+        core = self._write(root, "Fraktal_Core.plcproj",
+                           "<Project><ProjectVersion>1.2.0.0</ProjectVersion></Project>")
+        consumer = self._write(root, "App.plcproj", reference.format("1.1.0.0"))
+        self.assertIn("P3", self._rules(root))
+        self._write(root, "App.plcproj", reference.format("1.2.0.0"))
+        self.assertNotIn("P3", self._rules(root))
+        self._write(root, "Fraktal_Modules.plcproj", "<Project/>")
+        self.assertIn("P3", self._rules(root))
+
+    def test_d3_rejects_conditionally_published_state(self):
+        root = self._root()
+        for body, expected in (
+                ("IF x THEN\nOutImm.A := _M_State(Idx := 1, Key := 'k', Ok := TRUE);\nEND_IF", True),
+                ("if x then\nOutImm.A := _M_State(Idx := 1, Key := 'k', Ok := TRUE);\nend_if", True),
+                ("IF x THEN\nRETURN;\nEND_IF\nOutImm.A := _M_State(Idx := 1, Key := 'k', Ok := x);", True),
+                ("IF x THEN\ny := 1;\nEND_IF\nOutImm.A := _M_State(Idx := 1, Key := 'if', Ok := x);", False)):
+            path = root / "FB_Case.TcPOU"
+            path.write_text(_pou("FB_Case", "FUNCTION_BLOCK FB_Case", body), encoding="utf-8")
+            self.assertEqual("D3" in self._file_rules(path), expected, body)
+
+    def test_d4_keeps_publication_markers_at_the_instance(self):
+        on, off = ("{attribute 'OPC.UA.DA' := '%s'}\n" % v for v in "10")
+        same_on, same_off = on.replace("\n", " "), off.replace("\n", " ")
+        for kind, expected in (
+                (f"PROGRAM MAIN\nVAR\n{on}    Press : FB_Press;\nEND_VAR", False),
+                (f"PROGRAM MAIN\n{on}VAR\n    Press : FB_Press;\nEND_VAR", True),
+                (f"PROGRAM MAIN\nVAR\n    {same_on}Press : FB_Press;\nEND_VAR", False),
+                (f"FUNCTION_BLOCK FB_X\nVAR\n    {same_on}Child : FB_Y;\nEND_VAR", True),
+                (f"FUNCTION_BLOCK FB_X\nVAR\n    {same_on}{same_off}Child : FB_Y;\nEND_VAR", True),
+                (f"FUNCTION_BLOCK FB_X\nVAR\n    {same_off}_p : POINTER TO BYTE;\nEND_VAR", False),
+                (f"{on}FUNCTION_BLOCK FB_X\nVAR\nEND_VAR", True),
+                (f"FUNCTION_BLOCK FB_X\nVAR\n{on}    Child : FB_Y;\nEND_VAR", True),
+                (f"FUNCTION_BLOCK FB_X\nVAR\n{off}    _p : POINTER TO BYTE;\nEND_VAR", False),
+                (f"FUNCTION_BLOCK FB_X\nVAR\n{off}{{attribute 'hide'}}\n    _i : I_Module;\nEND_VAR", False),
+                ("FUNCTION_BLOCK FB_X\nVAR\n    _p : POINTER TO BYTE;\nEND_VAR", True),
+                ("FUNCTION_BLOCK FB_X\nVAR\n    _i : ARRAY[1..4] OF I_Module;\nEND_VAR", True),
+                ("FUNCTION_BLOCK FB_X\nVAR\n    _r : REFERENCE TO ST_A; // REFERENCE\nEND_VAR", True),
+                ("FUNCTION F_X : DWORD\nVAR_INPUT\n    p : POINTER TO BYTE;\nEND_VAR", False)):
+            path = self._root() / "FB_X.TcPOU"
+            path.write_text(_pou("FB_X", kind, ""), encoding="utf-8")
+            self.assertEqual("D4" in self._file_rules(path), expected, kind)
+        gvl = "<TcPlcObject><GVL Name=\"GVL_X\"><Declaration><![CDATA[{}]]></Declaration></GVL></TcPlcObject>"
+        for body, expected in (
+                (f"VAR_GLOBAL\n{on}    Topology : ST_FieldbusTopology;\nEND_VAR", False),
+                ("VAR_GLOBAL\n    Topology : ST_FieldbusTopology;\nEND_VAR", True),
+                (f"{on}VAR_GLOBAL\n    A : INT;\nEND_VAR", True)):
+            path = self._root() / "GVL_X.TcGVL"
+            path.write_text(gvl.format(body), encoding="utf-8")
+            self.assertEqual("D4" in self._file_rules(path), expected, body)
+
+    def _shipped(self, name: str) -> Path:
+        found = [p for p in iter_sources([Path(__file__).resolve().parents[1]])
+                 if p.name == name]
+        if not found:
+            self.skipTest(f"{name} is not in this edition")
+        return found[0]
+
+    def test_s2_rejects_chart_settings_that_stall(self):
+        text = self._shipped("FB_SFC_CellAuto.TcPOU").read_text(encoding="utf-8-sig")
+        main, entry = ("700a583f-b4d4-43e4-8c14-629c7cd3bec8",
+                       "a6b08bd8-b696-47e3-9cbf-7408b61c9ff8")
+        used = '"AttributeId">{' + main
+        self.assertIn(used, text)
+        root = self._root()
+        for label, changed in (
+                ("shipped", text),
+                ("entry action", text.replace(used, '"AttributeId">{' + entry)),
+                ("renamed action", text.replace('Action Name="A100_Push"', 'Action Name="A100_Go"')),
+                ("defaults", text.replace('<v n="UseDefaults">false', '<v n="UseDefaults">true'))):
+            path = self._write(root, "FB_SFC_CellAuto.TcPOU", changed)
+            self.assertEqual("S2" in self._file_rules(path), label != "shipped", label)
+
+    def test_s3_rejects_dropping_a_running_child(self):
+        root = self._root()
+        head = "FUNCTION_BLOCK FB_Chain EXTENDS FB_SequenceBase"
+        for body, expected in (
+                ("IF _door.Done THEN\n_door.Execute := FALSE;\nEND_IF", False),
+                ("IF a THEN\nx := 1;\nELSIF _door.Error THEN\n_door.Execute := FALSE;\nEND_IF", False),
+                ("IF _door.Done AND (NOT held OR late) THEN\n_door.Execute := FALSE;\nEND_IF", False),
+                ("IF _door.Done OR _door.Error THEN\n_door.Execute := FALSE;\nEND_IF", False),
+                ("IF _door.Done OR late THEN\n_door.Execute := FALSE;\nEND_IF", True),
+                ("IF NOT _door.Done THEN\n_door.Execute := FALSE;\nEND_IF", True),
+                ("IF _door.Done THEN\nx := 1;\nELSE\n_door.Execute := FALSE;\nEND_IF", True),
+                ("if late then\n_cell.door.Execute := false;\nend_if", True),
+                ("IF NOT held THEN\n_door.Execute := FALSE;\nEND_IF", True),
+                ("IF _ram.Done THEN\nx := 1;\nEND_IF\n_ram.Execute := FALSE;", True)):
+            path = self._write(root, "FB_Chain.TcPOU", _pou("FB_Chain", head, body))
+            self.assertEqual("S3" in self._file_rules(path), expected, body)
+
+    def test_s4_rejects_a_sub_chain_step_the_caller_also_uses(self):
+        root = self._root()
+        self._write(root, "FB_Sub.TcPOU", _pou(
+            "FB_Sub", "FUNCTION_BLOCK FB_Sub EXTENDS FB_SequenceBase",
+            "M_Step(StepNo := _baseStepNo + 60);"))
+        for own, expected in ((300, True), (310, False)):
+            self._write(root, "FB_Main.TcPOU", _pou(
+                "FB_Main", "FUNCTION_BLOCK FB_Main EXTENDS FB_SequenceBase\nVAR\n_s : FB_Sub;\nEND_VAR",
+                f"_retVal := M_RunSub(Chain := _s, BaseStepNo := 240);\nM_Step(StepNo := {own});"))
+            self.assertEqual("S4" in self._rules(root), expected, own)
+
+    def test_s4_rejects_two_sub_chains_with_one_step_number(self):
+        root = self._root()
+        self._write(root, "FB_Sub.TcPOU", _pou(
+            "FB_Sub", "FUNCTION_BLOCK FB_Sub EXTENDS FB_SequenceBase",
+            "M_Step(StepNo := _baseStepNo + 10);\nM_Step(StepNo := _baseStepNo + 20);"))
+        for base, expected in ((110, True), (200, False)):
+            self._write(root, "FB_Main.TcPOU", _pou(
+                "FB_Main", "FUNCTION_BLOCK FB_Main EXTENDS FB_SequenceBase\nVAR\n_a : FB_Sub;\n_b : FB_Sub;\nEND_VAR",
+                "_retVal := M_RunSub(Chain := _a, BaseStepNo := 100);\n"
+                f"_retVal := M_RunSub(BaseStepNo := {base}, Chain := _b);"))
+            self.assertEqual("S4" in self._rules(root), expected, base)
+
+    def test_c9_sees_a_wide_member_declared_in_a_dut(self):
+        root = self._root()
+        self._write(root, "FB_Use.TcPOU", _pou(
+            "FB_Use", "FUNCTION_BLOCK FB_Use", "n := LEN(rec.Line);"))
+        for width, expected in ((480, True), (255, False)):
+            self._write(root, "ST_Rec.TcDUT", f'''<TcPlcObject><DUT Name="ST_Rec" Id="{{1}}"><Declaration><![CDATA[TYPE ST_Rec : STRUCT
+    Line : STRING({width});
+END_STRUCT END_TYPE]]></Declaration></DUT></TcPlcObject>''')
+            self.assertEqual("C9" in self._rules(root), expected, width)
+
+    def test_c11_rejects_large_records_on_the_stack(self):
+        root = self._root()
+        for block, expected in (("VAR", True), ("VAR_INPUT", True),
+                                ("VAR_IN_OUT", False), ("VAR_INST", False)):
+            method = _method("M_Do", "").replace(
+                "METHOD PROTECTED M_Do : DINT",
+                f"METHOD M_Do : BOOL\n{block}\n    r : ST_ReleaseReport;\nEND_VAR")
+            path = self._write(root, "FB_Big.TcPOU", _pou("FB_Big", "FUNCTION_BLOCK FB_Big", "", method))
+            self.assertEqual("C11" in self._file_rules(path), expected, block)
+        path = self._write(root, "FB_Big.TcPOU", _pou(
+            "FB_Big", "FUNCTION_BLOCK FB_Big", "",
+            _method("M_Do", "").replace(": DINT", ": ST_ReleaseReport")))
+        self.assertIn("C11", self._file_rules(path))
+
+    def test_t1_a_finished_test_parks_and_shares_no_buffer(self):
+        def suite(*tests, helper=""):
+            methods = "".join(
+                f'<Method Name="{name}"><Declaration><![CDATA[METHOD {name}\n]]></Declaration><Implementation>'
+                f"<ST><![CDATA[{body}]]></ST></Implementation></Method>"
+                for name, body in (*tests, ("_M_Next", helper)))
+            return ('<TcPlcObject><POU Name="FB_X_Tests"><Declaration><![CDATA[FUNCTION_BLOCK FB_X_Tests\n'
+                    "VAR\n_buf : ARRAY[0..9] OF BYTE;\n_s : INT;\nEND_VAR]]></Declaration>"
+                    "<Implementation><ST><![CDATA[]]></ST></Implementation>" + methods + "</POU></TcPlcObject>")
+
+        def steps(last, extra=""):
+            return (f"TEST('a');\nCASE _s OF\n0:\n_s := 1;\n1:\n{extra}_s := 2;\n2:\n"
+                    f"{last}\nEND_CASE")
+
+        fill = "MEMSET(destAddr := ADR(_buf), fillByte := 0, n := 10);\n"
+        for text, expected in (
+                (suite(("A", steps("TEST_FINISHED();"))), 1),
+                (suite(("A", steps("TEST_FINISHED();\n_s := 2;"))), 1),
+                (suite(("A", steps("TEST_FINISHED();\n_s := 99;"))), 0),
+                (suite(("A", steps("IF ok THEN\nTEST_FINISHED();\n_s := 99;\nELSE\nTEST_FINISHED();\nEND_IF"))), 1),
+                (suite(("A", steps("IF ok THEN\nTEST_FINISHED();\n_s := 99;\nEND_IF\nELSE\nTEST_FINISHED();"))), 0),
+                (suite(("A", "IF _n <> 3 THEN RETURN; END_IF\n" + steps("_M_Next(); TEST_FINISHED();")),
+                       helper="_n := _n + 1;"), 0),
+                (suite(*((n, steps("TEST_FINISHED();\n_s := 99;", fill)) for n in "AB")), 1),
+                (suite(("A", steps("TEST_FINISHED();\n_s := 99;", fill))), 0)):
+            found = _test_hygiene(Path("FB_X_Tests.TcPOU"), text)
+            self.assertEqual(len(found), expected, text)
+
+    def test_c12_requires_a_finite_check_before_dividing(self):
+        root = self._root()
+        for body, expected in (
+                ("y := x / span;", True), ("y := x / 100.0;", False),
+                ("y := x / TIME_TO_LREAL(t);", False),
+                ("// ABS(span) <= CM_FINITE\ny := x / span;", True),
+                ("IF ABS(span) <= CM_FINITE THEN\ny := x / span;\nEND_IF", False)):
+            path = self._write(root, "Fraktal_Modules/FB_Div.TcPOU",
+                               _pou("FB_Div", "FUNCTION_BLOCK FB_Div", body))
+            self.assertEqual("C12" in self._file_rules(path), expected, body)
 
     def test_pou_qualifiers_do_not_hide_inheritance(self):
         # `FUNCTION_BLOCK INTERNAL FB_X EXTENDS FB_SequenceBase` used to parse as
@@ -717,9 +954,11 @@ Reason : DINT; END_STRUCT END_TYPE]]></Declaration></DUT></TcPlcObject>''')
         real source here means a rule encoding the wrong invariant fails at the
         moment it is written, not after it blocks a release.
         """
-        source = Path(__file__).resolve().parents[1] / "FraktalCore" / "PLC"
-        if not source.exists():          # tooling copied out of the repo
-            self.skipTest("PLC tree not present next to tools/")
+        # The TwinCAT tree this tool ships in: a skip here once hid this test
+        # for good, so an empty or missing tree is a failure.
+        source = Path(__file__).resolve().parents[1]
+        self.assertTrue((source / "Framework").is_dir(), source)
+        self.assertTrue(list(iter_sources([source])), f"no PLC sources under {source}")
         # Mirror main(): per-file rules take the profile, cross-file rules do not.
         for legacy in (False, True):
             findings = []

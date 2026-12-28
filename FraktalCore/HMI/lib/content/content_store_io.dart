@@ -17,6 +17,11 @@ ContentStore createContentStore() => _FileContentStore(
 ContentStore createFieldNotesStore() =>
     _FileContentStore(primary: hmiDataFile('field_notes.v1.json'));
 
+/// The cluster's shared history of the customization. Losing it is harmless:
+/// the panel then merges as if it joined for the first time.
+ContentStore createClusterContentStore() =>
+    _FileContentStore(primary: hmiDataFile('cluster_content.v1.json'));
+
 class _FileContentStore implements ContentStore {
   _FileContentStore({required File primary, File? legacy})
       : _file = primary,

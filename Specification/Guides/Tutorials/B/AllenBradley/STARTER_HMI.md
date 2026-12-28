@@ -270,7 +270,7 @@ cip://127.0.0.1?slot=0&serial=601FC87B
 
 **Do:** Click the overview button in the top bar.
 
-**Expect:** Cell in AUTO with Good 38: at least ten complete cycles.
+**Expect:** Cell in AUTO with Good 26: at least ten complete cycles.
 
 <a id="ab-hmi-030"></a>
 
@@ -320,7 +320,7 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 1
 ```
 
-**Expect:** The simulated cylinder stops moving; after its travel timeout it reports ErrorID 10101 (not extended).
+**Expect:** The simulated cylinder stops moving; after its travel timeout it reports ErrorID 10102 (not retracted). If your fault lands on the extend stroke, it reports 10101 (not extended).
 
 <a id="ab-hmi-034"></a>
 
@@ -328,7 +328,7 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 
 **Do:** Look at the HMI.
 
-**Expect:** Cylinder not extended, source Cell.Pusher.Cylinder: the cylinder's first-out, adopted by Pusher and Cell. The awaited row N100 is marked.
+**Expect:** Cylinder not retracted (or not extended, for 10101), source Cell.Pusher.Cylinder: the cylinder's first-out, adopted by Pusher and Cell. The awaited row N100 is marked.
 
 <a id="ab-hmi-035"></a>
 
@@ -392,7 +392,7 @@ FRK_Cell_FaultCylinder, NativeR1PusherCylinder.Busy, NativeR1PusherCylinder.Erro
 
 **Do:** Click the overview button.
 
-**Expect:** Good 84: production resumed after one reset.
+**Expect:** Good 110: production resumed after one reset.
 
 <a id="ab-hmi-043"></a>
 

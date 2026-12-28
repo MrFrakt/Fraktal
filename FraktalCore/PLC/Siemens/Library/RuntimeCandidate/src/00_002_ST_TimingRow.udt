@@ -1,13 +1,13 @@
 TYPE "ST_TimingRow"
 VERSION : 0.1
    STRUCT
-      "Id" : DInt;
-      "Label" : String[120];
-      "TimeClass" : DInt;
-      "Count" : UDInt;
-      "Last" : Time;
-      "Minimum" : Time;
-      "Maximum" : Time;
-      "Avg" : Time;
+      "Id" {ExternalWritable := 'False'} : DInt;
+      "Label" {ExternalWritable := 'False'} : String[120];
+      "TimeClass" {ExternalWritable := 'False'} : DInt;
+      "Count" {ExternalWritable := 'False'} : UDInt;
+      "Last" {ExternalWritable := 'False'} : Time;
+      "Minimum" {ExternalWritable := 'False'} : Time;
+      "Maximum" {ExternalWritable := 'False'} : Time;
+      "Avg" {ExternalWritable := 'False'} : Time;
    END_STRUCT;
 END_TYPE

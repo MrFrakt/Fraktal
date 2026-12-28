@@ -1,12 +1,12 @@
 # Fraktal Core — Modular Automation Architecture (Part I)
 *Unified PLC Programming Standard · **Part I: platform-neutral normative core***
 
-**Status:** Draft · Part I of III (Part II: the TwinCAT 3 binding, **Fraktal/TC3**; Part III: the Allen-Bradley Logix binding, **Fraktal/AB**, draft/R0-complete/spike-ready)
-**Platform:** none — this Part is platform-neutral. Platform-specific clauses live in binding Parts (Part II: TwinCAT 3; Part III: Allen-Bradley Logix).
+**Status:** Draft · Part I of IV (Part II: the TwinCAT 3 binding, **Fraktal/TC3**; Part III: the Allen-Bradley Logix binding, **Fraktal/AB**; Part IV: the Siemens TIA Portal binding, **Fraktal/TIA**). What each binding has qualified is recorded in `COMPATIBILITY.md`, not here.
+**Platform:** none — this Part is platform-neutral. Platform-specific clauses live in binding Parts (Part II: TwinCAT 3; Part III: Allen-Bradley Logix; Part IV: Siemens TIA Portal).
 **Grounded in:** ISA-88 / IEC 61512 (physical & procedural model), PLCopen (command-handshake vocabulary, motion & safety function blocks), ISA-TR88.00.02 PackML / OPC 30050 (optional overlay), ISA-95 / IEC 62264 (MES integration), ISA-18.2 / IEC 62682 (alarm management), IEC 62443 (cybersecurity), and OPC UA / IEC 62541 companion models — reconciled into a single recursive-module architecture.
 
 > Normative language: **shall/must** = requirement · **should** = recommendation · **may** = permitted · **can** = possible.
-> This document is **Part I (Core)**: Foreword and environment requirements (§1–2), the architecture and coding core (§3–8), and safety principles, I/O abstraction & motion model, connectivity mappings, worked-example index, change management, and cybersecurity (§9–14). Platform mechanics are cited as **TC3 §x.y** (`Fraktal_TC3_Part_II.md`) or **AB §x.y** (`Fraktal_AB_Part_III.md`); Core section numbering is preserved across bindings where applicable.
+> This document is **Part I (Core)**: Foreword and environment requirements (§1–2), the architecture and coding core (§3–8), and safety principles, I/O abstraction & motion model, connectivity mappings, worked-example index, change management, and cybersecurity (§9–14). Platform mechanics are cited as **TC3 §x.y** (`Fraktal_TC3_Part_II.md`), **AB §x.y** (`Fraktal_AB_Part_III.md`) or **TIA §x.y** (`Fraktal_TIA_Part_IV.md`); Core section numbering is preserved across bindings where applicable.
 
 ---
 
@@ -82,6 +82,20 @@ This standard is grounded in publicly available standards, not a proprietary lin
   claims the profile binds both clauses whole; one that does not claim it **shall not**
   publish partial line config or shift statistics, and clients **shall** treat their absence
   as "no line" rather than as a fault.
+- **Optional features that no binding ships yet.** The clauses below are designs. Base Fraktal
+  Core conformance does not require them, and their **shall** items bind only a binding that
+  claims the feature. A binding that implements one names it in its Part and binds the clause
+  whole; until then it **shall** refuse the matching source, store or request and **shall not**
+  publish a partial surface.
+
+  | Feature | Clause | Without it |
+  |---|---|---|
+  | Collections: editable lists such as taught positions | §3.10.2a | each value is a scalar capability (§3.10.2) |
+  | Recipes from outside: `OPCUA`, `SOCKET_*`, `REST` | §3.8, §11.4 | the `LOCAL` provider |
+  | Parameter sets in a database or MES: `EXTERNAL` | §3.8b | `LOCAL_RETAIN` or a file store |
+  | Utility and energy monitoring | §8.14 | the branch is absent |
+  | Adapters behind `I_HostEventSink` that deliver host events to an MES or historian | §11.5, §11.6.2 | clients read the bounded ring |
+  | PackML, AAS and MTP projections; MQTT/Sparkplug telemetry | §11.7–§11.9 | the native model |
 
 ### 1.6 Definitions & abbreviations
 
@@ -194,10 +208,12 @@ Every archetype provides the logical base capability `I_Module`, which carries e
 capability I_Module
     Name, ModuleType                    // canonical identity and UNIT | EM | CM (§4.8)
     State, FaultActive                  // derived state summary
+    HoldActive                          // BUSY but held on a named condition (§6.1)
     GetFaultSummary() -> ST_Diagnostic  // first-out of this node + descendants (§8.2/§8.8)
     PrepareRecipe(Model) -> BOOL        // validate/load staging only
     CommitRecipe()                      // bounded, infallible active-data swap
     AbortRecipe()                       // discard staging
+    M_ReleaseCommand() -> BOOL          // drop a command its owner can no longer finish (§8.3(b))
     Cyclic() -> BOOL                    // one required lifecycle invocation
 
 capability I_Unit includes I_Module
@@ -333,9 +349,9 @@ A `FB_Unit` (and, where useful, an `FB_EquipmentModule`) **may** expose a typed 
 | `E_RecipeSource` | Transport | Payload |
 |------------------|-----------|---------|
 | `LOCAL` | in-PLC `PERSISTENT`/`ParCfg` | native struct |
-| `OPCUA` | OPC UA read/method from MES/SCADA | structured nodes |
-| `SOCKET_JSON` / `SOCKET_XML` | TCP/UDP socket | JSON / XML (or other) |
-| `REST` | HTTP client | JSON over REST |
+| `OPCUA` (optional, §1.5) | OPC UA read/method from MES/SCADA | structured nodes |
+| `SOCKET_JSON` / `SOCKET_XML` (optional, §1.5) | TCP/UDP socket | JSON / XML (or other) |
+| `REST` (optional, §1.5) | HTTP client | JSON over REST |
 
 ```text
 capability I_RecipeProvider
@@ -489,13 +505,22 @@ provider pattern:
 |-----------------|--------|---------|
 | `LOCAL_RETAIN` | in-PLC retentive memory | native structures |
 | `FILE_JSON` / `FILE_XML` | controller or host file system | serialized set document |
-| `EXTERNAL` | database, asset system or MES, reached through a connector (§3.15) | store-defined |
+| `EXTERNAL` (optional, §1.5) | database, asset system or MES, reached through a connector (§3.15) | store-defined |
 
 The store moves bytes and nothing else. It does not validate, does not know what a
 value means, and is **never** an authorization authority; everything it returns is
 untrusted input, validated on the way in (§5.6, §14). `LOCAL_RETAIN` is the
 shipped default, so a conforming station persists its parametrization with no file
 system, no network, and no configuration.
+
+**Two layers.** What a document contains and where its bytes go are separate concerns. A
+binding **should** put a second capability, `I_PersistMedium`, beneath the store: it moves
+keyed byte documents and reports when each is durable, and it knows nothing of sets,
+values or versions. The live station, line and model documents, the parameter sets and
+the user table can then share one medium, and a project changes medium with one call.
+The medium **shall** return a document whole or not at all, so an interrupted write
+leaves the previous one. A document that needs confidentiality **shall** be given a
+medium that provides it.
 
 **Access.** Editing one value remains `DATA_WRITE`. Saving, loading or importing a
 *set* is the separate gated action `CONFIG_SET` (§7.7), because replacing a
@@ -757,8 +782,10 @@ following capability data:
 - the value's data class (`ClassId`) and its **effective** `ReadLevel` and `WriteLevel`
   (§3.8d), computed by the PLC, and `Readable := FALSE` with no value when the session
   does not meet the read level;
-- `Writable`, optional numeric bounds, optional exact enum domain, engineering unit and
-  label key; and
+- `Writable`, optional numeric bounds, optional exact enum domain and label key;
+- the engineering unit as a code (`UnitCode : E_EngUnit`) that the client translates,
+  with the unit text beside it for older clients, and `EnumLabelKey`, the catalog prefix
+  that labels each enum value as `<EnumLabelKey>.<value>`; and
 - whether the owning root must be `READY` for the write.
 
 An absent key/revision, `Writable=FALSE`, invalid metadata, or a duplicate
@@ -778,7 +805,9 @@ without mutation. Recipe-backed changes remain migrate-or-fault and transactiona
 requests follow the §8.3 audit rules. A generic HMI may render editors from these
 capabilities, but is never an authorization or validation authority.
 
-#### 3.10.2a Bounded collection capabilities (repeating editable data)
+#### 3.10.2a Bounded collection capabilities (repeating editable data) — optional
+
+*No binding ships this yet (§1.5).*
 
 The capability of §3.10.2 describes **one value**. A class of real configuration is instead a
 **bounded, repeating** structure: a list of taught positions in path order, the corner set that
@@ -834,12 +863,32 @@ configuration and **shall not** be published this way (§3.8b scope rule).
 sets), §3.8c (capture), §3.13 (generic rendering), §7.7 (`DATA_WRITE`), §8.3 (audit), §1.1 O4
 (proportional surface), O10 (bounded structures).*
 
+#### 3.10.3 HMI panel registry — optional
+
+A station with several HMI panels **may** keep one table of them, so panels find each
+other without a second configuration. Where a binding provides it:
+
+- exactly one root owns the table and every root that references it publishes the same
+  read-only copy, with the owner's path. A root without one publishes an empty owner;
+- a row carries the panel's stable id, name, address, port, key and content revision and
+  when it was last seen. The table is bounded and rows are retained across a restart;
+- adding a panel, changing its key or name, and removing it are mailbox requests judged
+  at the owner's `ACCESS_POLICY` level (§7.7) and audited. A heartbeat needs no level, may
+  change only the liveness and address fields, does not count as operator activity and is
+  not audited; and
+- a registered key says which panel to trust, never what an operator may do: the PLC
+  judges every command as before.
+
+A binding that does not provide the registry refuses the requests as unsupported. The
+request encoding is in `OPCUA_TRANSPORT.md`; the trust review at commissioning is §14.3.
+
 ### 3.11 Reusable sub-trees (low-effort duplication)
 
 Reuse is achieved with a binding-native reusable type form, not copy-paste:
 
 - Any archetype is a **type**. To duplicate, declare another instance with a fresh canonical identity and HAL/configuration mapping. The binding shall provide a deterministic, exactly-once initialization mechanism and shall fail closed before cyclic execution when wiring is invalid (TC3: constructor/`Setup`, TC3 §3.11; AB: generated first-scan setup, AB §3.11).
 - A **recurring assembly** (e.g. a clamp = 1 cylinder + 2 sensors) is packaged as one conforming Equipment-Module type that owns its children internally. That whole sub-tree then drops in anywhere as one named type with a fresh mapping.
+- **Registering a child is all the wiring its cycle needs.** The composite base runs every registered child exactly once per scan and releases every descendant on an abort. A type does not call its children again, and a project does not have to remember to.
 - **Nested wiring is explicit and order-safe.** A parent shall not rely on an unspecified member-construction or import order to forward identity, HAL, recipe, provider, or child registration. Each binding provides an order-safe one-shot setup form usable at any nesting depth and machine-checks exactly-once setup before first cyclic use (Annex B; TC3 §3.11; AB §3.11/G-SETUP).
 
 ### 3.12 Standard object data contract
@@ -851,7 +900,7 @@ Every module — `FB_Unit`, `FB_EquipmentModule`, `FB_ControlModule` — exposes
 | Configuration | `ParCfg` | parameters/recipe set from the parent; behaviour-shaping | applied on Start, or on `disabled → operational` |
 | Command params | `ParCmd` | per-command transfer parameters | latched on the positive `Execute` edge |
 | Command results | `OutCmd` | values valid after a command completes | written once on `ExecState → DONE` |
-| Cyclic status | `OutImm` | live status (inputs, outputs, flags) + first-out `Diagnostic` | refreshed every scan |
+| Cyclic status | `OutImm` | live status (inputs, outputs, flags); the first-out reason is not here but in `Status.Diagnostic` (§6.9(a)) | refreshed every scan |
 
 **Command result vs. derived state — the distinction that decides which one.** Ask
 what makes the value change. If a *command produced* it and it stays true until
@@ -907,7 +956,7 @@ The module hierarchy maps directly onto an HMI navigation tree (`FB_Unit` = Mode
 - **Guided Unit work.** A Unit guidance tab may match `CurrentStep.StepNo`/`StepName` (or all `WAIT_OPERATOR` steps) and opens a full-screen localized work instruction with the live wait conditions and typed `Decision`. The PLC sequence remains the sole owner of progress and acceptance; dismissing HMI guidance never advances a step.
 - **The stuck-step reason surfaces on the owning Unit's view**, exactly where the operator expects sequence state (see §6.9).
 - **Discovery & binding contract.** The client discovers the tree by walking the service's canonical hierarchy (§3.10) for module records carrying `Status : ST_ModuleStatus` — that record *is* the module marker, tile caption, state LED, and message line (§3.10(a′)); child tiles are the child records with `Status.TileEnable`. A binding may expose that hierarchy as a native namespace or reconstruct it from a manifest and bounded value services. Units additionally publish `Pending`, `CurrentStep`, `History` (the §6.9(a) ring), `GoodCount`/`NokCount` (§8.11), `Decision`, and the §8.11.4 profiler structures. The write surface is deliberately narrow and is committed through the acknowledged Unit mailbox of §3.10(a″): command execution/abort, decision answer, mode/start/stop, manual commands and the other explicitly gated actions of §7.7.
-- **Event path highlighting (tree).** The navigation tree **shall** tint the full ancestor path — from the root Unit down to the event's source module — with the colour of the highest-severity **active** event in each node's subtree (`ERROR` > `WARNING` > `MESSAGE`, §8.3); the source module renders strongest, ancestors as tint. An operator therefore sees *where to drill* from any depth with zero station code — the highlight derives from the same `Status.Diagnostic`/`AlarmLog` data every node already publishes (§8.2 rollup made visible).
+- **Event path highlighting (tree).** The navigation tree **shall** tint the full ancestor path — from the root Unit down to the event's source module — with the colour of the highest-severity **active** event in each node's subtree (`HIGH` > `MED` > `LOW`, §8.3); the source module renders strongest, ancestors as tint. An operator therefore sees *where to drill* from any depth with zero station code — the highlight derives from the same `Status.Diagnostic`/`AlarmLog` data every node already publishes (§8.2 rollup made visible).
 - **Cycle-profile view (§8.11.4).** Every Unit's detail view renders, generically from the fixed profiler structures, the last cycle as a **step waterfall** (start/duration per step, `ExpectedTime` overlaid) and a **Pareto of per-step Avg/Max**; tapping a step drills to the awaited module, whose detail shows its per-command timing table. Steps are coloured by **time class** and the view header splits **Total vs Work (the real cycle time) vs the waits** (`WAIT_UPSTREAM`/`WAIT_DOWNSTREAM`/`WAIT_OPERATOR`/`WAIT_EXTERNAL`, §8.11.4(f)) — so "the station is slow" and "the station is starved" are visibly different statements. No station adds screens or code for this — the chart exists because the step records and the framework lifecycle exist.
 
 
@@ -930,9 +979,17 @@ These extension points replace ad-hoc callback sets and hand-written one-shot gu
 | `OnModeExit` | Unit only | During a mode change, **before** leaving the old mode — lets a Unit stop gracefully instead of being cancelled outright | `DINT` |
 | `OnAbort` | any module | On cancel/abort, **not** during `ERROR` or `NOT_READY` | `DINT` |
 | `OnAbortInError` | any module | On cancel/abort **while** the module is in `ERROR` | `DINT` |
-| `OnManRelease` | any module exposing manual functions | To (re)evaluate manual-function release conditions (see §7.6) | — |
-| `OnChainAbort` | step chain | A chain is leaving via cancel | — |
-| `OnChainError` | step chain | A chain is leaving via error | — |
+| `OnOperatorReset` | Unit only | An accepted operator reset is recovering a latched fault or blocking alarm, before the Unit releases its commands | `DINT` |
+| `OnConfigWrite` | any module | A configuration write passed the generic checks (§3.10.2): judge an invariant they cannot state. No side effects; the candidate may still be refused | `BOOL` |
+| `AppendInterlocks` | Unit only | The Start release report is built: append the active mode's entry conditions (§7.8) | — |
+| `AppendManualInterlocks` | Unit only | The manual release report is built: append the conditions of that target and direction (§7.6, §7.8) | — |
+| `AppendDecisionInterlocks` | Unit only | A decision answer is judged: append the conditions of that option (§6.11) | — |
+| `OnManRelease` | any module exposing manual functions | To (re)evaluate manual-function release conditions (see §7.6). A binding **may** realize it as `AppendManualInterlocks` on the owning Unit | — |
+| `OnChainReset` | step chain | The framework restarts the chain: clear the state the chain itself owns | — |
+| `OnChainAbort` | step chain, optional | A chain is leaving via cancel | — |
+| `OnChainError` | step chain, optional | A chain is leaving via error | — |
+
+A binding **may** omit the two rows marked optional; a chain then does that work in `OnChainReset` or in its owner's `OnAbort`. Names are logical: a binding documents its own spelling (TC3: `_M_OnConfigWrite`, `_M_Append…`).
 
 `OnChainStart` / `OnChainDone` logical points may exist in a binding but **shall not** be used by applications; put initialization in start step `N000` and teardown in finish step `N999` instead (they always run, optional callbacks may not). See §6.5 step-chain conventions.
 
@@ -1042,6 +1099,7 @@ TYPE ST_PartResult : STRUCT
     Records    : ARRAY[1..MAX_RESULTS] OF ST_MeasRecord;  // measured values (test cells)
     StationPath : STRING(255);   // canonical path of the producing station (§4.8)
     Stamp      : DT;             // synchronized timestamp (§2.7)
+    TimeSynchronized : BOOL;     // quality of Stamp (§2.7)
 END_STRUCT END_TYPE
 ```
 
@@ -1207,6 +1265,11 @@ reserved as the identity-path separator. This keeps diagnostics, HMI paths,
 schematics and every transport projection identical without mistaking a binding
 reference/handle alias for another module instance.
 
+A binding **shall** state the longest qualified identity it can carry and **shall**
+refuse a longer one at setup rather than cut it, because a cut identity can equal
+another module's. Fraktal/TC3 carries 80 characters. `ST_Diagnostic.SourcePath` is
+wider (255) because it may append a condition or channel to the module's identity.
+
 ---
 
 ## 5. Coding Conventions
@@ -1215,7 +1278,7 @@ reference/handle alias for another module instance.
 
 - `VAR_EXTERNAL` is **not permitted** (it breaks modularity/reuse).
 - `VAR_TEMP` only for single-scan temporaries in programs/function blocks; TwinCAT does not permit it in methods. Method-local temporaries use `VAR`; `VAR_INST` is for method variables that must persist across scans; `VAR_STAT` requires justification.
-- Declaration order **shall** be: `VAR CONSTANT` → `VAR_INPUT` → `VAR_IN_OUT` → `VAR_OUTPUT` → `VAR` → `VAR_TEMP` → `VAR_INST` → `VAR_STAT`.
+- Declaration order **shall** be: `VAR_INPUT` → `VAR_IN_OUT` → `VAR_OUTPUT` → `VAR` → `VAR_TEMP` → `VAR_INST` → `VAR_STAT`, so the interface reads first. `VAR CONSTANT` may stand first or directly after `VAR`.
 - Permitted attribute keywords: `RETAIN`, `PERSISTENT`, `CONSTANT` (order preserved as above).
 - Identifiers **shall not** equal a binding keyword, case-insensitively. In the TwinCAT binding this includes function/operator names such as `ACTION`, `LOG`, `MIN`, `MAX`, `R`, `S`, and data-type aliases such as `DT`/`TIME`; use semantic names such as `Gate`, `AuditSlot`, `Minimum`, `Maximum`, and `DeltaMs`.
 
@@ -1346,7 +1409,7 @@ END_IF
 
 **Timeout and first-out reason.** Every command **shall** carry a timeout (from `ParCfg`). While `Busy`, the module **shall** publish `Status.Diagnostic` (§6.9) — the *first* condition preventing completion: the first FALSE interlock/permissive (with its §7 description), or the awaited sub-result. On timeout the module raises `Error` and promotes that diagnostic to `ErrorID`. This is the Single-High / first-out rule of §8 applied per command, and it is what lets a stalled step always answer "why" (§6.9).
 
-**`Held` — a suspended command is not a failed one.** An interlock is by definition a condition that must hold *during* motion (§7.2), and losing one is frequently expected operator behaviour rather than a defect: releasing a hold-to-run or two-hand control is the designed way to stop a movement. A module **shall** distinguish these from failures. It **shall** publish a `Held` flag, orthogonal to the terminal states, that is TRUE while the module is `BUSY`, has withdrawn the outputs of the affected function, and is deliberately not progressing because a *named* condition is unsatisfied — the ISA-88/PackML **HELD** notion. While held, the module **shall** publish that condition as its `Diagnostic` at `LOW` severity, **shall not** raise `Error`, and **shall not** open a `MANUAL_RESET` event (§8.3(b)): there is nothing to reset, because progress resumes on its own when the condition returns. A parent **shall** roll a held child up the same way it rolls up a fault (§8.2) — adopting the child's reason and `SourcePath`, as information rather than as an error — so a suspended chain explains *which* module waits on *which* condition instead of expiring into a generic stall (§6.9). `Held` is deliberately **not** an `E_ExecState` ordinal: that enumeration is transport contract (§3.10(a′)) and its ordinals **shall not** be renumbered. A condition whose loss genuinely indicates a defect (a lost feedback, an exhausted travel timeout, a process value out of range) remains a fault; HELD is for conditions the operator or the process is expected to restore.
+**`Held` — a suspended command is not a failed one.** An interlock is by definition a condition that must hold *during* motion (§7.2), and losing one is frequently expected operator behaviour rather than a defect: releasing a hold-to-run or two-hand control is the designed way to stop a movement. A module **shall** distinguish these from failures. It **shall** publish a `Held` flag, orthogonal to the terminal states, that is TRUE while the module is `BUSY`, has withdrawn the outputs of the affected function, and is deliberately not progressing because a *named* condition is unsatisfied — the ISA-88/PackML **HELD** notion. While held, the module **shall** publish that condition as its `Diagnostic` at `LOW` severity, **shall not** raise `Error`, and **shall not** open a `MANUAL_RESET` event (§8.3(b)): there is nothing to reset, because progress resumes on its own when the condition returns. A parent **shall** roll a held child up the same way it rolls up a fault (§8.2) — adopting the child's reason and `SourcePath`, as information rather than as an error — so a suspended chain explains *which* module waits on *which* condition instead of expiring into a generic stall (§6.9). **The command timeout pauses while held and keeps what already ran:** a move that used 60% of its limit before a hold has 40% left after it. Restarting the limit on resume is not permitted, because a condition that flutters would then keep a jammed device from ever timing out. `Held` is deliberately **not** an `E_ExecState` ordinal: that enumeration is transport contract (§3.10(a′)) and its ordinals **shall not** be renumbered. A condition whose loss genuinely indicates a defect (a lost feedback, an exhausted travel timeout, a process value out of range) remains a fault; HELD is for conditions the operator or the process is expected to restore.
 
 ### 6.2 Unit mode sequence (ModeHandler) — continuous step chain
 
@@ -1538,8 +1601,8 @@ The reaction is fixed and **shall not** be varied per step:
 1. **Stop.** The Unit adopts the diagnostic and enters `ERROR`, so `_M_Dispatch` is no
    longer called and the chain freezes **on** the raising step — it never advances past
    a step whose command failed.
-2. **Link.** The Unit stamps the §3.13 flow-chart row of the active step with
-   `ErrorActive` and `ErrorSourcePath`, so the chart marks that step and drills into the
+2. **Link.** The Unit marks the §3.13 flow-chart row of the active step with
+   `ErrorActive` and files the failed module in that row's `SequenceAnnotations` note, so the chart marks that step and drills into the
    module that actually failed — even for a step that passed `Awaits := 0`.
 3. **Re-evaluate, never resume blind.** When the `ERROR` state ends, the Unit clears the
    row marks and re-arms every attached chain (`M_ResumeAfterError` → `M_ClearTransition`).
@@ -1584,8 +1647,8 @@ Guarantees:
   unconditionally every scan (§1.1 O1 — a project shall never have to remember an
   edge latch for correctness).
 - **It stays visible where the operator is looking.** The active §3.13 row is marked
-  with `WarningActive`/`WarningKey`, and with `WarningSourcePath` when the message is
-  about a child — so a step that reports a child's failure is click-through to that
+  with `WarningActive`; its `SequenceAnnotations` note carries the text, and the
+  module when the message is about a child — so a step that reports a child's failure is click-through to that
   child even though it passed `Awaits := 0`. The mark is cleared when the step is
   entered again: the chart says what happened on the last pass, not forever.
 
@@ -1595,19 +1658,21 @@ as the error blink.
 
 ### 6.10 Branching, decisions, jumps & actions
 
-The step model already expresses decisions and jumps directly — a transition may target **any** declared step, not only the next one — but to keep the stall walk (§6.9) reliable, every branch and jump **shall** route through the step record (`_M_SetStep`, or the SFC step itself), so `StepNo`/`StepName`/`Awaiting` always follow the active path.
+The step model already expresses decisions and jumps directly — a transition may target **any** declared step, not only the next one — but to keep the stall walk (§6.9) reliable, every branch and jump **shall** route through the step record (`M_Step`, or the SFC step itself), so `StepNo`/`StepName`/`Awaiting` always follow the active path.
 
 **Decisions (alternative / selection branch).** A step evaluates a condition and routes to one of several successors — an `IF` choosing the next step number in ST, an alternative divergence with mutually-exclusive transitions in SFC:
 
 ```iecst
-30: _M_SetStep(300, 'Measure', 'Gauge.MEASURE', T#4S, Gauge);
-    IF Gauge.Error THEN _M_AdoptChild(Gauge); RETURN; END_IF
-    IF Gauge.Done THEN
-        Gauge.Execute := FALSE;
-        IF Gauge.OutCmd.InTolerance THEN _step := 50;   // pass → skip rework
-        ELSE                              _step := 40;   // fail → rework
-        END_IF
-    END_IF
+300: M_Step(StepNo := 300, StepName := 'project.step.measure', Awaits := Gauge,
+         AwaitingLabel := 'Gauge.MEASURE', TimeClass := E_TimeClass.WORK, ExpectedTime := T#4S);
+     // A fault of the awaited Gauge is adopted by the Unit base (§6.9); nothing to write here.
+     IF Gauge.Done THEN
+         Gauge.Execute := FALSE;
+         IF Gauge.OutCmd.InTolerance THEN _retVal := E_StepResult.ADVANCE;  // pass: skip rework
+         ELSE                              _retVal := E_StepResult.JUMP1;    // fail: rework
+         END_IF
+     END_IF
+     M_Advance(OnAdvance := 500, OnJump1 := 400);
 ```
 
 **Jumps.** A jump is simply a step target that is not the next step — a forward **skip** (above) or a backward **retry**. Both are permitted; the target **shall** be a declared step in the same chain, and a jump **shall not** leave a child command running — clear `Execute` and bring affected children to a defined state before jumping.
@@ -1615,13 +1680,20 @@ The step model already expresses decisions and jumps directly — a transition m
 **Bounded retry.** A backward jump used to retry **shall** be bounded by a retry counter; on exhaustion the step **shall** fault with `RETRY_EXHAUSTED` carrying the underlying child reason, so a retry never silently masks a real fault:
 
 ```iecst
-40: _M_SetStep(400, 'Rework', 'Press.CYCLE', T#6S, Press);
-    IF Press.Done THEN
-        Press.Execute := FALSE;
-        _retry := _retry + 1;
-        IF _retry <= ParCfg.MaxRetry THEN _step := 30;                       // re-measure
-        ELSE _M_Fault(E_Reason.RETRY_EXHAUSTED, 'Rework retries exhausted'); END_IF
-    END_IF
+400: M_Step(StepNo := 400, StepName := 'project.step.rework', Awaits := Press,
+         AwaitingLabel := 'Press.CYCLE', TimeClass := E_TimeClass.WORK, ExpectedTime := T#6S);
+     IF Press.Done AND (_retry >= MaxRetry) THEN
+         IF M_RaiseCustom(Reason := E_Reason.RETRY_EXHAUSTED, DescriptionKey := 'project.fault.reworkRetries',
+                 Severity := E_Severity.MED, Category := E_Category.PROCESS, LinkPath := '') THEN
+             Press.Execute := FALSE;
+             RETURN;
+         END_IF
+     ELSIF Press.Done THEN
+         Press.Execute := FALSE;
+         _retry := _retry + 1;
+         _retVal := E_StepResult.JUMP1;                                      // re-measure
+     END_IF
+     M_Advance(OnAdvance := 500, OnJump1 := 300);
 ```
 
 **Parallel branches (fork / join).** To run actions concurrently, a step issues several child commands and advances only when **all** report `Done` — the dual-clamp step of Annex B §B.3 is exactly a parallel fork/join. Persistent parallelism is a signal to split children across separate EMs for parallel orchestration (§3.5), not to grow long parallel chains.
@@ -1655,6 +1727,8 @@ every language.
 Some sequence decisions need an **operator**, not a sensor — "remove the NOK part manually or auto-continue?", "confirm tool change". The standard defines one typed decision contract so operator interaction is uniform and never hand-built per station.
 
 - **Typed decision request.** A step **may** raise an `ST_DecisionRequest` — prompt text, an option set, a default option, and a timeout — and wait on it. The HMI (§3.13) renders it generically from that record; the operator's choice (or, on timeout, the default) is consumed by the chain as the transition, advancing it exactly like a `Done` (§6.5).
+
+- **One acceptance path.** A chain **shall** consume only an answer that passed the same access and release checks as an operator's request, or the validated default on timeout. Where a binding publishes an answer slot that a transport can write, a written value is only a request: it is checked before the chain can see it, and a refused one is withdrawn and audited.
 
 ```iecst
 TYPE ST_DecisionRequest : STRUCT
@@ -1777,6 +1851,16 @@ language makes. A chart language has no commit point to hang `M_ClearTransition`
 so before this a chart's `M_TryIssue` fired once per chart **run** instead of once per
 step.
 
+#### (e) What stays singular, and why
+
+`CurrentStep`, the §6.9 stall walk and the §8.11.4 profiler are **main-line only**. A
+first-out has to name one step; letting whichever leg ran last overwrite it would make
+the walk report at random. A leg is therefore timed and guarded on **its own cursor**
+in `ActiveSteps` — `RowIdx`, `Elapsed`, `TimedOut` per leg — which is also what lets the HMI draw
+several live steps at once and blink only the leg that overran. A leg that must raise
+a *fault* still does so through §6.9(d), which stops the whole chain, as it should:
+one leg failing is a failure of the step.
+
 #### (f) The chart is scoped to the running mode
 
 Step rows are **discovered** by visit (§6.5), which is what makes the chart free to
@@ -1787,7 +1871,7 @@ keeps its rows, so `Visited` and `LastDuration` stay meaningful across cycles.
 
 This is also what keeps the bound honest. A row is therefore **split by how often each
 part changes**, because 98% of the original 1.16 kB row was strings that almost never
-did: the live scalars stay in `SequenceSteps` (25 B), the step's text is discovered
+did: what a visit leaves behind stays in `SequenceSteps` (7 B), the step's text is discovered
 once and served through the §3.10.2 config manifest under the same browse paths, and
 the error/message text — sparse, since at most a few rows carry one — moves to a small
 `SequenceAnnotations` table rather than reserving 633 B on every row for the empty
@@ -1809,16 +1893,9 @@ string fields is the lever if it ever matters. Scoping the chart to the running 
 is what keeps a Unit's actual usage near its longest single chain instead of the sum
 of all of them.
 
-#### (e) What stays singular, and why
+---
 
-`CurrentStep`, the §6.9 stall walk and the §8.11.4 profiler are **main-line only**. A
-first-out has to name one step; letting whichever leg ran last overwrite it would make
-the walk report at random. A leg is therefore timed and guarded on **its own §3.13
-row** — `Active`, `Elapsed`, `TimedOut` per row — which is also what lets the HMI draw
-several live steps at once and blink only the leg that overran. A leg that must raise
-a *fault* still does so through §6.9(d), which stops the whole chain, as it should:
-one leg failing is a failure of the step.
-
+## 7. Permissives & Interlocks
 
 ### 7.1 Definitions
 
@@ -2008,6 +2085,8 @@ Access level is the **who** dimension of release, ANDed with the **machine** dim
 
 **(b) Per-station policy, PLC-authoritative and editable.** Each root Unit carries an **access policy** — a required level per gated action — held as persistent **station config** (§3.8a: deployment data, editable, never in a recipe). Any threshold set to `NONE` means that action needs no login; a station may therefore be **fully open** (every threshold `NONE`) or locked down per action — the deployment's deliberate choice. **Shipped default is fully open** (`NONE` everywhere): access control is never a silent lock-in (O1/O6), and the §14 commissioning checklist **shall** include provisioning an access provider and reviewing the policy. A generic HMI may edit the root's published policy, but each edit is routed through the root request mailbox and rechecked against `ACCESS_POLICY`; the policy editor is not a second authority. To prevent retained self-lockout, raising the `ACCESS_POLICY` threshold above the active session level **shall be rejected**. The policy also holds the read and write level of every declared **data class** (§3.8d), edited through the same path; the built-in classes use the `DATA_READ`/`DATA_WRITE` thresholds. Per-function granularity for manual movements: `MANUAL` is the default threshold, and an individual manual function **may** declare its own higher required level in its `OnManRelease` definition (§7.6) — so "jog axis" and "open guard bypass" can differ.
 
+A binding that retains the policy **shall** keep it distinguishable from a station that was never locked down. It keeps a versioned, integrity-checked recovery record separately from the policy it protects, so that growing or reinitializing the policy does not also discard the record. An accepted edit updates the record. At start, a policy that reads factory-open while a sound record holds a locked-down one **shall** be restored from the record and the restore audited; a damaged record **shall** change nothing and be reported. A station with no record (first boot, or the first upgrade to a build that keeps one) takes its live policy as the truth. This record cannot survive the loss of all retained memory; recovering from that needs a restore from a backup held elsewhere.
+
 **(c) Sessions & enforcement.** A per-root **access manager** holds the active level/user, authenticates through an injected **`I_AccessProvider`** — with a shipped local default (`FB_LocalAccessProvider`, persistent user table) mirroring §3.8's provider pattern — and auto-logs-out after a configurable idle timeout (`T#0S` = never). Idle time is measured since successful login or the last **accepted authenticated operator mutation**; background reads, manifest fetches, and release-report polling shall not keep an abandoned session alive. Login/logout is **data-driven** (request members in the exposed namespace, §3.10(a′)); the secret member is cleared immediately after each attempt. A provider **shall not** retain a secret it can read back: the local default keeps a per-registration salt and an iterated SHA-256 of salt and PIN, never the PIN, and its table is excluded from every published or symbol surface (ADS, OPC UA). A composition root that takes PINs from retained commissioning data **shall** clear each one once it is registered. A transport/mailbox acknowledgement only proves that the attempt was consumed; clients **shall** determine authentication success from the resulting published `CurrentUser`, `CurrentLevel`, and `LoginFailed` state. A failed attempt shall receive explicit localized HMI feedback without revealing whether the user or secret was incorrect. Enforcement is **in the PLC** at every gated entry point (`SetMode`, `SetModel`, `Start`/`Stop`, `OperatorReset`, manual commands, decisions, power control, alarm shelving, force, and ParCfg/StationCfg writes): the HMI greys controls from the published level *and* the PLC re-checks — the client is never trusted (§14 defense in depth). Denied attempts, logins, logouts, and accepted privileged remote mutations **shall** be logged as `MESSAGE` events (§8.3), including the action identity and active user but never a secret. Thresholds are configured on the **root** the HMI addresses; framework-internal calls (the §3.7 cascade, step chains) are trusted — they only execute downstream of an already-authorized entry.
 
 **(d) Relation to transport security.** Transport authentication/encryption remain the selected binding endpoint's job (§11.2); §7.7 is the *application authorization* layer above it. Both are required for command-capable deployments: transport identity does not grant a PLC action, and application access does not replace a secured conduit (§14).
@@ -2027,8 +2106,6 @@ An operator who presses a control that does not act **shall** be able to see *wh
 *Cross-references: §3.4/§3.4.1 (mode preconditions), §7.2/§7.4 (interlocks & bypass), §7.6/§7.6.1 (manual release & commands), §7.7 (access), §8.3 (blocking alarms), §8.8 (reason codes), §3.13 (HMI panel).*
 
 ---
-
-## 7. Permissives & Interlocks
 
 ## 8. Alarms & Diagnostics
 
@@ -2052,7 +2129,7 @@ Because every archetype implements `I_Module.GetFaultSummary`, fault rollup is a
 
 Alarm/event **come and gone** transitions **shall** enter a per-Unit event log with a defined record and lifecycle, browsable in place and streamable to a historian.
 
-**(a) The event record (`ST_AlarmEvent`).** `ReasonCode` + `Description` + `SourcePath` (§8.8 — the same vocabulary as every diagnostic), one authoritative `Severity` (`LOW` | `MED` | `HIGH`), orthogonal `Category`, `ComeAt`/`GoneAt` plus their `ComeTimeSynchronized`/`GoneTimeSynchronized` quality (and equivalent reset/shelf quality, §2.7), **`Duration`** (monotonic come→gone difference, per §8.11.4(e)), `ResetClass`, and `State`. There is deliberately no second message/warning/error axis: annunciation, sorting, and tree tinting all use `Severity`.
+**(a) The event record (`ST_AlarmEvent`).** `ReasonCode` + `Description` + `SourcePath` (§8.8 — the same vocabulary as every diagnostic), one authoritative `Severity` (`LOW` | `MED` | `HIGH`), orthogonal `Category`, `ComeAt`/`GoneAt` plus their `ComeTimeSynchronized`/`GoneTimeSynchronized` quality (and equivalent reset/shelf quality, §2.7), **`Duration`** (monotonic come→gone difference, per §8.11.4(e)), `ResetClass`, and `State`. `Severity` is the only stored ranking. The words error, warning and message are names for it and for the reaction, not a second axis: an **error** stopped the module (§6.9(d)), a **warning** or **message** was handled and stopped nothing (§6.9(e)), and annunciation, sorting and tree tinting rank all of them by `Severity`.
 
 **(b) Reset classes (`E_ResetClass`).** Every event is declared either **`AUTO_RESET`** — it closes by itself when its condition re-establishes (typical for low/medium transient events) — or **`MANUAL_RESET`** — after the condition clears it remains **blocking** until a deliberate operator reset (typical for high-severity faults). Lifecycle: `ACTIVE` (come) → on condition-gone: `AUTO_RESET` closes immediately with `Duration`; `MANUAL_RESET` enters `WAIT_RESET` (still blocking) → operator reset closes it (`ResetAt` stamped). A `MANUAL_RESET` event **shall never** self-close (§9.3), and the Unit's `Start` **shall** be refused while any such event is `ACTIVE`/`WAIT_RESET`.
 
@@ -2195,13 +2272,13 @@ is a fixed framework type.
 
 ### 8.7 Event / message constants
 
-Messages **shall** be defined as `EVENT_`-prefixed constants and raised with an explicit class (e.g. `WARNING`, `SOFTERROR`, error). Class selection **shall** reflect operational impact, and each event **shall** carry a description suitable for the HMI and the alarm database.
+Messages **shall** be defined as `EVENT_`-prefixed constants and raised with an explicit `Severity`, `Category` and reset class (§8.3). The selection **shall** reflect operational impact, and each event **shall** carry a description suitable for the HMI and the alarm database.
 
 ### 8.8 Reason codes & message generation
 
 Legacy handler frameworks return a bare numeric error code (e.g. `-649231`) that the HMI maps to a message. Numeric codes are retained **as a localization/transport key**, but a bare magic number on the return value is opaque in source, conflates *what* failed with *where*, and depends on an external catalog that drifts. This standard keeps the benefits and removes the weaknesses, using PLCopen vocabulary for familiarity:
 
-- **`_retVal` is retired.** Control flow uses the PLCopen `Done` / `Error` / `Aborted` status (§6.1, §6.5); these carry **no** message codes.
+- **No message code travels on a return value.** Control flow between modules uses the PLCopen `Done` / `Error` / `Aborted` status (§6.1, §6.5), which carries **no** message codes. The chain's own `_retVal : E_StepResult` (§6.8) only says which transition to take; it never carries a reason.
 - **The number is the PLCopen `ErrorID`.** On `Error`, a module raises `ErrorID : DWORD` — the value reaching the HMI — sourced from a **namespaced enum** `E_Reason` (e.g. `E_Reason.PART_PRESENT_MISSING`) that reads meaningfully in source. `ErrorID := TO_DWORD(ReasonCode)`; never a hand-typed magic number. Codes are **positive** (PLCopen `ErrorID` is unsigned); a boundary mapping can negate for a legacy historian if ever required.
 - **The full reason is a structured record.** The `Diagnostic`/event (§6.9, §8.2) is `ST_Diagnostic`:
 
@@ -2243,11 +2320,11 @@ A generic code plus `SourcePath` renders instance-specific — *"Clamp3: part pr
 | System `10–22` | controller & clock health (§8.12, §2.7): `TASK_OVERRUN`=10, `TASK_JITTER_HIGH`=11, `CPU_LOAD_HIGH`=12, `MEMORY_LOW`=13, `IPC_TEMP_HIGH`=14, `FIELDBUS_MASTER_FAULT`=15, `DC_SYNC_LOST`=16, `TIME_SYNC_LOST`=17, `UTILITY_DEVIATION`=18 (§8.14), `IPC_FAN_FAULT`=19, `STORAGE_HEALTH_LOW`=20, `CONTROLLER_METRICS_UNAVAILABLE`=21, `CONTROLLER_MAINTENANCE_DEMANDED`=22 (the controller's own maintenance demand, which an engineering-tool force job raises; a binding raises it only where its platform reports one) |
 | Framework `2000–2009` | common flow reasons: `TIMEOUT`=2001, `PERMISSIVE_NOT_MET`=2002, `INTERLOCK_DROPPED`=2003, `RECIPE_INVALID`=2004, `STEP_STALLED`=2005, `RETRY_EXHAUSTED`=2006, `CYCLE_TIME_DEGRADED`=2007 (maintenance event, §8.11.4/§8.12), `UNSUPPORTED_COMMAND`=2008 (input outside a type's declared command set, §5.6) |
 | Framework `2010–2019` | external device / link supervision (§3.15): `LINK_TIMEOUT`=2010, `DEVICE_NOT_READY`=2011, `DEVICE_PROTOCOL_ERROR`=2012 |
-| Framework `2020–2029` | traceability / part context (§3.16): `CARRIER_READ_FAILED`=2020, `CARRIER_WRITE_FAILED`=2021, `PART_ID_MISMATCH`=2022, `RESULT_RECORD_REJECTED`=2023, `NOK_LIMIT_REACHED`=2028 (§3.16.5) |
+| Framework `2020–2029` | traceability / part context (§3.16): `CARRIER_READ_FAILED`=2020, `CARRIER_WRITE_FAILED`=2021, `PART_ID_MISMATCH`=2022, `RESULT_RECORD_REJECTED`=2023, the four part events of §3.16 `EVENT_PART_RECEIVED`=2024, `EVENT_PART_PROCESSING_STARTED`=2025, `EVENT_PART_PROCESSED`=2026 and `EVENT_PART_PROCESSING_ABORTED`=2027, `NOK_LIMIT_REACHED`=2028 (§3.16.5) |
 | Framework `2030–2039` | engineering/commissioning build gates (§7.5): `COMMISSIONING_GATE_ACTIVE`=2030 — one LOW/SYSTEM, non-clearable, non-shelvable event per active gate |
-| Framework `2040–2049` | configuration persistence & parameter sets (§3.8b): `CONFIG_RESTORE_LOST`=2040 (a retained image was rejected — an unrecognized schema version — so the owning module runs on declared defaults; version 0, never written, raises nothing), `CONFIG_PERSIST_FAILED`=2041 (an accepted write did not reach non-volatile storage inside the declared window), `CONFIG_SET_REJECTED`=2042 (a set load was refused; staged and all-or-nothing, so nothing changed, and the refusal names the offending `(Scope, WriteKey)`), `EVENT_CONFIG_SET_APPLIED`=2043 (§8.3 audit event, not an alarm) |
+| Framework `2040–2049` | configuration persistence & parameter sets (§3.8b): `CONFIG_RESTORE_LOST`=2040 (a retained image was rejected — an unrecognized schema version — so the owning module runs on declared defaults; version 0, never written, raises nothing), `CONFIG_PERSIST_FAILED`=2041 (an accepted write did not reach non-volatile storage inside the declared window), `CONFIG_SET_REJECTED`=2042 (a set load was refused; staged and all-or-nothing, so nothing changed, and the refusal names the offending `(Scope, WriteKey)`), `EVENT_CONFIG_SET_APPLIED`=2043 (§8.3 audit event, not an alarm), `TIA_ALARM_RECOVERY_IMAGE_INVALID`=2044 (a retained alarm image was rejected, so earlier alarms are lost; raised only by the Siemens binding, so its number is registered under `bindingReasons` in `reason_rationalization.json`) |
 | Framework `2900–2909` | framework self-test reasons, never raised in production (§5.7 base suite): `TEST_FAULT`=2901 |
-| Per module-type `10000+` | type-specific, one contiguous block per type — 100-wide CM sub-blocks within `10000–10999`, EM blocks from `11000` (registered: separator CM `10001–10005`, cylinder CM `10101–10103`, **basic cylinder CM `10110–10116`** (same 100-block; production variant of the cylinder type; `10115` configuration-invalid is shared by both cylinder types), axis CM `10201–10209`, robot CM `10301–10317`, **TCP/ASCII device CM `10401–10406`** (§3.15.1a base; device profiles extend within `10401–10499`), **power-group CM `10501–10502`** (§9.8), **air-pressure monitor CM `10601`**, **analog input CM `10701–10705`**, **analog output CM `10801–10802`**, **curve monitor `10901–10904`** (owner-private helper: it decides, its owner raises), clamp EM `11001`, per Annexes A–B, G, I) |
+| Per module-type `10000+` | type-specific, one contiguous block per type — 100-wide CM sub-blocks within `10000–10999`, EM blocks from `11000` (registered: separator CM `10001–10005`, cylinder CM `10101–10103`, **basic cylinder CM `10111–10116`** (same 100-block; production variant of the cylinder type; `10115` configuration-invalid is shared by both cylinder types), axis CM `10201–10209`, robot CM `10301–10317`, **TCP/ASCII device CM `10401–10406`** (§3.15.1a base; device profiles extend within `10401–10499`), **power-group CM `10501–10502`** (§9.8), **air-pressure monitor CM `10601`**, **analog input CM `10701–10705`**, **analog output CM `10801–10802`**, **curve monitor `10901–10904`** (owner-private helper: it decides, its owner raises), clamp EM `11001`, per Annexes A–B, G, I) |
 
 `TIME_SYNC_LOST` is a System-band code (17) because it is annunciated as a System-category alarm (§2.7, §8.6), even though the clock is configured in §2.
 
@@ -2260,7 +2337,7 @@ In short: keep the number as the PLCopen `ErrorID` for transport and localizatio
 §8.1–8.8 give the alarm **mechanics**; this section adds the **governance** that ANSI/ISA-18.2 (and its international form IEC 62682) require, so the cell's alarms are actionable rather than a flood. Every alarm the standard can raise — each `E_Reason` / `EVENT_` constant — **shall** be *rationalized*, not merely defined.
 
 - **Alarm philosophy.** A project **shall** adopt a short alarm-philosophy document that fixes the priority scheme, the operator-response expectation per priority, and the rules for suppression/shelving below. The `E_Severity` tiers (§8.1) map to that priority scheme.
-- **Rationalization record.** Each registered reason **shall** carry, in one machine-readable symbol-keyed registry joined to the numeric catalog (§8.8): a **priority** (derived from consequence × required response time, not assigned ad hoc), a one-line **operator action** ("what do I do about this?"), an **alarm class** (PROCESS / SAFETY / SYSTEM, from `ST_Diagnostic.Category`), and a flag for whether it is **suppressible/shelvable**. Generated PLC and HMI projections **shall** reject missing, unknown, duplicate, or conflicting entries. An entry without an operator action is an **event**, not an alarm, and **shall** be logged (§8.3) rather than annunciated — this is the primary lever against alarm overload. Project/application bands may extend the catalog through a complete validated record, but shall not override generated standard metadata.
+- **Rationalization record.** Each registered reason **shall** carry, in one machine-readable symbol-keyed registry joined to the numeric catalog (§8.8): a **priority** (derived from consequence × required response time, not assigned ad hoc), a one-line **operator action** ("what do I do about this?"), an **alarm class** (PROCESS / SAFETY / SYSTEM, from `ST_Diagnostic.Category`), and a flag for whether it is **suppressible/shelvable**. Generated PLC and HMI projections **shall** reject missing, unknown, duplicate, or conflicting entries. An entry without an operator action is an **event**, not an alarm, and **shall** be logged (§8.3) rather than annunciated — this is the primary lever against alarm overload. The same rule decides the statistics: an entry with an empty operator action is left out of the priority distribution below and of the §8.10 alarm rates, and nothing else is. Project/application bands may extend the catalog through a complete validated record, but shall not override generated standard metadata.
 - **Priority distribution.** The rationalized set **should** approximate the ISA-18.2 distribution guidance (the large majority Low, few High) — a station whose alarms are mostly High has not been rationalized.
 - **One reason, one priority, everywhere.** Because priority lives in the generated catalog keyed by `ReasonCode`, the same reason carries the same priority on HMI, historian, and MES — no per-screen reclassification.
 
@@ -2319,7 +2396,7 @@ This state set maps one-to-one onto the PackML state/admin model (§11.7) and on
 
 **(a) Command timing — in the module lifecycle (shall).** The authoritative module lifecycle (§2.2) **shall** measure every command's execution time (BUSY entry → DONE/ERROR/ABORTED) and maintain, per command id, a timing row `{Id, Label, Count, Last, Minimum, Maximum, Avg}` published in the module's standard `Timing` structure. This is written once in the framework/generator; a type identifies its commands with one binding-native declaration and adds no other timing code.
 
-**(b) Step timing — from the step record (shall).** The step-chain base **shall** feed a **cycle profiler** from the step record the chain already maintains for diagnostics (§6.5/§6.9): each `_M_SetStep` closes the previous step's duration, and the finish step (the §8.11.1 cycle-complete marker) closes the cycle. The profiler publishes the last completed cycle and per-step aggregates (`Count/Last/Minimum/Maximum/Avg` keyed by `StepNo`). Application steps add no duplicate timing code.
+**(b) Step timing — from the step record (shall).** The step-chain base **shall** feed a **cycle profiler** from the step record the chain already maintains for diagnostics (§6.5/§6.9): each new `M_Step` closes the previous step's duration, and the finish step (the §8.11.1 cycle-complete marker) closes the cycle. The profiler publishes the last completed cycle and per-step aggregates (`Count/Last/Minimum/Maximum/Avg` keyed by `StepNo`). Application steps add no duplicate timing code.
 
 **(c) Generic HMI rendering (shall).** Because both structures are fixed framework types exposed through the Self-Description Service (§3.10), the HMI **shall** render them generically for any Unit: a cycle waterfall, a Pareto of per-step `Avg`/`Maximum`, and drill-through to module command timing. `ExpectedTime` is drawn against each step so guard-versus-actual is visible.
 
@@ -2327,7 +2404,7 @@ This state set maps one-to-one onto the PackML state/admin model (§11.7) and on
 
 **(e) Bounds & clocks.** Profile and stats arrays are fixed-size with a `Truncated` flag — capture **shall never** allocate or grow at runtime. Durations are taken from the platform's monotonic millisecond clock, wall-clock stamps from the synchronized clock (§2.7), so profiles align across tiers and stations ([TC3] sources: TC3 §8.11). Aggregate resets are a deliberate, logged action per §8.11.2, never silent.
 
-**(f) Time classification — the real cycle time (shall).** Every profiled step carries a **time class** (`E_TimeClass`): `WORK` — the default — or a wait class: `WAIT_UPSTREAM` (starved: awaiting the next pallet/part/material), `WAIT_DOWNSTREAM` (blocked: awaiting outfeed/downstream take-over), `WAIT_OPERATOR` (a §6.11 decision or manual intervention), `WAIT_EXTERNAL` (host/MES/tool response, §3.15/§11.6). A step declares its class **in the step record it already has** — one enum argument on the *wait* steps only (`_M_SetStep(…, TimeClass := E_TimeClass.WAIT_UPSTREAM)`); every undeclared step is `WORK`, so the common case costs nothing (O1). The profiler accumulates per-class totals (`ByClass`) and publishes **`WorkTime` — the real cycle time** — and `WaitTime` alongside `Total`, so comparing against the design cycle time and OEE performance accounting use work-only time *by definition*, not by after-the-fact estimation (O3). The wait classes are the **per-step attribution of §8.11.3's Starved/Blocked**: `WAIT_UPSTREAM`/`WAIT_DOWNSTREAM` totals reconcile with the Unit's Starved/Blocked accumulators, and the Unit base **derives** its live `Starved`/`Blocked` status from the current step's wait class — one declaration, two views that cannot disagree (`FB_UnitBase`). A wait class **shall not** be used to hide process slowness: only genuine external waits qualify — that is what keeps `WorkTime` honest.
+**(f) Time classification — the real cycle time (shall).** Every profiled step carries a **time class** (`E_TimeClass`): `WORK` — the default — or a wait class: `WAIT_UPSTREAM` (starved: awaiting the next pallet/part/material), `WAIT_DOWNSTREAM` (blocked: awaiting outfeed/downstream take-over), `WAIT_OPERATOR` (a §6.11 decision or manual intervention), `WAIT_EXTERNAL` (host/MES/tool response, §3.15/§11.6). A step declares its class **in the step record it already has** — one enum argument on the *wait* steps only (`M_Step(…, TimeClass := E_TimeClass.WAIT_UPSTREAM, …)`); every undeclared step is `WORK`, so the common case costs nothing (O1). The profiler accumulates per-class totals (`ByClass`) and publishes **`WorkTime` — the real cycle time** — and `WaitTime` alongside `Total`, so comparing against the design cycle time and OEE performance accounting use work-only time *by definition*, not by after-the-fact estimation (O3). The wait classes are the **per-step attribution of §8.11.3's Starved/Blocked**: `WAIT_UPSTREAM`/`WAIT_DOWNSTREAM` totals reconcile with the Unit's Starved/Blocked accumulators, and the Unit base **derives** its live `Starved`/`Blocked` status from the current step's wait class — one declaration, two views that cannot disagree (`FB_UnitBase`). A wait class **shall not** be used to hide process slowness: only genuine external waits qualify — that is what keeps `WorkTime` honest.
 
 *Cross-references: §6.2 (mode-chain boundaries), §3.16 (`Verdict`/part events), §8.5 (Station Monitor/OEE), §8.8 (reason vocabulary), §8.11.3 (Starved/Blocked ↔ wait classes), §8.11.4/§8.12 (timing capture & degradation events), §11.6/§11.7 (host & PackML mapping).*
 
@@ -2378,6 +2455,8 @@ disconnects.
 *Cross-references: §8.1/§8.2 (severity & rollup), §8.11 (machine state), §8.5 (station summary), §6.11 (operator-action signal).*
 
 ### 8.14 Utility & energy monitoring (optional)
+
+*No binding ships this yet (§1.5).*
 
 A station that meters its utilities — electrical power, compressed air, coolant/water — **may** expose that consumption as a self-describing branch, so energy and utility use are visible for cost, sustainability (ISO 50001), and leak/anomaly detection. This is **optional**: a station without metering simply omits the branch, so the feature never burdens a simple station (§1.1 O1).
 
@@ -2566,7 +2645,7 @@ The planner resolves the serving help **role-first** — direction is the higher
 ### 11.1 Fraktal Self-Description endpoint
 
 - Every binding **shall** expose the Fraktal Self-Description Service of §3.10 and document its default transport, endpoint/gateway components, protocol/schema version, and any alternative projections. The service publishes only explicitly deployed roots and explicitly registered standalone data; implementation-only references/handles are excluded.
-- Fraktal/TC3 uses TF6100 OPC UA by default (TC3 §3.10/§11.1). Fraktal/AB uses EtherNet/IP explicit messaging through the Fraktal gateway by default and may expose OPC UA as an alternative projection (AB §3.10/§11). Neither choice changes the Core service model.
+- Fraktal/TC3 uses licence-free ADS by default on Windows and TF6100 OPC UA as a projection for other clients (TC3 §3.10/§11.1). Fraktal/TIA uses the CPU's licence-free Web API and may expose its OPC UA server (TIA §3.10/§11). Fraktal/AB uses EtherNet/IP explicit messaging through the Fraktal gateway by default and may expose OPC UA as an alternative projection (AB §3.10/§11). Neither choice changes the Core service model.
 - Canonical identity follows §4.8: each local hierarchy segment equals the local PLC/schematic instance name, while `Status.Name` carries the complete dotted module path. Every projection shall retain that identity.
 
 ### 11.2 Endpoint, namespace & security
@@ -2591,6 +2670,8 @@ was consumed, while authentication success is the resulting access state defined
 not replay an unacknowledged write (§3.10, §3.13, §14).
 
 ### 11.4 Recipe / type transports
+
+Every source but `LOCAL` is optional (§1.5).
 
 - Recipe/type sources (`LOCAL` / `OPCUA` / `SOCKET_JSON|XML` / `REST`, §3.8) are configured behind the logical `I_RecipeProvider` capability; transport endpoints and credentials are documented per station and never embedded in module logic.
 - External payloads are validated before load (§3.8); a failed or partial fetch faults the consuming module with a `ReasonCode` (§8.8) rather than loading a half-recipe.
@@ -2809,4 +2890,4 @@ The commissioning checklist **shall** include, next to provisioning the access p
 
 ---
 
-*End of Fraktal Core — Part I (draft, §1–§14). Platform binding: `Fraktal_TC3_Part_II.md` (Fraktal/TC3).*
+*End of Fraktal Core — Part I (draft, §1–§14). Platform bindings: Parts II to IV.*

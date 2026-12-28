@@ -42,8 +42,8 @@ class _ScriptedRepository extends SimRepository {
 
   @override
   void dispose() {
-    _forest.close();
-    _bus.close();
+    unawaited(_forest.close());
+    unawaited(_bus.close());
     super.dispose();
   }
 }

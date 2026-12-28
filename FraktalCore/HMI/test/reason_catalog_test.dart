@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fraktal_hmi/data/legacy_reason_codes.dart';
 import 'package:fraktal_hmi/localization/default_catalogs.dart';
 import 'package:fraktal_hmi/localization/reason_catalog.g.dart';
 
@@ -46,7 +47,9 @@ void main() {
     // ROBOT_CFG_INVALID (10316). 96 adds ROBOT_POINT_UNKNOWN (10302, registered
     // earlier, raised now) and ROBOT_ROUTINE_FAILED (10317). 97 adds the
     // controller's own maintenance demand, CONTROLLER_MAINTENANCE_DEMANDED (22).
-    expect(generatedReasonSymbolByCode, hasLength(97));
+    // 98 adds the Siemens binding's TIA_ALARM_RECOVERY_IMAGE_INVALID (2044).
+    // 99 registers its TIA_EVENT_DELIVERY_RESTORE_LOST (11002).
+    expect(generatedReasonSymbolByCode, hasLength(99));
     for (final code in generatedReasonSymbolByCode.keys) {
       expect(standardEnglish['std.reason.$code'], isNotNull,
           reason: 'missing fallback for reason $code');
@@ -66,5 +69,25 @@ void main() {
     expect(reasonActionKey(2024), isEmpty);
     expect(generatedReasonShelvableByCode[2024], isFalse);
     expect(generatedReasonSymbolByCode[2901], 'TEST_FAULT');
+  });
+
+  group('Legacy reason codes', () {
+    test('alarm recovery and clamp faults have their own catalogue entries',
+        () {
+      expect(generatedReasonSymbolByCode[11001], 'CLAMP_NOT_CONFIRMED');
+      expect(generatedReasonSymbolByCode[2044],
+          'TIA_ALARM_RECOVERY_IMAGE_INVALID');
+      expect(reasonDescriptionKey(2044, 'std.error.alarmRestoreLost'),
+          'std.reason.2044');
+    });
+
+    test('a package that still publishes 11001 for recovery is read as 2044',
+        () {
+      expect(currentReasonCode(11001, 'std.error.alarmRestoreLost'), 2044);
+      // A real clamp fault carries its own description and keeps its code.
+      expect(currentReasonCode(11001, 'std.error.clampNotConfirmed'), 11001);
+      expect(currentReasonCode(11001, ''), 11001);
+      expect(currentReasonCode(2044, 'std.error.alarmRestoreLost'), 2044);
+    });
   });
 }

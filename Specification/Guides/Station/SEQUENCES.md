@@ -62,7 +62,7 @@ Here is step 100 of the starter's AUTO chain in ST:
 
 ```iecst
 100:
-    M_Step(StepNo := 100, StepName := 'project.starter.push', Awaits := _pusher,
+    M_Step(StepNo := 100, StepName := 'project.step.push', Awaits := _pusher,
         AwaitingLabel := 'Pusher.PUSH', TimeClass := E_TimeClass.WORK,
         ExpectedTime := T#0S);
     IF M_TryIssue(Steppable := TRUE) THEN
@@ -125,7 +125,7 @@ Draw the chart; put each step's behaviour in its action.
 
 ```iecst
 // Action A100_Push of step N100
-M_Step(StepNo := 100, StepName := 'project.starter.push', Awaits := _pusher,
+M_Step(StepNo := 100, StepName := 'project.step.push', Awaits := _pusher,
     AwaitingLabel := 'Pusher.PUSH', TimeClass := E_TimeClass.WORK,
     ExpectedTime := T#0S);
 IF M_TryIssue(Steppable := TRUE) THEN
@@ -156,7 +156,7 @@ methods are ordinary method boxes with their enable input: `M_Step`,
 rung.
 
 ```text
-[_step = 100]──┬──[M_Step  StepNo := 100, StepName := 'project.starter.push',
+[_step = 100]──┬──[M_Step  StepNo := 100, StepName := 'project.step.push',
                │           Awaits := _pusher, AwaitingLabel := 'Pusher.PUSH', ...]
                ├──[M_TryIssue Steppable := TRUE]──┬──( _pusher.Command := PUSH )
                │                                  ├──( _pusher.Abort := FALSE )

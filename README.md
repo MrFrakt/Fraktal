@@ -8,8 +8,8 @@ Documentation and tutorials: **[fraktalautomation.org](https://fraktalautomation
 
 ## Start here
 
-1. Read [the Core model](Specification/Fraktal_Core_Part_I.md) and [TwinCAT binding](Specification/Fraktal_TC3_Part_II.md).
-2. Follow [the first-project guide](Specification/Guides/FIRST_PROJECT_GUIDE.md) and [TwinCAT build instructions](FraktalCore/PLC/TwinCAT/README.md).
+1. Follow [the Quick Start](Specification/Guides/QUICK_START.md): it opens the starter of your PLC brand and connects the HMI. The starters are for [TwinCAT 3](FraktalCore/PLC/TwinCAT/Starter/README.md), [Siemens TIA Portal](FraktalCore/PLC/Siemens/Starter/README.md) and [Allen-Bradley Studio 5000](FraktalCore/PLC/Allen-Bradley/Starter/README.md).
+2. Read [the Core model](Specification/Fraktal_Core_Part_I.md) and the binding of your brand: [TwinCAT](Specification/Fraktal_TC3_Part_II.md), [Allen-Bradley](Specification/Fraktal_AB_Part_III.md) or [Siemens](Specification/Fraktal_TIA_Part_IV.md). On TwinCAT, [the first-project guide](Specification/Guides/FIRST_PROJECT_GUIDE.md) takes you from the starter to your own machine.
 3. Install, connect and operate [the HMI](Specification/Guides/HMI/WHAT_THE_HMI_DOES.md), or follow [the web gateway deployment guide](Specification/Guides/WEB_HMI_GATEWAY_DEPLOYMENT.md). To build or change the HMI itself, read [its developer README](FraktalCore/HMI/README.md).
 4. Read [the engineering rules](ENGINEERING_RULES.md) before changing the framework and [the contribution terms](CONTRIBUTING.md) before submitting work.
 

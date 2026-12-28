@@ -1,0 +1,106 @@
+// A station's first users, without a PIN in the program. The project declares one
+// instance DB of this block and calls it once per scan after FRK_AccessStoreBoot. A PIN
+// typed into the DB in TIA Portal's online view is taken in the same scan, wiped, and
+// registered as a salted hash; the user table keeps the user through a restart. A new
+// PIN for the same user replaces the old one. Any registration ends the open session.
+// Result: 1 registered, -1 refused (1 to 32 printable characters, a ready user table).
+FUNCTION_BLOCK "FRK_AccessCommission"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR
+    OperatorPin {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[40];
+    TechnicianPin {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[40];
+    AdminPin {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[40];
+    Result {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Int;
+    Hashing {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Round {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Int;
+    Registrations {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UInt;
+    Candidate {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_UserRecord";
+END_VAR
+VAR_TEMP
+    Pin : String[40];
+    Data : Array[0..47] of Byte;
+    Index : DInt;
+    Size : Int;
+    Stamp : DTL;
+    ClockResult : Int;
+    HashOk : Bool;
+END_VAR
+VAR CONSTANT
+    WIPE : String[40] := '                                        ';
+END_VAR
+BEGIN
+    IF NOT #Hashing THEN
+        IF #OperatorPin <> '' THEN
+            #Pin := #OperatorPin;
+            #OperatorPin := #WIPE;
+            #OperatorPin := '';
+            #Candidate.User := 'operator';
+            #Candidate.Level := 1;
+        ELSIF #TechnicianPin <> '' THEN
+            #Pin := #TechnicianPin;
+            #TechnicianPin := #WIPE;
+            #TechnicianPin := '';
+            #Candidate.User := 'tech';
+            #Candidate.Level := 2;
+        ELSIF #AdminPin <> '' THEN
+            #Pin := #AdminPin;
+            #AdminPin := #WIPE;
+            #AdminPin := '';
+            #Candidate.User := 'admin';
+            #Candidate.Level := 4;
+        ELSE
+            RETURN;
+        END_IF;
+        #Result := -1;
+        #Size := LEN(#Pin);
+        FOR #Index := 0 TO 47 DO #Data[#Index] := 0; END_FOR;
+        IF #Size <= 32 AND "FRK_AccessStorage".UsersReady THEN
+            #HashOk := TRUE;
+            // A PIN is typed at an HMI to log in: only what can be typed is registered.
+            FOR #Index := 1 TO INT_TO_DINT(#Size) DO
+                #Data[15 + #Index] := CHAR_TO_BYTE(#Pin[#Index]);
+                #HashOk := #HashOk AND BYTE_TO_USINT(#Data[15 + #Index]) >= 32 AND BYTE_TO_USINT(#Data[15 + #Index]) <= 126;
+            END_FOR;
+        ELSE
+            #HashOk := FALSE;
+        END_IF;
+        #Pin := #WIPE;
+        #Pin := '';
+        IF #HashOk THEN
+            // The salt is new for every registration, not secret: clock, scan time, count.
+            #ClockResult := RD_SYS_T(OUT => #Stamp);
+            IF #Registrations = UINT#65535 THEN #Registrations := 0; END_IF;
+            #Registrations := #Registrations + 1;
+            FOR #Index := 0 TO 3 DO
+                #Candidate.Salt[#Index] := DWORD_TO_BYTE(SHR(IN := UDINT_TO_DWORD(#Stamp.NANOSECOND), N := DINT_TO_UINT(8 * #Index)));
+                #Candidate.Salt[4 + #Index] := DWORD_TO_BYTE(SHR(IN := UDINT_TO_DWORD("FRK_Clock".NowMs), N := DINT_TO_UINT(8 * #Index)));
+            END_FOR;
+            #Candidate.Salt[8] := USINT_TO_BYTE(#Stamp.SECOND);
+            #Candidate.Salt[9] := USINT_TO_BYTE(#Stamp.MINUTE);
+            #Candidate.Salt[10] := USINT_TO_BYTE(#Stamp.HOUR);
+            #Candidate.Salt[11] := USINT_TO_BYTE(#Stamp.DAY);
+            #Candidate.Salt[12] := USINT_TO_BYTE(#Stamp.MONTH);
+            #Candidate.Salt[13] := WORD_TO_BYTE(UINT_TO_WORD(#Stamp.YEAR));
+            #Candidate.Salt[14] := WORD_TO_BYTE(UINT_TO_WORD(#Registrations));
+            #Candidate.Salt[15] := WORD_TO_BYTE(SHR(IN := UINT_TO_WORD(#Registrations), N := 8));
+            FOR #Index := 0 TO 15 DO #Data[#Index] := #Candidate.Salt[#Index]; END_FOR;
+            #HashOk := "FRK_Sha256Pin"(Data := #Data, Size := 16 + INT_TO_DINT(#Size), Digest := #Candidate.PinHash);
+            #Round := 0;
+            #Hashing := #HashOk;
+        END_IF;
+        FOR #Index := 0 TO 47 DO #Data[#Index] := 0; END_FOR;
+        RETURN;
+    END_IF;
+    // One compression per scan, the same rounds FRK_AccessCyclic runs for a login.
+    FOR #Index := 0 TO 31 DO #Data[#Index] := #Candidate.PinHash[#Index]; END_FOR;
+    FOR #Index := 0 TO 15 DO #Data[32 + #Index] := #Candidate.Salt[#Index]; END_FOR;
+    #HashOk := "FRK_Sha256Pin"(Data := #Data, Size := 48, Digest := #Candidate.PinHash);
+    #Round := #Round + 1;
+    IF #HashOk AND #Round < 256 THEN RETURN; END_IF;
+    #Hashing := FALSE;
+    IF #HashOk THEN
+        IF "FRK_AccessRegisterHash"(Record := #Candidate) THEN #Result := 1; END_IF;
+    END_IF;
+    FOR #Index := 0 TO 31 DO #Candidate.PinHash[#Index] := 0; END_FOR;
+END_FUNCTION_BLOCK

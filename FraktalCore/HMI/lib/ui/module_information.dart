@@ -1,5 +1,7 @@
 library;
 
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'theme_surfaces.dart';
@@ -201,7 +203,8 @@ Future<void> showSectionAccessDialog(
       title: const LText('std.module.sectionAccess'),
       content: SizedBox(
         width: 560,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        // Scrolls on a panel too low for every section.
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           const LText('std.module.sectionAccessHelp'),
           const SizedBox(height: 12),
           for (final section in ModuleSection.values)
@@ -218,12 +221,18 @@ Future<void> showSectionAccessDialog(
                 ],
                 onChanged: (level) {
                   if (level != null) {
-                    app.content.setRequiredLevel(node.path, section, level);
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    final failed = context.tr('std.module.sectionAccessFailed');
+                    unawaited(app.content
+                        .setRequiredLevel(node.path, section, level)
+                        .then((_) {}, onError: (Object _) {
+                      messenger?.showSnackBar(SnackBar(content: Text(failed)));
+                    }));
                   }
                 },
               ),
             ),
-        ]),
+        ])),
       ),
       actions: [
         TextButton(

@@ -5,6 +5,7 @@
 ///   Gateway (WebSocket)  — required for Web (browsers cannot open raw TCP)
 library;
 
+import '../domain/hmi_panel.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
 import '../domain/fieldbus.dart';
@@ -172,6 +173,18 @@ abstract class PlcRepository {
   /// value, and under `blockUntilAcknowledged` it is what releases Start - so a
   /// client must never send it on the operator's behalf to clear a banner.
   Future<bool> acknowledgeConfigRestore(String rootPath);
+
+  /// Core §3.10.3 - the panel registry. [rootPath] is the registry's owner
+  /// (`PanelRegistry.ownerPath`). Each call answers '' when the PLC accepted
+  /// it, else the localization key of the refusal: the PLC's own words, or
+  /// [kPanelNoAnswer] when it gave none. Adding a panel, changing its key, name
+  /// or fixed bits, and removing it need the access-policy level.
+  Future<String> registerPanel(String rootPath, HmiPanel panel);
+  Future<String> removePanel(String rootPath, String panelId);
+
+  /// Needs no login and refreshes no session: only the advisory fields of an
+  /// existing row that is not fixed can change.
+  Future<String> panelHeartbeat(String rootPath, HmiPanel panel);
 
   /// §8.10 — shelve/unshelve an active alarm's ANNUNCIATION (never control).
   /// Identity = sourcePath+description of the active event. ALARM_SHELVE-gated.

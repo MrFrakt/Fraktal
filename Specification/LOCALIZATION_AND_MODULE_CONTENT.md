@@ -22,10 +22,17 @@ fallback exists; silently displaying an empty string is forbidden.
 
 The following remain untranslated machine data: OPC UA browse names and paths, module
 instance names, model/order/serial identifiers, user names, raw device payloads,
-addresses, protocol commands, filenames, and engineering units. The HMI localizes the
+addresses, protocol commands and filenames. An engineering unit published as a code
+(`UnitCode`, Core §3.10.2) is shown through its `std.unit.<name>` key; unit text that a
+binding publishes without a code is shown as it is. The HMI localizes the
 labels around those values and formats dates, times, and numbers using the active locale.
 Device reply data that helps diagnosis is carried as a structured value alongside a
 message key; it is never concatenated into translated prose in the PLC.
+
+An audit record is one text field, so it carries both parts in a fixed form: the key,
+then `: `, then the untranslated details, for example
+`std.audit.operatorAction: maria [kind=14]`. The HMI translates the key and shows the
+details as published.
 
 The `ReasonCode` remains the stable numeric diagnostic identity. `Description` is now a
 localization key rather than fallback prose. Structured context (`SourcePath`, current
@@ -115,14 +122,15 @@ write remains independently release-gated and rechecked by the PLC.
 
 ## 6. Tab layouts and guided content
 
-Every module has Overview and Description tabs; category capabilities may add standard
-Motion, Vision, Code Reader, or RFID tabs. An Administrator may change the minimum
+Every module has the built-in card tabs that `HMI_CONTRACT.md` lists (Overview, Hardware,
+Statistics, Events, Description, Configuration), each shown when it has content; category
+capabilities may add standard Motion, Vision, Code Reader, or RFID tabs. An Administrator may change the minimum
 view level of every tab and may add custom or Unit-guidance tabs. Custom controls use
 the same catalog resolver as the built-in HMI: their source title, label, and text are
 stored in the layout, and translated overrides remain in the standard/project catalog.
-Identity, engineering units, paths, and raw device results remain untranslated per §1.
-Custom/guidance tabs use a portable icon preset. The Overview layout may include an
-embedded module image with aspect-ratio fit, alignment, and margin settings. Control
+Identity, paths, and raw device results remain untranslated per §1.
+Custom/guidance tabs use a portable icon preset and may include an embedded background
+image with aspect-ratio fit, alignment, and margin settings. Control
 bindings are selected with autocomplete from compatible scalar OPC UA values owned by
 the current module; charts may select up to eight numeric series.
 

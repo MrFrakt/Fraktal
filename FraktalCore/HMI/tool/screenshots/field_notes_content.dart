@@ -162,13 +162,13 @@ Future<T> _drive<T>(HmiDriver d, Future<T> work) async {
   var done = false;
   late T result;
   Object? error;
-  work.then((v) {
+  unawaited(work.then((v) {
     result = v;
     done = true;
   }, onError: (Object e) {
     error = e;
     done = true;
-  });
+  }));
   for (var i = 0; i < 500 && !done; i++) {
     await d.tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)));

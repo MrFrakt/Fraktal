@@ -1,12 +1,12 @@
 TYPE "ST_MeasRecord"
 VERSION : 0.1
    STRUCT
-      "Name" : String[64];
-      "Value" : LReal;
-      "Minimum" : LReal;
-      "Maximum" : LReal;
-      "Target" : LReal;
-      "Unit" : String[16];
-      "InTol" : Bool;
+      "Name" {ExternalWritable := 'False'} : String[64];
+      "Value" {ExternalWritable := 'False'} : LReal;
+      "Minimum" {ExternalWritable := 'False'} : LReal;
+      "Maximum" {ExternalWritable := 'False'} : LReal;
+      "Target" {ExternalWritable := 'False'} : LReal;
+      "Unit" {ExternalWritable := 'False'} : String[16];
+      "InTol" {ExternalWritable := 'False'} : Bool;
    END_STRUCT;
 END_TYPE

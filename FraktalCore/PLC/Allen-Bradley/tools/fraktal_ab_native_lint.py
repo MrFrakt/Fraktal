@@ -10,6 +10,10 @@ It reads only the export: no declaration, no generator (Part III §2.5).
 * G-TIER: a root is a Unit; a module's tier is 1, 2 or 3; an EquipmentModule
   holds no Unit; a ControlModule holds no module; a module array is not
   discoverable and is refused.
+* G-COP: a COP/CPS never reads past the end of its source, at Logix sizes.
+* G-BOUNDS: a loop to a string's writable LEN is limited first.
+* G-SFC-ACCESS: chart steps, actions and transitions have no external access.
+* G-SFS: an AOI that works through rows across scans restarts on S:FS.
 * G-TYPE: a Unit or EquipmentModule publishes into the type its
   ``Status.TypeKey`` names (``FRK_T_<Segment>Unit``/``Em``): the controller
   derives that name to annotate the type, so a type renamed without its key
@@ -298,10 +302,201 @@ def library(path: Path, release_path: Path) -> list[str]:
     return findings
 
 
+_ATOMIC = {"BOOL": 4, "SINT": 1, "USINT": 1, "INT": 2, "UINT": 2, "DINT": 4, "UDINT": 4,
+           "REAL": 4, "LINT": 8, "ULINT": 8, "LREAL": 8, "TIMER": 12, "COUNTER": 12,
+           "DT": 8, "LDT": 8, "TIME": 8, "LTIME": 8, "TIME32": 4,
+           "CONTROL": 12, "STRING": 88}
+
+
+class _Layout:
+    """Byte sizes of the types an L5X declares, laid out as Logix does."""
+
+    def __init__(self, root):
+        self.members = {}
+        for kind in root.iter("DataType"):
+            self.members[kind.get("Name").casefold()] = [
+                (m.get("Name").casefold(), m.get("DataType"), int(m.get("Dimension") or 0))
+                for m in kind.iter("Member") if m.get("DataType") != "BIT"]
+        self.known = {}
+
+    def layout(self, kind: str) -> tuple[int, int] | None:
+        """(size, alignment), or None for a type the file does not lay out."""
+        key = (kind or "").casefold()
+        if key.upper() in _ATOMIC:
+            size = _ATOMIC[key.upper()]
+            return size, min(size, 8) if size in (1, 2, 4, 8) else 4
+        if key not in self.members:
+            return None
+        if key not in self.known:
+            at, widest, bits = 0, 4, 0
+            for _, member, count in self.members[key]:
+                if member.upper() == "BOOL" and not count:   # eight to a byte
+                    at, bits = at + (bits % 8 == 0), bits + 1
+                    continue
+                bits = 0
+                inner = self.layout(member)
+                if inner is None:
+                    self.known[key] = None
+                    return None
+                size, align = inner
+                if count or member.casefold() in self.members:
+                    align = max(align, 4)
+                if member.upper() == "BOOL":            # an array of 32-bit words
+                    size, count = 4, max(1, (count + 31) // 32)
+                at = -(-at // align) * align + size * max(count, 1)
+                widest = max(widest, align)
+            self.known[key] = (-(-at // widest) * widest, widest)
+        return self.known[key]
+
+    def operand(self, text: str, scope: dict) -> tuple[int, int] | None:
+        """(element size, elements from here to the end of its array)."""
+        import re
+        parts = re.findall(r"([A-Za-z_]\w*)((?:\[[^\]]*\])?)", text)
+        if not parts or ":" in text:
+            return None
+        kind, dims, index = None, 0, ""
+        for position, (name, index) in enumerate(parts):
+            if position == 0:
+                kind, dims = scope.get(name.casefold(), (None, 0))
+            else:
+                kind, dims = next(((k, d) for n, k, d in self.members.get((kind or "").casefold(), [])
+                                   if n == name.casefold()), (None, 0))
+            if kind is None:
+                return None
+        size = self.layout(kind)
+        if size is None:
+            return None
+        if not dims or not index:
+            return size[0], max(dims, 1)
+        # A computed index proves only its own element.
+        start = index.strip("[] ")
+        return size[0], dims - int(start) if start.isdigit() else 1
+
+
+def _code(element) -> str:
+    """The ST lines and rungs under an element, without comments."""
+    import re
+    text = "\n".join(x.text or "" for x in element.iter() if x.tag in ("Line", "Text"))
+    return re.sub(r"//.*", "", re.sub(r"\(\*.*?\*\)|/\*.*?\*/", " ", text, flags=re.S))
+
+
+def _first_dimension(text) -> int:
+    dims = [int(d) for d in (text or "").replace(",", " ").split() if d.isdigit()]
+    size = 1
+    for d in dims:
+        size *= d
+    return size if dims and size else 0
+
+
+def copies(root) -> tuple[list[str], int, int]:
+    """G-COP: a copy never runs past the end of its source or its target. A string copied at
+    its neighbour's larger size brought 40 bytes of the next tag with it.
+    Returns (findings, copies measured, copies whose sizes are not constant)."""
+    import re
+    layout = _Layout(root)
+    tags = lambda parent: {} if parent is None else {
+        t.get("Name").casefold(): (t.get("DataType"), _first_dimension(t.get("Dimensions")))
+        for t in parent if t.get("Name")}
+    controller = tags(root.find("Controller/Tags"))
+    scopes = [(f"program {p.get('Name')}", p, {**controller, **tags(p.find("Tags"))})
+              for p in root.iter("Program")]
+    scopes += [(f"AOI {a.get('Name')}", a, {**tags(a.find("Parameters")), **tags(a.find("LocalTags"))})
+               for a in root.iter("AddOnInstructionDefinition")]
+    findings, measured, unknown = [], 0, 0
+    for where, element, scope in scopes:
+        for name, source, target, count in re.findall(
+                r"\b(COP|CPS)\s*\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)", _code(element)):
+            have, want = layout.operand(source, scope), layout.operand(target, scope)
+            if have is None or want is None:
+                findings.append(f"G-COP: {where}: {name}({source}, {target}, {count}) cannot be measured; "
+                                "the file does not lay out both operands")
+                continue
+            if not count.isdigit():
+                unknown += 1
+                continue
+            measured += 1
+            readable, copied = have[0] * have[1], want[0] * int(count)
+            if copied > want[0] * want[1]:
+                findings.append(f"G-COP: {where}: {name}({source}, {target}, {count}) writes {copied} bytes "
+                                f"into {want[0] * want[1]}")
+            if copied > readable:
+                findings.append(f"G-COP: {where}: {name}({source}, {target}, {count}) reads {copied} bytes "
+                                f"from {readable}")
+    return findings, measured, unknown
+
+
+def bounds(root) -> list[str]:
+    """G-BOUNDS: a loop to a string's LEN is limited first. LEN is an ordinary
+    writable member; a value past the array faults the controller."""
+    import re
+    findings = []
+    private = {id(routine): {t.get("Name").casefold() for t in aoi.iter("LocalTag")
+                             if t.get("ExternalAccess") == "None"}
+               for aoi in root.iter("AddOnInstructionDefinition") for routine in aoi.iter("Routine")}
+    unreachable = {t.get("Name").casefold() for t in root.iter("Tag") if t.get("ExternalAccess") == "None"}
+    for routine in root.iter("Routine"):
+        text = _code(routine)
+        for loop in re.finditer(r"\bFOR\s+([\w.]+)\s*:=[^;]*?\bTO\s+([\w.\[\]]+)[^;]*?\bDO\b(.*?)END_FOR",
+                                text, re.S | re.I):
+            if not re.search(r"DATA\s*\[[^\]]*\b%s\b" % re.escape(loop[1]), loop[3], re.I):
+                continue
+            before, names = text[:loop.start()], [loop[2]]
+            if not loop[2].upper().endswith(".LEN"):        # a plain copy of a length is that length
+                copied = re.findall(r"(?<![\w.])%s\s*:=\s*([\w.\[\]]+\.LEN)\s*;" % re.escape(loop[2]), before, re.I)
+                if not copied:
+                    continue
+                names.append(copied[-1])
+            if re.split(r"[.\[]", names[-1])[0].casefold() in private.get(id(routine), unreachable):
+                continue                    # the controller's own copy; no client can write it
+            # an upper limit: "LEN > 0" keeps nothing inside the array
+            limit = r"(?<![\w.])%s\s*(?:<(?!>)|>=?\s*(?!0\b)[\w.]|:=(?!\s*[\w.\[\]]+\.LEN\s*;))"
+            if not any(re.search(limit % re.escape(name), before, re.I) for name in names):
+                findings.append(f"G-BOUNDS: {routine.get('Name')} loops to {names[-1]} without a limit")
+    return findings
+
+
+def sfc_access(root) -> list[str]:
+    """G-SFC-ACCESS: a chart's steps, actions and transitions belong to the
+    controller; a client that can write one moves the chart."""
+    transitions = {(t.get("Operand") or "").casefold() for t in root.iter("Transition")}
+    return [f"G-SFC-ACCESS: {tag.get('Name')} is {tag.get('ExternalAccess')!r}; a chart tag must be None"
+            for tag in root.iter("Tag")
+            if (tag.get("DataType") in ("SFC_STEP", "SFC_ACTION", "SFC_STOP")
+                or (tag.get("Name") or "").casefold() in transitions)
+            and tag.get("ExternalAccess") != "None"]
+
+
+def restarts(root) -> list[str]:
+    """G-SFS: an AOI that works through rows across scans starts over on the
+    first scan, or after Program-to-Run it resumes half way."""
+    import re
+    findings = []
+    for aoi in root.iter("AddOnInstructionDefinition"):
+        text = _code(aoi)
+        outside = re.sub(r"\bFOR\b.*?\bEND_FOR\b", " ", text, flags=re.S | re.I)
+        cursors = {name for name in re.findall(r"\b([\w.]+)\s*:=\s*\1\s*\+\s*\w+", outside)
+                   if name.casefold().rsplit(".", 1)[-1] in ("cursor", "row", "phase", "step", "stage", "offset")}
+        # a CASE that writes its own selector is the same machine in another spelling
+        cursors |= {name for name in re.findall(r"\bCASE\s+([\w.]+)\s+OF\b", outside, re.I)
+                    if re.search(r"(?<![\w.])%s\s*:=" % re.escape(name), outside.split("CASE", 1)[1], re.I)}
+        if cursors and not re.search(r"S:FS|\bRestart\b", text, re.I):
+            findings.append(f"G-SFS: AOI {aoi.get('Name')} advances {', '.join(sorted(cursors))} across scans "
+                            "with no S:FS or Restart")
+    return findings
+
+
+def source_rules(path: Path) -> list[str]:
+    import xml.etree.ElementTree as ElementTree
+    root = ElementTree.parse(path).getroot()
+    return copies(root)[0] + bounds(root) + sfc_access(root) + restarts(root)
+
+
 if __name__ == "__main__":
     import sys
     rows, findings = check(Path(sys.argv[1]))
     findings += registration(Path(sys.argv[1])) + symbols(Path(sys.argv[1]))
+    for name in sys.argv[1:3]:
+        findings += source_rules(Path(name))
     if len(sys.argv) > 2:
         findings += library(Path(sys.argv[1]), Path(sys.argv[2]))
     if not rows:

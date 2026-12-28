@@ -1,8 +1,8 @@
 # Add a module and rename the root by hand in TIA Portal
 
-This chapter changes a copy of the TIA starter by hand, as [Add PartPresent and rename the TIA starter root](../../../../../FraktalCore/PLC/Siemens/Starter/HAND_AUTHORING.md) describes: it adds a passive digital input, PartPresent, from the runtime library and renames the root Unit from Cell to Line. Every edit is made in TIA Portal's editors; nothing is generated. Start from the starter built as in the [starter chapter](STARTER.md), saved under a new project folder.
+This chapter changes a copy of the TIA starter by hand, as [Add PartPresent and rename the TIA starter root](../../../../../FraktalCore/PLC/Siemens/Starter/HAND_AUTHORING.md) describes: it adds a passive digital input, PartPresent, from the runtime library to the Pusher and renames the root Unit from Cell to Line. Every edit is made in TIA Portal's editors; nothing is generated. Start from the starter built as in the [starter chapter](STARTER.md), saved under a new project folder.
 
-The screenshots were taken with starter 0.2.1 on the qualified capture machine and are drafts pending human review.
+The screenshots were taken with starter 0.2.2 on the qualified capture machine and are drafts pending human review.
 
 **Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
@@ -20,7 +20,7 @@ The screenshots were taken with starter 0.2.1 on the qualified capture machine a
 
 ### 2. Open the Station data block
 
-**Do:** Click Project view. Under PLC_1 > Program blocks double-click Station [DB25].
+**Do:** Click Project view. Under PLC_1 > Program blocks double-click Station [DB37].
 
 **Expect:** The Station data block opens: CylinderHal, SimHoldCylinder, SimFeedbackBlocked and Abort.
 
@@ -58,23 +58,23 @@ PartPresentHal
 
 ### 5. Match the cylinder HAL's access
 
-**Do:** Untick Accessible from HMI/OPC UA/Web API, Writable from HMI/OPC UA/Web API and Visible in HMI engineering for PartPresentHal.
+**Do:** Untick Accessible from HMI/OPC UA/Web API for PartPresentHal. Portal then clears Writable and Visible in HMI engineering too.
 
 **Expect:** PartPresentHal has the same external access as CylinderHal: the HAL is not published to the HMI.
 
 <a id="tia-hand-authoring-006"></a>
 
-### 6. Open FB_CellUnit's interface
+### 6. Open the Pusher's interface
 
-**Do:** Double-click FB_CellUnit [FB9]. In the interface collapse Input and Output so InOut shows.
+**Do:** Double-click FB_PusherEM [FB5]. If only the code shows, click the small down arrow above it to open the block interface.
 
-**Expect:** InOut holds CylinderHal and AutoChart.
+**Expect:** InOut holds CylinderHal. The sensor belongs to the Pusher, so its HAL and its module go into this block.
 
 <a id="tia-hand-authoring-007"></a>
 
-### 7. Add the HAL parameter
+### 7. Add the HAL parameter to the Pusher
 
-**Do:** Right-click AutoChart, click Add row, type PartPresentHal, press Tab, type "ST_DigitalInputHal" and press Enter.
+**Do:** Right-click CylinderHal under InOut, click Add row, type PartPresentHal, press Tab, type "ST_DigitalInputHal" and press Enter.
 
 **Enter:**
 
@@ -96,7 +96,7 @@ PartPresentHal
 
 ### 8. Add the PartPresent module
 
-**Do:** Scroll to Pusher in Static, right-click it, click Add row, type PartPresent, press Tab, type "FB_DigitalInputCM" and press Enter.
+**Do:** Scroll to Cylinder in Static, right-click it, click Add row, type PartPresent, press Tab, type "FB_DigitalInputCM" and press Enter. Untick Writable from HMI/OPC UA/Web API for the new row.
 
 **Enter:**
 
@@ -112,21 +112,21 @@ PartPresent
 "FB_DigitalInputCM"
 ```
 
-**Expect:** Static holds PartPresent of type "FB_DigitalInputCM", the library's digital input control module, right after Pusher.
+**Expect:** Static holds PartPresent of type "FB_DigitalInputCM", the library's digital input control module, with the same access as Cylinder: accessible and visible, not writable.
 
 <a id="tia-hand-authoring-009"></a>
 
-### 9. Find the Pusher call
+### 9. Find the cylinder's release
 
-**Do:** In the code press Ctrl+F, search for #Pusher(ParentIndex and click Find.
+**Do:** Click the small up arrow below the interface to go back to the code. Press Ctrl+F, search for FRK_ChildRelease and click Find.
 
-**Expect:** The editor jumps to the Pusher call in section 4: apply the release, then scan the child.
+**Expect:** The editor jumps to the one hit, the release of the Cylinder.
 
 <a id="tia-hand-authoring-010"></a>
 
 ### 10. Scan the new child
 
-**Do:** Place the cursor at the end of the Pusher call, press Enter and type the two lines below.
+**Do:** Place the cursor at the start of that line and type the two calls below, each ending with Enter.
 
 **Enter:**
 
@@ -137,11 +137,49 @@ PartPresent
 #PartPresent(ParentIndex := #Core.RegIndex, Startup := #Startup, Hal := #PartPresentHal);
 ```
 
-**Expect:** The release and the call of PartPresent follow the Pusher's, so the Unit scans the new child once per cycle.
+**Expect:** The release and the call of PartPresent stand just before the Cylinder's release, so the Pusher scans the new child once per cycle.
 
 <a id="tia-hand-authoring-011"></a>
 
-### 11. Wire Main
+### 11. Pass the HAL through the Unit
+
+**Do:** Double-click FB_CellUnit [FB10] and open its interface. Right-click CylinderHal under InOut, click Add row and add PartPresentHal the same way.
+
+**Enter:**
+
+**Name**
+
+```text
+PartPresentHal
+```
+
+**Data type**
+
+```text
+"ST_DigitalInputHal"
+```
+
+**Expect:** InOut holds CylinderHal, PartPresentHal and AutoChart. Portal marks the block and the type of AutoChart in red because FB_PusherEM changed; the compile in step 14 clears that.
+
+<a id="tia-hand-authoring-012"></a>
+
+### 12. Extend the Pusher call
+
+**Do:** Go back to the code and search for #Pusher(ParentIndex. Add the PartPresentHal argument after CylinderHal, before the closing parenthesis.
+
+**Enter:**
+
+**After CylinderHal := #CylinderHal**
+
+```text
+, PartPresentHal := #PartPresentHal
+```
+
+**Expect:** The Unit hands the HAL to the Pusher. The call stays underlined until the compile.
+
+<a id="tia-hand-authoring-013"></a>
+
+### 13. Wire Main
 
 **Do:** Open Main [OB1]. Before the Cell call set the simulated input's value and quality; add the PartPresentHal argument to the call.
 
@@ -160,11 +198,11 @@ PartPresent
 PartPresentHal := "Station".PartPresentHal,
 ```
 
-**Expect:** Main feeds the new HAL. The call is underlined until FB_CellUnit is compiled.
+**Expect:** Main feeds the new HAL. The call is underlined until the compile.
 
-<a id="tia-hand-authoring-012"></a>
+<a id="tia-hand-authoring-014"></a>
 
-### 12. Compile the software
+### 14. Compile the software
 
 **Do:** Right-click PLC_1 and click Compile > Software (rebuild all).
 
@@ -172,19 +210,19 @@ PartPresentHal := "Station".PartPresentHal,
 
 ## Rename the root and check it online
 
-<a id="tia-hand-authoring-013"></a>
+<a id="tia-hand-authoring-015"></a>
 
-### 13. Rename the root
+### 15. Rename the root
 
-**Do:** In Program blocks right-click Cell [DB26] and click Rename.
+**Do:** Save the project. In Program blocks right-click Cell [DB38] and click Rename.
 
 **Expect:** The context menu offers Rename (F2).
 
-<a id="tia-hand-authoring-014"></a>
+<a id="tia-hand-authoring-016"></a>
 
-### 14. Type the new name
+### 16. Type the new name
 
-**Do:** Type Line.
+**Do:** Type Line and press Enter.
 
 **Enter:**
 
@@ -194,35 +232,35 @@ PartPresentHal := "Station".PartPresentHal,
 Line
 ```
 
-**Expect:** The data block is called Line; its number stays DB26.
-
-<a id="tia-hand-authoring-015"></a>
-
-### 15. Check Main
-
-**Do:** Press Enter and look at Main.
-
-**Expect:** Portal renamed the call too: Main now calls "Line", with the PartPresent argument and AutoChart unchanged.
-
-<a id="tia-hand-authoring-016"></a>
-
-### 16. Compile again
-
-**Do:** Right-click PLC_1 and click Compile > Software (rebuild all).
-
-**Expect:** Compiling finished (errors: 0; warnings: 0); Line (DB26) is among the compiled blocks.
+**Expect:** The name is open for editing. After Enter the data block is called Line; its number stays DB38.
 
 <a id="tia-hand-authoring-017"></a>
 
-### 17. Download to the simulated CPU
+### 17. Check Main
 
-**Do:** Download to device > Hardware and software (only changes) to your identified PLCSIM instance, as in the starter chapter; in the results choose Start module.
+**Do:** Look at Main.
 
-**Expect:** Downloading to device completed without error; Start modules is set to Start module.
+**Expect:** Portal renamed the root there too: Main sets "Line".Access.ProviderEnabled and calls "Line", with the PartPresentHal argument and AutoChart unchanged.
 
 <a id="tia-hand-authoring-018"></a>
 
-### 18. Check the renamed station online
+### 18. Compile again
+
+**Do:** Right-click PLC_1 and click Compile > Software (rebuild all).
+
+**Expect:** Compiling finished (errors: 0; warnings: 0); Line (DB38) is among the compiled blocks.
+
+<a id="tia-hand-authoring-019"></a>
+
+### 19. Download to the simulated CPU
+
+**Do:** Download to device > Hardware and software (only changes) to your identified PLCSIM instance, as in the starter chapter; in the results choose Start module and click Finish.
+
+**Expect:** Downloading to device completed without error; Start modules is set to Start module.
+
+<a id="tia-hand-authoring-020"></a>
+
+### 20. Check the renamed station online
 
 **Do:** Add a watch table with the rows below and click Monitor all.
 
@@ -231,7 +269,7 @@ Line
 **Rows**
 
 ```text
-"Line".Status.Name, "Line".PartPresent.Status.Name, "Line".PartPresent.OutImm.Value, "Line".PartPresent.OutImm.Quality, "Line".Pusher.Status.Name, "Line".Pusher.Cylinder.Status.Name
+"Line".Status.Name, "Line".Pusher.PartPresent.Status.Name, "Line".Pusher.PartPresent.OutImm.Value, "Line".Pusher.PartPresent.OutImm.Quality, "Line".Pusher.Status.Name, "Line".Pusher.Cylinder.Status.Name
 ```
 
-**Expect:** The root is Line, the new module is Line.PartPresent with Value and Quality TRUE, and the Pusher and Cylinder sit under Line.
+**Expect:** The root is Line. The new module is Line.Pusher.PartPresent with Value and Quality TRUE, beside Line.Pusher.Cylinder.

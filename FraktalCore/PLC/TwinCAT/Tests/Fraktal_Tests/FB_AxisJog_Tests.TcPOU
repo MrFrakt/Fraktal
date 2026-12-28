@@ -203,6 +203,7 @@ CASE _sB OF
         IF _nB > 2000 THEN
             AssertTrue(Condition := FALSE, Message := 'the jog never started');
             TEST_FINISHED();
+            _sB := 99;     // parked: TcUnit keeps calling
         END_IF
     2:
         // Now stop asking. Nothing else changes: the interlock still holds and the
@@ -214,12 +215,14 @@ CASE _sB OF
                 Actual := _axB.OutImm.JogStopReason,
                 Message := 'and says the request stopped arriving');
             TEST_FINISHED();
+            _sB := 99;     // parked: TcUnit keeps calling
         END_IF
         _nB := _nB + 1;
         IF _nB > 4000 THEN
             AssertTrue(Condition := FALSE,
                 Message := 'the axis kept jogging after the requests stopped');
             TEST_FINISHED();
+            _sB := 99;     // parked: TcUnit keeps calling
         END_IF
 END_CASE]]></ST>
         </Implementation>

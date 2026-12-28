@@ -1,8 +1,8 @@
 TYPE "FRK_SequenceRow"
 VERSION : 0.1
    STRUCT
-      "StepNo" : DInt;
-      "Visited" : Bool;
-      "LastDuration" : Time;
+      "StepNo" {ExternalWritable := 'False'} : DInt;
+      "Visited" {ExternalWritable := 'False'} : Bool;
+      "LastDuration" {ExternalWritable := 'False'} : Time;
    END_STRUCT;
 END_TYPE

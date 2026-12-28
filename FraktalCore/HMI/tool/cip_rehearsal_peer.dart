@@ -7,7 +7,7 @@
 // against it proves only the client, not any controller behaviour.
 //
 //   dart run tool/cip_rehearsal_peer.dart \
-//     --capture ../../../Specification/AllenBradley/Evidence/.../generic_capture.json.gz \
+//     --capture <folder>/generic_capture.json.gz \
 //     [--port 0] [--seed 7] [--delay-scale 1.0] [--expect-sha256 <hex>]
 //
 // It prints one JSON status line (port, capture sha256, serial, counters) and

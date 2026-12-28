@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ProbeAccessManager" Id="{79df267c-c62e-59e9-868b-0f96150fa805}" SpecialFunc="None">
+    <Declaration><![CDATA[// Test double: stages what a restart can leave in persistent memory, then runs
+// the start-of-run reconciliation again on the next call.
+FUNCTION_BLOCK FB_ProbeAccessManager EXTENDS FB_AccessManager]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[]]></ST>
+    </Implementation>
+    <Method Name="M_FirstBoot" Id="{04c3d706-9bbc-5b98-892d-0dd880ab5fea}">
+      <Declaration><![CDATA[METHOD M_FirstBoot
+VAR
+    blankPolicy : ST_AccessPolicy;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[Policy := blankPolicy;
+PolicyRecordVersion := 0;
+_policyChecked := FALSE;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_LosePolicy" Id="{c0daefa8-604f-51c1-a4c8-c32a10625d20}">
+      <Declaration><![CDATA[// A reinitialized Policy beside a surviving record.
+METHOD M_LosePolicy
+VAR
+    blankPolicy : ST_AccessPolicy;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[Policy := blankPolicy;
+_policyChecked := FALSE;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Upgrade" Id="{dda93766-5829-5fa4-8a3c-79588e6c8341}">
+      <Declaration><![CDATA[// A commissioned Policy written by a build that kept no record.
+METHOD M_Upgrade]]></Declaration>
+      <Implementation><ST><![CDATA[PolicyRecordVersion := 0;
+_policyChecked := FALSE;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_DamageRecord" Id="{193ae803-b9e9-568f-9634-f03918235e33}">
+      <Declaration><![CDATA[METHOD M_DamageRecord]]></Declaration>
+      <Implementation><ST><![CDATA[PolicyRecordChecksum := PolicyRecordChecksum + 1;
+_policyChecked := FALSE;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_AgeRecord" Id="{6d0c0b1e-7a43-4c1b-9f0e-2f1f5f0a9c31}">
+      <Declaration><![CDATA[// The record as the first version wrote it.
+METHOD M_AgeRecord]]></Declaration>
+      <Implementation><ST><![CDATA[PolicyRecordVersion := 1;
+PolicyRecordChecksum := _M_RecordChecksum(Last := 11);]]></ST></Implementation>
+    </Method>
+    <Method Name="M_StartLevel" Id="{4a91a0ca-607d-5365-b1cc-fedd59f2a07f}">
+      <Declaration><![CDATA[// The START_STOP threshold after one scan.
+METHOD M_StartLevel : E_AccessLevel]]></Declaration>
+      <Implementation><ST><![CDATA[Cyclic();
+M_StartLevel := Policy.Required[TO_INT(E_GatedAction.START_STOP)];]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

@@ -14,6 +14,8 @@ Rules
   N2  Declared objects carry a Fraktal/PLCopen prefix:
         FB_ function block · E_ enum · ST_ struct · I_ interface
         PL_ parameter list · GVL_ global var list · F_ function
+  N3  Declaration sections stand in the §5.1 order: input, in-out, output, then
+        private. `VAR CONSTANT` may stand first or after `VAR`.
   C1  Defaulted METHOD VAR_INPUT (`x : T := v;`) must be guarded by a
         `{IF defined (FRAKTAL_TC3_4024)}` conditional pragma. Defaulted method
         inputs need TwinCAT >= 3.1.4026; the library targets modern TwinCAT and
@@ -43,16 +45,41 @@ Rules
         STRING(255). Measured on 3.1.4026.24: CONCAT cuts at 255 whatever the
         target and LEN reports at most 255, so a wide line built or measured
         with them is silently truncated (IMPLEMENTATION_NOTES §143). Resolves
-        names declared in the POU and its methods; `a.b` members are out of
-        reach, which the rule accepts rather than guesses.
+        names declared in the POU and its methods. A member (`x.Line`) counts
+        when any DUT in the tree declares it that wide.
   C7  A guard never dereferences or indexes the symbol it is testing against 0
         in the same condition — TwinCAT does not short-circuit AND/OR, so the
         protected operand is evaluated anyway.
+  C10 No `hide` or `TcNoSymbol` attribute inside a PERSISTENT block: TwinCAT
+        compiles it with only a warning and the value is not retained.
+  C11 No method or function returns, or keeps on its stack, one of the large
+        contract records: that overflowed the PLC task stack (§5.7).
+  C12 A library type that divides by a REAL checks for finite numbers with the
+        `ABS(x) <= ..._FINITE` form; NaN passes `<>` and range comparisons.
+  D3  `_M_State` is never called inside IF/CASE/loop: a flag that stops being
+        published goes stale and is forced FALSE (§3.12). Test trees are exempt.
+  D4  `OPC.UA.DA := '1'` stands only directly before a deployed instance in a
+      PROGRAM or a variable in a GVL, never on a type; a stored pointer,
+      reference or interface in a POU carries `OPC.UA.DA := '0'` directly
+      before it; and a GVL's fieldbus topology is published (Part II §3.10).
   L1  A library declares no type that no object IN that library uses. A struct
       only one application instantiates is that application's contract, not a
       reusable one, and shipping it forces every consumer to carry it.
+  T1  A TcUnit test that runs over several scans leaves its last step once it
+      called TEST_FINISHED(): TcUnit calls the method again every scan, and a
+      parked step cannot assert twice. No two such tests fill the same buffer
+      of the suite, because they run at the same time (§5.7).
+  P3  Every `Fraktal_*` library pin equals the version that library declares,
+        and Fraktal_Modules references Fraktal_Core.
   S1  Every multi-step sequence extends `FB_SequenceBase` and carries the shared
         step/result/advance skeleton.
+  S3  A sequence drops a child's `Execute` only under that child's Done, Error
+        or Aborted; a running child is let go with `M_ReleaseCommand()`.
+  S4  No step a sub-chain publishes from `BaseStepNo` has the number of one of
+        the caller's own steps.
+  S2  An SFC chart uses `SFCReset` as the base owns it (Use, not Declare, no
+        defaults); every step runs an existing action as MainAction and none
+        uses EntryAction, which runs once and stalls the chart.
   A1  An EquipmentModule declaration never contains a Unit instance.
   R1  Type reason constants are >=10000 and collision-free repository-wide.
   P1  Project compile inputs resolve, authored sources are listed, XAE system
@@ -76,6 +103,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # This tool ships inside the binding it lints, so both roots are anchored to the
@@ -157,11 +185,17 @@ TYPE_STRUCT = re.compile(r"\bTYPE\s+([A-Za-z_]\w*)\s*:\s*STRUCT(.*?)END_STRUCT",
 CONST_DINT = re.compile(
     r"^\s*([A-Z][A-Z0-9_]*)\s*:\s*DINT\s*:=\s*(\d+)", re.M)
 
+DECLARATION = re.compile(r"<Declaration><!\[CDATA\[(.*?)\]\]>", re.S)
+SECTION_ORDER = ("VAR_INPUT", "VAR_IN_OUT", "VAR_OUTPUT", "VAR", "VAR_TEMP",
+                 "VAR_INST", "VAR_STAT")
+VAR_SECTION = re.compile(
+    r"^[ \t]*(VAR(?:_INPUT|_IN_OUT|_OUTPUT|_TEMP|_INST|_STAT)?)\b([^\n]*)", re.M)
+
 MODULE_BASES = {"FB_ControlModuleBase", "FB_EquipmentModuleBase", "FB_UnitBase"}
 LIFECYCLE_HOOKS = {
     "OnInit", "OnCyclic", "OnCommandStart", "OnModeChanged", "OnAbort",
     "OnAbortInError", "OnManRelease", "OnChainAbort", "OnChainError",
-    "OnChainStart", "OnChainDone",
+    "OnChainStart", "OnChainDone", "OnChainReset", "OnOperatorReset",
 }
 
 # PLC enum -> (Dart file, Dart enum). Names normalize across snake/camel case;
@@ -174,7 +208,7 @@ ENUM_BINDINGS = {
     "E_ResetClass": ("types.dart", "ResetClass"),
     "E_AlarmState": ("types.dart", "AlarmState"),
     "E_HostEventKind": ("types.dart", "HostEventKind"),
-    "E_AccessLevel": ("types.dart", "AccessLevel"),
+    "E_AccessLevel": ("../../packages/fraktal_cluster/lib/src/access_level.dart", "AccessLevel"),
     "E_GatedAction": ("types.dart", "GatedAction"),
     "E_Mode": ("types.dart", "UnitMode"),
     "E_RunStyle": ("types.dart", "RunStyle"),
@@ -292,8 +326,18 @@ def lint_file(path: Path, legacy_4024: bool = False) -> list[Finding]:
         if allowed and not name.startswith(allowed):
             findings.append(Finding(
                 path, line, "N2",
-                f"'{name}' lacks a §4.4 prefix (expected one of "
+                f"'{name}' lacks a §4.3 prefix (expected one of "
                 f"{', '.join(allowed)})"))
+
+    # N3 — §5.1 section order, one declaration (POU, method, property) at a time.
+    for block in DECLARATION.finditer(text):
+        order = [SECTION_ORDER.index(section.group(1))
+                 for section in VAR_SECTION.finditer(_without_comments(block.group(1)))
+                 if "CONSTANT" not in section.group(2)]
+        if order != sorted(order):
+            findings.append(Finding(
+                path, _line_of(text, block.start()), "N3",
+                "declaration sections are out of the §5.1 order"))
 
     # C1 — defaulted METHOD inputs are 4026+; they must be pragma-guarded so the
     # legacy 4024 profile still has a compilable declaration.
@@ -410,7 +454,363 @@ def lint_file(path: Path, legacy_4024: bool = False) -> list[Finding]:
                     f"{{IF defined (SIM_HOOKS)}} (§5.7)"))
 
     findings.extend(_wide_string_calls(path, text))
+    findings.extend(_hidden_persistent(path, text))
+    findings.extend(_conditional_state(path, text))
     findings.extend(_outimm_diagnostic(path, text))
+    findings.extend(_publication_markers(path, text))
+    findings.extend(_chart_settings(path, text))
+    findings.extend(_large_on_stack(path, text))
+    findings.extend(_unguarded_division(path, text))
+    findings.extend(_test_hygiene(path, text))
+    findings.extend(_dropped_child(path, text))
+    return findings
+
+
+# Bounded but large: by value, each of these is copied onto the task stack.
+LARGE_RECORDS = ("ST_ReleaseReport", "ST_ConfigPage", "ST_CurveRecord",
+                 "ST_FieldbusTopology", "ST_RobotRoute")
+
+
+def _large_on_stack(path: Path, text: str) -> list[Finding]:
+    """C11: large records travel by reference."""
+    findings: list[Finding] = []
+    large = "|".join(LARGE_RECORDS)
+    units = [(m.group(1), m.group(2), m.start(2)) for m in METHOD_BLOCK.finditer(text)]
+    if re.search(r"^\s*FUNCTION\s", _without_comments(_first_declaration(text)), re.M | re.I):
+        units.append((path.stem, text, 0))
+    for name, block, start in units:
+        head = re.search(r"<Declaration><!\[CDATA\[(.*?)\]\]>", block, re.S)
+        if not head:
+            continue
+        code = _without_comments(head.group(1))
+        by_value = [code.partition("VAR")[0]]
+        by_value += [body for kind, body in re.findall(
+            r"\bVAR(_INPUT|_OUTPUT|_TEMP|_IN_OUT|_INST|_STAT)?\b(.*?)END_VAR", code, re.S)
+            if kind not in ("_IN_OUT", "_INST", "_STAT")]
+        for part in by_value:
+            hit = re.search(rf":\s*(?:ARRAY\s*\[[^\]]*\]\s*OF\s*)?({large})\b", part)
+            if hit:
+                findings.append(Finding(
+                    path, _line_of(text, start + head.start(1)), "C11",
+                    f"{name} holds {hit.group(1)} by value on the task stack; pass it as "
+                    f"VAR_IN_OUT or REFERENCE TO"))
+    return findings
+
+
+def _unguarded_division(path: Path, text: str) -> list[Finding]:
+    """C12: a REAL divisor in a library type is known to be a number."""
+    if path.suffix != ".TcPOU" or "Fraktal_Modules" not in path.parts:
+        return []
+    if re.search(r"\bABS\s*\([^;]*?\)\s*<=\s*[\w.]*FINITE\b", _without_comments(text), re.I):
+        return []
+    for body in re.finditer(r"<ST><!\[CDATA\[(.*?)\]\]></ST>", text, re.S):
+        code = ST_STRING_LITERAL.sub(lambda m: " " * len(m.group(0)),
+                                     _without_comments(body.group(1)))
+        for division in re.finditer(r"/\s*(\(*\s*[A-Za-z_][\w.]*)", code):
+            divisor = division.group(1)
+            if re.search(r"TIME_TO_|TO_(?:U?[SDL]?INT|[DL]?WORD)\b", divisor, re.I):
+                continue
+            return [Finding(path, _line_of(text, body.start(1)), "C12",
+                            f"divides by {divisor.strip('( ')} but the type never checks "
+                            f"for a finite number (ABS(x) <= ..._FINITE)")]
+    return []
+
+
+def _arms(code: str) -> list[str]:
+    """Each way through a branch: its own statements plus one arm of every IF."""
+    found = re.search(r"\bIF\b", code, re.I)
+    if not found:
+        return [re.split(r"\bELSE\b", code, maxsplit=1, flags=re.I)[0]]
+    if other := re.search(r"\bELSE\b", code[:found.start()], re.I):
+        return [code[:other.start()]]          # the CASE's own ELSE is another step
+    depth, cuts = 0, []
+    for token in re.finditer(r"\b(IF|END_IF|ELSIF|ELSE)\b", code[found.start():], re.I):
+        word = token.group(1).upper()
+        depth += {"IF": 1, "END_IF": -1}.get(word, 0)
+        if depth == 1 and word != "END_IF" or depth == 0:
+            cuts.append((word, found.start() + token.start(), found.start() + token.end()))
+        if depth == 0:
+            break
+    if depth:
+        return [code]
+    before, after = code[:found.start()], code[cuts[-1][2]:]
+    inner = [arm for (_, _, start), (_, end, _) in zip(cuts, cuts[1:]) for arm in _arms(code[start:end])]
+    if not any(word == "ELSE" for word, _, _ in cuts):
+        inner.append("")
+    tails = _arms(after)
+    if len(inner) * len(tails) > 256:
+        return [code]
+    return [before + arm + tail for arm in inner for tail in tails]
+
+
+def _test_hygiene(path: Path, text: str) -> list[Finding]:
+    """T1: a finished test parks, and tests that overlap share no buffer."""
+    if not path.stem.endswith("_Tests") or path.suffix != ".TcPOU":
+        return []
+    findings: list[Finding] = []
+    bodies = {}
+    for method in METHOD_BLOCK.finditer(text):
+        body = re.search(r"<ST><!\[CDATA\[(.*?)\]\]></ST>", method.group(2), re.S)
+        if body:
+            bodies[method.group(1)] = (_without_comments(body.group(1)), method.start(2) + body.start(1))
+    filled: dict[str, list[str]] = {}
+    for name, (code, start) in bodies.items():
+        if not re.search(r"\bTEST\s*\(", code):
+            continue
+        serial = re.findall(r"\bIF\s+(_\w+)\s*<>\s*\d+\s*THEN\s*RETURN", code)
+        overlaps = False
+        for case in re.finditer(r"\bCASE\s+(_\w+)\s+OF(.*?)\bEND_CASE", code, re.S):
+            state = "|".join([case.group(1), *serial])
+            # A helper that moves the state parks the test too.
+            helpers = "|".join(["(?!)"] + [n for n, (b, _) in bodies.items()
+                                           if n != name and re.search(rf"\b(?:{state})\s*:=", b)])
+            parts = re.split(r"(?m)^\s*(\d+(?:\s*(?:,|\.\.)\s*\d+)*)\s*:(?!=)", case.group(2))
+            overlaps |= len(parts) > 4 and not serial
+            for label, branch in zip(parts[1::2], parts[2::2]):
+                parks = rf"\b(?:{state})\s*:=(?!\s*{label}\s*;)|\b(?:{helpers})\s*\("
+                # one IF arm at a time: parking in the other arm parks nothing here
+                if any("TEST_FINISHED" in arm.upper() and not re.search(parks, arm, re.I)
+                       for arm in _arms(branch)):
+                    findings.append(Finding(
+                        path, _line_of(text, start), "T1",
+                        f"{name} stays in step {label} after TEST_FINISHED(); set "
+                        f"{case.group(1)} to a step that does nothing"))
+        if overlaps:
+            for buffer in set(re.findall(
+                    r"(?:destAddr\s*:=|M_StartRead\s*\([^;]*?pData\s*:=)\s*ADR\(\s*(_\w+)|"
+                    r"(?<![\w.])(_\w+)\s*\[[^\]]*\]\s*:=", code)):
+                buffer = buffer[0] or buffer[1]
+                if re.search(rf"(?m)^\s*{buffer}\s*:\s*ARRAY[^;]*OF\s+(?:BYTE|USINT)\b",
+                             _first_declaration(text)):
+                    filled.setdefault(buffer, []).append(name)
+    findings += [Finding(path, 1, "T1", f"{' and '.join(names)} both fill {buffer} while they run")
+                 for buffer, names in filled.items() if len(names) > 1]
+    return findings
+
+
+def _alternatives(condition: str) -> list[str]:
+    """The operands of a condition's outermost OR; an OR inside parentheses
+    belongs to its own operand."""
+    parts, depth, start = [], 0, 0
+    for token in re.finditer(r"[()]|\bOR(?:_ELSE)?\b", condition, re.I):
+        if token.group(0) in "()":
+            depth += 1 if token.group(0) == "(" else -1
+        elif depth == 0:
+            parts.append(condition[start:token.start()])
+            start = token.end()
+    return parts + [condition[start:]]
+
+
+def _dropped_child(path: Path, text: str) -> list[Finding]:
+    """S3: Execute falls on a finished child, never on a running one."""
+    if not re.search(r"\bEXTENDS\s+FB_SequenceBase\b", _first_declaration(text)):
+        return []
+    if any(part.endswith("Tests") for part in path.parts):
+        return []                    # a probe chain drops children on purpose
+    findings: list[Finding] = []
+    for body in re.finditer(r"<ST><!\[CDATA\[(.*?)\]\]></ST>", text, re.S):
+        code = ST_STRING_LITERAL.sub("''", _without_comments(body.group(1)))
+        conditions: list[str] = []
+        for token in re.finditer(
+                r"\bEND_IF\b|\bELSIF\b(.*?)\bTHEN\b|\bIF\b(.*?)\bTHEN\b|\bELSE\b"
+                r"|(?<![.\w])([A-Za-z_][\w.]*)\.Execute\s*:=\s*FALSE", code, re.S | re.I):
+            word = token.group(0).upper()
+            if word == "END_IF":
+                if conditions:
+                    conditions.pop()
+            elif word.startswith("ELSIF"):
+                conditions[-1:] = [token.group(1)]
+            elif word == "ELSE":
+                conditions[-1:] = [""]         # what the IF tested does not hold here
+            elif word.startswith("IF"):
+                conditions.append(token.group(2))
+            else:
+                child = token.group(3)
+                ended = rf"(?<![\w.])(?<!NOT )\(*\s*{re.escape(child)}\.(?:Done|Error|Aborted)\b"
+                # every alternative of an OR has to say it, one part of an AND is enough
+                if not any(all(re.search(ended, " ".join(part.split()), re.I)
+                               for part in _alternatives(c)) for c in conditions):
+                    findings.append(Finding(
+                        path, _line_of(text, body.start(1)), "S3",
+                        f"{child}.Execute is dropped without {child} being Done, Error or "
+                        f"Aborted; use {child}.M_ReleaseCommand() (§6.1)"))
+    return findings
+
+
+def _sub_chain_windows(sources: list[tuple[Path, str]]) -> list[Finding]:
+    """S4: a sub-chain and its caller never publish the same step number."""
+    offsets_of: dict[str, set[int]] = {}
+    for path, text in sources:
+        offsets = {int(n) for n in re.findall(
+            r"\bStepNo\s*:=\s*_baseStepNo\s*\+\s*(\d+)", _without_comments(text))}
+        if offsets:
+            offsets_of[path.stem] = offsets
+    findings: list[Finding] = []
+    for path, text in sources:
+        code = _without_comments(text)
+        steps = {int(n) for n in re.findall(r"\bStepNo\s*:=\s*(\d+)", code)}
+        others: dict[int, str] = {}
+        for call in re.finditer(r"\bM_Run(?:Sub|Par)\s*\(([^;]*)\)", code, re.I):
+            named = dict(re.findall(r"\b(Chain|BaseStepNo)\s*:=\s*(\w+)", call.group(1)))
+            if not named.get("BaseStepNo", "").isdigit() or "Chain" not in named:
+                continue
+            chain, base = named["Chain"], int(named["BaseStepNo"])
+            typed = re.search(rf"\b{chain}\s*:\s*(?:REFERENCE\s+TO\s+)?(\w+)", code)
+            published = {base + offset for offset in
+                         offsets_of.get(typed.group(1) if typed else "", ())}
+            clash = sorted(n for n in published if others.get(n, chain) != chain)
+            if clash:
+                findings.append(Finding(
+                    path, _line_of(code, call.start()), "S4",
+                    f"{chain} run from {base} publishes step {clash[0]}, which "
+                    f"{others[clash[0]]} publishes too"))
+            others.update(dict.fromkeys(published, chain))
+            taken = sorted(steps & published)
+            if taken:
+                findings.append(Finding(
+                    path, _line_of(code, call.start()), "S4",
+                    f"{chain} run from {base} publishes step {taken[0]}, which is also "
+                    f"one of this chain's own steps"))
+    return findings
+
+
+def _wide_members(sources: list[tuple[Path, str]]) -> list[Finding]:
+    """C9 for `x.Member`: the width comes from the DUT that declares the member."""
+    wide: set[str] = set()
+    for path, text in sources:
+        if path.suffix == ".TcDUT":
+            wide |= _wide_names(text)
+    findings: list[Finding] = []
+    for path, text in sources if wide else ():
+        for body in re.finditer(r"<ST><!\[CDATA\[(.*?)\]\]></ST>", text, re.S):
+            code = ST_STRING_LITERAL.sub("''", _without_comments(body.group(1)))
+            for call in STRING_FUNCTION_CALL.finditer(code):
+                statement = code[:call.start()].rsplit(";", 1)[-1]
+                target = re.search(r"\.([A-Za-z_]\w*)\s*:=\s*$", statement)
+                names = re.findall(r"\.([A-Za-z_]\w*)", _call_arguments(code, call.end() - 1))
+                names += [target.group(1)] if target else []
+                hit = next((name for name in names if name.lower() in wide), None)
+                if hit:
+                    findings.append(Finding(
+                        path, _line_of(text, body.start(1)), "C9",
+                        f"{call.group(1).upper()} on member '{hit}', declared wider than "
+                        f"STRING({STANDARD_STRING_MAX}) in a DUT; scan and copy bytes "
+                        f"instead (IMPLEMENTATION_NOTES §143)"))
+    return findings
+
+
+MAIN_ACTION_GUID = "{700a583f-b4d4-43e4-8c14-629c7cd3bec8}"
+
+
+def _chart_settings(path: Path, text: str) -> list[Finding]:
+    """S2: the chart settings that compile clean and then stall."""
+    if "<SFC>" not in text:
+        return []
+    from sfc_dump import chart_graph
+
+    problems: list[str] = []
+    try:
+        steps, _ = chart_graph(text)
+    except (ValueError, ET.ParseError) as problem:
+        return [Finding(path, 1, "S2", f"chart cannot be read: {problem}")]
+    actions = set(re.findall(r'<Action Name="([^"]+)"', text))
+    for number, named in sorted(steps.items()):
+        if "EntryAction" in named:
+            problems.append(f"step N{number} uses EntryAction; use MainAction")
+        action = named.get("MainAction")
+        if action not in actions:
+            problems.append(f"step N{number} runs {action!r}, which this POU does not declare")
+    descriptor = re.search(r'<v n="Identifier">"MainAction"</v>', text)
+    if not descriptor or MAIN_ACTION_GUID not in text:
+        problems.append(f"MainAction is not {MAIN_ACTION_GUID}")
+    flag = re.search(r"<v>Reset</v>\s*<o>\s*<v n=\"Use\">(\w+)</v>\s*"
+                     r"<v n=\"Declare\">(\w+)</v>", text)
+    if not flag or flag.groups() != ("true", "false"):
+        problems.append("SFCReset must have Use=true and Declare=false")
+    if not re.search(r'<v n="UseDefaults">false</v>', text):
+        problems.append("the SFC settings must have UseDefaults=false")
+    return [Finding(path, 1, "S2", problem) for problem in problems]
+
+
+def _hidden_persistent(path: Path, text: str) -> list[Finding]:
+    """C10: a symbol-less persistent variable is silently not retained."""
+    findings: list[Finding] = []
+    code = _without_comments(text)
+    for block in re.finditer(r"\bVAR\w*[^\r\n]*\bPERSISTENT\b(.*?)\bEND_VAR\b", code, re.S):
+        for hit in re.finditer(r"\{\s*attribute\s+'(hide|TcNoSymbol)'", block.group(1), re.I):
+            findings.append(Finding(
+                path, _line_of(code, block.start(1) + hit.start()), "C10",
+                f"'{hit.group(1)}' inside a PERSISTENT block compiles with only a "
+                "warning and the value is not retained"))
+    return findings
+
+
+def _publication_markers(path: Path, text: str) -> list[Finding]:
+    """D4: what TF6100 publishes is decided at the instance, not at the type."""
+    if path.suffix not in {".TcPOU", ".TcGVL"}:
+        return []
+    declaration = _first_declaration(text)
+    offset = text[:text.find(declaration)].count("\n") if declaration else 0
+    lines = [_strip_comment(line).strip() for line in _without_comments(declaration).split("\n")]
+    marker = re.compile(r"\{\s*attribute\s+'OPC\.UA\.DA'\s*:=\s*'([01])'\s*\}", re.I)
+    is_gvl = path.suffix == ".TcGVL"
+    is_program = any(re.match(r"PROGRAM\s", line, re.I) for line in lines)
+    is_function = any(re.match(r"FUNCTION\s", line, re.I) for line in lines)
+    is_test = "Tests" in path.parts  # never deployed, so nothing there is published
+    stored = re.compile(r"\b(REFERENCE|POINTER)\s+TO\b|:\s*(ARRAY\s*\[[^\]]+\]\s*OF\s+)?I_[A-Za-z]", re.I)
+
+    def before(index: int) -> set[str]:
+        found = set(marker.findall(lines[index]))  # an attribute may share the line
+        while index > 0 and (not lines[index - 1] or lines[index - 1].startswith("{")):
+            index -= 1
+            found.update(marker.findall(lines[index]))
+        return found
+
+    findings: list[Finding] = []
+    for index, line in enumerate(lines):
+        number = offset + index + 1
+        if "1" in marker.findall(line):
+            rest = (re.sub(r"^\s*(\{[^}]*\}\s*)+", "", x) for x in lines[index:])
+            following = next((x for x in rest if x), "")
+            if not (is_gvl or is_program) or not re.match(r"[A-Za-z_]\w*\s*:\s*[A-Za-z_]", following):
+                findings.append(Finding(path, number, "D4",
+                    "OPC.UA.DA := '1' belongs directly before a deployed instance in a "
+                    "PROGRAM or a variable in a GVL"))
+        if not is_gvl and not is_function and not is_test and stored.search(line) and "0" not in before(index):
+            findings.append(Finding(path, number, "D4",
+                f"stored reference needs OPC.UA.DA := '0' directly before it: {line}"))
+        if is_gvl and re.match(r"\w+\s*:\s*ST_FieldbusTopology\s*;", line, re.I) and "1" not in before(index):
+            findings.append(Finding(path, number, "D4",
+                "the fieldbus topology is published with OPC.UA.DA := '1'"))
+    return findings
+
+
+def _conditional_state(path: Path, text: str) -> list[Finding]:
+    """D3: derived state is published on every scan."""
+    findings: list[Finding] = []
+    if any(part.endswith("Tests") for part in path.parts):
+        return findings              # a suite breaks the rule to prove its effect
+    code = _without_comments(text)
+    # Blank string literals (same length) so a keyword inside one does not nest.
+    code = re.sub(r"'(?:\$.|[^'$\n])*'", lambda m: "'" + " " * (len(m.group(0)) - 2) + "'", code)
+    for body in re.finditer(r"<ST><!\[CDATA\[(.*?)\]\]></ST>", code, re.S):
+        depth, leaves = 0, False
+        for token in re.finditer(
+                r"\b(IF|CASE|FOR|WHILE|REPEAT|END_IF|END_CASE|END_FOR|END_WHILE|END_REPEAT|RETURN)\b"
+                r"|\b_M_State\s*\(", body.group(1), re.I):
+            word = (token.group(1) or "").upper()
+            if word == "RETURN":
+                leaves = True
+            elif not word:
+                if depth > 0 or leaves:
+                    findings.append(Finding(
+                        path, _line_of(code, body.start(1) + token.start()), "D3",
+                        "_M_State called conditionally; compute the condition and "
+                        "publish it on every scan (§3.12)"))
+            elif word.startswith("END_"):
+                depth -= 1
+            else:
+                depth += 1
     return findings
 
 
@@ -714,6 +1114,38 @@ def _authored_sources(owned_root: Path) -> set[Path]:
     }
 
 
+def _library_pins(roots: list[Path]) -> list[Finding]:
+    """P3: every Fraktal library reference pins the version the library declares.
+
+    A consumer resolves an INSTALLED library, so a stale or missing pin builds
+    against something other than this source.
+    """
+    projects = sorted({project for root in roots for project in root.rglob("*.plcproj")
+                       if not _skipped(project)})
+    versions: dict[str, str] = {}
+    for project in projects:
+        if project.stem.startswith("Fraktal_"):
+            declared = re.search(r"<ProjectVersion>([^<]+)</ProjectVersion>",
+                                 project.read_text(encoding="utf-8-sig"))
+            if declared:
+                versions[project.stem] = declared.group(1).strip()
+    findings: list[Finding] = []
+    for project in projects:
+        text = project.read_text(encoding="utf-8-sig")
+        for pin in re.finditer(
+                r"<DefaultResolution>\s*(Fraktal_\w+),\s*([^ <]+)\s*\(", text):
+            library, version = pin.group(1), pin.group(2)
+            if library in versions and versions[library] != version:
+                findings.append(Finding(
+                    project, _line_of(text, pin.start()), "P3",
+                    f"pins {library} {version}; the library declares {versions[library]}"))
+        if project.stem == "Fraktal_Modules" and "Fraktal_Core" in versions and not re.search(
+                r'PlaceholderReference\s+Include="Fraktal_Core"', text):
+            findings.append(Finding(
+                project, 1, "P3", "Fraktal_Modules has no Fraktal_Core library reference"))
+    return findings
+
+
 def lint_repository(roots: list[Path]) -> list[Finding]:
     """Cross-file conformance checks. Kept separate for deterministic fixtures."""
     source_paths = sorted({path for path in iter_sources(roots)})
@@ -881,6 +1313,36 @@ def lint_repository(roots: list[Path]) -> list[Finding]:
         for statement in re.finditer(r"\bIF\b(.+?)\bTHEN\b", code, re.S):
             condition = " ".join(statement.group(1).split())
             if len(condition) > 400:
+                continue
+
+            def ordered(guard: re.Match, use: re.Match) -> bool:
+                """The use sits behind the guard and an AND_THEN / OR_ELSE."""
+                return guard.end() <= use.start() and bool(re.search(
+                    r"\b(?:AND_THEN|OR_ELSE)\b", condition[guard.end():use.start()]))
+
+            pair, bounds = None, {}
+            for ref in re.finditer(r"__ISVALIDREF\s*\(\s*([\w.]+)\s*\)", condition):
+                for use in re.finditer(r"(?<![\w.])" + re.escape(ref.group(1)) + r"\s*\.", condition):
+                    if not ordered(ref, use):
+                        pair = f"uses {ref.group(1)} in the condition that calls __ISVALIDREF on it"
+            compare = r"(?:<=|<(?!>)|>=|>)"
+            for guard in (*re.finditer(rf"(?<![\w.])(\w+)\s*{compare}\s*[A-Za-z_0-9]", condition),
+                          *re.finditer(rf"[\w)\]]\s*{compare}\s*([A-Za-z_]\w*)(?![\w.(\[])", condition)):
+                symbol = guard.group(1)
+                # a FOR variable is inside its loop's own limits already
+                if not symbol.isdigit() and not re.search(
+                        r"\bFOR\s+" + symbol + r"\s*:=", code[:statement.start()], re.I):
+                    bounds.setdefault(symbol, []).append(guard)
+            for symbol, guards in bounds.items():
+                for indexed in re.finditer(
+                        r"\b(\w+)\s*\[\s*" + re.escape(symbol) + r"\s*(?:[-+]\s*\w+\s*)?\]", condition):
+                    if not any(ordered(guard, indexed) for guard in guards):
+                        pair = f"indexes {indexed.group(1)}[{symbol}] in the condition that bounds {symbol}"
+            if pair:
+                findings.append(Finding(
+                    path, _line_of(code, statement.start()), "C7",
+                    f"guard {pair}; TwinCAT does not short-circuit — use "
+                    "AND_THEN/OR_ELSE or split the statement"))
                 continue
             for guard in re.finditer(r"\b(\w+)\s*(?:=|<>|>|<=)\s*0\b", condition):
                 symbol = guard.group(1)
@@ -1135,7 +1597,7 @@ def lint_repository(roots: list[Path]) -> list[Finding]:
                     project, 1, "P1",
                     f"authored source is absent from project compile list: {source}"))
 
-            if project.stem not in {"Fraktal_Demo", "Fraktal_Press_Demo"}:
+            if project.stem not in {"Fraktal_Demo", "Fraktal_Press_Demo", "Fraktal_Starter"}:
                 continue
             for source in resolved:
                 if source.suffix != ".TcPOU":
@@ -1230,6 +1692,10 @@ def lint_repository(roots: list[Path]) -> list[Finding]:
                 f"{source.name} references borrowed object {name}, but "
                 f"{target} is absent from this compile list"))
 
+    findings.extend(_library_pins(roots))
+    sources = [(path, texts[path]) for path in source_paths]
+    findings.extend(_wide_members(sources))
+    findings.extend(_sub_chain_windows(sources))
     return findings
 
 

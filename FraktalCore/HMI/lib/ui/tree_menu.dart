@@ -245,8 +245,7 @@ class TreeMenu extends StatelessWidget {
     final dot = Container(
         width: 10,
         height: 10,
-        decoration: BoxDecoration(
-            color: stateColor(context, n.state), shape: BoxShape.circle),
+        decoration: moduleStateDot(context, n),
       );
     final chrome = FraktalChromeTheme.of(context);
     // Keep every status shade on the dark ground even in a cyan selected row.

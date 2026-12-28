@@ -182,6 +182,10 @@ foreach ($relativeSolution in $Solution) {
             } else {
                 $failedSolutions.Add("$solutionName (CheckAllObjects returned FALSE; no detailed DTE rows were captured in $logPath, so export TwinCAT's visible Error List)")
             }
+        } elseif ($diagnostics -match '(?m)^Compile complete -- \d+ errors, [1-9]\d* warnings') {
+            # All eight solutions compiled without a warning on 2026-12-23, so
+            # each new one is a finding (§2), not background.
+            $failedSolutions.Add("$solutionName ($($Matches[0]); the warnings are in $logPath)")
         } else {
             Write-Host "Checked $solutionName successfully; log: $logPath"
         }

@@ -85,7 +85,7 @@ void main() {
       expect(modules.every((n) => n.state == ExecState.ready), isTrue);
       expect(cell().modeActive, UnitMode.manual);
       expect(cell().nameplate!.serial, 'SN-0001');
-      expect(cell().nameplate!.swVersion, 'starter-tia-v0.2.1');
+      expect(cell().nameplate!.swVersion, 'starter-tia-v0.2.2');
       expect(cell().modelCode, 'DEFAULT');
       expect(cell().availableModels, ['DEFAULT']);
       expect(cell().supportedModes,
@@ -102,10 +102,10 @@ void main() {
       // Each module's configuration field, listed by its own field call.
       ModuleNode cylinder() => pusher().children.single;
       bool has(ModuleNode node, String key) => node.config.any((f) => f.writeKey == key);
-      await until(() => has(cell(), 'timeout') && has(pusher(), 'dwell') && has(cylinder(), 'timeout'),
+      await until(() => has(cell(), 'timeout') && has(pusher(), 'pusher.dwell') && has(cylinder(), 'cylinder.moveTimeout'),
           'configuration fields from the manifest');
       repository.setModuleDetailActive(_root, true);
-      final dwell = pusher().config.singleWhere((f) => f.writeKey == 'dwell');
+      final dwell = pusher().config.singleWhere((f) => f.writeKey == 'pusher.dwell');
       final cellTimeout = cell().config.singleWhere((f) => f.writeKey == 'timeout');
       expect(dwell.modelScoped, isTrue);
       expect(cellTimeout.modelScoped, isFalse);
@@ -113,7 +113,7 @@ void main() {
           () => repository.writeConfig(pusher().path, dwell, '400'));
       await until(
           () => pusher().config.any((f) =>
-              f.writeKey == 'dwell' && int.tryParse(f.value) == 400),
+              f.writeKey == 'pusher.dwell' && int.tryParse(f.value) == 400),
           'dwell readback');
 
       // S3/S9: manual commands through the standard manual surface.

@@ -260,11 +260,11 @@ class _HoldToRunState extends State<_HoldToRun> with WidgetsBindingObserver {
   void _start(PointerDownEvent event) {
     if (_pointer != null || _send != null || _releasing) return;
     if (!_allowed) {
-      widget.app.showReleaseReportAction(
+      unawaited(widget.app.showReleaseReportAction(
         widget.unit.path,
         GatedAction.startStop,
         'Hold-to-run blocked',
-      );
+      ));
       return;
     }
     // Pin the request's destination. A rebuild or scope change must release the

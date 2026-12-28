@@ -20,26 +20,13 @@ class LibsecretS7WebVault implements S7WebVault {
   static const _schemaName = 'org.fraktal.hmi.S7WebLogins';
   static const _label = 'Fraktal HMI CPU web logins';
 
-  _Libsecret? _lib;
-  bool _opened = false;
-
-  _Libsecret? get _secret {
-    if (!_opened) {
-      _opened = true;
-      try {
-        _lib = _Libsecret.open();
-      } on Object catch (error) {
-        debugPrint('[Fraktal/Connection] stage=s7web-vault-unavailable '
-            'platform=linux detail=$error');
-      }
-    }
-    return _lib;
-  }
+  final _item =
+      LibsecretItem(schema: _schemaName, kind: 's7web-logins', label: _label);
 
   @override
   Future<Map<String, S7WebLogin>?> load() async {
-    final secret = _secret;
-    if (secret == null) return null;
+    final secret = _item;
+    if (!secret.available) return null;
     try {
       return decodeS7WebLogins(secret.lookup());
     } on FormatException catch (error) {
@@ -58,16 +45,45 @@ class LibsecretS7WebVault implements S7WebVault {
 
   @override
   Future<void> save(Map<String, S7WebLogin> logins) async {
-    final secret = _secret;
-    if (secret == null) return;
+    final secret = _item;
+    if (!secret.available) return;
     if (logins.isEmpty) {
       secret.clear();
     } else {
-      secret.store(_label, encodeS7WebLogins(logins));
+      secret.store(encodeS7WebLogins(logins));
     }
   }
+}
 
-  static String get schemaName => _schemaName;
+/// One named secret in the desktop keyring.
+class LibsecretItem {
+  final String schema;
+  final String kind;
+  final String label;
+  LibsecretItem(
+      {required this.schema, required this.kind, required this.label});
+
+  _Libsecret? _lib;
+  bool _opened = false;
+
+  /// Whether libsecret is installed. The session may still have no keyring:
+  /// then the calls below throw.
+  bool get available {
+    if (!_opened) {
+      _opened = true;
+      try {
+        _lib = _Libsecret.open(schema, kind);
+      } on Object catch (error) {
+        debugPrint('[Fraktal/Connection] stage=keyring-unavailable '
+            'platform=linux kind=$kind detail=$error');
+      }
+    }
+    return _lib != null;
+  }
+
+  String? lookup() => _lib!.lookup();
+  void store(String value) => _lib!.store(label, value);
+  void clear() => _lib!.clear();
 }
 
 class _SecretError implements Exception {
@@ -132,7 +148,7 @@ class _Libsecret {
   _Libsecret._(this._schema, this._attributes, this._hashUnref, this._lookup,
       this._store, this._clear, this._passwordFree, this._errorFree);
 
-  factory _Libsecret.open() {
+  factory _Libsecret.open(String schemaName, String kindName) {
     final glib = DynamicLibrary.open('libglib-2.0.so.0');
     final secret = DynamicLibrary.open('libsecret-1.so.0');
     final hashNew = glib
@@ -149,7 +165,7 @@ class _Libsecret {
     final application = 'application'.toNativeUtf8();
     final kind = 'kind'.toNativeUtf8();
     final applicationValue = 'fraktal-hmi'.toNativeUtf8();
-    final kindValue = 's7web-logins'.toNativeUtf8();
+    final kindValue = kindName.toNativeUtf8();
 
     // Attribute types: SECRET_SCHEMA_ATTRIBUTE_STRING is 0 (GINT_TO_POINTER).
     final types = hashNew(strHash, strEqual);
@@ -157,7 +173,7 @@ class _Libsecret {
     insert(types, kind.cast(), nullptr);
     final schema = secret.lookupFunction<_SchemaNewvNative, _SchemaNewv>(
         'secret_schema_newv')(
-        LibsecretS7WebVault.schemaName.toNativeUtf8(), 0, types);
+        schemaName.toNativeUtf8(), 0, types);
     unref(types);
     if (schema == nullptr) throw StateError('secret_schema_newv failed');
 

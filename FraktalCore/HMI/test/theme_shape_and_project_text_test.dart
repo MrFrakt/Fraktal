@@ -116,7 +116,7 @@ void main() {
   });
 
   group('the TIA starter has words', () {
-    test('every step and condition key in its sources resolves', () {
+    test('every project key in its sources resolves', () {
       // Read from the shipped SCL and SimaticML, so a renamed or added step
       // fails here instead of reaching the step chart as a raw key.
       final keys = <String>{};
@@ -126,11 +126,12 @@ void main() {
         if (!file.path.endsWith('.scl') && !file.path.endsWith('.xml')) {
           continue;
         }
-        keys.addAll(RegExp(r"'(project\.(?:step|condition)\.[A-Za-z0-9]+)'")
+        keys.addAll(RegExp(r"'(project\.[A-Za-z0-9.]+)'")
             .allMatches(file.readAsStringSync())
             .map((match) => match[1]!));
       }
-      expect(keys, hasLength(8));
+      expect(keys, containsAll(['project.step.push', 'project.step.home']),
+          reason: 'the sources were read');
       for (final key in keys) {
         expect(projectEnglish[key], isNotNull, reason: '$key has no English');
         expect(projectSpanish[key], isNotNull, reason: '$key has no Spanish');
@@ -139,7 +140,7 @@ void main() {
 
     testWidgets('an awaited condition key reads as text, a command path as is',
         (tester) async {
-      // AUTO's N10 awaits project.condition.pusherRetracted; N20 awaits the
+      // The first starters await project.condition.pusherRetracted, and the
       // literal command path Pusher.PUSH, which is not a catalog key.
       final localization = LocalizationController(
           enabledLanguages: {'en'}, activeLanguage: 'en');

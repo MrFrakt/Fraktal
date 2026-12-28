@@ -445,7 +445,7 @@ IndexedDB and migrates the older local-storage record when encountered.
 | Step Pareto | `Profiler.StepStats[]` (Avg/Max per StepNo, class-tagged), `Profiler.Current` for the live bar |
 | Counters | `GoodCount`, `NokCount`, `Starved`, `Blocked` (§8.11) |
 | Fault history | `History[1..MAX_DIAG_RING]`, newest at `HistoryHead` (§6.9(a) ring — shift post-mortem) |
-| Operator decision | read `Decision` (Prompt/Options/Default/Timeout); **write** `DecisionAnswer` (1-based option; 0 = none) (§6.11) |
+| Operator decision | read `Decision` (Prompt/Options/Default/Timeout); submit the choice through the request mailbox (`DECISION_ANSWER`, 1-based option). `DecisionAnswer` mirrors the accepted choice; a value written to it directly passes the same access and release checks first (§6.11) |
 | Alarm/event list | sparse `AlarmLog.Active[1..MAX_ALARM_ACTIVE]` slots whose State is ACTIVE/WAIT_RESET (Severity, Reason, Source, optional exact `IoTag`/`IoAddress`, ComeAt + time-quality flag, ResetClass) — WAIT_RESET rows render as "cleared, awaiting reset" (§8.3(b)) |
 | Event history | `AlarmLog.Ring[]`, newest at `AlarmLog.RingHead` — each closed event with optional exact `IoTag`/`IoAddress`, **`Duration`**, ComeAt/GoneAt/ResetAt and their time-quality flags (§8.3(a)/(d)); unsynchronized records are marked untrusted, never discarded; full history via an `I_EventSink` historian adapter (deferred by design) |
 | Blocked banner | `AlarmLog.Blocking` — Unit will refuse `Start` until **OperatorReset** (write, release-gated §7.6/§14) |
@@ -561,7 +561,7 @@ Read-only status badges retain their compact layout. Timing filters and their
 Show all action have the same height at each preset. The time-quality badge is
 the first item in the system-health metrics row, before Task and Jitter.
 
-**Tree highlighting (§3.13):** per node, effective severity = max(own active events, children's) with HIGH > MED > LOW; tint every ancestor down to the source, strongest at the source. Derived purely from `Status`/`AlarmLog` — no extra PLC symbols. **Themes:** Material 3, selectable (light/dark/high-contrast). The picker lists the **industrial standard** themes first - flat colour, colour reserved for status, the ANSI/ISA-101 high-performance greys leading - and the **modern** decorated ones (glow, glass, grid, paper, reflection) after; the grouping is derived from each theme's finish, and a selection is still stored by its unchanging index. Theme *changing* is an HMI-local setting gated by a configurable minimum `Access.CurrentLevel` (default `NONE` = open) — it is client config, not a PLC gated action. **Transports:** every UI platform binds the abstract repository. Fraktal/TC3 native clients may use OPC UA directly and Web uses the repository gateway; Fraktal/AB uses its EtherNet/IP/CIP gateway for native and Web clients. Transport choice changes only the adapter, never the domain or UI contract.
+**Tree highlighting (§3.13):** per node, effective severity = max(own active events, children's) with HIGH > MED > LOW; tint every ancestor down to the source, strongest at the source. Derived purely from `Status`/`AlarmLog` — no extra PLC symbols. **Themes:** Material 3, selectable (light/dark/high-contrast). The picker lists the **industrial standard** themes first - flat colour, colour reserved for status, the ANSI/ISA-101 high-performance greys leading - and the **modern** decorated ones (glow, glass, grid, paper, reflection) after; the grouping is derived from each theme's finish, and a selection is still stored by its unchanging index. Theme *changing* is an HMI-local setting gated by a configurable minimum `Access.CurrentLevel` (default `NONE` = open) — it is client config, not a PLC gated action. **Transports:** every UI platform binds the abstract repository. a native client opens `ads://` (TwinCAT, the default there), `s7web://` (Siemens), `cip://` (Allen-Bradley, read-only) or `opc.tcp://` (OPC UA) directly, or a gateway over `ws://`/`wss://`; the Web client always uses the gateway. `OPCUA_TRANSPORT.md` is the authority. Transport choice changes only the adapter, never the domain or UI contract.
 
 ## Connection bootstrap (fail-closed)
 
@@ -614,6 +614,71 @@ Units publish `Oee` (run/down/idle ms buckets + Availability/Performance/Quality
 ## Digital nameplate (§3.10.1)
 A module with a non-empty `Nameplate` (`ST_Nameplate`: product URI, manufacturer, designation, serial, year, HW/FW/SW versions, order code, documentation URL) renders a **nameplate facet card** on its detail view — identity, versions, and a tappable documentation link. Read-only by contract: identity, not configuration (outside §3.8/§7.7 entirely). Empty nameplate = no card. Root Units always publish one; any module may (a purchased CM keeps its own identity). Projection to AAS/IEC 63278 (IDTA 02006 Digital Nameplate et al.) is Annex K.
 
+## Held state and system health
+
+| PLC symbol | Type | HMI use |
+|---|---|---|
+| `<module>/Held` | BOOL | with `State` BUSY: the module waits on a named condition (Core §6.1). Label **HELD** and a ring instead of a filled dot, in the BUSY colour. Never the error colour: nothing failed. A binding that does not publish it reads as BUSY |
+| `<module>/SystemHealth/FanAvailable`, `StorageAvailable` | BOOL | whether the controller reports that value at all. FALSE shows no chip, never a fault |
+
+## Panels (Core §3.10.3)
+
+`<root>/Panels` is published by Fraktal/TC3, and by Fraktal/TIA when the root Unit calls the
+panel list service. A station whose roots publish no owner path offers no panel page. The request encoding is in `OPCUA_TRANSPORT.md`.
+
+| Symbol | Widget |
+| --- | --- |
+| `<root>/Panels` `OwnerPath`, `Count`, `Rows[]` | Settings → Panels: the table, read on the slow heartbeat from the first root that publishes it. Array bases 0 and 1 are both accepted |
+| `Rows[].Name/Address/Port/LastSeen/KeyChanged/Flags` | one card per panel, marked *This panel*, *Fixed entry*, *Not seen for 30 days*, *Web gateway* or *Not sharing now* |
+| owner `HmiRequest` `REGISTER_PANEL` / `REMOVE_PANEL` | the *Cluster update* switch of this panel, and the remove action of any row |
+| owner `HmiRequest` `PANEL_HEARTBEAT` | sent every 60 s while the switch is on; never for a static row |
+
+Rules:
+
+- Requests go to `OwnerPath` only, also when that root lies outside the Units assigned to
+  this HMI: the table belongs to the station.
+- *Cluster update* needs ADMIN on the panel, is logged with user and time, is off by
+  default, and is stored with the panel's connection settings: never in the customization
+  bundle. The row is registered before the switch turns on and removed before it turns off;
+  a refused request leaves the switch as it was and shows the PLC's reason.
+- The panel's private key lives in the platform's secret store (DPAPI, Android Keystore,
+  iOS Keychain, the Linux keyring or a file only its user may read). A panel that cannot
+  store it does not join and says so.
+- A row removed at another panel is reported at the panel it belonged to, which does not
+  add itself again.
+- Trust follows the newest table: a peer is accepted only while its row and key are in it.
+  When `ACCESS_POLICY` is at `NONE` the page warns that anybody on the network can add a
+  panel.
+- A browser takes part through the gateway that serves it. The gateway is the panel in the
+  table (*Web gateway*), with the site proxy's address and its own key, and holds notes,
+  customization and media for all its browsers. The switch in one browser is therefore the
+  gateway's, for all of them; a browser that joins later shows the gateway's customization,
+  and its own stays in the revision history. The gateway asks the PLC for the operator's
+  level before it accepts a change. It only follows content that continues what it holds;
+  two sides that both changed are brought together in a browser or on a panel. Without a
+  configured gateway the switch is disabled with the reason. Its *last seen* time moves only
+  while a browser is open.
+- **Field notes** are shared as a union: a saved note goes to every panel at once, and each
+  heartbeat compares one hash per panel to catch up. There is nothing to decide. Photos and
+  videos are fetched when somebody opens them and are checked against the hash the note names.
+- **The customization** (layouts, tiles, pictures, documents, texts, section access, note
+  levels, logo) is one versioned state for the cluster. Undo history, connection settings,
+  language and the *Cluster update* switch itself stay local. Every publish makes a version,
+  whichever editor it came from. A panel that is behind takes the newer version; two panels
+  that both changed are merged down to the single property. Only what both changed
+  differently is a question.
+- Questions go to an ADMIN on a form with both sides next to each other. Nothing is applied
+  until every question has an answer and the result is valid; closing the form changes
+  nothing. Until then the panel keeps what it shows, and a strip says that changes are
+  waiting. While a layout is being edited, changes from other panels wait too.
+- Switching *Cluster update* on brings the panel together with the others first. Something
+  that is on one side only is kept, never deleted. An ADMIN who closes that form leaves the
+  cluster again.
+- A layout replaced by another panel's version stays in the module's revision history, with
+  the panel's name and the author.
+- Panels whose HMI versions write the customization differently leave each other's alone and
+  say so on the Panels page. An older panel never strips what it does not know.
+
 ## Release panel (§7.8) — "why is this blocked?"
 Pressing a blocked control (Start, or a manual command) never silently no-ops: it opens a **persistent bottom panel immediately** in a localized “checking release conditions” state, then calls the pure query `releaseReportStart(unitPath)` or `releaseReportManual(unitPath,targetPath,value)` and renders the FULL rollup — every unmet precondition at once (mode, access, active alarm, and each failed interlock), each with its localized description, kind icon, numeric reason, and qualified owning `SourcePath`. The manual query includes the selected command value because directional interlocks may differ. The panel stays while blocked and can be dismissed; while open it refreshes at a controlled, non-overlapping interval, and when the action releases it shows a brief 'now released'. A repository snapshot emitted by a query acknowledgement **shall not itself trigger another query** (that feedback loop can flood the PLC mailbox). The query computes the same predicate the gate uses (no drift). Interlock reasons reuse the §7.2 PermIntlk descriptions. **Every** gated control follows act-or-explain — Start/Stop/step/reset/changeover/manual open the release panel when blocked; channel force (fieldbus-scoped) explains inline. No gated control is ever a silent dead button. If a rejected action yields no reasons, the panel explicitly reports the contract/publication defect rather than rendering an empty area.
 
@@ -621,6 +686,10 @@ Pressing a blocked control (Start, or a manual command) never silently no-ops: i
 Right-side vertical bar controlling the selected module's owning Unit: **mode selector** (current-mode icon on top, menu of `supportedModes`), **play/stop** at the bottom (play = `start`; while running it becomes a red stop = graceful `stop`, finishing the sequence — reads `running`), and an optional **step toggle** cycling CONTINUOUS→SINGLE_STEP→HOLD_TO_RUN for modes whose `supportedRunStyles` allow it (`setRunStyle`; SINGLE_STEP shows a step button → `stepRequest`; HOLD_TO_RUN shows a press-and-hold → `setHoldRun`). **MANUAL shows no play/stop/step** (no sequence). The stop button **blinks** while `stopPending` (stop requested, sequence still finishing) and is non-interactive during that window. Per-step `steppable` (default true) means some steps run through even in step mode (published on `CurrentStep`). Mode changes honour the per-mode `modePolicy` (§3.4.1): `blockedWhileRunning` refuses with a hint, `confirm` prompts (graceful "finish & switch" vs immediate "interrupt & switch"), `interruptible` proceeds. **Hold-to-run is NON-SAFETY** (§3.4.2/§9) — never a dead-man. All gated by MODE_CHANGE/START_STOP (§7.7).
 
 ## Show-why-blocked (§7.6.0)
+Every gated control follows act-or-explain: a refused action opens the release panel
+described under [Release panel](#release-panel-78--why-is-this-blocked). No control is
+silent, and none is hidden because it is blocked.
+
 ## Manual commands (§7.6.1)
 Each CM/EM publishes a **command catalog** (`{value,label}` list); the HMI renders a button per entry — no per-type code. A command is issued via `manualCommand(unitPath, targetPath, value)` and accepted **only** when the owning Unit is in `MANUAL` mode (§3.4) **and** the user holds `MANUAL` access (§7.7); it routes *through* the module (interlocks/first-out/timing still apply — the opposite of a fieldbus force). Every accept/reject is a §8.3 event. The panel is visually distinct from the fieldbus force (bordered 'Manual commands' card on the module) so the two risk levels are never confused. Single path only — no mode-bypass override.
 
@@ -779,9 +848,9 @@ renders them generically from the key — it never needs to know the module type
 | `<unit>/SequenceSteps[i]/StepNo` | INT | row label (`N100`) and the key matched against `CurrentStep/StepNo` to find the active row |
 | `<unit>/SequenceSteps[i]/StepName` | STRING | localization key for the row title. **Served by the §3.10.2 config manifest**, not cyclically — see below |
 | `<unit>/SequenceSteps[i]/Branch` | INT | §6.12 concurrent leg. 0 = the chain's main line; >0 indents the row under the fork and shows a `∥n` badge |
-| `<unit>/SequenceSteps[i]/Active` | BOOL | **this row is running now.** With a parallel step several rows are Active at once, which is why liveness may not be derived from `CurrentStep` |
-| `<unit>/SequenceSteps[i]/Elapsed` | TIME | that row's own clock |
-| `<unit>/SequenceSteps[i]/TimedOut` | BOOL | that row outran its own `ExpectedTime` — a leg's guard, since the §6.9 stall watchdog follows the main line only |
+| `<unit>/SequenceSteps[i]/Active` | BOOL | derived from the `ActiveSteps` cursor below, or read from a runtime older than the split: **this row is running now.** With a parallel step several rows are Active at once, which is why liveness may not be derived from `CurrentStep` |
+| `<unit>/SequenceSteps[i]/Elapsed` | TIME | from the cursor: that row's own clock |
+| `<unit>/SequenceSteps[i]/TimedOut` | BOOL | from the cursor: that row outran its own `ExpectedTime` — a leg's guard, since the §6.9 stall watchdog follows the main line only |
 | `<unit>/SequenceSteps[i]/AwaitingLabel` | STRING | secondary line, e.g. `PressRam.EXTEND`. Manifest-served |
 | `<unit>/SequenceSteps[i]/AwaitsPath` | STRING | **drill-down target.** Non-empty ⇒ the row is click-through and selects that module. Empty ⇒ tapping opens the step detail instead |
 | `<unit>/SequenceSteps[i]/TimeClass` | E_TimeClass | shown in the step detail |
@@ -800,7 +869,7 @@ shall fall back to matching `CurrentStep/StepNo`, which is the pre-§6.12 behavi
 the tab never goes blank against an older PLC. `CurrentStepElapsed` and
 `CurrentStepTimedOut` remain the **main line's** clock and guard.
 
-**A row arrives from three places, and the HMI joins them.** The row was split by
+**A row arrives from four places, and the HMI joins them.** The row was split by
 how often each part changes, so that a 128-row chart costs ~47 kB per Unit instead of
 ~145 kB:
 
@@ -847,7 +916,7 @@ HMI shall therefore colour a row from its flag and treat a missing note as "noth
 more to say" — deriving the mark from the note would silently unmark a real failure.
 
 **The rows are an on-demand subtree.** `SequenceSteps` is bounded at
-`MAX_SEQUENCE_STEPS` (128) × 17 fields = 2176 nodes per Unit and feeds exactly one
+`MAX_SEQUENCE_STEPS` (128) × 4 fields = 512 nodes per Unit and feeds exactly one
 view, so it **shall** be read by a targeted batch while the Sequence tab is open and
 **never** in the cyclic snapshot — the same treatment as the rings and trends (§3.10,
 §1.1 O4). `SequenceViewEnabled`, `SequenceStepCount`, `CurrentStepElapsed` and
@@ -868,10 +937,12 @@ hand-maintained drawing that can drift from the code.
 
 **A raised error supplies the link `Awaits` could not.** When a step raises an
 error explicitly (Core §6.9(d)) — a child commanded behind an `IF`, or an
-application rule — the PLC stamps that row's `ErrorActive` and `ErrorSourcePath`.
-The HMI shall resolve a row's target most-specific-first — `ErrorSourcePath`, then
-`WarningSourcePath`, then `AwaitsPath`: the operator wants the module that actually
-went wrong, not the one the step nominally commands.
+application rule — the PLC sets that row's `ErrorActive` and files the module in
+`SequenceAnnotations[i]/SourcePath`, in the note of that row with `IsError` TRUE.
+The HMI shall resolve a row's target most-specific-first — the error note's
+`SourcePath`, then the message note's (`IsError` FALSE), then `AwaitsPath`: the
+operator wants the module that actually went wrong, not the one the step nominally
+commands.
 A row with neither stays non-click-through and opens its detail, where the raised
 error is listed. The marks are cleared by the PLC when the error state ends, so a
 stale red row is a PLC contract violation, not something the HMI ages out.
@@ -881,7 +952,7 @@ stale red row is a PLC contract violation, not something the HMI ages out.
 (the ram did not reach, which the chain confirms and scraps) both use it. The row is
 tinted steadily and carries an info marker; it shall never blink, never be coloured
 `error`, and never be counted as a fault. It still supplies a drill-down link through
-`WarningSourcePath`, which is how `N200` stays click-through to the ram with
+its note's `SourcePath`, which is how `N200` stays click-through to the ram with
 `AwaitsPath` empty. The PLC clears the mark when the step is entered again, so an
 amber row means "this is what happened on the last pass".
 

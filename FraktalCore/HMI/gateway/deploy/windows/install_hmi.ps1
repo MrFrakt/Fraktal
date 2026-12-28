@@ -81,7 +81,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'uninstall_hmi.ps1') -Destinatio
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FraktalHMI'
 New-Item -Path $uninstallKey -Force | Out-Null
 Set-ItemProperty -Path $uninstallKey -Name DisplayName -Value 'Fraktal HMI'
-Set-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value '0.1.0'
+Set-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value '0.2.0'
 Set-ItemProperty -Path $uninstallKey -Name Publisher -Value 'Fraktal'
 Set-ItemProperty -Path $uninstallKey -Name InstallLocation -Value $installRoot
 Set-ItemProperty -Path $uninstallKey -Name DisplayIcon -Value $hmiExe

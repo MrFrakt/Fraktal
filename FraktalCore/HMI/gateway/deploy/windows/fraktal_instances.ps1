@@ -361,6 +361,14 @@ function Remove-FraktalArgument([string]$Path, [string]$Option) {
   Set-Content -LiteralPath $Path -Value $result -Encoding UTF8
 }
 
+# An instance without a public origin has no browser elsewhere and no address
+# the station's other panels could reach. Its cluster folder stays.
+function Remove-FraktalPublication([string]$Path) {
+  foreach ($option in @('--allow-origin', '--cluster-address', '--cluster-data')) {
+    Remove-FraktalArgument -Path $Path -Option $option
+  }
+}
+
 # Every configured instance, derived from disk. Each instance's own arguments
 # file is the single source for its endpoint, port, and public origin.
 function Get-FraktalInstances {
@@ -471,6 +479,26 @@ function Get-FraktalNextFreePort([object[]]$Instances) {
     if ($used -notcontains $candidate) { return $candidate }
   }
   return 8080
+}
+
+# Splits -GatewayInstance values into one field table per instance. A field that
+# repeats starts the next instance: `name=a;endpoint=x;name=b;endpoint=y`.
+function ConvertFrom-FraktalInstanceSpec([string[]]$Specs) {
+  foreach ($spec in $Specs) {
+    $fields = @{}
+    foreach ($pair in ($spec -split ';')) {
+      if (-not $pair.Trim()) { continue }
+      $parts = $pair.Split('=', 2)
+      if ($parts.Count -ne 2) { throw "Malformed -GatewayInstance field: $pair" }
+      $key = $parts[0].Trim().ToLowerInvariant()
+      if ($fields.ContainsKey($key)) {
+        $fields
+        $fields = @{}
+      }
+      $fields[$key] = $parts[1].Trim()
+    }
+    if ($fields.Count -gt 0) { $fields }
+  }
 }
 
 # Instances are handed between the wizard and the installer as a file rather

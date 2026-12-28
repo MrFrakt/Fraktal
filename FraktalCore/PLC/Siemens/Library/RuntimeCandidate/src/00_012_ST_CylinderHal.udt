@@ -1,13 +1,13 @@
 TYPE "ST_CylinderHal"
 VERSION : 0.1
    STRUCT
-      "FeedbackExtended" : Bool;
-      "FeedbackRetracted" : Bool;
-      "ExtendPermit" : Bool;
-      "RetractPermit" : Bool;
-      "PermitDiagnostic" : "ST_Diagnostic";
-      "RetractDiagnostic" : "ST_Diagnostic";
-      "CoilExtend" : Bool;
-      "CoilRetract" : Bool;
+      "FeedbackExtended" {ExternalWritable := 'False'} : Bool;
+      "FeedbackRetracted" {ExternalWritable := 'False'} : Bool;
+      "ExtendPermit" {ExternalWritable := 'False'} : Bool;
+      "RetractPermit" {ExternalWritable := 'False'} : Bool;
+      "PermitDiagnostic" {ExternalWritable := 'False'} : "ST_Diagnostic";
+      "RetractDiagnostic" {ExternalWritable := 'False'} : "ST_Diagnostic";
+      "CoilExtend" {ExternalWritable := 'False'} : Bool;
+      "CoilRetract" {ExternalWritable := 'False'} : Bool;
    END_STRUCT;
 END_TYPE

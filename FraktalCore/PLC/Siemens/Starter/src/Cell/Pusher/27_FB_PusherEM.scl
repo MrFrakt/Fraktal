@@ -59,7 +59,7 @@ BEGIN
         #InstancePath := GetInstancePath(SIZE := 0);
         "FRK_SetIdentity"(Core := #Core, Status := #Status, InstancePath := #InstancePath,
             ModuleType := 2, TypeId := 2, Capabilities := DWORD#16#00000000,
-            ParentIndex := #ParentIndex, TypeKey := 'project.starter.pusher');
+            ParentIndex := #ParentIndex, TypeKey := 'project.moduleType.pusher');
         #Status.DisplayNameKey := 'project.starter.pusher';
         #Status.DescriptionKey := 'project.starter.pusherDescription';
         // The commands an operator may issue by hand.
@@ -75,7 +75,7 @@ BEGIN
     // Configuration: one call per ParCfg member is its definition and its endpoint.
     // The owning Unit stages a manifest page, a write or a model change; this call
     // answers it, and restores the value at startup.
-    "FRK_CfgTime"(Startup := #Startup, Key := 'dwell', Item := 'ParCfg/Dwell', Label := 'project.starter.config.dwell',
+    "FRK_CfgTime"(Startup := #Startup, Key := 'pusher.dwell', Item := 'ParCfg/Dwell', Label := 'project.config.dwell',
         Revision := 1, Schema := 1, MinimumMs := 0, MaximumMs := 10000, RequiresReady := TRUE, ModelScoped := TRUE, Core := #Core, Status := #Status,
         Value := #ParCfg.Dwell, Stage := #ConfigStage.Dwell, Default := #ConfigDefault.Dwell);
     // The record this module takes this scan: restored or committed, or its defaults.

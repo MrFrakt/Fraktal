@@ -39,7 +39,7 @@ VAR
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[_M_SetName(Name);
 _M_SetPresentation(DisplayNameKey := 'project.starter.pusher',
-    DescriptionKey := 'project.starter.pusherDescription', TypeKey := 'project.starter.pusher');
+    DescriptionKey := 'project.starter.pusherDescription', TypeKey := 'project.moduleType.pusher');
 _recipe := Recipe;
 Ok := Cylinder.Setup(Name := CONCAT(Name, '.Cylinder'), HalRef := HalRef, Recipe := Recipe);
 Ok := _M_Register(Child := Cylinder) AND Ok;
@@ -50,7 +50,7 @@ IF Recipe <> 0 THEN
 END_IF
 Ok := _M_SetModelRegion(pRegion := ADR(ParCfg), Size := SIZEOF(ParCfg)) AND Ok;
 Ok := M_RegisterConfigDuration(Key := 'pusher.dwell', Item := 'ParCfg/Dwell',
-    LabelKey := 'project.starter.dwell', Kind := E_ConfigKind.PAR_CFG,
+    LabelKey := 'project.config.dwell', Kind := E_ConfigKind.PAR_CFG,
     pTarget := ADR(ParCfg.Dwell), MinimumMs := 0, MaximumMs := MAX_DWELL_MS,
     RequiresReady := TRUE) AND Ok;
 Initial.ModelCode := 'DEFAULT';

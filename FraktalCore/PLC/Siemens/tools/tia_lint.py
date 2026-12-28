@@ -51,6 +51,15 @@ CONTRACT = {"status", "hmirequest", "hmiresponse", "parcfg", "parcmd", "outcmd",
             "modelcapacity", "availablemodelcount", "availablemodels", "profiler", "starved", "blocked"}.union({"configsets", "configsetcount", "configsetdocument", "configsetdocumentline", "configsetdocumentlines"})
 
 
+# The only write surfaces an external client has (T-EXT): the HMI mailbox and
+# the alarm sink's delivery receipt. TIA treats a missing ExternalWritable as
+# 'True', so every other type and data-block member says 'False' itself.
+# Blocks whose members must each say that no client may write them.
+EXPLICIT_KINDS = ("TYPE", "DATA_BLOCK", "FUNCTION_BLOCK")
+HOST_WRITTEN_TYPES = {"st_hmirequest", "frk_deliveryreceipt"}
+HOST_WRITTEN_MEMBERS = {("frk_eventdeliveryreceipt", "request")}
+
+
 @dataclass
 class Finding:
     path: pathlib.Path
@@ -78,6 +87,7 @@ class Block:
     name: str
     line: int                      # 1-based line of the header
     decls: list[Decl] = field(default_factory=list)
+    nested: list[Decl] = field(default_factory=list)      # members of inline STRUCTs, dotted
     constants: list[Decl] = field(default_factory=list)
     body: str = ""                 # code with comments/strings blanked, positions preserved
     body_line: int = 0             # 1-based line where body text starts
@@ -141,7 +151,7 @@ def parse_blocks(text: str) -> list[Block]:
             block.body = segment[begin.end():]
             block.raw_body = text[m.start() + begin.end():stop]
             block.body_line = block.line + segment.count("\n", 0, begin.end())
-        sections = []
+        sections, outer = [], []
         raw_head = declarations[m.start():m.start() + len(head)]
         for line_no, line in enumerate(raw_head.splitlines(), start=block.line):
             s = line.strip()
@@ -152,6 +162,7 @@ def parse_blocks(text: str) -> list[Block]:
             if re.match(r"END_(VAR|STRUCT)\b", s, re.I):
                 if sections:
                     sections.pop()
+                    del outer[max(len(sections) - 1, 0):]
                 continue
             inline_struct = re.match(r'^("?)(\w+)\1\s*(\{[^}]*\})?\s*:\s*STRUCT\b', s, re.I)
             if not sections and re.match(r"STRUCT\b", s, re.I):
@@ -164,8 +175,15 @@ def parse_blocks(text: str) -> list[Block]:
                     decl = Decl(d[2], d[1] == '"', 'STRUCT' if inline_struct else d[4].strip(),
                                 d[3] or "", section, line_no)
                     (block.constants if section == "VAR CONSTANT" else block.decls).append(decl)
+            elif sections:
+                d = inline_struct or DECL_RE.match(line)
+                if d:
+                    block.nested.append(Decl(".".join((*outer, d[2])), d[1] == '"',
+                                             'STRUCT' if inline_struct else d[4].strip(), d[3] or "", sections[0], line_no))
             if inline_struct or re.match(r"STRUCT\b", s, re.I):
                 sections.append("STRUCT")
+                if inline_struct:
+                    outer.append(inline_struct[2])
         blocks.append(block)
     return blocks
 
@@ -228,8 +246,11 @@ def check_keyword_and_collide(path: pathlib.Path, block: Block) -> list[Finding]
     seen = {}
     for d in block.decls + block.constants:
         low = d.name.lower()
-        if low in HEADER_KEYWORDS and not d.quoted and d.section != "VAR_TEMP":
+        if low in HEADER_KEYWORDS and not d.quoted:
             out.append(Finding(path, d.line, "T-KEYWORD", 'member "%s" must be declared quoted ("%s")' % (d.name, d.name)))
+        # STEP 7 V20: "Please remove the length specification" (measured 2026-12-26).
+        if d.section == "VAR_IN_OUT" and re.match(r"W?STRING\s*\[", d.type_text, re.I):
+            out.append(Finding(path, d.line, "T-LENGTH", "in-out string %s takes no length" % d.name))
         if low in RESERVED:
             out.append(Finding(path, d.line, "T-COLLIDE", "reserved word used as a name: %s" % d.name))
         if low in seen and seen[low] != d.name:
@@ -240,7 +261,7 @@ def check_keyword_and_collide(path: pathlib.Path, block: Block) -> list[Finding]
 
 def check_ext(path: pathlib.Path, block: Block, fb_names: set[str]) -> list[Finding]:
     published = CONTRACT | {
-        'line', 'nameplate', 'hostevents', 'systemhealth', 'signaltower', 'runstyle', 'supportedrunstylespublished',
+        'line', 'nameplate', 'hostevents', 'systemhealth', 'signaltower', 'panels', 'runstyle', 'supportedrunstylespublished',
         'sequenceviewenabled', 'sequencestepcount', 'sequenceannotationcount', 'pending', 'currentstep',
         'currentstepelapsed', 'currentsteptimedout', 'sequencesteps', 'activesteps', 'sequenceannotations',
         'machinestate', 'oee', 'oeetrend', 'oeetrendhead', 'currentshift', 'shiftstartedat',
@@ -248,10 +269,24 @@ def check_ext(path: pathlib.Path, block: Block, fb_names: set[str]) -> list[Find
     }
     fb_names = {name.casefold() for name in fb_names}
     out = []
+    # The spikes are recorded experiments, never deployed; their sources stay as measured.
+    explicit = block.kind in EXPLICIT_KINDS and "Spikes" not in path.parts
+    for d in block.nested:
+        if explicit and d.section != "VAR_TEMP" and not re.search(r"ExternalWritable\s*:=\s*'False'", d.attrs, re.I):
+            out.append(Finding(path, d.line, "T-EXT",
+                               "%s.%s must say ExternalWritable := 'False' (omitted means writable)" % (block.name, d.name)))
     for d in block.decls:
+        host_written = (d.name.lower() == "hmirequest" and d.type_text.strip('"').lower() in ("st_hmirequest", "struct")
+                        or block.kind == "TYPE" and block.name.lower() in HOST_WRITTEN_TYPES
+                        or block.kind == "DATA_BLOCK"
+                        and (block.name.lower(), d.name.lower()) in HOST_WRITTEN_MEMBERS)
+        if explicit and d.section not in ("VAR_TEMP", "VAR_IN_OUT") and not host_written and not re.search(r"ExternalWritable\s*:=\s*'False'", d.attrs, re.I):
+            out.append(Finding(path, d.line, "T-EXT",
+                               "%s.%s must say ExternalWritable := 'False' (omitted means writable)" % (block.name, d.name)))
+            continue
         writable = re.search(r"ExternalWritable\s*:=\s*'True'", d.attrs, re.I)
-        if writable and d.name.lower() != "hmirequest":
-            out.append(Finding(path, d.line, "T-EXT", "only HmiRequest may be ExternalWritable (got %s)" % d.name))
+        if writable and not host_written:
+            out.append(Finding(path, d.line, "T-EXT", "only a host-written member may be ExternalWritable (got %s)" % d.name))
         if block.kind != "FUNCTION_BLOCK" or not is_module_fb(block) or d.section != "VAR":
             continue
         is_fb = d.type_text.strip('"').casefold() in fb_names
@@ -547,6 +582,108 @@ def library_fb_names(root: pathlib.Path = LIBRARY_SOURCES) -> set[str]:
     return {b.name for b in library_blocks(root) if b.kind == "FUNCTION_BLOCK"}
 
 
+def check_return(path: pathlib.Path, block: Block) -> list[Finding]:
+    """T-RETURN: a module or Unit FB runs to its end. A RETURN spliced into one
+    skipped its alarms and its HmiResponse acknowledgement."""
+    return [Finding(path, line_of(block, m.start()), "T-RETURN",
+                    "RETURN in a module FB skips the rest of its scan; move the work into an FC")
+            for m in re.finditer(r"\bRETURN\s*;", block.body, re.I)]
+
+
+def check_time(path: pathlib.Path, block: Block, time_members: frozenset[str] = frozenset()) -> list[Finding]:
+    """T-NARROW: LDT_TO_DT refuses dates outside 1990..2089 and drops ENO.
+    T-TIME: TIME + TIME turns negative after 24.8 days."""
+    out = [Finding(path, line_of(block, m.start()), "T-NARROW",
+                   "LDT_TO_DT fails outside 1990..2089; keep LDT")
+           for m in re.finditer(r"\bLDT_TO_DT\s*\(", block.body, re.I)]
+    times = {d.name.casefold() for d in block.decls if d.type_text.casefold() == "time"}
+    path_re = r"(?:#|\")\w+\"?(?:\.\w+|\[[^\]]*\])*"
+
+    def is_time(name: str) -> bool:
+        plain = re.sub(r"\[[^\]]*\]", "", name).strip('#"')
+        return (plain.rsplit(".", 1)[1] in time_members if "." in plain else plain in times)
+    for m in re.finditer(r"(%s)\s*:=(?!>)\s*([^;]*);" % path_re, block.body):
+        operands = re.findall(r"(?:^|\+)\s*(%s)\s*(?=\+|$)" % path_re, m[2].strip())
+        if (is_time(m[1].casefold()) and "+" in m[2]
+                and any(is_time(name.casefold()) for name in operands)):
+            out.append(Finding(path, line_of(block, m.start()), "T-TIME",
+                               "TIME sum into %s wraps negative; add in LInt and saturate" % m[1]))
+    return out
+
+
+# An index the caller has already validated, with where that happens.
+BOUNDED_BY_CALLER = {
+    "#RootIndex": "the config-set FCs take the root slot FRK_ConfigRoot resolved",
+    "#Core.RegIndex": "the registry assigns it and a refused registration never runs",
+    "#AlarmLog.HistorySlot": "set from the validated recovery slot",
+}
+# The same, for one block only: anywhere else the index is still checked.
+BOUNDED_IN = {
+    ("FRK_AlarmResetClose", "#Slot"): "both callers loop over 1..16",
+    ("FRK_UnitModeResolve", "#Unit.Mode"): "the Unit frame resets a mode outside 0..6 first, and a request is range-checked",
+    ("FRK_IntegerSubtract", "#LeftValue.Used"): "every producer of a FRK_ConfigInteger keeps Used within its limbs",
+    ("FRK_ProfileClose", "#Book.OpenClass"): "FRK_ProfileStep refuses a class outside 0..4 before it stores one",
+}
+
+
+def check_bounds(path: pathlib.Path, block: Block) -> list[Finding]:
+    """T-BOUNDS: an index that comes from outside the block is compared, limited
+    or computed with MOD in it. An index outside the array stops an S7 CPU."""
+    if "Spikes" in path.parts:
+        return []                   # the S11 spike indexes out of range on purpose
+    outside = {d.name.casefold() for d in block.decls if d.section in ("VAR_INPUT", "VAR_IN_OUT")}
+    out = []
+    for m in re.finditer(r"\[\s*(#[\w.]+)\s*(?:[-+]\s*\d+)?\s*\]", block.body):
+        index = m[1]
+        if index in BOUNDED_BY_CALLER or (block.name, index) in BOUNDED_IN:
+            continue
+        if "." not in index and index[1:].casefold() not in outside:
+            continue
+        name = re.escape(index) + r"(?![\w.])"
+        # before the access, and an upper limit: "<> 0" or "> 0" keeps nothing inside
+        if not re.search(r"%s\s*(?:<=|<(?!>)|>=?\s*(?!0\b)[\w#\"(]|=\s*\d)|(?:<=|>=|(?<!<)>|<(?!>))\s*%s|\bCASE\s+%s"
+                         r"|\bIN\s*:=\s*%s|\bFOR\s+%s|%s\s*:=\s*(?:\d|[^;]*\bMOD\b)" % ((name,) * 6),
+                         block.body[:m.start()], re.I):
+            out.append(Finding(path, line_of(block, m.start()), "T-BOUNDS",
+                               "index %s is never range-checked in this block" % index))
+    return out
+
+
+def check_permit(path: pathlib.Path, block: Block) -> list[Finding]:
+    """T-PERMIT: a permit diagnostic that names a reason also carries its code."""
+    out = []
+    for m in re.finditer(r"(#[\w.]*PermitDiagnostic)\.Description\s*:=", block.body):
+        start = max([t.end() for t in re.finditer(r"\b(?:THEN|ELSE|DO|OF)\b", block.body[:m.start()])], default=0)
+        end = re.compile(r"\b(?:ELSIF|ELSE|END_IF|END_CASE|END_FOR)\b").search(block.body, m.end())
+        branch = block.body[start:end.start() if end else None]
+        if not re.search(re.escape(m[1]) + r"\.ReasonCode\s*:=(?!\s*0\s*;)", branch):
+            out.append(Finding(path, line_of(block, m.start()), "T-PERMIT",
+                               "%s has a text but no ReasonCode" % m[1]))
+    return out
+
+
+SENSOR_TYPES = {"fb_twohandstartcm", "fb_airpressuremonitorcm", "fb_digitalinputcm", "fb_analoginputcm"}
+ACTUATOR_TYPES = {"fb_cylindercm", "fb_configurablecylindercm", "fb_axiscm", "fb_robotcm", "fb_analogoutputcm",
+                  "fb_powergroupcm"}
+
+
+def check_order(path: pathlib.Path, block: Block) -> list[Finding]:
+    """T-ORDER: sensors run before the actuators whose permits read them, or a
+    permit is one scan old."""
+    calls = {}
+    for d in block.decls:
+        kind = d.type_text.strip('"').casefold()
+        if kind in SENSOR_TYPES | ACTUATOR_TYPES:
+            found = re.search(r"#%s\s*\(" % re.escape(d.name), block.body)
+            if found:
+                calls[d.name] = (kind in SENSOR_TYPES, found.start())
+    actuators = [at for sensor, at in calls.values() if not sensor]
+    return [Finding(path, line_of(block, at), "T-ORDER",
+                    "sensor %s is called after an actuator" % name)
+            for name, (sensor, at) in calls.items()
+            if sensor and actuators and at > min(actuators)]
+
+
 def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Finding]:
     files = []
     for p in paths:
@@ -575,6 +712,13 @@ def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Findi
                     if b.kind == "FUNCTION_BLOCK" and is_module_fb(b)}
     tiers = {b.name.casefold(): tier for b in known
              if b.kind == "FUNCTION_BLOCK" and (tier := module_tier(b)) is not None}
+    # A member name that is Time in every type that has it; a name used for both is not judged.
+    named: dict[str, set[bool]] = {}
+    for b in known:
+        for d in (*b.decls, *b.nested) if b.kind in ("TYPE", "DATA_BLOCK") else ():
+            named.setdefault(d.name.rsplit(".", 1)[-1].casefold(), set()).add(
+                bool(re.fullmatch(r"(?:array\s*\[.*\]\s*of\s+)?time(?:\s*:=.*)?", d.type_text, re.I | re.S)))
+    time_members = frozenset(name for name, kinds in named.items() if kinds == {True})
     library_names = {block.name.casefold() for block in library} | {
         block.name.casefold() for path, blocks in parsed
         if any(parent.name == "RuntimeCandidate" for parent in path.parents)
@@ -591,11 +735,16 @@ def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Findi
                 findings += check_ownio(f, b)
                 findings += check_seq(f, b)
                 findings += check_io(f, b, tags)
+                findings += check_time(f, b, time_members)
+                findings += check_bounds(f, b)
+                findings += check_permit(f, b)
+                findings += check_order(f, b)
             if b.kind == "FUNCTION_BLOCK" and is_module_fb(b):
                 findings += check_frame(f, b)
                 findings += check_fields(f, b)
                 findings += check_cyclic(f, b, module_names)
                 findings += check_core(f, b)
+                findings += check_return(f, b)
     return findings
 
 

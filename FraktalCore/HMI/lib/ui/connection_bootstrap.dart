@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'theme_surfaces.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:fraktal_opcua_client/cip_endpoint.dart';
+import '../content/content_store.dart' show createClusterContentStore;
 import '../content/ids.dart' show newUuidV4;
 import '../content/module_content_controller.dart';
 import '../data/connection_settings_store.dart';
@@ -23,7 +25,11 @@ import '../localization/default_catalogs.dart';
 import '../localization/localization_controller.dart';
 import '../localization/localized_text.dart';
 import '../state/app_state.dart';
+import '../state/cluster_controller.dart';
 import '../state/field_notes_controller.dart';
+import '../state/content_sync.dart';
+import '../state/gateway_cluster_controller.dart';
+import '../state/notes_sync.dart';
 import 'app_theme.dart'
     show ControlScale, ControlScaleScope, UiMetrics, kTouchScroll, themeAt;
 import 'access_setup.dart';
@@ -52,6 +58,7 @@ class ConnectionBootstrap extends StatefulWidget {
 
   /// Field notes and media; a memory-only controller when omitted (tests).
   final FieldNotesController? notes;
+  final ClusterController? cluster;
   final Duration editDelay;
   final Duration startupRetryBase;
   final Duration startupRetryMax;
@@ -63,6 +70,7 @@ class ConnectionBootstrap extends StatefulWidget {
     required this.localization,
     required this.content,
     this.notes,
+    this.cluster,
     this.editDelay = const Duration(seconds: 30),
     this.startupRetryBase = const Duration(milliseconds: 500),
     this.startupRetryMax = const Duration(seconds: 5),
@@ -98,11 +106,18 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_load());
   }
 
   late final FieldNotesController _notes =
       widget.notes ?? FieldNotesController();
+
+  late final ClusterController _cluster = widget.cluster ?? createClusterController();
+
+  late final ContentSync _contentSync = ContentSync(
+      _cluster, widget.content, widget.localization,
+      store: createClusterContentStore())
+    ..author = () => _app?.session.user ?? '';
 
   Future<void> _load() async {
     await Future.wait([
@@ -126,6 +141,19 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
       quotaBytes: settings.mediaQuotaMiB * 1024 * 1024,
       captureEnabled: settings.mediaCaptureEnabled,
     );
+    NotesSync(_cluster, _notes);
+    _contentSync;
+    _cluster
+      ..onSettingsChanged = _persistCluster
+      ..configure(
+        panelId: settings.panelId,
+        settings: ClusterSettings(
+          enabled: settings.clusterUpdateEnabled,
+          name: settings.panelName,
+          address: settings.peerAddress,
+          port: settings.peerPort,
+        ),
+      );
     debugPrint('[Fraktal/Connection] stage=settings-load '
         'result=${loadedSettings == null ? 'missing-or-invalid' : 'loaded'} '
         'transport=${settings.transport.name} '
@@ -167,6 +195,7 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
       enabled: candidate.enabledLanguageCodes,
       active: candidate.activeLanguageCode,
     );
+    _cluster.controllerHost = controllerHostOf(candidate.endpoint);
     if (newlySaved) await widget.store.save(candidate);
     if (!mounted) return;
     setState(() {
@@ -218,6 +247,8 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
         localization: widget.localization,
         content: widget.content,
         notes: _notes,
+        cluster: _cluster,
+        contentSync: _contentSync,
         // Panel-local access policy chosen during commissioning (appearance
         // step). The PLC's own §7.7 gates are published per root and untouched.
         config: HmiConfig(
@@ -294,7 +325,7 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
       }
       debugPrint('[Fraktal/Connection] stage=startup-retry '
           'attempt=$_startupRetryAttempt');
-      _attemptRepositoryConnection(candidate, generation);
+      unawaited(_attemptRepositoryConnection(candidate, generation));
     });
   }
 
@@ -382,8 +413,17 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
     if (firstLive && _settings?.everConnected != true) {
       final proven = _settings!.copyWith(everConnected: true);
       _settings = proven;
-      widget.store.save(proven);
+      _saveQuietly(proven);
     }
+  }
+
+  /// Saves what already applies in this session. A full or read-only store must
+  /// not stop the operator, so a failure is logged and nothing else.
+  void _saveQuietly(ConnectionSettings settings) {
+    unawaited(widget.store.save(settings).then((_) {}, onError: (Object error) {
+      debugPrint('[Fraktal/Connection] stage=save-failed '
+          'error=${error.runtimeType}');
+    }));
   }
 
   Future<void> _saveUnitSelection(Set<String> paths) async {
@@ -422,7 +462,7 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
     if (settings == null) return;
     final next = settings.copyWith(activeLanguageCode: language);
     _settings = next;
-    widget.store.save(next);
+    _saveQuietly(next);
   }
 
   /// Persist UI prefs (theme index, floating-keyboard toggle) fired from AppState
@@ -439,7 +479,21 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
       mediaQuotaMiB: app.notes.quotaBytes ~/ (1024 * 1024),
     );
     _settings = next;
-    widget.store.save(next);
+    _saveQuietly(next);
+  }
+
+  void _persistCluster() {
+    final settings = _settings;
+    if (settings == null) return;
+    final cluster = _cluster.settings;
+    final next = settings.copyWith(
+      clusterUpdateEnabled: cluster.enabled,
+      panelName: cluster.name,
+      peerAddress: cluster.address,
+      peerPort: cluster.port,
+    );
+    _settings = next;
+    _saveQuietly(next);
   }
 
   void _armEditDelay() {
@@ -462,7 +516,7 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
     s7WebCredentials.remember(
         S7WebEndpoint.parse(Uri.parse(settings.endpoint)), user, password,
         persist: persist);
-    _connect(settings, newlySaved: false);
+    unawaited(_connect(settings, newlySaved: false));
   }
 
   void _editSettings() {
@@ -592,6 +646,8 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
     _startupRetryTimer?.cancel();
     _editTimer?.cancel();
     _disposeApp();
+    _contentSync.dispose();
+    if (widget.cluster == null) _cluster.dispose();
     super.dispose();
   }
 
@@ -946,11 +1002,18 @@ class _ConnectionWizardState extends State<ConnectionWizard> {
     final uri = Uri.tryParse(value?.trim() ?? '');
     if (uri == null || !uri.hasScheme || uri.host.isEmpty)
       return context.tr('std.connection.endpointInvalid');
-    const accepted = {
-      'ws', 'wss', 'http', 'https', 'opc.tcp', 'ads', 'cip', 's7web' //
-    };
-    if (!accepted.contains(uri.scheme))
-      return context.tr('std.connection.schemeInvalid');
+    // What createExternalRepository can open: a browser has the gateway only.
+    if (kIsWeb && !const {'ws', 'wss', S7WebEndpoint.scheme}.contains(uri.scheme))
+      return context.tr('std.connection.webSchemeOnly');
+    if (!const {'ws', 'wss', 'opc.tcp', 'ads', 'cip', S7WebEndpoint.scheme}
+        .contains(uri.scheme)) return context.tr('std.connection.schemeInvalid');
+    if (uri.scheme == 'cip') {
+      try {
+        CipEndpoint.parse(value!.trim());
+      } on FormatException {
+        return context.tr('std.connection.cipInvalid');
+      }
+    }
     if (uri.scheme == 'ads' && uri.host.split('.').length != 6)
       return context.tr('std.connection.adsNetIdInvalid');
     if (uri.scheme == S7WebEndpoint.scheme) {

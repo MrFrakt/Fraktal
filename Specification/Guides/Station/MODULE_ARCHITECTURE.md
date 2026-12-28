@@ -146,7 +146,7 @@ Every module gets a name, and its children are registered once, in its setup:
 ```iecst
 _M_SetName(Name);
 _M_SetPresentation(DisplayNameKey := 'project.starter.cell',
-    DescriptionKey := 'project.starter.cellDescription', TypeKey := 'project.starter.cell');
+    DescriptionKey := 'project.starter.cellDescription', TypeKey := 'project.moduleType.cell');
 Ok := Pusher.Setup(Name := CONCAT(Name, '.Pusher'), HalRef := HalRef, Recipe := Recipe);
 Ok := _M_Register(Child := Pusher) AND Ok;
 ```

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fraktal_hmi/data/opcua_freshness.dart';
@@ -19,13 +21,66 @@ const budget = <String, Object?>{
 };
 const base = 'PLC1/MAIN/Press';
 
+/// Runs [body] on fake time. These tests are about ages of 40 to 800 ms; on the
+/// wall clock a busy machine expired samples the test meant to be fresh.
+///
+/// Between steps the real event loop turns once: cancelling a stream answers
+/// with a future of the root zone, which fake time alone never delivers.
+void _timed(String name, Future<void> Function() body) => test(name, () async {
+      final time = _time = FakeAsync(initialTime: DateTime.utc(2026));
+      Object? error;
+      StackTrace? stack;
+      var done = false;
+      unawaited(time.run((_) => body().then<void>((_) {
+            done = true;
+          }, onError: (Object e, StackTrace s) {
+            error = e;
+            stack = s;
+            done = true;
+          })));
+      for (var ms = 0; !done && ms < 30000; ms++) {
+        time.flushMicrotasks();
+        await Future<void>(() {});
+        time.elapse(const Duration(milliseconds: 1));
+      }
+      time.run((_) {
+        for (final repository in _opened) {
+          repository.dispose();
+        }
+      });
+      _opened.clear();
+      time.flushMicrotasks();
+      if (error != null) Error.throwWithStackTrace(error!, stack!);
+      if (!done) fail('still waiting after 30 s of fake time');
+    });
+
+late FakeAsync _time;
+final _opened = <OpcUaRepository>[];
+
+Future<OpcUaRepository> _connect(OpcUaSessionClient client) async {
+  final repository = await OpcUaRepository.connectWithClient(client,
+      clock: _stopwatch(), now: _time.getClock(DateTime.utc(2026)).now);
+  _opened.add(repository);
+  return repository;
+}
+
+Stopwatch _stopwatch() => _time.getClock(DateTime.utc(2026)).stopwatch();
+
 void main() {
-  test(
+  test('no test here waits on the wall clock', () {
+    final source = File('test/opcua_freshness_test.dart').readAsStringSync();
+    final untimed = RegExp(r'^  +test\([\s\S]*?^  +\}\);', multiLine: true)
+        .allMatches(source)
+        .map((match) => match[0]!)
+        .where((body) => RegExp(r'\bFuture(<\w+>)?\.delayed|\bsleep\(').hasMatch(body));
+    expect(untimed, isEmpty, reason: 'use _timed');
+    expect(source, isNot(contains('Stopwatch' '()')));
+  });
+  _timed(
       'configuration heartbeat is opt-in and changes invalidate identical path tiers',
       () async {
     final client = _ConfigurationPolicyClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     expect(client.slow.intersection(_StaticContainerClient.staticPaths.toSet()),
         isEmpty);
     client.heartbeat = true;
@@ -57,12 +112,11 @@ void main() {
     expect(await repository.linkState().first, LinkState.live);
     expect(client.writes, isEmpty);
   });
-  test(
+  _timed(
       'published static containers keep the fast tier until their exact replacement is hydrated',
       () async {
     final client = _StaticContainerClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     await Future<void>.delayed(const Duration(milliseconds: 40));
     for (final path in _StaticContainerClient.staticPaths) {
       expect(client.slow, isNot(contains(path)));
@@ -81,11 +135,10 @@ void main() {
     expect(await repository.linkState().first, LinkState.live);
     expect(client.writes, isEmpty);
   });
-  test('an atomic queued profile leaves polling on the prior complete profile',
+  _timed('an atomic queued profile leaves polling on the prior complete profile',
       () async {
     final client = _HeldAtomicTierClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     await Future<void>.delayed(const Duration(milliseconds: 40));
     client.holdNext = true;
     repository.setModuleDetailActive('Press', true, containers: {'History'});
@@ -102,12 +155,11 @@ void main() {
     await repository.forest().firstWhere((forest) => forest.any((node) =>
         node.publishedValues.containsKey('Profiler/History[1]/CycleNo')));
   });
-  test(
+  _timed(
       'a batch-capable client installs the whole read profile in one operation',
       () async {
     final client = _AtomicTierClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     repository.setModuleDetailActive('Press', true, containers: {'History'});
     await repository.forest().firstWhere((forest) => forest.any((node) =>
         node.publishedValues.containsKey('Profiler/History[1]/CycleNo')));
@@ -115,11 +167,10 @@ void main() {
     expect(client.tierCalls, 0);
     expect(client.slow.intersection(client.excluded), isEmpty);
   });
-  test('unchanged read tiers do not queue transport work ahead of polling',
+  _timed('unchanged read tiers do not queue transport work ahead of polling',
       () async {
     final client = _StreamingDetailClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     await Future<void>.delayed(const Duration(milliseconds: 40));
     final before = client.tierCalls;
     repository.setModuleDetailActive('Press', true, containers: const {});
@@ -131,12 +182,11 @@ void main() {
     expect(client.tierCalls, greaterThan(before));
     expect(client.overlappingTiers, false);
   });
-  test(
+  _timed(
       'a snapshot waits for the complete tier update without renewing old data',
       () async {
     final client = _PausedTierClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     await Future<void>.delayed(const Duration(milliseconds: 40));
     client.holdNext = true;
     repository.setModuleDetailActive('Press', true, containers: {'History'});
@@ -159,11 +209,10 @@ void main() {
     expect(await repository.linkState().first, LinkState.live);
   });
 
-  test('overrunning complete reads resume without a skipped polling boundary',
+  _timed('overrunning complete reads resume without a skipped polling boundary',
       () async {
     final client = _SlowSampleClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     final links = <LinkState>[];
     final sub = repository.linkState().listen(links.add);
     addTearDown(sub.cancel);
@@ -220,11 +269,10 @@ void main() {
         0x40000000);
   });
 
-  test('budgeted tiers stream only visible detail without targeted sweeps',
+  _timed('budgeted tiers stream only visible detail without targeted sweeps',
       () async {
     final client = _StreamingDetailClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     repository.setModuleDetailActive('Press', true,
         containers: {'History', 'StepStats', 'Timing'});
     await repository.forest().firstWhere((forest) => forest.any((node) =>
@@ -260,11 +308,10 @@ void main() {
     expect(client.overlappingTiers, isFalse);
   });
 
-  test('streamed detail keeps its source age while the station stays live',
+  _timed('streamed detail keeps its source age while the station stays live',
       () async {
     final client = _StreamingDetailClient()..detailAge = 200;
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     repository.setModuleDetailActive('Press', true, containers: {'History'});
     final forest = await repository.forest().firstWhere((forest) => forest.any(
         (node) =>
@@ -308,11 +355,10 @@ void main() {
   });
 
   for (final age in <num>[200, double.nan]) {
-    test('cached/malformed detail age cannot become Good at receipt ($age)',
+    _timed('cached/malformed detail age cannot become Good at receipt ($age)',
         () async {
       final client = _CachedDetailClient(age);
-      final repository = await OpcUaRepository.connectWithClient(client);
-      addTearDown(repository.dispose);
+      final repository = await _connect(client);
       repository.setModuleDetailActive('Press', true, containers: {'History'});
       final forest = await repository
           .forest()
@@ -331,11 +377,10 @@ void main() {
     });
   }
 
-  test('visible containers include child timing but exclude closed tabs/roots',
+  _timed('visible containers include child timing but exclude closed tabs/roots',
       () async {
     final client = _SelectiveDetailClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     repository.setModuleDetailActive('Press', true,
         containers: {'History', 'StepStats', 'Timing'});
     await client.secondRead.future.timeout(const Duration(seconds: 2));
@@ -358,7 +403,7 @@ void main() {
     expect(client.reads.length, stopped);
   });
 
-  test('completed detail sweep renews on its own cadence, without a poll gap',
+  _timed('completed detail sweep renews on its own cadence, without a poll gap',
       () async {
     final client = _SelectiveDetailClient()
       ..profile = {
@@ -369,8 +414,7 @@ void main() {
         'slowPeriodMs': 80,
         'slowGoodMs': 150,
       };
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     repository.setModuleDetailActive('Press', true, containers: {'History'});
     await client.secondRead.future.timeout(const Duration(milliseconds: 600));
     expect(client.snapshotAtRead[1], client.snapshotAtRead[0],
@@ -386,11 +430,10 @@ void main() {
         reason: 'closing the view cancels the scheduled continuation');
   });
 
-  test('large detail reads cannot delay complete samples or toggle the link',
+  _timed('large detail reads cannot delay complete samples or toggle the link',
       () async {
     final client = _DetailClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     final links = <LinkState>[];
     final subscription = repository.linkState().listen(links.add);
     addTearDown(subscription.cancel);
@@ -411,10 +454,9 @@ void main() {
     expect(client.writes, isEmpty);
   });
 
-  test('closing a scope discards its pending detail reply', () async {
+  _timed('closing a scope discards its pending detail reply', () async {
     final client = _DetailClient()..holdFirst = true;
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     repository.setModuleDetailActive('Press', true);
     await client.detailStarted.future;
     await Future<void>.delayed(const Duration(milliseconds: 340));
@@ -427,11 +469,10 @@ void main() {
     expect(client.batchSizes, [512]);
   });
 
-  test('each detail batch expires without renewing it from live snapshots',
+  _timed('each detail batch expires without renewing it from live snapshots',
       () async {
     final client = _DetailClient()..holdSecond = true;
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     repository.setModuleDetailActive('Press', true);
     final first = await repository
         .forest()
@@ -452,11 +493,10 @@ void main() {
     client.detailRelease.complete();
   });
 
-  test('fresh detail replies cannot renew a stalled complete station sample',
+  _timed('fresh detail replies cannot renew a stalled complete station sample',
       () async {
     final client = _DetailClient()..holdFirst = true;
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     repository.setModuleDetailActive('Press', true);
     await client.detailStarted.future;
     client.blockNextSnapshot = true;
@@ -526,11 +566,10 @@ void main() {
     expect(((result['dataValues'] as Map)['a'] as Map)['status'], 0x80000000);
   });
 
-  test('stalled RPC withdraws shell and commands before transport timeout',
+  _timed('stalled RPC withdraws shell and commands before transport timeout',
       () async {
     final client = _Client()..blockSecond = true;
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     final links = <LinkState>[];
     final subscription = repository.linkState().listen(links.add);
     addTearDown(subscription.cancel);
@@ -556,12 +595,12 @@ void main() {
     expect(await repository.forest().first, isNotEmpty);
   });
 
-  test('an early freshness timer re-arms and still withdraws a stalled sample',
+  _timed('an early freshness timer re-arms and still withdraws a stalled sample',
       () async {
     var shortened = false;
     await runZoned(() async {
       final client = _Client()..blockSecond = true;
-      final repository = await OpcUaRepository.connectWithClient(client);
+      final repository = await _connect(client);
       final links = <LinkState>[];
       final subscription = repository.linkState().listen(links.add);
       try {
@@ -594,7 +633,7 @@ void main() {
     }));
   });
 
-  test('server-aged first frame is refused before connecting', () async {
+  _timed('server-aged first frame is refused before connecting', () async {
     final client = _Client()..serverAge = 160;
     final messages = <String>[];
     final previousPrint = debugPrint;
@@ -603,7 +642,7 @@ void main() {
     };
     try {
       await expectLater(
-          OpcUaRepository.connectWithClient(client), throwsFormatException);
+          _connect(client), throwsFormatException);
     } finally {
       debugPrint = previousPrint;
     }
@@ -634,11 +673,10 @@ void main() {
         fields['effectiveAgeUs'], greaterThanOrEqualTo(fields['fastGoodUs']!));
   });
 
-  test('repeated late samples preserve the original timestamp and expire DOWN',
+  _timed('repeated late samples preserve the original timestamp and expire DOWN',
       () async {
     final client = _LateSampleClient();
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     expect(await repository.linkState().first, LinkState.live);
     await repository
         .linkState()
@@ -661,18 +699,17 @@ void main() {
     }
   });
 
-  test('a present malformed profile cannot fall back to a legacy live frame',
+  _timed('a present malformed profile cannot fall back to a legacy live frame',
       () async {
     final client = _Client()..profile = {...budget, 'schemaVersion': 2};
     await expectLater(
-        OpcUaRepository.connectWithClient(client), throwsFormatException);
+        _connect(client), throwsFormatException);
     expect(client.closed, isTrue);
   });
 
-  test('profile cannot disappear after a validated session', () async {
+  _timed('profile cannot disappear after a validated session', () async {
     final client = _Client()..omitAfterFirst = true;
-    final repository = await OpcUaRepository.connectWithClient(client);
-    addTearDown(repository.dispose);
+    final repository = await _connect(client);
     await Future<void>.delayed(const Duration(milliseconds: 70));
     expect(await repository.linkState().first, LinkState.stale);
     expect(await repository.setMode('Press', UnitMode.manual), isFalse);
@@ -686,7 +723,7 @@ class _SelectiveDetailClient extends _Client implements OpcUaBulkReadClient {
   final reads = <List<String>>[];
   final snapshotAtRead = <int>[];
   final startedAt = <Duration>[];
-  final clock = Stopwatch()..start();
+  final clock = _stopwatch()..start();
   final secondRead = Completer<void>();
 
   @override
@@ -937,7 +974,7 @@ class _DetailClient extends _Client implements OpcUaBulkReadClient {
 class _SlowSampleClient extends _Client {
   final starts = <Duration>[];
   final finishes = <Duration>[];
-  final clock = Stopwatch()..start();
+  final clock = _stopwatch()..start();
   final fourthRead = Completer<void>();
   int concurrent = 0, maximumConcurrent = 0;
   _SlowSampleClient() {
@@ -956,7 +993,7 @@ class _SlowSampleClient extends _Client {
     starts.add(clock.elapsed);
     concurrent++;
     if (concurrent > maximumConcurrent) maximumConcurrent = concurrent;
-    final acquisition = Stopwatch()..start();
+    final acquisition = _stopwatch()..start();
     await Future<void>.delayed(const Duration(milliseconds: 180));
     serverAge = acquisition.elapsedMilliseconds;
     final doc = await super.snapshot();

@@ -1,0 +1,11 @@
+TYPE "ST_ShiftCalendarCfg"
+VERSION : 0.1
+   STRUCT
+      "SchemaVersion" {ExternalWritable := 'False'} : UInt := 1;
+      "UtcOffsetMin" {ExternalWritable := 'False'} : DInt;
+      "ShiftStartMin" {ExternalWritable := 'False'} : Array[1..5] of DInt;
+      "ShiftDurationMin" {ExternalWritable := 'False'} : Array[1..5] of DInt;
+      "ShiftActiveDays" {ExternalWritable := 'False'} : Array[1..5] of DInt;
+      "ShiftTarget" {ExternalWritable := 'False'} : Array[1..5] of DInt;
+   END_STRUCT;
+END_TYPE

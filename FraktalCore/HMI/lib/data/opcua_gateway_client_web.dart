@@ -1,9 +1,11 @@
-// ignore_for_file: deprecated_member_use
 library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:html';
+import 'dart:js_interop';
+
+import 'package:web/web.dart';
+
 import 'opcua_session_client.dart';
 
 /// Browser implementation of the Fraktal OPC UA gateway protocol. The gateway
@@ -43,7 +45,7 @@ class WebGatewayOpcUaClient
       _terminate(
         OpcUaTransportException(
           'Gateway connection closed with code ${event.code}: '
-          '${reason == null || reason.isEmpty ? '(no reason)' : reason}.',
+          '${reason.isEmpty ? '(no reason)' : reason}.',
         ),
       );
     });
@@ -103,7 +105,7 @@ class WebGatewayOpcUaClient
         'id': id,
         'method': method,
         'params': parameters ?? const <String, Object?>{},
-      }));
+      }).toJS);
     } on Object catch (error) {
       _pending.remove(id);
       final transport = OpcUaTransportException(
@@ -119,14 +121,20 @@ class WebGatewayOpcUaClient
         'Gateway $method request timed out.',
       );
       _terminate(error);
-      _socket.close(1001, 'request timeout');
+      // A page may close only with 1000 or 3000-4999; any other code throws
+      // here, which would replace the timeout and leave the socket open.
+      _socket.close(4001, 'request timeout');
       throw error;
     });
   }
 
   void _onMessage(MessageEvent event) {
     try {
-      final decoded = jsonDecode('${event.data}');
+      final data = event.data.dartify();
+      if (data is! String) {
+        throw const FormatException('Gateway message is not text.');
+      }
+      final decoded = jsonDecode(data);
       if (decoded is! Map) return;
       final id = decoded['id'];
       if (id is! int) return;
@@ -142,7 +150,7 @@ class WebGatewayOpcUaClient
       _terminate(
         OpcUaTransportException('Invalid gateway response.', error),
       );
-      _socket.close(1002, 'bad response');
+      _socket.close(4002, 'bad response');
     }
   }
 

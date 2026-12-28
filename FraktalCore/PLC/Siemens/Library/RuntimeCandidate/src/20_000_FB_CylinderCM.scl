@@ -66,8 +66,8 @@ BEGIN
         "FRK_ModulePublish"(Core := #Core, Status := #Status, Catalog := #Catalog, Count := #CatalogCount);
     END_IF;
     // ---- GENERATED: configuration fields
-    "FRK_CfgTime"(Startup := #Startup, Key := 'timeout', Item := 'ParCfg/Timeout', Label := 'std.config.cylinderTimeout', Revision := 1, Schema := 1,
-        MinimumMs := 100, MaximumMs := 600000, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status, Value := #ParCfg.Timeout, Stage := #ConfigStageParCfg.Timeout, Default := #ConfigDefaultParCfg.Timeout);
+    "FRK_CfgTime"(Startup := #Startup, Key := 'cylinder.moveTimeout', Item := 'ParCfg/Timeout', Label := 'std.config.cylinder.moveTimeout', Revision := 1, Schema := 1,
+        MinimumMs := 500, MaximumMs := 10000, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status, Value := #ParCfg.Timeout, Stage := #ConfigStageParCfg.Timeout, Default := #ConfigDefaultParCfg.Timeout);
     #ConfigApplied := "FRK_CfgApply"(Core := #Core, Status := #Status);
     IF #ConfigApplied = 1 THEN
         #ParCfg := #ConfigStageParCfg;

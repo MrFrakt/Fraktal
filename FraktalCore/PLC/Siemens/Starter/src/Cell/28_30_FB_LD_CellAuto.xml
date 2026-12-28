@@ -85,13 +85,6 @@
                 <BooleanAttribute Name="ExternalWritable" SystemDefined="true">false</BooleanAttribute>
               </AttributeList>
             </Member>
-            <Member Name="Row4" Datatype="&quot;FRK_SequenceRow&quot;">
-              <AttributeList>
-                <BooleanAttribute Name="ExternalAccessible" SystemDefined="true">true</BooleanAttribute>
-                <BooleanAttribute Name="ExternalVisible" SystemDefined="true">true</BooleanAttribute>
-                <BooleanAttribute Name="ExternalWritable" SystemDefined="true">false</BooleanAttribute>
-              </AttributeList>
-            </Member>
             <Member Name="Cycles" Datatype="UDInt">
               <AttributeList>
                 <BooleanAttribute Name="ExternalAccessible" SystemDefined="true">false</BooleanAttribute>
@@ -113,14 +106,7 @@
                 <BooleanAttribute Name="ExternalWritable" SystemDefined="true">false</BooleanAttribute>
               </AttributeList>
             </Member>
-            <Member Name="At10" Datatype="Bool">
-              <AttributeList>
-                <BooleanAttribute Name="ExternalAccessible" SystemDefined="true">false</BooleanAttribute>
-                <BooleanAttribute Name="ExternalVisible" SystemDefined="true">false</BooleanAttribute>
-                <BooleanAttribute Name="ExternalWritable" SystemDefined="true">false</BooleanAttribute>
-              </AttributeList>
-            </Member>
-            <Member Name="At20" Datatype="Bool">
+            <Member Name="At100" Datatype="Bool">
               <AttributeList>
                 <BooleanAttribute Name="ExternalAccessible" SystemDefined="true">false</BooleanAttribute>
                 <BooleanAttribute Name="ExternalVisible" SystemDefined="true">false</BooleanAttribute>
@@ -397,7 +383,7 @@
                 <Access Scope="LiteralConstant" UId="23">
                   <Constant>
                     <ConstantType>DInt</ConstantType>
-                    <ConstantValue>10</ConstantValue>
+                    <ConstantValue>100</ConstantValue>
                   </Constant>
                 </Access>
                 <Access Scope="LocalVariable" UId="25">
@@ -407,7 +393,7 @@
                 </Access>
                 <Access Scope="LocalVariable" UId="27">
                   <Symbol>
-                    <Component Name="At10" />
+                    <Component Name="At100" />
                   </Symbol>
                 </Access>
               </Parts>
@@ -435,58 +421,6 @@
         </AttributeList>
       </SW.Blocks.CompileUnit>
       <SW.Blocks.CompileUnit ID="5" CompositionName="CompileUnits">
-        <AttributeList>
-          <NetworkSource>
-            <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
-              <Parts>
-                <Call UId="21">
-                  <CallInfo Name="FRK_SeqAt" BlockType="FC">
-                    <Parameter Name="StepNo" Section="Input" Type="DInt" />
-                    <Parameter Name="Seq" Section="InOut" Type="&quot;FRK_SequenceCtx&quot;" />
-                    <Parameter Name="Ret_Val" Section="Return" Type="Bool" />
-                  </CallInfo>
-                </Call>
-                <Access Scope="LiteralConstant" UId="23">
-                  <Constant>
-                    <ConstantType>DInt</ConstantType>
-                    <ConstantValue>20</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LocalVariable" UId="25">
-                  <Symbol>
-                    <Component Name="Seq" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LocalVariable" UId="27">
-                  <Symbol>
-                    <Component Name="At20" />
-                  </Symbol>
-                </Access>
-              </Parts>
-              <Wires>
-                <Wire UId="22">
-                  <Powerrail />
-                  <NameCon UId="21" Name="en" />
-                </Wire>
-                <Wire UId="24">
-                  <IdentCon UId="23" />
-                  <NameCon UId="21" Name="StepNo" />
-                </Wire>
-                <Wire UId="26">
-                  <IdentCon UId="25" />
-                  <NameCon UId="21" Name="Seq" />
-                </Wire>
-                <Wire UId="28">
-                  <IdentCon UId="27" />
-                  <NameCon UId="21" Name="Ret_Val" />
-                </Wire>
-              </Wires>
-            </FlgNet>
-          </NetworkSource>
-          <ProgrammingLanguage>LAD</ProgrammingLanguage>
-        </AttributeList>
-      </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="6" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -538,7 +472,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="7" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="6" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -577,7 +511,7 @@
                 <Access Scope="LiteralConstant" UId="31">
                   <Constant>
                     <ConstantType>String</ConstantType>
-                    <ConstantValue>'project.step.cellAutoInitialize'</ConstantValue>
+                    <ConstantValue>'project.step.sequenceStart'</ConstantValue>
                   </Constant>
                 </Access>
                 <Access Scope="LiteralConstant" UId="33">
@@ -670,7 +604,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="8" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="7" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -770,7 +704,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="9" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="8" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -791,7 +725,7 @@
                 <Access Scope="LiteralConstant" UId="27">
                   <Constant>
                     <ConstantType>DInt</ConstantType>
-                    <ConstantValue>10</ConstantValue>
+                    <ConstantValue>100</ConstantValue>
                   </Constant>
                 </Access>
                 <Access Scope="LiteralConstant" UId="29">
@@ -837,7 +771,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="10" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="9" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -858,7 +792,7 @@
                 <Part Name="Contact" UId="22" />
                 <Access Scope="LocalVariable" UId="23">
                   <Symbol>
-                    <Component Name="At10" />
+                    <Component Name="At100" />
                   </Symbol>
                 </Access>
                 <Access Scope="LiteralConstant" UId="27">
@@ -870,19 +804,19 @@
                 <Access Scope="LiteralConstant" UId="29">
                   <Constant>
                     <ConstantType>DInt</ConstantType>
-                    <ConstantValue>10</ConstantValue>
+                    <ConstantValue>100</ConstantValue>
                   </Constant>
                 </Access>
                 <Access Scope="LiteralConstant" UId="31">
                   <Constant>
                     <ConstantType>String</ConstantType>
-                    <ConstantValue>'project.step.cellAutoAwaitRetracted'</ConstantValue>
+                    <ConstantValue>'project.step.push'</ConstantValue>
                   </Constant>
                 </Access>
                 <Access Scope="LiteralConstant" UId="33">
                   <Constant>
                     <ConstantType>String</ConstantType>
-                    <ConstantValue>'project.condition.pusherRetracted'</ConstantValue>
+                    <ConstantValue>'Pusher.PUSH'</ConstantValue>
                   </Constant>
                 </Access>
                 <Access Scope="LocalVariable" UId="35">
@@ -895,7 +829,7 @@
                 <Access Scope="LiteralConstant" UId="37">
                   <Constant>
                     <ConstantType>DInt</ConstantType>
-                    <ConstantValue>1</ConstantValue>
+                    <ConstantValue>0</ConstantValue>
                   </Constant>
                 </Access>
                 <Access Scope="LocalVariable" UId="39">
@@ -970,384 +904,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="11" CompositionName="CompileUnits">
-        <AttributeList>
-          <NetworkSource>
-            <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
-              <Parts>
-                <Call UId="21">
-                  <CallInfo Name="FRK_SeqAwait" BlockType="FC">
-                    <Parameter Name="Label" Section="Input" Type="String" />
-                    <Parameter Name="Ok" Section="Input" Type="Bool" />
-                    <Parameter Name="Seq" Section="InOut" Type="&quot;FRK_SequenceCtx&quot;" />
-                    <Parameter Name="Ret_Val" Section="Return" Type="Bool" />
-                  </CallInfo>
-                </Call>
-                <Part Name="Contact" UId="22" />
-                <Access Scope="LocalVariable" UId="23">
-                  <Symbol>
-                    <Component Name="At10" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LiteralConstant" UId="27">
-                  <Constant>
-                    <ConstantType>String</ConstantType>
-                    <ConstantValue>'project.condition.pusherRetracted'</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LocalVariable" UId="29">
-                  <Symbol>
-                    <Component Name="Pusher" />
-                    <Component Name="OutImm" />
-                    <Component Name="Retracted" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LocalVariable" UId="31">
-                  <Symbol>
-                    <Component Name="Seq" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LocalVariable" UId="33">
-                  <Symbol>
-                    <Component Name="Ready1" />
-                  </Symbol>
-                </Access>
-              </Parts>
-              <Wires>
-                <Wire UId="24">
-                  <IdentCon UId="23" />
-                  <NameCon UId="22" Name="operand" />
-                </Wire>
-                <Wire UId="25">
-                  <Powerrail />
-                  <NameCon UId="22" Name="in" />
-                </Wire>
-                <Wire UId="26">
-                  <NameCon UId="22" Name="out" />
-                  <NameCon UId="21" Name="en" />
-                </Wire>
-                <Wire UId="28">
-                  <IdentCon UId="27" />
-                  <NameCon UId="21" Name="Label" />
-                </Wire>
-                <Wire UId="30">
-                  <IdentCon UId="29" />
-                  <NameCon UId="21" Name="Ok" />
-                </Wire>
-                <Wire UId="32">
-                  <IdentCon UId="31" />
-                  <NameCon UId="21" Name="Seq" />
-                </Wire>
-                <Wire UId="34">
-                  <IdentCon UId="33" />
-                  <NameCon UId="21" Name="Ret_Val" />
-                </Wire>
-              </Wires>
-            </FlgNet>
-          </NetworkSource>
-          <ProgrammingLanguage>LAD</ProgrammingLanguage>
-        </AttributeList>
-      </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="12" CompositionName="CompileUnits">
-        <AttributeList>
-          <NetworkSource>
-            <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
-              <Parts>
-                <Call UId="21">
-                  <CallInfo Name="FRK_SeqReady" BlockType="FC">
-                    <Parameter Name="Ok1" Section="Input" Type="Bool" />
-                    <Parameter Name="Ok2" Section="Input" Type="Bool" />
-                    <Parameter Name="Ok3" Section="Input" Type="Bool" />
-                    <Parameter Name="Ok4" Section="Input" Type="Bool" />
-                    <Parameter Name="Ok5" Section="Input" Type="Bool" />
-                    <Parameter Name="Seq" Section="InOut" Type="&quot;FRK_SequenceCtx&quot;" />
-                  </CallInfo>
-                </Call>
-                <Part Name="Contact" UId="22" />
-                <Access Scope="LocalVariable" UId="23">
-                  <Symbol>
-                    <Component Name="At10" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LocalVariable" UId="27">
-                  <Symbol>
-                    <Component Name="Ready1" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LiteralConstant" UId="29">
-                  <Constant>
-                    <ConstantType>Bool</ConstantType>
-                    <ConstantValue>TRUE</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LiteralConstant" UId="31">
-                  <Constant>
-                    <ConstantType>Bool</ConstantType>
-                    <ConstantValue>TRUE</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LiteralConstant" UId="33">
-                  <Constant>
-                    <ConstantType>Bool</ConstantType>
-                    <ConstantValue>TRUE</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LiteralConstant" UId="35">
-                  <Constant>
-                    <ConstantType>Bool</ConstantType>
-                    <ConstantValue>TRUE</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LocalVariable" UId="37">
-                  <Symbol>
-                    <Component Name="Seq" />
-                  </Symbol>
-                </Access>
-              </Parts>
-              <Wires>
-                <Wire UId="24">
-                  <IdentCon UId="23" />
-                  <NameCon UId="22" Name="operand" />
-                </Wire>
-                <Wire UId="25">
-                  <Powerrail />
-                  <NameCon UId="22" Name="in" />
-                </Wire>
-                <Wire UId="26">
-                  <NameCon UId="22" Name="out" />
-                  <NameCon UId="21" Name="en" />
-                </Wire>
-                <Wire UId="28">
-                  <IdentCon UId="27" />
-                  <NameCon UId="21" Name="Ok1" />
-                </Wire>
-                <Wire UId="30">
-                  <IdentCon UId="29" />
-                  <NameCon UId="21" Name="Ok2" />
-                </Wire>
-                <Wire UId="32">
-                  <IdentCon UId="31" />
-                  <NameCon UId="21" Name="Ok3" />
-                </Wire>
-                <Wire UId="34">
-                  <IdentCon UId="33" />
-                  <NameCon UId="21" Name="Ok4" />
-                </Wire>
-                <Wire UId="36">
-                  <IdentCon UId="35" />
-                  <NameCon UId="21" Name="Ok5" />
-                </Wire>
-                <Wire UId="38">
-                  <IdentCon UId="37" />
-                  <NameCon UId="21" Name="Seq" />
-                </Wire>
-              </Wires>
-            </FlgNet>
-          </NetworkSource>
-          <ProgrammingLanguage>LAD</ProgrammingLanguage>
-        </AttributeList>
-      </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="13" CompositionName="CompileUnits">
-        <AttributeList>
-          <NetworkSource>
-            <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
-              <Parts>
-                <Call UId="21">
-                  <CallInfo Name="FRK_SeqRoute" BlockType="FC">
-                    <Parameter Name="OnAdvance" Section="Input" Type="DInt" />
-                    <Parameter Name="OnJump1" Section="Input" Type="DInt" />
-                    <Parameter Name="Seq" Section="InOut" Type="&quot;FRK_SequenceCtx&quot;" />
-                  </CallInfo>
-                </Call>
-                <Part Name="Contact" UId="22" />
-                <Access Scope="LocalVariable" UId="23">
-                  <Symbol>
-                    <Component Name="At10" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LiteralConstant" UId="27">
-                  <Constant>
-                    <ConstantType>DInt</ConstantType>
-                    <ConstantValue>20</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LiteralConstant" UId="29">
-                  <Constant>
-                    <ConstantType>DInt</ConstantType>
-                    <ConstantValue>-1</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LocalVariable" UId="31">
-                  <Symbol>
-                    <Component Name="Seq" />
-                  </Symbol>
-                </Access>
-              </Parts>
-              <Wires>
-                <Wire UId="24">
-                  <IdentCon UId="23" />
-                  <NameCon UId="22" Name="operand" />
-                </Wire>
-                <Wire UId="25">
-                  <Powerrail />
-                  <NameCon UId="22" Name="in" />
-                </Wire>
-                <Wire UId="26">
-                  <NameCon UId="22" Name="out" />
-                  <NameCon UId="21" Name="en" />
-                </Wire>
-                <Wire UId="28">
-                  <IdentCon UId="27" />
-                  <NameCon UId="21" Name="OnAdvance" />
-                </Wire>
-                <Wire UId="30">
-                  <IdentCon UId="29" />
-                  <NameCon UId="21" Name="OnJump1" />
-                </Wire>
-                <Wire UId="32">
-                  <IdentCon UId="31" />
-                  <NameCon UId="21" Name="Seq" />
-                </Wire>
-              </Wires>
-            </FlgNet>
-          </NetworkSource>
-          <ProgrammingLanguage>LAD</ProgrammingLanguage>
-        </AttributeList>
-      </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="14" CompositionName="CompileUnits">
-        <AttributeList>
-          <NetworkSource>
-            <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
-              <Parts>
-                <Call UId="21">
-                  <CallInfo Name="FRK_SeqStep" BlockType="FC">
-                    <Parameter Name="Steppable" Section="Input" Type="Bool" />
-                    <Parameter Name="StepNo" Section="Input" Type="DInt" />
-                    <Parameter Name="StepName" Section="Input" Type="String" />
-                    <Parameter Name="AwaitingLabel" Section="Input" Type="String" />
-                    <Parameter Name="AwaitsPath" Section="Input" Type="String" />
-                    <Parameter Name="TimeClass" Section="Input" Type="DInt" />
-                    <Parameter Name="ExpectedTime" Section="Input" Type="Time" />
-                    <Parameter Name="Seq" Section="InOut" Type="&quot;FRK_SequenceCtx&quot;" />
-                    <Parameter Name="Row" Section="InOut" Type="&quot;FRK_SequenceRow&quot;" />
-                  </CallInfo>
-                </Call>
-                <Part Name="Contact" UId="22" />
-                <Access Scope="LocalVariable" UId="23">
-                  <Symbol>
-                    <Component Name="At20" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LiteralConstant" UId="27">
-                  <Constant>
-                    <ConstantType>Bool</ConstantType>
-                    <ConstantValue>TRUE</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LiteralConstant" UId="29">
-                  <Constant>
-                    <ConstantType>DInt</ConstantType>
-                    <ConstantValue>20</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LiteralConstant" UId="31">
-                  <Constant>
-                    <ConstantType>String</ConstantType>
-                    <ConstantValue>'project.step.cellAutoPush'</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LiteralConstant" UId="33">
-                  <Constant>
-                    <ConstantType>String</ConstantType>
-                    <ConstantValue>'Pusher.PUSH'</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LocalVariable" UId="35">
-                  <Symbol>
-                    <Component Name="Pusher" />
-                    <Component Name="Status" />
-                    <Component Name="Name" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LiteralConstant" UId="37">
-                  <Constant>
-                    <ConstantType>DInt</ConstantType>
-                    <ConstantValue>0</ConstantValue>
-                  </Constant>
-                </Access>
-                <Access Scope="LocalVariable" UId="39">
-                  <Symbol>
-                    <Component Name="Seq" />
-                    <Component Name="NoTimeGuard" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LocalVariable" UId="41">
-                  <Symbol>
-                    <Component Name="Seq" />
-                  </Symbol>
-                </Access>
-                <Access Scope="LocalVariable" UId="43">
-                  <Symbol>
-                    <Component Name="Row3" />
-                  </Symbol>
-                </Access>
-              </Parts>
-              <Wires>
-                <Wire UId="24">
-                  <IdentCon UId="23" />
-                  <NameCon UId="22" Name="operand" />
-                </Wire>
-                <Wire UId="25">
-                  <Powerrail />
-                  <NameCon UId="22" Name="in" />
-                </Wire>
-                <Wire UId="26">
-                  <NameCon UId="22" Name="out" />
-                  <NameCon UId="21" Name="en" />
-                </Wire>
-                <Wire UId="28">
-                  <IdentCon UId="27" />
-                  <NameCon UId="21" Name="Steppable" />
-                </Wire>
-                <Wire UId="30">
-                  <IdentCon UId="29" />
-                  <NameCon UId="21" Name="StepNo" />
-                </Wire>
-                <Wire UId="32">
-                  <IdentCon UId="31" />
-                  <NameCon UId="21" Name="StepName" />
-                </Wire>
-                <Wire UId="34">
-                  <IdentCon UId="33" />
-                  <NameCon UId="21" Name="AwaitingLabel" />
-                </Wire>
-                <Wire UId="36">
-                  <IdentCon UId="35" />
-                  <NameCon UId="21" Name="AwaitsPath" />
-                </Wire>
-                <Wire UId="38">
-                  <IdentCon UId="37" />
-                  <NameCon UId="21" Name="TimeClass" />
-                </Wire>
-                <Wire UId="40">
-                  <IdentCon UId="39" />
-                  <NameCon UId="21" Name="ExpectedTime" />
-                </Wire>
-                <Wire UId="42">
-                  <IdentCon UId="41" />
-                  <NameCon UId="21" Name="Seq" />
-                </Wire>
-                <Wire UId="44">
-                  <IdentCon UId="43" />
-                  <NameCon UId="21" Name="Row" />
-                </Wire>
-              </Wires>
-            </FlgNet>
-          </NetworkSource>
-          <ProgrammingLanguage>LAD</ProgrammingLanguage>
-        </AttributeList>
-      </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="15" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="10" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -1368,7 +925,7 @@
                 <Part Name="Contact" UId="22" />
                 <Access Scope="LocalVariable" UId="23">
                   <Symbol>
-                    <Component Name="At20" />
+                    <Component Name="At100" />
                   </Symbol>
                 </Access>
                 <Access Scope="LiteralConstant" UId="27">
@@ -1480,7 +1037,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="16" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="11" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -1498,7 +1055,7 @@
                 <Part Name="Contact" UId="22" />
                 <Access Scope="LocalVariable" UId="23">
                   <Symbol>
-                    <Component Name="At20" />
+                    <Component Name="At100" />
                   </Symbol>
                 </Access>
                 <Access Scope="LocalVariable" UId="27">
@@ -1579,7 +1136,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="17" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="12" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -1594,7 +1151,7 @@
                 <Part Name="Contact" UId="22" />
                 <Access Scope="LocalVariable" UId="23">
                   <Symbol>
-                    <Component Name="At20" />
+                    <Component Name="At100" />
                   </Symbol>
                 </Access>
                 <Access Scope="LiteralConstant" UId="27">
@@ -1646,7 +1203,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="18" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="13" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -1685,7 +1242,7 @@
                 <Access Scope="LiteralConstant" UId="31">
                   <Constant>
                     <ConstantType>String</ConstantType>
-                    <ConstantValue>'project.step.cellAutoCycleEnd'</ConstantValue>
+                    <ConstantValue>'project.step.sequenceComplete'</ConstantValue>
                   </Constant>
                 </Access>
                 <Access Scope="LiteralConstant" UId="33">
@@ -1719,7 +1276,7 @@
                 </Access>
                 <Access Scope="LocalVariable" UId="43">
                   <Symbol>
-                    <Component Name="Row4" />
+                    <Component Name="Row3" />
                   </Symbol>
                 </Access>
               </Parts>
@@ -1778,7 +1335,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="19" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="14" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -1843,7 +1400,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="20" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="15" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -1864,7 +1421,7 @@
                 <Access Scope="LiteralConstant" UId="27">
                   <Constant>
                     <ConstantType>DInt</ConstantType>
-                    <ConstantValue>10</ConstantValue>
+                    <ConstantValue>100</ConstantValue>
                   </Constant>
                 </Access>
                 <Access Scope="LiteralConstant" UId="29">
@@ -1910,7 +1467,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="21" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="16" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">
@@ -1949,7 +1506,7 @@
                 </Part>
                 <Access Scope="LocalVariable" UId="35">
                   <Symbol>
-                    <Component Name="At10" />
+                    <Component Name="At100" />
                   </Symbol>
                 </Access>
                 <Part Name="Contact" UId="38">
@@ -1957,18 +1514,10 @@
                 </Part>
                 <Access Scope="LocalVariable" UId="39">
                   <Symbol>
-                    <Component Name="At20" />
-                  </Symbol>
-                </Access>
-                <Part Name="Contact" UId="42">
-                  <Negated Name="operand" />
-                </Part>
-                <Access Scope="LocalVariable" UId="43">
-                  <Symbol>
                     <Component Name="At999" />
                   </Symbol>
                 </Access>
-                <Access Scope="LocalVariable" UId="47">
+                <Access Scope="LocalVariable" UId="43">
                   <Symbol>
                     <Component Name="Seq" />
                   </Symbol>
@@ -2015,20 +1564,12 @@
                   <NameCon UId="34" Name="out" />
                   <NameCon UId="38" Name="in" />
                 </Wire>
-                <Wire UId="44">
-                  <IdentCon UId="43" />
-                  <NameCon UId="42" Name="operand" />
-                </Wire>
-                <Wire UId="45">
+                <Wire UId="42">
                   <NameCon UId="38" Name="out" />
-                  <NameCon UId="42" Name="in" />
-                </Wire>
-                <Wire UId="46">
-                  <NameCon UId="42" Name="out" />
                   <NameCon UId="21" Name="en" />
                 </Wire>
-                <Wire UId="48">
-                  <IdentCon UId="47" />
+                <Wire UId="44">
+                  <IdentCon UId="43" />
                   <NameCon UId="21" Name="Seq" />
                 </Wire>
               </Wires>
@@ -2037,7 +1578,7 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
       </SW.Blocks.CompileUnit>
-      <SW.Blocks.CompileUnit ID="22" CompositionName="CompileUnits">
+      <SW.Blocks.CompileUnit ID="17" CompositionName="CompileUnits">
         <AttributeList>
           <NetworkSource>
             <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4">

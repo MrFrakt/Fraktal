@@ -5,7 +5,7 @@ Copy this project when starting a new Fraktal station on Studio 5000. It contain
 ```text
 Cell                     Unit   program FRK_CellOwner: the Unit, its HOME and AUTO chains, its services
 └─ Pusher                EM     routine Pusher in FRK_CellOwner: PUSH = extend, dwell, retract
-   └─ Cylinder           CM     NativeR1PusherCylinder, an instance of the released FRK_M_CylinderR8RevL1
+   └─ Cylinder           CM     NativeR1PusherCylinder, an instance of the released FRK_M_CylinderR9RevL1
 ```
 
 The profile is **Studio 5000 Logix Designer v38**, a **1756-L81E** (ControlLogix 5580) at firmware 38, with one periodic task, `MainTask`, at **10 ms** (watchdog 500 ms). The bench is FactoryTalk Logix Echo emulating that controller. `Starter.L5X` was emitted by Fraktal's private generator and exported by Studio; you change it in Studio, without the generator.
@@ -14,7 +14,7 @@ The profile is **Studio 5000 Logix Designer v38**, a **1756-L81E** (ControlLogix
 
 | File | Content |
 |---|---|
-| `Starter.L5X` | The project as Studio exports it: the station and the 16 Add-On Instructions and data types of `../Library/Fraktal_AB_Runtime_0.2.6.L5X`, unchanged. |
+| `Starter.L5X` | The project as Studio exports it: the station and the 16 Add-On Instructions and data types of `../Library/Fraktal_AB_Runtime_0.2.8.L5X`, unchanged. |
 | `README.md` | This page. |
 | [HAND_AUTHORING.md](HAND_AUTHORING.md) | Add a passive module and rename the root instance. |
 
@@ -23,7 +23,7 @@ Import the L5X in Studio to create the `.ACD` project.
 ## Install and prerequisites
 
 1. Install Studio 5000 Logix Designer v38.
-2. Choose an isolated target: a FactoryTalk Logix Echo controller emulating a 1756-L81E at v38, added in slot 0 with the Logix Echo Dashboard, or a test controller you are authorized to download to. Record its identity (slot, serial number) before you download anything. A physical controller is commissioned with its own I/O, safety and network decisions; the starter has no physical I/O. [Deploy to a real controller](../../../../Specification/Guides/AB_FIRST_DEPLOYMENT.md) (draft) lists the checks.
+2. Choose an isolated target: a FactoryTalk Logix Echo controller emulating a 1756-L81E at v38, added in slot 0 with the Logix Echo Dashboard, or a test controller you are authorized to download to. Record its identity (slot, serial number) before you download anything. A physical controller is commissioned with its own I/O, safety and network decisions; the starter maps no physical I/O. [Deploy to a real controller](../../../../Specification/Guides/AB_FIRST_DEPLOYMENT.md) (draft) lists the checks.
 3. Create the folder your Studio project will live in, outside the repository, for example `C:\Fraktal\Projects`. Studio's import dialog does not create a missing folder.
 4. Decide, and record, whether the gateway is **read-only** (the default) or **write-enabled**, and the controller baseline. Both are mandatory questions for every Allen-Bradley project ([Part III](../../../../Specification/Fraktal_AB_Part_III.md) §11.2.1; the gateway side is in the [gateway deployment guide](../../../../Specification/Guides/WEB_HMI_GATEWAY_DEPLOYMENT.md)).
 5. Have the Fraktal gateway and the generic HMI ready ([gateway and Web HMI deployment](../../../../Specification/Guides/WEB_HMI_GATEWAY_DEPLOYMENT.md)).
@@ -43,7 +43,7 @@ The same procedure, with a screenshot for every action from the import to a runn
 | `FRK_NativeRegistration` | Registers the root using the initial key count, then each module and the configuration view. It advances one registration stage per scan, with multi-scan `Done` handshakes, then starts the seal. |
 | `FRK_NativeSeal` | Seals the native manifest that the gateway reads (CRC over 64,340 bytes, 512 bytes a scan). |
 | `FRK_NativeMailbox` | The HMI's request mailbox: ingress, the root's command dispatch and access gate, completion and reply. |
-| `FRK_CellOwner` | `Main`: the simulation inputs, `JSR(Pusher)`, the released Unit `FRK_NativeUnitV1`, manual commands, the active mode's chain, then the services and the publication of `Cell`. HOME runs `FRK_CellHomeSt`. AUTO is carried in three renditions of one chain, chosen by the harness-only tag `FRK_Cell_RenditionSelect`: 0 runs Structured Text `FRK_CellAutoSt` (the default), 1 the SFC `FRK_CellAutoSfc` through `FRK_CellAutoSfcRun`, 2 the ladder `FRK_CellAutoLd`. |
+| `FRK_CellOwner` | `Main`: the simulation inputs, `JSR(Pusher)`, the released Unit `FRK_NativeUnitV1`, manual commands, the active mode's chain, then the services and the publication of `Cell`. HOME runs `FRK_CellHomeSt`. AUTO is carried in three renditions of one chain, chosen by the tag `FRK_Cell_RenditionSelect`: 0 runs Structured Text `FRK_CellAutoSt` (the default), 1 the SFC `FRK_CellAutoSfc` through `FRK_CellAutoSfcRun`, 2 the ladder `FRK_CellAutoLd`. Change it in Studio, online, while `Cell` is stopped; an HMI or another client can read it but not write it. |
 
 The controller tag `Cell` is the published root (external access Read Only). Its `Status`, `Pusher.Status` and `Pusher.Cylinder.Status` carry the module identities the HMI discovers.
 
@@ -56,7 +56,7 @@ The controller tag `Cell` is the published root (external access Read Only). Its
 ## Connect the generic HMI
 
 1. Start a gateway instance for the controller: `cip://<host>?slot=<slot>&serial=<serial>` ([CIP transport](../../../../Specification/OPCUA_TRANSPORT.md#allen-bradley-cip-transport-fraktalab)). Without a write root it is read-only and refuses every command before the controller sees it.
-2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-ab-v0.2.10`.
+2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-ab-v0.2.12`.
 3. Confirm MANUAL, READY, a retracted cylinder and the simulation notice (`USE_SIMULATION`, a LOW event) before issuing a command.
 
 A write-enabled gateway needs an authenticated principal and least-privilege roles (Part III §11.2.1). The starter ships with an empty PLC user table and every PLC access gate at level 0, so the controller refuses nothing on access grounds: authentication is the gateway's.
@@ -77,8 +77,8 @@ The HMI still shows a module's Operations, Diagnostics and Documentation section
 | Change mode during AUTO PUSH | `Aborted` is reported on `Cell` and the sequence stops. |
 | Set `FRK_Cell_Abort` in Studio | The Unit drops its run request and aborts commands still in flight. Clear the input before restarting. |
 | An undeclared command | The mailbox refuses it with `project.mailbox.refused.command_not_in_catalog`. |
-| Configuration → Pusher → Dwell | Read and write 0–10,000 ms, the TwinCAT starter’s bounds. The mailbox refuses stale revisions and out-of-range values. The 15 s Pusher command timeout covers both strokes and the longest dwell. |
-| Configuration → Cylinder → MoveTimeout | Read and write 500–2,000 ms. The active Cylinder instance reads its timeout from `NativeR1PusherCylinderParCfg`. |
+| Configuration → Pusher → Dwell | Read and write 0–10,000 ms, the TwinCAT starter’s bounds. The mailbox refuses stale revisions and out-of-range values. The 31 s Pusher command timeout covers two strokes at the longest cylinder timeout and the longest dwell. |
+| Configuration → Cylinder → MoveTimeout | Read and write 500–10,000 ms. The active Cylinder instance reads its timeout from `NativeR1PusherCylinderParCfg`. |
 | Shelve the active simulation notice | The simulation notice (reason `2030`) is marked not shelvable in the alarm metadata table, so shelving or unshelving it is refused by name (`project.mailbox.refused.rejected`), and an unknown identity is refused (`std.error.alarmIdentityNotUnique`). Shelving, manual unshelving, and timed auto-expiry with audit entries are verified on a shelvable alarm (reason `21`) in the `0.2.0` Echo test; the starter itself has no on-demand trigger for a shelvable alarm. |
 
 `Homed` is derived every scan from the cylinder's retracted feedback; it is not latched by HOME. AUTO's start release (`project.starter.requiresHome`) refuses Start while the cylinder is not retracted, for example after a stroke stopped midway; HOME clears it.
@@ -96,7 +96,8 @@ Keep the working starter as a checkpoint in version control, and change one thin
 | Cylinder timeout default | Initial value of `NativeR1PusherCylinderParCfg.MoveTimeout` (ms). |
 | Cylinder speed and task period | Initial values of `NativeR1PusherCylinder.Par_Speed` and `Par_TaskPeriodMs`. |
 | DEFAULT | The starter’s single local model. Its downloaded values live in the module configuration records. |
-| Simulation | Controller constant `USE_SIMULATION`. TRUE feeds and announces simulation. FALSE selects the unmapped physical stub and holds motion until the project provides its I/O binding. |
+| Simulation | Controller constant `USE_SIMULATION`. TRUE feeds and announces simulation. FALSE runs the cylinder on real I/O: `Main` sets `Par_RealIo` and holds motion, with both coils off, until you map the I/O (next row). |
+| The cylinder’s I/O | `Main` in `FRK_CellOwner`, the `ELSE` branch under *Real I/O*: replace the three zeros with your extended sensor, retracted sensor and area-safe condition. At the end of `Main`, copy `NativeR1PusherCylinder.OutExtend` and `OutRetract` to the outputs. [Deploy to a real controller](../../../../Specification/Guides/AB_FIRST_DEPLOYMENT.md) says what the cylinder does on real I/O. |
 | PUSH and RETRACT | Routine `Pusher` in `FRK_CellOwner`: one `CASE` step pair per declared step. |
 | HOME and AUTO | Routines `FRK_CellHomeSt` and `FRK_CellAutoSt`. |
 
@@ -110,7 +111,7 @@ publication, staged registration and the root-qualified configuration and alarm 
 2. The L5X lint, from the repository root, on Studio's export of your project:
 
    ```text
-   python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py <your.L5X> FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.6.L5X
+   python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py <your.L5X> FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.8.L5X
    ```
 
    It prints each discovered module with its tier and exits 0 when every module names itself by its path, the tiers are legal, each Unit and equipment module publishes into the type its type key names, each module is registered exactly once, the root's revision and mailbox tags exist under the names the gateway reads, and every library Add-On Instruction and type is the release's.
@@ -134,7 +135,7 @@ publication, staged registration and the root-qualified configuration and alarm 
 ## Qualification
 
 The starter builds on both Studio v38 targets with matching readback.
-Its offline capacity estimate uses 1,857,220 of 3,145,728 blocks (59%). The
+Its offline capacity estimate uses 1,865,000 of 3,145,728 blocks (59%). The
 two-root reference station uses 2,647,348 blocks (84%).
 
 `FRK_NativeRegisterViewV1` takes the released `FRK_T_ConfigReadViewV1` record.

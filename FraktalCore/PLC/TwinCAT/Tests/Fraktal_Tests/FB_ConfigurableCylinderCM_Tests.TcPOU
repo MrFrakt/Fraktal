@@ -15,8 +15,13 @@ VAR
     // Valve-timing rows (ParCfg v2), one instance each: TcUnit runs a suite's rows
     // side by side. No sim - each row sets the sensors it needs, so a position is
     // exactly what the row says it is.
-    _cmMin, _cmPulse, _cmEnd, _cmReset, _cmToReset, _cmToHold, _cmV1, _cmStored, _cmBad : FB_ConfigurableCylinderCM;
-    _hMin, _hPulse, _hEnd, _hReset, _hToReset, _hToHold, _hV1, _hStored, _hBad : ST_ConfigurableCylinderHal;
+    _cmMin, _cmPulse, _cmEnd, _cmReset, _cmToReset, _cmToHold, _cmV1, _cmStored, _cmBad, _cmPause, _cmFlutter : FB_ConfigurableCylinderCM;
+    _hMin, _hPulse, _hEnd, _hReset, _hToReset, _hToHold, _hV1, _hStored, _hBad, _hPause, _hFlutter : ST_ConfigurableCylinderHal;
+    _pauseStep : INT;
+    _pauseT0 : TIME;
+    _flutterStep : INT;
+    _flutterT0 : TIME;
+    _flutterOk : BOOL;
     _defaults, _recOk, _recMin, _recPulse, _recBlind, _recSpring : ST_ConfigurableCylinderParCfg;
     _v1 : ST_ProbeConfigurableCylinderParCfgV1;
     _prRecords : FB_LocalRecipeProvider;
@@ -83,6 +88,10 @@ END_VAR]]></Declaration>
     _prRecords.Register(ModelCode := 'V1', RecipeKey := 'ConfigurableCylinderCM', pData := ADR(_v1), Size := SIZEOF(_v1));
     _cmStored.Setup(Name := 'Test.StoredV1', HalRef := _hStored, Recipe := _prRecords);
     _cmBad.Setup(Name := 'Test.BadTiming', HalRef := _hBad, Recipe := _prRecords);
+    _cmPause.Setup(Name := 'Test.HoldPause', HalRef := _hPause, Recipe := 0);
+    _cmPause.ParCfg.MoveTimeout := T#500MS;
+    _cmFlutter.Setup(Name := 'Test.Flutter', HalRef := _hFlutter, Recipe := 0);
+    _cmFlutter.ParCfg.MoveTimeout := T#500MS;
     _w := TRUE;
 END_IF
 Duplex_all_agree_completes();
@@ -96,7 +105,9 @@ ResetOnEndPos_withdraws_after_done();
 ResetOnTimeout_withdraws_on_fault();
 Invalid_timing_refused_CYL_CFG_INVALID();
 Declared_defaults_reproduce_v1_behaviour();
-Stored_v1_record_refused_RECIPE_INVALID();]]></ST>
+Stored_v1_record_refused_RECIPE_INVALID();
+A_hold_pauses_the_move_timeout();
+A_fluttering_interlock_still_times_out();]]></ST>
     </Implementation>
     <Method Name="Duplex_all_agree_completes" Id="{4cd651d8-c97a-457c-b614-42e72c838bec}">
       <Declaration><![CDATA[METHOD Duplex_all_agree_completes]]></Declaration>
@@ -420,6 +431,71 @@ AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.RECIPE_INVALID), Actual := _cmS
     Message := 'with RECIPE_INVALID, migrate-or-fault (3.8)');
 _storedDone := TRUE;
 TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_fluttering_interlock_still_times_out" Id="{77d13787-834e-4e5a-a0e7-dc912d8c7f52}">
+      <Declaration><![CDATA[METHOD A_fluttering_interlock_still_times_out]]></Declaration>
+      <Implementation><ST><![CDATA[// The worst flutter: lost every other scan, so the move never passes its first step.
+TEST('A_fluttering_interlock_still_times_out');
+IF _flutterStep = 99 THEN
+    RETURN;
+END_IF
+IF _flutterStep = 0 THEN
+    _flutterT0 := TIME();
+    _flutterStep := 1;
+END_IF
+_flutterOk := NOT _flutterOk;
+_cmFlutter.SetAreaSafe(Ok := _flutterOk, DescriptionKey := '');
+_cmFlutter.Command := E_ConfigurableCylinderCommand.TO_WORK;
+_cmFlutter.Execute := TRUE;
+_cmFlutter();
+IF _cmFlutter.Error OR (TIME() - _flutterT0 >= T#2S) THEN
+    AssertTrue(Condition := _cmFlutter.Error, Message := 'the time the coil was on adds up to a timeout');
+    _cmFlutter.Execute := FALSE;
+    _flutterStep := 99;
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="A_hold_pauses_the_move_timeout" Id="{58d26d1c-8027-4ee9-bd08-e7d2b5305355}">
+      <Declaration><![CDATA[METHOD A_hold_pauses_the_move_timeout]]></Declaration>
+      <Implementation><ST><![CDATA[// §6.1: 60 % of MoveTimeout, a hold longer than all of it, then the other 40 %.
+TEST('A_hold_pauses_the_move_timeout');
+IF _pauseStep = 99 THEN
+    RETURN;
+END_IF
+_cmPause.Command := E_ConfigurableCylinderCommand.TO_WORK;
+_cmPause.Execute := TRUE;
+_cmPause.SetAreaSafe(Ok := _pauseStep <> 1, DescriptionKey := '');
+_cmPause();
+CASE _pauseStep OF
+    0:
+        IF _pauseT0 = T#0MS THEN
+            _pauseT0 := TIME();
+        ELSIF TIME() - _pauseT0 >= T#300MS THEN
+            AssertTrue(Condition := _cmPause.Busy, Message := 'a blocked move inside its window');
+            _pauseT0 := TIME();
+            _pauseStep := 1;
+        END_IF
+    1:
+        IF TIME() - _pauseT0 >= T#800MS THEN
+            AssertTrue(Condition := _cmPause.Held, Message := 'held time never times out');
+            AssertFalse(Condition := _hPause.ToWorkOut, Message := 'and the coil is off');
+            _pauseT0 := TIME();
+            _pauseStep := 2;
+        END_IF
+    2:
+        IF _cmPause.Error THEN
+            AssertTrue(Condition := TIME() - _pauseT0 >= T#100MS, Message := 'the hold itself cost no time');
+        ELSIF TIME() - _pauseT0 < T#400MS THEN
+            RETURN;                              // a full new window would still be running
+        END_IF
+        AssertTrue(Condition := _cmPause.Error, Message := 'what ran before the hold still counts');
+        _cmPause.Execute := FALSE;
+        _pauseStep := 99;
+        TEST_FINISHED();
+ELSE
+    _pauseStep := 99;
+    TEST_FINISHED();
+END_CASE]]></ST></Implementation>
     </Method>
   </POU>
 </TcPlcObject>

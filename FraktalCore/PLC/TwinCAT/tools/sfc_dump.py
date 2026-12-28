@@ -27,6 +27,7 @@ remembered list. Two shapes in that archive mislead a reader:
 """
 from __future__ import annotations
 
+import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -84,6 +85,65 @@ def _walk(node: ET.Element, table: dict[str, str], depth: int = 0) -> list[str]:
         for segment in segments:
             lines += _walk(segment, table, depth + 1)
     return lines
+
+
+def _attributes(node: ET.Element, table: dict[str, str]) -> dict[str, str]:
+    """`{Identifier: value}` for one element, quotes and empty values removed."""
+    found: dict[str, str] = {}
+    holder = node.find("./l2[@n='Attributes']")
+    for attribute in list(holder) if holder is not None else []:
+        value = attribute.find("./o[@n='Value']")
+        text = (_value(value, "Value") or "").strip('"') if value is not None else ""
+        guid = _value(attribute, "AttributeId") or ""
+        if text:
+            found[table.get(guid, guid)] = text
+    return found
+
+
+def _step_number(name: str) -> int:
+    found = re.fullmatch(r"N(\d+)", name)
+    if not found:
+        raise ValueError(f"step {name!r} is not named N<StepNo>")
+    return int(found.group(1))
+
+
+def chart_graph(source: str) -> tuple[dict[int, dict[str, str]], set[tuple[int, int, str]]]:
+    """(`{step: attributes}`, `{(from, to, transition condition)}`) of a chart."""
+    root = ET.fromstring(source)
+    body = root.find(".//SFC/XmlArchive/Data/o")
+    segment = body.find("./o[@n='Root']") if body is not None else None
+    if segment is None:
+        raise ValueError("no <SFC> body in this object - is it an SFC POU?")
+    table = descriptor_table(body)
+    steps: dict[int, dict[str, str]] = {}
+    edges: set[tuple[int, int, str]] = set()
+
+    def connect(elements: list[ET.Element],
+                pending: list[tuple[int, str]]) -> list[tuple[int, str]]:
+        for element in elements:
+            kind = (element.get("t") or "").replace("SFC", "").upper()
+            named = _attributes(element, table)
+            if kind in ("STEP", "JUMP"):
+                target = _step_number(named.get("Name", ""))
+                edges.update((origin, target, gate) for origin, gate in pending)
+                if kind == "JUMP":
+                    pending = []
+                else:
+                    steps[target] = named
+                    pending = [(target, "")]
+            elif kind == "TRANSITION":
+                pending = [(origin, named.get("Name", "")) for origin, _ in pending]
+            elif kind == "BRANCH":
+                legs = [leg for holder in element.findall("./l2[@n='Segments']")
+                        for leg in holder] or _inner_list(element)
+                pending = [out for leg in legs
+                           for out in connect(_inner_list(leg), list(pending))]
+            else:
+                raise ValueError(f"unknown chart element {element.get('t')!r}")
+        return pending
+
+    connect(_inner_list(segment), [])
+    return steps, edges
 
 
 def chart_lines(source: str) -> list[str]:

@@ -6,8 +6,8 @@ import 'package:fraktal_hmi/domain/types.dart';
 import 'package:fraktal_hmi/localization/localization_controller.dart';
 import 'package:fraktal_hmi/localization/localized_text.dart';
 import 'package:fraktal_hmi/ui/cycle_trend_view.dart';
-import 'package:fraktal_hmi/ui/theme_surfaces.dart';
 import 'package:fraktal_hmi/ui/overview_and_indicators.dart';
+import 'package:fraktal_hmi/ui/theme_surfaces.dart';
 import 'package:fraktal_hmi/ui/timing_chart_filters.dart';
 
 const _second = Duration(seconds: 1);
@@ -101,27 +101,33 @@ void main() {
   testWidgets('filter animation does not repaint neighbouring chart content',
       (tester) async {
     final painter = _PaintCounter();
-    await _pump(tester, TimingChartFilters<TimeClass>(
-      options: [const TimingChartOption(TimeClass.work, 'Work', Colors.green)],
-      builder: (context, hidden, legend) => FraktalCard(
-        child: Column(children: [
-          SizedBox(width: 200, height: 140,
-              child: CustomPaint(painter: painter)),
-          legend,
-        ]),
-      ),
-    ));
+    await _pump(
+        tester,
+        TimingChartFilters<TimeClass>(
+          options: [
+            const TimingChartOption(TimeClass.work, 'Work', Colors.green)
+          ],
+          builder: (context, hidden, legend) => FraktalCard(
+            child: Column(children: [
+              SizedBox(
+                  width: 200,
+                  height: 140,
+                  child: CustomPaint(painter: painter)),
+              legend,
+            ]),
+          ),
+        ));
     await tester.tap(find.text('Work'));
     await tester.pump();
     final afterChange = painter.count;
     for (var frame = 0; frame < 12; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(tester.widget<FilterChip>(find.byType(FilterChip)).selected, isFalse);
+    expect(
+        tester.widget<FilterChip>(find.byType(FilterChip)).selected, isFalse);
     expect(painter.count, afterChange,
         reason: 'chip animation must not redraw the chart every frame');
   });
-
 
   testWidgets('zero-time history does not claim an active filter',
       (tester) async {
@@ -211,7 +217,8 @@ void main() {
                         radius: 3,
                         color: timeClassColor(TimeClass.work),
                         tickColor: Colors.black))));
-        expect(tester.takeException(), isNull, reason: 'width $width frac $frac');
+        expect(tester.takeException(), isNull,
+            reason: 'width $width frac $frac');
         final bar = tester.getRect(find.byType(TimingBar));
         for (final box in tester.renderObjectList<RenderBox>(find.descendant(
             of: find.byType(TimingBar), matching: find.byType(Container)))) {
@@ -228,11 +235,21 @@ void main() {
   testWidgets('command timing sizes its columns to the card it gets',
       (tester) async {
     const rows = [
-      CommandTiming(1, 'RETRACT', 3, Duration(milliseconds: 420),
-          Duration(milliseconds: 400), Duration(milliseconds: 1250),
+      CommandTiming(
+          1,
+          'RETRACT',
+          3,
+          Duration(milliseconds: 420),
+          Duration(milliseconds: 400),
+          Duration(milliseconds: 1250),
           Duration(milliseconds: 610)),
-      CommandTiming(2, 'EXTEND', 3, Duration(milliseconds: 380),
-          Duration(milliseconds: 350), Duration(milliseconds: 900),
+      CommandTiming(
+          2,
+          'EXTEND',
+          3,
+          Duration(milliseconds: 380),
+          Duration(milliseconds: 350),
+          Duration(milliseconds: 900),
           Duration(milliseconds: 500)),
     ];
     for (final width in [120.0, 260.0, 300.0, 391.0, 700.0]) {
@@ -253,7 +270,8 @@ void main() {
       // The test font draws every glyph as a full square, much wider than a
       // UI font, so only the widest card is guaranteed room for the bar.
       if (width >= 700) {
-        expect(find.byType(TimingBar), findsNWidgets(2), reason: 'width $width');
+        expect(find.byType(TimingBar), findsNWidgets(2),
+            reason: 'width $width');
         expect(scrolls, findsNothing);
         // The label keeps its full text when the numbers fit beside it.
         expect(tester.getSize(find.text('RETRACT')).width,
@@ -314,6 +332,50 @@ void main() {
           isTrue);
     });
   }
+
+  group('Command timing layout', () {
+    for (final width in [320.0, 394.0, 760.0]) {
+      testWidgets('timing table fits a $width pixel card without blank rows',
+          (tester) async {
+        await tester.pumpWidget(LocalizationScope(
+          controller: LocalizationController(
+              enabledLanguages: {'en'}, activeLanguage: 'en'),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: width,
+                  child: const SingleChildScrollView(
+                    child:
+                        CommandTimingView(moduleName: 'PartSlide', rows: _rows),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Extend'), findsOneWidget);
+        expect(find.text('Return'), findsOneWidget);
+        expect(tester.getSize(find.byType(CommandTimingView)).height,
+            lessThan(200));
+        expect(find.text('Count'), findsOneWidget);
+        expect(find.text('Max'), findsOneWidget);
+        final horizontal = find.byWidgetPredicate((widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal);
+        if (width < 600) {
+          expect(horizontal, findsOneWidget);
+          await tester.drag(horizontal, const Offset(-400, 0));
+          await tester.pumpAndSettle();
+          expect(find.text('Max').hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+  });
 }
 
 double _naturalWidth(WidgetTester tester, String text) {
@@ -335,6 +397,14 @@ class _PaintCounter extends CustomPainter {
     count++;
     canvas.drawRect(Offset.zero & size, Paint()..color = Colors.green);
   }
+
   @override
   bool shouldRepaint(_PaintCounter oldDelegate) => false;
 }
+
+const _rows = [
+  CommandTiming(1, 'Extend', 3, Duration(seconds: 1),
+      Duration(milliseconds: 500), Duration(seconds: 2), Duration(seconds: 1)),
+  CommandTiming(2, 'Return', 1, Duration.zero, Duration.zero, Duration.zero,
+      Duration.zero),
+];

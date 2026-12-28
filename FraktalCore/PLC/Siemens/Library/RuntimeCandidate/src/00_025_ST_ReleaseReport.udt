@@ -1,8 +1,8 @@
 TYPE "ST_ReleaseReport"
 VERSION : 0.1
    STRUCT
-      "Released" : Bool;
-      "Count" : Int;
-      "Reasons" : Array[1..24] of "ST_ReleaseReason";
+      "Released" {ExternalWritable := 'False'} : Bool;
+      "Count" {ExternalWritable := 'False'} : Int;
+      "Reasons" {ExternalWritable := 'False'} : Array[1..24] of "ST_ReleaseReason";
    END_STRUCT;
 END_TYPE

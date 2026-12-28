@@ -21,7 +21,6 @@ VAR
     Row1 {ExternalWritable := 'False'} : "FRK_SequenceRow";
     Row2 {ExternalWritable := 'False'} : "FRK_SequenceRow";
     Row3 {ExternalWritable := 'False'} : "FRK_SequenceRow";
-    Row4 {ExternalWritable := 'False'} : "FRK_SequenceRow";
     Cycles {ExternalWritable := 'False'} : UDInt;
     Ready1 {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
 END_VAR
@@ -38,7 +37,7 @@ BEGIN
     // A restart returns the chart to its initial step (INIT_SQ); a stopped chain switches it off.
     IF NOT #Seq.Frozen OR #Seq.RestartPending THEN
         #Chart(Run := #Run, Reset := #Reset, OwnerIndex := #OwnerIndex, Delta := #Delta, StopRequested := #StopRequested,
-            Pusher := #Pusher, Seq := #Seq, Row1 := #Row1, Row2 := #Row2, Row3 := #Row3, Row4 := #Row4,
+            Pusher := #Pusher, Seq := #Seq, Row1 := #Row1, Row2 := #Row2, Row3 := #Row3,
             Cycles := #Cycles, Ready1 := #Ready1, INIT_SQ := #Seq.Restart AND #Seq.Running, OFF_SQ := NOT #Seq.Running);
     END_IF;
     "FRK_SeqLease"(Seq := #Seq, Lease := #Pusher.Lease, Execute := #Pusher.Execute, Abort := #Pusher.Abort,

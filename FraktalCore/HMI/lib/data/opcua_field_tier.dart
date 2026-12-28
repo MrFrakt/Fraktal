@@ -60,6 +60,9 @@ class OpcUaFieldTier {
   static const Set<String> slowContainers = {
     // §8.5.2 closed shifts: change a few times a day, at a boundary.
     'ShiftHistory', 'ShiftHistoryCount', 'ShiftHistoryTruncated',
+    // Core §3.10.3 the panel registry: about 80 leaves under every root, changed
+    // by a heartbeat a minute at most.
+    'Panels',
     'Safety', // §9 safety facet (mirror; ownership stays in the domain)
     'ControlPower', // §9 control-power facet
   };

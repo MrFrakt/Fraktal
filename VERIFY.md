@@ -6,7 +6,7 @@ the file we released: delete it and download it again from the release page.
 
 Fraktal is alpha. What each release was qualified on is in
 [Specification/COMPATIBILITY.md](Specification/COMPATIBILITY.md), under the
-release's own tag, for example `starter-tc3-v0.2.3`.
+release's own tag, for example `starter-tc3-v0.2.4`.
 
 ## What a release carries
 
@@ -35,7 +35,7 @@ Download the file and its `.sha256` file from the release page into one folder.
 **Windows (PowerShell):**
 
 ```powershell
-(Get-FileHash .\starter-tc3-v0.2.3.zip -Algorithm SHA256).Hash -eq (Get-Content -Raw .\starter-tc3-v0.2.3.zip.sha256).Trim().Split()[0]
+(Get-FileHash .\starter-tc3-v0.2.4.zip -Algorithm SHA256).Hash -eq (Get-Content -Raw .\starter-tc3-v0.2.4.zip.sha256).Trim().Split()[0]
 ```
 
 It must print `True`.
@@ -43,13 +43,13 @@ It must print `True`.
 **Linux:**
 
 ```sh
-sha256sum -c starter-tc3-v0.2.3.zip.sha256
+sha256sum -c starter-tc3-v0.2.4.zip.sha256
 ```
 
 **macOS:**
 
 ```sh
-shasum -a 256 -c starter-tc3-v0.2.3.zip.sha256
+shasum -a 256 -c starter-tc3-v0.2.4.zip.sha256
 ```
 
 Both must print `OK`.
@@ -64,8 +64,8 @@ so you can rebuild it and compare it with the release, file by file:
 
 ```sh
 git clone https://github.com/MrFrakt/Fraktal && cd Fraktal
-git archive --format=zip -9 --mtime=<commit time> --prefix=starter-tc3-v0.2.3/ \
-  -o starter-tc3-v0.2.3.zip <commit>:FraktalCore/PLC/TwinCAT/Starter
+git archive --format=zip -9 --mtime=<commit time> --prefix=starter-tc3-v0.2.4/ \
+  -o starter-tc3-v0.2.4.zip <commit>:FraktalCore/PLC/TwinCAT/Starter
 ```
 
 `<commit>` is the commit the release names, and `<commit time>` is that commit's

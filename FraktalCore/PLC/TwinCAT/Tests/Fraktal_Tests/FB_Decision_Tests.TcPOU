@@ -8,6 +8,9 @@ VAR
     _overlap  : FB_ProbeUnit;
     _timeout  : FB_ProbeUnit;
     _invalid  : FB_ProbeUnit;
+    _written  : FB_ProbeUnit;
+    _writtenReq : ST_DecisionRequest;
+    _wWritten : BOOL;
     _operatorReq : ST_DecisionRequest;
     _overlapReq  : ST_DecisionRequest;
     _otherReq    : ST_DecisionRequest;
@@ -21,7 +24,8 @@ END_VAR]]></Declaration>
       <ST><![CDATA[Operator_choice_is_validated_consumed_and_logged();
 Repeated_request_is_idempotent_and_overlap_rejects();
 Timeout_uses_the_validated_safe_default();
-Invalid_timeout_default_faults_without_publication();]]></ST>
+Invalid_timeout_default_faults_without_publication();
+Written_answer_faces_the_same_checks_as_a_submitted_one();]]></ST>
     </Implementation>
     <Method Name="Operator_choice_is_validated_consumed_and_logged" Id="{d1bfbfd1-df46-433f-9cd7-b7358c9b4b88}">
       <Declaration><![CDATA[METHOD Operator_choice_is_validated_consumed_and_logged
@@ -113,6 +117,8 @@ IF NOT _wTimeout THEN
 ELSE
     _timeout();
     IF _timeout.DecisionAnswer > 0 THEN
+        AssertFalse(Condition := _timeout.SubmitDecision(Option := 2, Report := _report),
+            Message := 'an answer after the timeout does not replace the default');
         answer := _timeout.M_TestTakeDecision();
         AssertEquals_INT(Expected := 1, Actual := answer,
             Message := 'timeout resolves to the validated safe default');
@@ -142,6 +148,61 @@ IF NOT _wInvalid THEN
     AssertEquals_STRING(Expected := '', Actual := _invalid.Decision.Prompt,
         Message := 'invalid request is never published');
     _wInvalid := TRUE;
+END_IF
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Written_answer_faces_the_same_checks_as_a_submitted_one" Id="{2da99d69-32f9-5b27-840e-2dd6c8de0757}">
+      <Declaration><![CDATA[// The published slot is writable on some transports; a write is only a request.
+METHOD Written_answer_faces_the_same_checks_as_a_submitted_one]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Written_answer_faces_the_same_checks_as_a_submitted_one');
+IF NOT _wWritten THEN
+    _written.Setup(Name := 'Test.DecisionWritten');
+    _written.Access.ConfigureRequired(Gate := E_GatedAction.START_STOP, Level := E_AccessLevel.NONE);
+    AssertTrue(Condition := _written.Start(), Message := 'Unit starts');
+    _written();
+    _writtenReq.Prompt := 'project.decision.written';
+    _writtenReq.Options[1] := 'project.option.retry';
+    _writtenReq.Options[2] := 'project.option.continue';
+    _writtenReq.Timeout := T#0S;
+    AssertTrue(Condition := _written.M_TestAskDecision(Req := _writtenReq),
+        Message := 'request is published');
+    _written.Access.ConfigureRequired(Gate := E_GatedAction.START_STOP, Level := E_AccessLevel.ENGINEER);
+    _written.DecisionAnswer := 2;
+    AssertEquals_INT(Expected := 0, Actual := _written.M_TestTakeDecision(),
+        Message := 'a written value is not consumable before it is checked');
+    _written();
+    AssertEquals_INT(Expected := 0, Actual := _written.M_TestTakeDecision(),
+        Message := 'a write without START_STOP access never reaches the chain');
+    AssertEquals_INT(Expected := 0, Actual := _written.DecisionAnswer,
+        Message := 'the refused value is withdrawn from the published slot');
+    AssertEquals_STRING(Expected := 'project.decision.written', Actual := _written.Decision.Prompt,
+        Message := 'the request stays open');
+    _written.Access.ConfigureRequired(Gate := E_GatedAction.START_STOP, Level := E_AccessLevel.NONE);
+    _written.DecisionAnswer := 3;
+    _written();
+    AssertEquals_INT(Expected := 0, Actual := _written.M_TestTakeDecision(),
+        Message := 'an unpublished option is refused');
+    _written.DecisionAnswer := 2;
+    _written();
+    AssertEquals_INT(Expected := 2, Actual := _written.M_TestTakeDecision(),
+        Message := 'a permitted write is accepted once checked');
+    AssertTrue(Condition := _written.M_TestAskDecision(Req := _writtenReq),
+        Message := 'the next request is published');
+    _written.RefuseOption := 1;
+    _written.DecisionAnswer := 1;
+    _written();
+    AssertEquals_INT(Expected := 0, Actual := _written.M_TestTakeDecision(),
+        Message := 'a write faces the option-specific release');
+    _written.DecisionAnswer := 2;
+    _written();
+    _written.RefuseOption := 0;
+    AssertFalse(Condition := _written.SubmitDecision(Option := 1, Report := _report),
+        Message := 'a second answer is refused');
+    _written.DecisionAnswer := 1;
+    _written();
+    AssertEquals_INT(Expected := 2, Actual := _written.M_TestTakeDecision(),
+        Message := 'the first accepted answer stands');
+    _wWritten := TRUE;
 END_IF
 TEST_FINISHED();]]></ST></Implementation>
     </Method>
