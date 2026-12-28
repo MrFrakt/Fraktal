@@ -189,6 +189,9 @@ Future<void> main(List<String> arguments) async {
         allowAllRootMailboxes: options.allowAllRootMailboxes,
         allowMailboxConfigurationQueries: !isCip,
         initialPlcReady: true,
+        // A CIP session has read the controller when it takes its first tiers.
+        readinessProbeInterval:
+            isCip ? Duration.zero : const Duration(seconds: 10),
         webRoot: options.webRoot.isEmpty ? null : Directory(options.webRoot),
       ),
       log: stdout.writeln,

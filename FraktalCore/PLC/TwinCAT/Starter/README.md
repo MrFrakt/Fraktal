@@ -32,7 +32,7 @@ The [first-project guide](../../../../Specification/Guides/FIRST_PROJECT_GUIDE.m
 
 Opening or building the solution in XAE rewrites `Starter.tsproj` and drops `BootProjectAutostart="false"`, because false is XAE's default. Autostart stays off. If you commit the explicit setting, restore it before committing your first checkpoint.
 
-Illustrated (draft): steps 1–59 of the [starter chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/STARTER.md#tc3-starter-001) open the solution, select the platform, check the libraries, walk through the source and build it.
+Illustrated: steps 1–59 of the [starter chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/STARTER.md#tc3-starter-001) open the solution, select the platform, check the libraries, walk through the source and build it.
 
 ## Run it on a simulated target
 
@@ -40,7 +40,7 @@ Illustrated (draft): steps 1–59 of the [starter chapter](../../../../Specifica
 2. Check that boot-project autostart is disabled. No fieldbus devices or physical links are included.
 3. Activate the configuration and start the PLC application on that identified runtime. Recheck autostart after activation.
 
-Compiler success and runtime execution are separate checks. Illustrated (draft): steps 60–71 of the [starter chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/STARTER.md#tc3-starter-035).
+Compiler success and runtime execution are separate checks. Illustrated: steps 60–71 of the [starter chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/STARTER.md#tc3-starter-035).
 
 ## Connect the generic HMI
 
@@ -49,7 +49,7 @@ Compiler success and runtime execution are separate checks. Illustrated (draft):
 3. Confirm MANUAL, READY, a retracted cylinder and the simulation notice before issuing a command.
 4. Provision a user before you operate. In XAE's online view, write a PIN to `GVL_StarterCommissioning.OperatorPin`. Use `TechnicianPin` or `AdminPin` for the other levels. In the same scan, `MAIN` registers user `operator` (or `tech`, or `admin`), stores only a salted hash of the PIN, and clears the variable. The user table is retained across restarts. Log in on the HMI with that user and PIN. Until a user logs in, the HMI only displays: a module's operations and diagnostics need OPERATOR.
 
-TF6100 OPC UA is an additional commissioning path, described in the [first-project guide](../../../../Specification/Guides/FIRST_PROJECT_GUIDE.md). It is not required for the Windows ADS checkpoint. Illustrated (draft): steps 1–9 of the [shared HMI chapter](../../../../Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md#hmi-starter-001).
+TF6100 OPC UA is an additional commissioning path, described in the [first-project guide](../../../../Specification/Guides/FIRST_PROJECT_GUIDE.md). It is not required for the Windows ADS checkpoint. Illustrated: steps 1–9 of the [shared HMI chapter](../../../../Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md#hmi-starter-001).
 
 ## Operate the example
 
@@ -68,11 +68,11 @@ TF6100 OPC UA is an additional commissioning path, described in the [first-proje
 
 For the fault/recovery checkpoint, set `MAIN.SimFeedbackBlocked` to TRUE in XAE's online view **during an extending AUTO stroke**. It is an engineering injection outside the published module tree. Both simulated end-position feedbacks are withheld; travel timeout names `Cell.Pusher.Cylinder`, Pusher and Cell adopt that first-out, and the awaited PUSH chart row is marked. Clear the flag, reset once, run HOME, then AUTO. Reset releases the command latches and keeps the position condition authoritative.
 
-Illustrated (draft): steps 10–54 of the [shared HMI chapter](../../../../Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md#hmi-starter-004c) register and log in an operator, then show the manual commands, HOME, AUTO, graceful Stop, the simulated feedback fault and one-reset recovery.
+Illustrated: steps 10–54 of the [shared HMI chapter](../../../../Specification/Guides/Tutorials/B/Shared/STARTER_HMI.md#hmi-starter-004c) register and log in an operator, then show the manual commands, HOME, AUTO, graceful Stop, the simulated feedback fault and one-reset recovery.
 
 ## Start your own station
 
-Copy the starter and rename it as your machine first. The illustrated [copy-and-rename chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/RENAME.md) (draft) renames the solution, the TwinCAT project and the PLC project, then proves the copy still builds. Keep the working starter as a checkpoint in version control. Change one project behavior at a time and verify it before extending the station. Concrete modules inherit the framework lifecycle; project changes add device and sequence logic at the owning level.
+Copy the starter and rename it as your machine first. The illustrated [copy-and-rename chapter](../../../../Specification/Guides/Tutorials/B/TwinCAT/RENAME.md) renames the solution, the TwinCAT project and the PLC project, then proves the copy still builds. Keep the working starter as a checkpoint in version control. Change one project behavior at a time and verify it before extending the station. Concrete modules inherit the framework lifecycle; project changes add device and sequence logic at the owning level.
 
 | File or folder | Ownership and edit point |
 |---|---|
