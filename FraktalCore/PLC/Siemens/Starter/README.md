@@ -74,7 +74,7 @@ Start a PLCSIM Advanced instance: in its Control Panel keep *Online Access* on *
 
 ## Connect the generic HMI
 
-The Windows HMI reaches the CPU directly over its web server (`s7web://`, no gateway). The CPU must be reachable over Ethernet. TIA Portal downloads to PLCSIM Advanced over PLCSIM (Softbus), which only TIA Portal can reach; for the HMI, run the instance on its virtual Ethernet adapter (TCP/IP), kept on an isolated network. The [illustrated HMI chapter](../../../../Specification/Guides/Tutorials/B/Siemens/STARTER_HMI.md) (draft) shows the connection and a first session step by step.
+The Windows HMI reaches the CPU directly over its web server (`s7web://`, no gateway). The CPU must be reachable over Ethernet. TIA Portal downloads to PLCSIM Advanced over PLCSIM (Softbus), which only TIA Portal can reach; for the HMI, run the instance on its virtual Ethernet adapter (TCP/IP), kept on an isolated network. The [illustrated HMI chapter](../../../../Specification/Guides/Tutorials/B/Siemens/STARTER_HMI.md) shows the connection and a first session step by step.
 
 1. Go offline first: the web server settings are read-only while TIA Portal is online. CPU → *Properties → Web server*: tick **Activate web server on this module**. Portal enables it on *PROFINET interface_1 [X1]* by itself; check that under *Overview of interfaces*.
 2. *Web server → User management*: add a user; in its *Access level* list, under *Tag access*, tick **Read tags** and **Write tags**, then set its password in the *Password* cell. Keep the password out of the project folder you share.

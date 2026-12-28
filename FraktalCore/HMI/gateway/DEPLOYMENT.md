@@ -14,7 +14,7 @@ motion, reset, unlock, muting, bridging or safe outputs.
 This page is the reference for its endpoints, options and credentials.
 
 - **Installing it** (the Windows installer, `gateway.args`, the tray, Linux
-  systemd, remote HTTPS/WSS, acceptance, upgrade and troubleshooting): follow
+  systemd or Docker, remote HTTPS/WSS, acceptance, upgrade and troubleshooting): follow
   the [Web HMI and gateway deployment walkthrough](../../../Specification/Guides/WEB_HMI_GATEWAY_DEPLOYMENT.md),
   which is also copied beside the binaries in every platform package.
 - **Its protocol**, health replies, read tiers and reconnect behaviour: the

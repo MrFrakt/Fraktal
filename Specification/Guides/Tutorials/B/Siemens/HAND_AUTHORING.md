@@ -2,7 +2,7 @@
 
 This chapter changes a copy of the TIA starter by hand, as [Add PartPresent and rename the TIA starter root](../../../../../FraktalCore/PLC/Siemens/Starter/HAND_AUTHORING.md) describes: it adds a passive digital input, PartPresent, from the runtime library to the Pusher and renames the root Unit from Cell to Line. Every edit is made in TIA Portal's editors; nothing is generated. Start from the starter built as in the [starter chapter](STARTER.md), saved under a new project folder.
 
-The screenshots were taken with starter 0.2.2 on the qualified capture machine and are drafts pending human review.
+The screenshots were taken with starter 0.2.2 on the qualified capture machine, and the owner approved every one.
 
 **Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 

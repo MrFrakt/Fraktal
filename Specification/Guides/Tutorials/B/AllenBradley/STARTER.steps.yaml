@@ -8,15 +8,15 @@
   "guide": "Specification/Guides/Tutorials/B/AllenBradley/STARTER.md",
   "slug": "tutorials/ab-starter",
   "status": "release",
-  "fraktal_revision": "b62e75c8cf5d39ee6f2a57562046111c474537b9",
+  "fraktal_revision": "6dd27624ab1d3adaea69c37e668720d18f7b5beb",
   "versions": {
-    "starter": "starter-ab-v0.2.12",
+    "starter": "starter-ab-v0.2.13",
     "ide": "Studio 5000 Logix Designer v38",
     "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
     "hmi": "not used in this chapter",
     "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
     "libraries": {
-      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.8 (inside Starter.L5X)"
+      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.9 (inside Starter.L5X)"
     }
   },
   "environment": {
@@ -39,13 +39,79 @@
       "fraktal-ab-finish"
     ]
   },
-  "introduction": "This chapter builds your own Studio 5000 project from the Allen-Bradley starter, downloads it to an emulated controller and reads it in a Watch list. It does not commission physical I/O or safety.\n\nThe starter is distributed as `Starter.L5X` only. Studio turns it into a new `.ACD` project that is yours; no `.ACD` is shipped. The `Starter.L5X` you import already contains the released runtime library, the sixteen `FRK_` Add-On Instructions and their data types.\n\nBefore you start: install Studio 5000 Logix Designer v38 and FactoryTalk Logix Echo. In the Logix Echo Dashboard, add one emulated 1756-L81E controller at revision 38 in slot 0 and start it. Copy the repository's `FraktalCore/PLC/Allen-Bradley/Starter` folder to your disk, and create the folder for your project, `C:\\Fraktal\\Projects` below. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of the repository copy; replace it with yours. Keep the Studio project outside the repository, and download only to the one emulated controller whose serial number you identified.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. The owner reviewed and approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#connect-the-generic-hmi).\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "introduction": "This chapter builds your own Studio 5000 project from the Allen-Bradley starter, downloads it to an emulated controller and reads it in a Watch list. It does not commission physical I/O or safety.\n\nThe starter is distributed as `Starter.L5X` only. Studio turns it into a new `.ACD` project that is yours; no `.ACD` is shipped. The `Starter.L5X` you import already contains the released runtime library, the sixteen `FRK_` Add-On Instructions and their data types.\n\nBefore you start: install Studio 5000 Logix Designer v38 and FactoryTalk Logix Echo. In the Logix Echo Dashboard, add one emulated 1756-L81E controller at revision 38 in slot 0 and start it. Copy the repository's `FraktalCore/PLC/Allen-Bradley/Starter` folder to your disk, and create the folder for your project, `C:\\Fraktal\\Projects` below. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of the repository copy; replace it with yours. Keep the Studio project outside the repository, and download only to the one emulated controller whose serial number you identified.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. A written comparison explains, step by step, why they also hold for starter 0.2.13. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#connect-the-generic-hmi).\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
   "troubleshooting": {
     "label": "AB starter troubleshooting",
     "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
   },
   "source_inputs": {
-    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "5f43016bd112637770f226f04640d890ebc080c4df4d3490b05e4d9fe61bf096"
+    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "60ba0b2c61efde1b1982e73b8eb7228b09a4294b1db5bff51f69b15c8ef0aaa7"
+  },
+  "comparison": {
+    "captured": {
+      "fraktal_revision": "b62e75c8cf5d39ee6f2a57562046111c474537b9",
+      "versions": {
+        "starter": "starter-ab-v0.2.12",
+        "ide": "Studio 5000 Logix Designer v38",
+        "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
+        "hmi": "not used in this chapter",
+        "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
+        "libraries": {
+          "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.8 (inside Starter.L5X)"
+        }
+      },
+      "source_inputs": {
+        "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "5f43016bd112637770f226f04640d890ebc080c4df4d3490b05e4d9fe61bf096"
+      }
+    },
+    "report": "Specification/Guides/Tutorials/B/AllenBradley/figures/ab-starter/comparison-0.2.13.md",
+    "report_sha256": "caccc90ab7b42f7dac7a42a3d247fcf6bfd1d1120d76410c024a1867c9782cf5",
+    "unchanged_steps": [
+      "ab-starter-001",
+      "ab-starter-002",
+      "ab-starter-003",
+      "ab-starter-004",
+      "ab-starter-005",
+      "ab-starter-006",
+      "ab-starter-007",
+      "ab-starter-008",
+      "ab-starter-009",
+      "ab-starter-010",
+      "ab-starter-011",
+      "ab-starter-012",
+      "ab-starter-013",
+      "ab-starter-014",
+      "ab-starter-015",
+      "ab-starter-016",
+      "ab-starter-017",
+      "ab-starter-018",
+      "ab-starter-019",
+      "ab-starter-020",
+      "ab-starter-021",
+      "ab-starter-022",
+      "ab-starter-023",
+      "ab-starter-024",
+      "ab-starter-025",
+      "ab-starter-026",
+      "ab-starter-027",
+      "ab-starter-028",
+      "ab-starter-029",
+      "ab-starter-030",
+      "ab-starter-031",
+      "ab-starter-032",
+      "ab-starter-033",
+      "ab-starter-034",
+      "ab-starter-035",
+      "ab-starter-036",
+      "ab-starter-037"
+    ],
+    "review": {
+      "status": "approved",
+      "reviewer": "MrFrakt",
+      "reviewer_kind": "human",
+      "date": "2026-12-28",
+      "report_sha256": "caccc90ab7b42f7dac7a42a3d247fcf6bfd1d1120d76410c024a1867c9782cf5"
+    }
   },
   "steps": [
     {

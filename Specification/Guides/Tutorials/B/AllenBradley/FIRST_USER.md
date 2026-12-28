@@ -6,7 +6,7 @@ Before you start: finish *Operate the Allen-Bradley starter with the generic HMI
 
 The starter has three PIN tags: FRK_Cell_OperatorPin, FRK_Cell_TechnicianPin and FRK_Cell_AdminPin. They have no external access, so only Studio online can write them. The PLC turns a PIN into a salted hash, clears the tag and files the user under the fixed name operator, tech or admin. Writing a tag again replaces that user's PIN. A download replaces the user table, so register again after each download.
 
-Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. The owner reviewed and approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
+Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; steps 8 to 10 were taken again with starter 0.2.13. A written comparison explains, step by step, why the others also hold for 0.2.13. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
 **Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 

@@ -46,7 +46,7 @@ Before the first download with real I/O, have the responsible commissioning engi
 2. Export the project as L5X from Studio and run the public lint against the released library, from the repository root:
 
    ```text
-   python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py <your.L5X> FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.8.L5X
+   python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py <your.L5X> FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.9.L5X
    ```
 
 3. On an identified Echo controller, run discovery, the starter's operations, and its fault and recovery checks.

@@ -4,7 +4,7 @@
 
 The TwinCAT libraries Fraktal_Core 0.29.0.0 and Fraktal_Modules 0.18.6.0 ship these types. A station composes its machine from them: each type already carries the command handshake, its diagnostics and its published data, so a project adds only its sequences and wiring. Every type is available on TwinCAT 3; the other brands' columns say where the same type exists in their binding. ✔ Available; ◐ Available with a stated limit; ✘ Not available; ? Not yet checked.
 
-Siemens TIA: the type is generated from the binding's Framework/Modules templates and runs in simulated-CPU fixtures. Allen-Bradley: the type is an add-on instruction in Fraktal_AB_Runtime 0.2.8.
+Siemens TIA: the type is generated from the binding's Framework/Modules templates and runs in simulated-CPU fixtures. Allen-Bradley: the type is an add-on instruction in Fraktal_AB_Runtime 0.2.9.
 
 | Type | Kind | Extends | Commands | Reason codes | Siemens TIA | Allen-Bradley |
 |---|---|---|---|---|:-:|:-:|

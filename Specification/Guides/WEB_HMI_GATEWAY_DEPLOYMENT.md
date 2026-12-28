@@ -2,7 +2,7 @@
 
 This walkthrough takes a deployed, TF6100-published Fraktal PLC from OPC UA to
 a local or remote browser HMI. It covers the shipped Windows installer and the
-Linux systemd package. Follow [the first-project guide](FIRST_PROJECT_GUIDE.md) through Section 7
+Linux systemd package or container. Follow [the first-project guide](FIRST_PROJECT_GUIDE.md) through Section 7
 first; this document does not replace PLC, TF6100, or functional-safety
 commissioning.
 
@@ -63,6 +63,7 @@ instance, and the installer refuses a set that repeats either.
 | Windows kiosk/engineering HMI user | `FraktalSetup.exe` | At that user's sign-in, as a tray application | Yes |
 | Windows without an interactive login | Headless package + Task Scheduler under a dedicated account | At boot/task trigger | Yes |
 | Linux IPC | Packaged gateway + supplied systemd unit | At boot | Yes |
+| Linux server with Docker | [Container image + Compose file](#61-with-docker-instead-of-systemd), login proxy included | At boot | Yes |
 | Development only | `flutter run -d chrome` + packaged/source gateway | No | Chrome debug server; gateway on port 8080 |
 
 The tray installer is ideal for a dedicated kiosk or auto-logon account. Use a
@@ -370,8 +371,8 @@ curl --fail http://127.0.0.1:8080/readyz
 ```
 
 Open `http://127.0.0.1:8080/` locally or add the remote reverse proxy described
-next. The bundled proxy installation is currently Windows-only; Linux uses the
-site proxy/service policy. systemd restarts process failures; OPC UA/WebSocket
+next. Under systemd, Linux uses the site proxy/service policy; the bundled proxy
+comes with the Windows installer and the [container](#61-with-docker-instead-of-systemd). systemd restarts process failures; OPC UA/WebSocket
 reconnect is handled inside the application and never replays an HMI write.
 
 For several PLCs on one Linux host, use the templated unit instead of the plain
@@ -403,6 +404,97 @@ out of every environment file as systemd credentials. Install
 `fraktal-gateway-s7web-login.conf.example` as a drop-in for that instance and
 seal the user and password with `systemd-creds encrypt` as the file describes;
 systemd decrypts them into the service's private credentials directory at start.
+
+### 6.1 With Docker instead of systemd
+
+The folder `FraktalCore/HMI/gateway/deploy/docker` holds a Dockerfile for the
+gateway with the Web HMI, and a Compose file that runs it behind an HTTPS login
+proxy (Caddy, the version the Windows installer bundles). It needs an x86-64
+Linux server with Docker Engine and Compose 2.30 or later. Docker Desktop is not
+a target. No image is published; you build it.
+
+ADS needs Windows, so a container reaches a TwinCAT PLC over OPC UA (TF6100)
+only. `s7web://` and `cip://` work as on any Linux gateway.
+
+The containers use the server's own network (`network_mode: host`). The gateway
+therefore still listens on loopback only, and the proxy is the one way in from
+the network. Ports 443 and 8080 must be free, and the server's firewall applies.
+
+1. Build the image from the repository root. The build downloads the pinned
+   Flutter SDK and takes several minutes.
+
+   ```sh
+   docker build -f FraktalCore/HMI/gateway/deploy/docker/Dockerfile -t fraktal-gateway .
+   ```
+
+   For a server without the source or without internet, build elsewhere and
+   carry both images over. The browsers still need internet for the page's
+   engine and fonts ([troubleshooting](#10-fast-troubleshooting)):
+
+   ```sh
+   docker pull caddy:2.11.4
+   docker save fraktal-gateway caddy:2.11.4 | gzip > fraktal-images.tar.gz
+   sudo docker load -i fraktal-images.tar.gz      # on the server
+   ```
+
+2. Copy the folder to the server and create the PLC's settings file. Set its
+   endpoint and, for OPC UA, the certificate paths and the TF6100 user.
+
+   ```sh
+   sudo cp -r FraktalCore/HMI/gateway/deploy/docker /opt/fraktal
+   cd /opt/fraktal
+   sudo install -m 0600 gateway.env.example press.env
+   sudo install -d pki secrets
+   ```
+
+   Certificates go in `pki/`, which the container sees as `/etc/fraktal/pki`.
+   The gateway runs as user 10001: give it the private key with
+   `sudo chown 10001` and `sudo chmod 0400`. An `s7web://` PLC needs its CPU web
+   login in `secrets/tia-web-user` and `secrets/tia-web-password`, protected the
+   same way, and the two `secrets` blocks in `compose.yaml` enabled.
+
+3. Put the address that browsers open in two places: `--allow-origin` in
+   `compose.yaml`, and the site at the end of `Caddyfile`. Add `--write-root`
+   only if browsers may command this PLC.
+
+4. Create the browser login. The command asks for a password and prints its
+   hash. Put the user name, a space and the hash on one line in `accounts`.
+
+   ```sh
+   sudo docker run --rm -it caddy:2.11.4 caddy hash-password --algorithm argon2id
+   sudo install -m 0600 /dev/null accounts
+   sudo nano accounts                             # fraktal $argon2id$v=19$...
+   ```
+
+5. Start it, and check the gateway on the server itself:
+
+   ```sh
+   sudo docker compose up -d
+   curl --fail http://127.0.0.1:8080/livez
+   curl --fail http://127.0.0.1:8080/readyz
+   sudo docker compose logs press
+   ```
+
+   The gateway ends when it cannot reach the PLC at start, and Docker starts it
+   again until it can. Until then, `/livez` does not answer either.
+
+6. Export the proxy's public root certificate, and install it on every device
+   that opens the HMI, as [section 7](#7-remote-httpswss-browser-deployment)
+   describes. Then record the [acceptance evidence](#8-layered-acceptance-evidence).
+
+   ```sh
+   sudo docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt FraktalGatewayRootCA.crt
+   ```
+
+For another PLC, copy the `press` service in `compose.yaml` and the site in
+`Caddyfile`, and give the copy its own name, settings file, port, volume and
+origin. After a change to `Caddyfile` or `accounts`, run
+`sudo docker compose restart proxy`; after a change to the settings file or
+`compose.yaml`, run `sudo docker compose up -d`.
+
+When the time limit of `commissioning-anonymous` is over, the container stays up
+but idle and becomes unhealthy, so that no restart policy opens a new unsecured
+session. Restart it by hand for another session.
 
 ## 7. Remote HTTPS/WSS browser deployment
 
@@ -546,6 +638,8 @@ Before an upgrade, record hashes and back up:
 - Windows: `%LOCALAPPDATA%\Fraktal\Gateway`;
 - Linux: `/etc/fraktal`, PKI paths, unit overrides, and the current
   `/opt/fraktal-gateway` release;
+- Docker: `/opt/fraktal`, the `fraktal_` volumes (the proxy's holds the private
+  CA key), and the current image under a second tag, so that a rollback has it;
 - reverse-proxy configuration/certificates;
 - browser URL and assigned Unit paths;
 - PLC/TMC, TF6100 export, and gateway/HMI version.
@@ -562,6 +656,7 @@ protocol versions.
 | Symptom | First check |
 |---|---|
 | Browser cannot load `/` | Gateway/tray process, `--web-root`, `web/index.html`, then reverse-proxy HTTP route |
+| Page stays blank, or shows icons but no text | The browser needs internet: the Web HMI loads its drawing engine from `www.gstatic.com` and its fonts from `fonts.gstatic.com` |
 | Page loads but stays Connecting | Browser developer console and `/fraktal` upgrade; check exact `--allow-origin` and proxy WebSocket support |
 | Local works, remote fails | HTTPS certificate/authentication, firewall, proxy upgrade headers, public origin |
 | `/livez` works, `/readyz` is 503 | OPC UA endpoint/profile/certificate/user, then TF6100 namespace authorization |

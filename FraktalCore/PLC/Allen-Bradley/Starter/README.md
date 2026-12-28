@@ -14,7 +14,7 @@ The profile is **Studio 5000 Logix Designer v38**, a **1756-L81E** (ControlLogix
 
 | File | Content |
 |---|---|
-| `Starter.L5X` | The project as Studio exports it: the station and the 16 Add-On Instructions and data types of `../Library/Fraktal_AB_Runtime_0.2.8.L5X`, unchanged. |
+| `Starter.L5X` | The project as Studio exports it: the station and the 16 Add-On Instructions and data types of `../Library/Fraktal_AB_Runtime_0.2.9.L5X`, unchanged. |
 | `README.md` | This page. |
 | [HAND_AUTHORING.md](HAND_AUTHORING.md) | Add a passive module and rename the root instance. |
 
@@ -56,7 +56,7 @@ The controller tag `Cell` is the published root (external access Read Only). Its
 ## Connect the generic HMI
 
 1. Start a gateway instance for the controller: `cip://<host>?slot=<slot>&serial=<serial>` ([CIP transport](../../../../Specification/OPCUA_TRANSPORT.md#allen-bradley-cip-transport-fraktalab)). Without a write root it is read-only and refuses every command before the controller sees it.
-2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-ab-v0.2.12`.
+2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-ab-v0.2.13`.
 3. Confirm MANUAL, READY, a retracted cylinder and the simulation notice (`USE_SIMULATION`, a LOW event) before issuing a command.
 
 A write-enabled gateway needs an authenticated principal and least-privilege roles (Part III §11.2.1). The starter ships with an empty PLC user table and every PLC access gate at level 0, so the controller refuses nothing on access grounds: authentication is the gateway's.
@@ -111,7 +111,7 @@ publication, staged registration and the root-qualified configuration and alarm 
 2. The L5X lint, from the repository root, on Studio's export of your project:
 
    ```text
-   python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py <your.L5X> FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.8.L5X
+   python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py <your.L5X> FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.9.L5X
    ```
 
    It prints each discovered module with its tier and exits 0 when every module names itself by its path, the tiers are legal, each Unit and equipment module publishes into the type its type key names, each module is registered exactly once, the root's revision and mailbox tags exist under the names the gateway reads, and every library Add-On Instruction and type is the release's.

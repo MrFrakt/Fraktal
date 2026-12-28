@@ -1,0 +1,78 @@
+# Fraktal gateway, Web HMI and HTTPS login proxy on one Linux server.
+#
+# Host networking is deliberate. The gateway listens on the server's loopback
+# only, exactly as under systemd, and the proxy on the same host is the one way
+# in from the network. Published bridge ports would need a gateway that listens
+# on every interface. Docker Desktop is not a target.
+#
+# Copy this folder to the server, then follow
+# Specification/Guides/WEB_HMI_GATEWAY_DEPLOYMENT.md, section 6.1.
+name: fraktal
+
+x-hardened: &hardened
+  network_mode: host
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-gateway: &gateway
+  <<: *hardened
+  image: fraktal-gateway
+  pull_policy: never   # built or loaded on this server, never fetched
+  init: true
+
+services:
+  # One service per PLC. For another PLC, copy this block, and give it its own
+  # name, env file, port, data volume and origin (here and in the Caddyfile).
+  press:
+    <<: *gateway
+    env_file:
+      - { path: ./press.env, format: raw }
+    command:
+      - press                       # the instance name; options follow it
+      - --allow-origin
+      - https://hmi-cell-01.example # this PLC's origin in the Caddyfile
+      # Without a write root the browser can only watch. To allow operator
+      # commands, name the root Unit; its form depends on the transport.
+      # - --write-root
+      # - PLC1/MAIN/PneumaticPress
+    volumes:
+      - press-data:/var/lib/fraktal-gateway
+      - ./pki:/etc/fraktal/pki:ro
+    # s7web:// only: the CPU web login, each file readable by user 10001 alone.
+    # secrets: [tia-web-user, tia-web-password]
+
+  # Allen-Bradley with a V6.11 manifest only: serves the controller's
+  # configuration sets and live documents.
+  # press-host-adapter:
+  #   <<: *gateway
+  #   entrypoint: [/opt/fraktal-gateway/fraktal_host_adapter]
+  #   command: [--host, 192.168.1.10, --slot, "0", --expect-serial, "00000000"]
+  #   environment: { FRAKTAL_AB_CONFIG_SET_DIR: /var/lib/fraktal-gateway }
+  #   volumes: ["press-sets:/var/lib/fraktal-gateway"]
+  #   healthcheck: { disable: true }
+
+  proxy:
+    <<: *hardened
+    # The Caddy version the Windows installer bundles.
+    image: caddy:2.11.4
+    cap_add: [NET_BIND_SERVICE]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./accounts:/etc/caddy/accounts:ro
+      - proxy-data:/data            # includes the private CA key
+      - proxy-config:/config
+
+# secrets:
+#   tia-web-user: { file: ./secrets/tia-web-user }
+#   tia-web-password: { file: ./secrets/tia-web-password }
+
+volumes:
+  press-data:
+  # press-sets:
+  proxy-data:
+  proxy-config:

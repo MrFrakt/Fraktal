@@ -1,0 +1,43 @@
+# The login and HTTPS in front of the gateways: the same site block the Windows
+# installer writes. One site per PLC at the end of this file.
+{
+	admin off
+	persist_config off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+(fraktal) {
+	tls internal
+
+	# The HMI cluster's other panels have no login here. The gateway answers a
+	# request on this path only when a panel of the controller's list signed it.
+	@operators not path /fraktal/peer/v1/*
+	basic_auth @operators argon2id {
+		import /etc/caddy/accounts
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	reverse_proxy 127.0.0.1:{args[0]} {
+		health_uri /livez
+		health_interval 10s
+		health_timeout 2s
+		lb_try_duration 5s
+		stream_close_delay 5m
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+# The origin a browser opens, and the gateway port from that PLC's env file.
+https://hmi-cell-01.example {
+	import fraktal 8080
+}
