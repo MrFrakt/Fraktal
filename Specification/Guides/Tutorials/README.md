@@ -1,8 +1,7 @@
 # Starter tutorials
 
-The TwinCAT chapters and the shared HMI chapter are released: every picture was
-reviewed and approved. The TIA and Allen-Bradley chapters are drafts; their picture
-review is pending. No second person has repeated a chapter on a clean machine yet.
+The TwinCAT chapters, the shared HMI chapter and the four Allen-Bradley chapters are
+released: every picture was reviewed and approved. The TIA chapters are drafts; their picture review is pending. No second person has repeated a chapter on a clean machine yet.
 
 Use [Quick Start](../QUICK_START.md) as the entry page. The
 chapters below expand it into individual development actions. Capture every
@@ -31,14 +30,15 @@ qualified TwinCAT capture host on 2026-12-28 UTC.
 The TIA chapter's checkpoint is `0e6b106b9e84da91dcd7d4c87dd1c3e475c0c929`:
 starter-tia-v0.1.0-rc1 over the runtime source candidate, TIA Portal V20 and
 S7-PLCSIM Advanced.
-The Allen-Bradley chapter's checkpoint is `66665c181a7796875c8888287d6428a8282cf799`:
-starter-ab 0.2.0 with Fraktal_AB_Runtime 0.2.0 inside `Starter.L5X`, Studio 5000
-Logix Designer v38 and FactoryTalk Logix Echo (1756-L81E at 38.011).
+The four Allen-Bradley chapters are pinned to `b62e75c8cf5d39ee6f2a57562046111c474537b9`:
+starter-ab 0.2.12 with Fraktal_AB_Runtime 0.2.8 inside `Starter.L5X`, Studio 5000
+Logix Designer v38 and FactoryTalk Logix Echo (1756-L81E at 38.011). All 128 frames
+were retaken on 2026-12-27 and approved on 2026-12-28.
 The manifests fingerprint the actual source bytes, so changing an input requires
 capture revalidation. Tool, source, image, authored-step and review hashes are
 checked independently.
 
-Development pilot images remain outside this public guide tree. A screenshot
+Unreviewed development pilot images remain outside this public guide tree. A screenshot
 showing a native IDE does not prove that the PLC was running; its source-kind
 credit states exactly what was captured. The browser HMI demo is a simulation
 and cannot substitute for the shared chapter's native PLC connection.

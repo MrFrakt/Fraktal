@@ -7,7 +7,7 @@
   "profile": "ab-studio-v38-logix-echo",
   "guide": "Specification/Guides/Tutorials/B/AllenBradley/FIRST_USER.md",
   "slug": "tutorials/ab-first-user",
-  "status": "draft",
+  "status": "release",
   "fraktal_revision": "b62e75c8cf5d39ee6f2a57562046111c474537b9",
   "versions": {
     "starter": "starter-ab-v0.2.12",
@@ -39,7 +39,7 @@
       "fraktal-ab-finish"
     ]
   },
-  "introduction": "The Pusher's manual Push and Retract are behind a login, and the starter ships with an empty PLC user table. This chapter registers a first user from Studio, logs in from the HMI and commands the Pusher by hand.\n\nBefore you start: finish *Operate the Allen-Bradley starter with the generic HMI*, with starter 0.2.2 or later running on your Echo controller.\n\nThe starter has three PIN tags: FRK_Cell_OperatorPin, FRK_Cell_TechnicianPin and FRK_Cell_AdminPin. They have no external access, so only Studio online can write them. The PLC turns a PIN into a salted hash, clears the tag and files the user under the fixed name operator, tech or admin. Writing a tag again replaces that user's PIN. A download replaces the user table, so register again after each download.\n\nEvery action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
+  "introduction": "The Pusher's manual Push and Retract are behind a login, and the starter ships with an empty PLC user table. This chapter registers a first user from Studio, logs in from the HMI and commands the Pusher by hand.\n\nBefore you start: finish *Operate the Allen-Bradley starter with the generic HMI*, with starter 0.2.2 or later running on your Echo controller.\n\nThe starter has three PIN tags: FRK_Cell_OperatorPin, FRK_Cell_TechnicianPin and FRK_Cell_AdminPin. They have no external access, so only Studio online can write them. The PLC turns a PIN into a salted hash, clears the tag and files the user under the fixed name operator, tech or admin. Writing a tag again replaces that user's PIN. A download replaces the user table, so register again after each download.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. The owner reviewed and approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
   "troubleshooting": {
     "label": "AB starter troubleshooting",
     "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"

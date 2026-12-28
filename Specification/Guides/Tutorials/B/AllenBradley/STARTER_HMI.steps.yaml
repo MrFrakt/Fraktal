@@ -7,7 +7,7 @@
   "profile": "ab-studio-v38-logix-echo",
   "guide": "Specification/Guides/Tutorials/B/AllenBradley/STARTER_HMI.md",
   "slug": "tutorials/ab-hmi",
-  "status": "draft",
+  "status": "release",
   "fraktal_revision": "b62e75c8cf5d39ee6f2a57562046111c474537b9",
   "versions": {
     "starter": "starter-ab-v0.2.12",
@@ -39,7 +39,7 @@
       "fraktal-ab-finish"
     ]
   },
-  "introduction": "This chapter connects the generic HMI to the Allen-Bradley starter running on your Echo controller. It first runs a read-only gateway and shows it refusing a command, then reads the controller directly from the desktop HMI, then runs a write-enabled gateway to home the Cell, run AUTO, stop gracefully, inject a cylinder fault, read the diagnosis and recover with one reset.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so the starter runs on your Echo controller and you know its serial number. Build or install the gateway and the HMI (the gateway folder holds `fraktal_gateway.exe` and the Web HMI in `web`).\n\nWrite access is a gateway setting, not PLC code. This chapter enables it only for the emulated Echo controller on your own computer, on loopback. A real controller needs the authenticated same-host proxy and least-privilege roles first (Part III §11.2.1); decide and record that posture per station.\n\nNot covered here: the Pusher's manual Push and Retract. They need a login, and the starter ships with no PLC users. *Register a first user and command the Pusher* adds a user and walks them.\n\nEvery action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
+  "introduction": "This chapter connects the generic HMI to the Allen-Bradley starter running on your Echo controller. It first runs a read-only gateway and shows it refusing a command, then reads the controller directly from the desktop HMI, then runs a write-enabled gateway to home the Cell, run AUTO, stop gracefully, inject a cylinder fault, read the diagnosis and recover with one reset.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so the starter runs on your Echo controller and you know its serial number. Build or install the gateway and the HMI (the gateway folder holds `fraktal_gateway.exe` and the Web HMI in `web`).\n\nWrite access is a gateway setting, not PLC code. This chapter enables it only for the emulated Echo controller on your own computer, on loopback. A real controller needs the authenticated same-host proxy and least-privilege roles first (Part III §11.2.1); decide and record that posture per station.\n\nNot covered here: the Pusher's manual Push and Retract. They need a login, and the starter ships with no PLC users. *Register a first user and command the Pusher* adds a user and walks them.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. The owner reviewed and approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
   "troubleshooting": {
     "label": "AB starter troubleshooting",
     "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
@@ -51,6 +51,10 @@
     {
       "step_id": "ab-hmi-001",
       "page_anchor": "ab-hmi-001",
+      "window_pixels": [
+        1200,
+        600
+      ],
       "action": "In PowerShell, in the gateway folder, enter the command below with your controller's address, slot and serial number.",
       "starting_state": "starter-ab 0.2.12 running on your Echo controller",
       "input_values": {
@@ -89,6 +93,10 @@
     {
       "step_id": "ab-hmi-002",
       "page_anchor": "ab-hmi-002",
+      "window_pixels": [
+        1200,
+        600
+      ],
       "action": "Press Enter.",
       "starting_state": "Expected result of ab-hmi-001",
       "input_values": {},
@@ -500,6 +508,10 @@
     {
       "step_id": "ab-hmi-012",
       "page_anchor": "ab-hmi-012",
+      "window_pixels": [
+        1200,
+        600
+      ],
       "action": "Look at the gateway window.",
       "starting_state": "Expected result of ab-hmi-011",
       "input_values": {},
@@ -816,6 +828,10 @@
     {
       "step_id": "ab-hmi-020",
       "page_anchor": "ab-hmi-020",
+      "window_pixels": [
+        1200,
+        600
+      ],
       "action": "Close the desktop HMI. Stop the read-only gateway (Ctrl+C) and start one that may command Cell.",
       "starting_state": "Expected result of ab-hmi-019",
       "input_values": {
@@ -854,6 +870,10 @@
     {
       "step_id": "ab-hmi-021",
       "page_anchor": "ab-hmi-021",
+      "window_pixels": [
+        1200,
+        600
+      ],
       "action": "Press Enter.",
       "starting_state": "Expected result of ab-hmi-020",
       "input_values": {},
