@@ -63,8 +63,10 @@ from __future__ import annotations
 import argparse
 import contextlib
 import importlib
+import json
 import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -88,6 +90,8 @@ PUBLIC_SKIPS = {
                     "free edition; the private home checks them",
     "inventory": "TcUnit counts pinned in ci.yml: the public CI runs no runtime "
                  "gate; the guide's expected-count table is still checked",
+    "doclinks": "bench records cited under Specification/AllenBradley and "
+                "Specification/Siemens; the private home checks that they exist",
     "readsurface": "the Allen-Bradley projection surface is not part of the free "
                    "edition; the private home checks the HMI read surface against it",
 }
@@ -246,6 +250,10 @@ def check_localization(root: Path, profile: str = "full"
             continue
         for match in KEY_LITERAL.finditer(_read(path)):
             referenced.setdefault(match.group(1), set()).add(path.name)
+    for folder in SIEMENS_SOURCES:
+        for path in sorted((SIEMENS_ROOT / folder).rglob("*.scl")):
+            for match in KEY_LITERAL.finditer(_read(path)):
+                referenced.setdefault(match.group(1), set()).add(path.name)
     if profile == "full":
         if not (AB_TOOLS / "fraktal_ab_station.py").is_file():
             findings.append(Finding(
@@ -267,7 +275,17 @@ def check_localization(root: Path, profile: str = "full"
         return findings, {}
     known: set[str] = set()
     for catalogue in catalogues:
-        known |= set(CATALOGUE_ENTRY.findall(_read(catalogue)))
+        text = _read(catalogue)
+        known |= set(CATALOGUE_ENTRY.findall(text))
+        for scope, body in re.findall(
+                r"^const (standard|project)\w+ = <String, String>\{(.*?)^\};", text, re.M | re.S):
+            allowed = ("std.", "fraktal.") if scope == "standard" else ("project.",)
+            for key in re.findall(r"^  '([^']+)':", body, re.M):
+                if not key.startswith(allowed):
+                    findings.append(Finding(
+                        "localization", "error", str(catalogue),
+                        f"key '{key}' is outside the {scope} catalogue's scope; "
+                        "CSV import refuses it"))
 
     missing = {key: files for key, files in referenced.items() if key not in known}
     for key in sorted(missing):
@@ -407,6 +425,9 @@ def check_parity(root: Path, profile: str = "full") -> list[Finding]:
         return [Finding("parity", "error", "tools", f"cannot load LD reader: {error}")]
 
     for path in _sources(root):
+        if path.suffix == ".TcPOU" and path.stem.startswith("FB_SFC_"):
+            findings += _check_chart(path)
+            continue
         prefix = re.match(r"FB_(LD)_(\w+)$", path.stem)
         if not prefix or path.suffix != ".TcPOU":
             continue
@@ -430,6 +451,132 @@ def check_parity(root: Path, profile: str = "full") -> list[Finding]:
                     f"step {step} goes to {sorted(ld[step])} here but "
                     f"{sorted(st[step])} in {twin.name}"))
         findings += _check_step_effects(path, twin, split_networks, ET)
+        findings += _call_findings(path, twin.name, _st_step_calls(_read(twin)),
+                                   _ld_step_calls(_read(path), split_networks, ET))
+    return findings
+
+
+# Steps a chart adds to show a native parallel divergence. They exist in no twin,
+# so they are named here; any other extra step is a finding.
+CHART_EXAMPLE_STEPS = {"FB_SFC_PressDemoAuto": {250, 300, 310}}
+
+METHOD_CALL = re.compile(r"\b((?:[A-Za-z_]\w*\.)*M_\w+)\s*\(")
+
+
+def _st_branches(text: str) -> dict[int, str]:
+    """`CASE _step OF` label -> that branch's code, without line comments."""
+    body = re.search(r"CASE _step OF(.*?)\nELSE", text, re.S)
+    if not body:
+        return {}
+    parts = re.split(r"\n    (\d+):", body.group(1))[1:]
+    return {int(number): re.sub(r"//[^\n]*", "", branch)
+            for number, branch in zip(parts[0::2], parts[1::2])}
+
+
+def _calls(code: str) -> set[str]:
+    # M_Advance is the ST form of a transition; the other languages draw it.
+    return set(METHOD_CALL.findall(code)) - {"M_Advance"}
+
+
+def _st_step_calls(text: str) -> dict[int, set[str]]:
+    return {step: _calls(code) for step, code in _st_branches(text).items()}
+
+
+def _ld_step_calls(text: str, split_networks, ET) -> dict[int, set[str]]:
+    """`EQ(_step, N)` gate -> the methods its rung calls."""
+    from ld_dump import gate_step
+
+    calls: dict[int, set[str]] = {}
+    for raw in split_networks(text)[1]:
+        network = ET.fromstring(raw)
+        step = gate_step(network)
+        if step is not None:
+            names = {(kind.text or "").strip('"')
+                     for kind in network.iter("v") if kind.get("n") == "BoxType"}
+            calls[step] = {name for name in names
+                           if name.rpartition(".")[2].startswith("M_")}
+    return calls
+
+
+def _call_findings(path: Path, twin: str, st: dict[int, set[str]],
+                   other: dict[int, set[str]]) -> list[Finding]:
+    """Every step calls the same methods in both renditions."""
+    findings = []
+    for step in sorted(set(st) & set(other)):
+        for name in sorted(st[step] - other[step]):
+            findings.append(Finding("parity", "error", path.name,
+                                    f"step {step} calls {name} in {twin} but not here"))
+        for name in sorted(other[step] - st[step]):
+            findings.append(Finding("parity", "error", path.name,
+                                    f"step {step} calls {name} here but not in {twin}"))
+    return findings
+
+
+def _check_chart(path: Path) -> list[Finding]:
+    """An SFC chart has its ST twin's steps, transitions and calls, and every
+    transition waits for a result its source step can produce."""
+    from sfc_dump import chart_graph
+
+    def error(text: str) -> None:
+        findings.append(Finding("parity", "error", path.name, text))
+
+    findings: list[Finding] = []
+    text = _read(path)
+    try:
+        steps, edges = chart_graph(text)
+    except ValueError as problem:
+        error(str(problem))
+        return findings
+    actions = {name: re.sub(r"//[^\n]*", "", code) for name, code in re.findall(
+        r'<Action Name="([^"]+)".*?<ST><!\[CDATA\[(.*?)\]\]></ST>', text, re.S)}
+    code = {step: actions.get(named.get("MainAction", ""), "")
+            for step, named in steps.items()}
+
+    for source, target, condition in sorted(edges):
+        # Inside a fork each leg has its own result; a step answers for the one
+        # it writes, and a join also names the other legs' results.
+        written = set(re.findall(r"\b(_retVal|_conRetVal\[\d+\])\s*:=", code[source]))
+        for name, wanted in re.findall(
+                r"\b(_retVal|_conRetVal\[\d+\])\s*=\s*E_StepResult\.(\w+)", condition):
+            if name not in written and " AND " in condition and written:
+                continue
+            produced = re.findall(re.escape(name) + r"\s*:=\s*([^;]+);", code[source])
+            if not any(value.strip() == f"E_StepResult.{wanted}"
+                       or (wanted == "ADVANCE" and re.match(r"[\w.]+\s*\(", value.strip()))
+                       for value in produced):
+                error(f"transition {source} to {target} waits for {name} = {wanted}, "
+                      f"which step {source} never produces")
+
+    twin = path.with_name(path.name.replace("FB_SFC_", "FB_", 1))
+    if not twin.is_file():
+        findings.append(Finding("parity", "warning", path.name,
+                                f"no ST twin {twin.name} to compare against"))
+        return findings
+    source_text = _read(twin)
+    st = _st_chain(source_text)
+    extra = CHART_EXAMPLE_STEPS.get(path.stem, set())
+    for step in sorted(set(st) - set(steps)):
+        error(f"step {step} exists in {twin.name} but not here")
+    for step in sorted(set(steps) - set(st) - extra):
+        error(f"step {step} exists here but not in {twin.name}")
+
+    def reach(step: int, seen: frozenset[int] = frozenset()) -> set[int]:
+        """Twin steps reachable from here through example steps only."""
+        found: set[int] = set()
+        for origin, target, _ in edges:
+            if origin == step and target in extra and target not in seen:
+                found |= reach(target, seen | {target})
+            elif origin == step and target not in extra:
+                found.add(target)
+        return found
+
+    for step in sorted(set(st) & set(steps)):
+        direct = {t for origin, t, _ in edges if origin == step and t not in extra}
+        if not (direct <= st[step] <= reach(step)):
+            error(f"step {step} goes to {sorted(direct)} here but "
+                  f"{sorted(st[step])} in {twin.name}")
+    findings += _call_findings(path, twin.name, _st_step_calls(source_text),
+                               {step: _calls(body) for step, body in code.items()})
     return findings
 
 
@@ -603,12 +750,17 @@ def emit_stubs(missing: dict[str, set[str]]) -> str:
 # --------------------------------------------------------------- read surface
 
 HMI_MAPPER = Path("FraktalCore/HMI/lib/data/opcua_snapshot_mapper.dart")
+# The panel registry's reader is shared with the web gateway. Its caller names
+# the rows' path, so the scan is told that one binding.
+HMI_PANEL_READER = Path("FraktalCore/HMI/packages/fraktal_cluster/lib/src/panel_registry_reader.dart")
 AB_TOOLS = Path("FraktalCore/PLC/Allen-Bradley/tools")
+SIEMENS_ROOT = Path("FraktalCore/PLC/Siemens")
+SIEMENS_SOURCES = ("Library/RuntimeCandidate", "Starter", "Examples/PressDemo")
 
 # Two reasons, not fifty opinions. Anything outside the Phase 4 projection is
 # absent for the same reason, and saying so once keeps this table a statement
 # of fact rather than a place to invent a roadmap.
-_DEFERRED = ("a recorded deferral in FraktalCore/PLC/Allen-Bradley/README.md")
+_DEFERRED = ("a recorded deferral in Specification/AllenBradley/AB_BINDING_LOG.md")
 _NOT_PROJECTED = ("outside the Phase 4 projection, which publishes the "
                   "manifest, module status and the command mailbox")
 
@@ -622,10 +774,14 @@ AB_ABSENT = {
     "CurrentStep/Class": _NOT_PROJECTED,
     "Profiler/LastCycle/Steps[*]/Class": _NOT_PROJECTED,
     "Profiler/StepStats[*]/Class": _NOT_PROJECTED,
+    "Held": ("the kernel holds (Core.Held) and the diagnostic says so, but the flag "
+             "itself is not projected; adding it changes the released contract"),
     "HostEvents": "the reference declaration does not enable the optional host ring",
     "Nameplate": "the reference declaration has no commissioned asset nameplate",
     "OutImm/Curve": ("no AB module type publishes a curve record: FB_CurveMonitor is "
                      "a recorded gap in AB_MISSING_FEATURES_HANDOVER"),
+    "Panels": ("the HMI panel registry is optional (Core 3.10.3) and TwinCAT "
+               "only so far"),
     "Part": "the reference declaration does not inject the optional local carrier",
     "RunningPublished": ("the projection derives Status/State from the "
                          "context's Running rather than republishing it"),
@@ -636,6 +792,8 @@ AB_ABSENT = {
                               "which is what the projection publishes"),
     "Status/TileEnable": _NOT_PROJECTED,
     "StopPendingPublished": _NOT_PROJECTED,
+    "SystemHealth/FanAvailable": "a Logix controller reports no fan state",
+    "SystemHealth/StorageAvailable": "a Logix controller reports no storage state",
     "Topology/Nodes[*]/Channels[*]/UnitCode": (
         "AB channels carry unit text only; the Core 0.26 code is a recorded gap "
         "in AB_MISSING_FEATURES_HANDOVER"),
@@ -855,6 +1013,10 @@ def check_read_surface(root: Path, profile: str = "full") -> list[Finding]:
                         "the HMI snapshot mapper is missing - this gate reads "
                         "it from the repository root, not from --root")]
     modules, topology, unresolved = _mapper_surface(_read(HMI_MAPPER))
+    panels, _, errors = _mapper_surface(
+        _read(HMI_PANEL_READER).replace("rowPrefix(i)", "'$panels/Rows[i]'"))
+    modules |= panels
+    unresolved += errors
     # The set dialog's data is consumed by the repository after a mailbox ack,
     # outside the snapshot mapper. Parse those actual reads with the same path
     # resolver, so a dropped catalog leaf cannot hide behind a blanket excuse.
@@ -973,6 +1135,7 @@ def check_generated(root: Path, profile: str = "full") -> list[Finding]:
     if not page.is_file() or page.read_bytes() != compatibility.render(data).encode("utf-8"):
         findings.append(Finding("generated", "error", "Specification/COMPATIBILITY.md",
                                 "stale: run python tools/compatibility.py"))
+    findings += _library_versions(data)
     items = module_catalog.modules()
     problems = module_catalog.problems(items, data["modules"])
     findings += [Finding("generated", "error", "Specification/compatibility.json", p) for p in problems]
@@ -981,6 +1144,25 @@ def check_generated(root: Path, profile: str = "full") -> list[Finding]:
                          or catalog.read_bytes() != module_catalog.render(items, data["modules"]).encode("utf-8")):
         findings.append(Finding("generated", "error", catalog.relative_to(module_catalog.ROOT).as_posix(),
                                 "stale: run python tools/module_catalog.py"))
+    return findings
+
+
+TC3_FRAMEWORK = Path("FraktalCore/PLC/TwinCAT/Framework")
+
+
+def _library_versions(data: dict, framework: Path = TC3_FRAMEWORK) -> list[Finding]:
+    """The library versions the TwinCAT starter requires are the ones in source."""
+    findings: list[Finding] = []
+    required = data["components"]["starter-tc3"]["requires"]
+    for name in ("Fraktal_Core", "Fraktal_Modules"):
+        project = framework / name / f"{name}.plcproj"
+        match = re.search(r"<ProjectVersion>([^<]+)</ProjectVersion>", _read(project))
+        source = match.group(1) if match else "none"
+        if source != required.get(name):
+            findings.append(Finding(
+                "generated", "error", "Specification/compatibility.json",
+                f"starter-tc3 requires {name} {required.get(name)}, "
+                f"{project.name} is {source}"))
     return findings
 
 
@@ -1086,7 +1268,85 @@ def check_contract_coverage(root: Path, profile: str = "full") -> list[Finding]:
     return findings
 
 
-CHECKS = {"localization": None, "inventory": check_inventory,
+# Records are kept as they were written; plans and reports describe a moment.
+NOT_LIVE = re.compile(r"(^|/)(Evidence|Reports|planning|node_modules|SourceSnapshot)/"
+                      r"|_HANDOVER|/tool/screenshots/")
+SPEC_REFERENCE = re.compile(     # quoted, or a plain YAML scalar or list item
+    r'(?:"|(?<=[:-] ))((?:Specification|FraktalCore|tools)/[^"#*\s]+\.'
+    r'(?:md|json|png|yaml|py|dart|slnx?|TcPOU))(?=["#\s]|$)')
+# Records the free edition never carries. Its tutorials still name them.
+PRIVATE_RECORDS = ("Specification/AllenBradley/", "Specification/Siemens/")
+
+
+def _live_files(top: Path) -> list[Path]:
+    """Files Git tracks (or, in an export with no repository, all files)."""
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=top, capture_output=True)
+    names = (listed.stdout.decode("utf-8").split("\0") if listed.returncode == 0
+             else [p.relative_to(top).as_posix() for p in top.rglob("*") if p.is_file()])
+    return [Path(n) for n in names if n and not NOT_LIVE.search(n) and (top / n).is_file()]
+
+
+def check_doclinks(root: Path, profile: str = "full", top: Path = Path(".")) -> list[Finding]:
+    """Relative links in live documents, and the files that tutorials and
+    compatibility.json cite, all exist."""
+    findings: list[Finding] = []
+
+    def bad(where: str, message: str) -> None:
+        findings.append(Finding("doclinks", "error", where, message))
+
+    for path in _live_files(top):
+        name = path.as_posix()
+        if path.suffix == ".md":
+            # These become the exported edition's own files, so they link from there.
+            base = Path(name.removeprefix("export/public-root/")).parent
+            fenced = False
+            for number, line in enumerate(_read(top / path).splitlines(), 1):
+                if FENCE.match(line):
+                    fenced = not fenced
+                if fenced:
+                    continue
+                for target in MD_LINK.findall(re.sub(r"`[^`]*`", "", line)):
+                    file = target.strip("<>").partition("#")[0].replace("%20", " ")
+                    if not file or re.match(r"^[a-z][a-z0-9+.-]*:", file):
+                        continue
+                    if not any((top / b / file).exists() for b in (base, path.parent)):
+                        bad(f"{name}:{number}", f"links {target}, which does not exist")
+        elif name.endswith(".steps.yaml") or path.name == "compatibility.json":
+            for target in sorted(set(SPEC_REFERENCE.findall(_read(top / path)))):
+                if profile == "public" and target.startswith(PRIVATE_RECORDS):
+                    continue
+                if not (top / target).exists():
+                    bad(name, f"cites {target}, which does not exist")
+    return findings
+
+
+# Phrases that deny a release. Records and quoted history may keep them.
+STALE_STATUS = re.compile(r"not (?:yet )?released(?! types)|no released runtime|deferred from Alpha 1"
+                          r"|draft; Phase 0|does not claim that the .{0,60}starter", re.I)
+STATUS_BRANDS = {"starter-tc3": r"TwinCAT|TC3", "starter-tia": r"Siemens|TIA",
+                 "starter-ab": r"Allen-Bradley|\bAB\b"}
+STATUS_PAGES = re.compile(r"(^|/)(README|AGENTS|QUICK_START|HAND_AUTHORING|AUTHORING_RULES|[A-Z_]*GUIDE"
+                          r"|[A-Z_]*DEPLOYMENT|Fraktal_\w+_Part_\w+)\.md$|/Tutorials/.*\.md$")
+
+
+def check_status(root: Path, profile: str = "full", top: Path = Path(".")) -> list[Finding]:
+    """No live entry page calls a released brand unreleased. compatibility.json decides."""
+    components = json.loads(_read(top / "Specification/compatibility.json"))["components"]
+    released = [words for key, words in STATUS_BRANDS.items() if components[key]["version"]]
+    findings = []
+    for path in _live_files(top):
+        if not STATUS_PAGES.search(path.as_posix()):
+            continue
+        # A sentence may wrap; a paragraph (or one table row) is the unit.
+        for block in re.split(r"\n\s*\n|\n(?=\|)", _read(top / path)):
+            stale = STALE_STATUS.search(re.sub(r"\s+", " ", block))
+            if stale and any(re.search(words, block) for words in released):
+                findings.append(Finding("status", "error", path.as_posix(),
+                                        f"says {stale[0]!r} of a brand that compatibility.json lists as released"))
+    return findings
+
+
+CHECKS = {"localization": None, "status": check_status, "doclinks": check_doclinks, "inventory": check_inventory,
           "parity": check_parity, "readsurface": check_read_surface,
           "generated": check_generated, "contract": check_contract_coverage}
 
@@ -1172,4 +1432,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    os.chdir(Path(__file__).resolve().parents[1])      # every path here is repo-relative
     raise SystemExit(main(sys.argv))

@@ -1,24 +1,24 @@
 TYPE "ST_AlarmEvent"
 VERSION : 0.1
    STRUCT
-      "ReasonCode" : DInt;
-      "Description" : WString[255];
-      "SourcePath" : WString[255];
-      "IoTag" : String[80];
-      "IoAddress" : String[80];
-      "Severity" : DInt;
-      "Category" : DInt;
-      "ResetClass" : DInt;
-      "State" : DInt;
-      "ComeAt" : LDT;
-      "GoneAt" : LDT;
-      "ResetAt" : LDT;
-      "Duration" : Time;
-      "Shelved" : Bool;
-      "ShelvedUntil" : LDT;
-      "ComeTimeSynchronized" : Bool;
-      "GoneTimeSynchronized" : Bool;
-      "ResetTimeSynchronized" : Bool;
-      "ShelfTimeSynchronized" : Bool;
+      "ReasonCode" {ExternalWritable := 'False'} : DInt;
+      "Description" {ExternalWritable := 'False'} : WString[255];
+      "SourcePath" {ExternalWritable := 'False'} : WString[255];
+      "IoTag" {ExternalWritable := 'False'} : String[80];
+      "IoAddress" {ExternalWritable := 'False'} : String[80];
+      "Severity" {ExternalWritable := 'False'} : DInt;
+      "Category" {ExternalWritable := 'False'} : DInt;
+      "ResetClass" {ExternalWritable := 'False'} : DInt;
+      "State" {ExternalWritable := 'False'} : DInt;
+      "ComeAt" {ExternalWritable := 'False'} : LDT;
+      "GoneAt" {ExternalWritable := 'False'} : LDT;
+      "ResetAt" {ExternalWritable := 'False'} : LDT;
+      "Duration" {ExternalWritable := 'False'} : Time;
+      "Shelved" {ExternalWritable := 'False'} : Bool;
+      "ShelvedUntil" {ExternalWritable := 'False'} : LDT;
+      "ComeTimeSynchronized" {ExternalWritable := 'False'} : Bool;
+      "GoneTimeSynchronized" {ExternalWritable := 'False'} : Bool;
+      "ResetTimeSynchronized" {ExternalWritable := 'False'} : Bool;
+      "ShelfTimeSynchronized" {ExternalWritable := 'False'} : Bool;
    END_STRUCT;
 END_TYPE

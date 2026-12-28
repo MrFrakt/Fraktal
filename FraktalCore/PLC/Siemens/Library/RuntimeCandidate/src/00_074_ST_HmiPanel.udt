@@ -1,0 +1,15 @@
+TYPE "ST_HmiPanel"
+VERSION : 0.1
+   STRUCT
+      "PanelId" {ExternalWritable := 'False'} : String[36];
+      "Name" {ExternalWritable := 'False'} : String[32];
+      "Address" {ExternalWritable := 'False'} : String[64];
+      "Port" {ExternalWritable := 'False'} : UInt;
+      "PeerKey" {ExternalWritable := 'False'} : String[64];
+      "ContentHash" {ExternalWritable := 'False'} : String[64];
+      "Flags" {ExternalWritable := 'False'} : DWord;
+      "LastSeen" {ExternalWritable := 'False'} : LDT;
+      "TimeSynchronized" {ExternalWritable := 'False'} : Bool;
+      "KeyChanged" {ExternalWritable := 'False'} : LDT;
+   END_STRUCT;
+END_TYPE

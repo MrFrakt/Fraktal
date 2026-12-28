@@ -65,7 +65,7 @@ VAR
     _conn        : I_RobotConnector;
     {attribute 'OPC.UA.DA' := '0'}
     _routines    : I_RobotRoutines;      // the controller's own routines, when the connector offers them (I.5b)
-    _tMove       : TON;
+    _tMove       : FB_MoveTimer;
     _heldOnPath  : BOOL;                 // an Interrupt is outstanding (I.4b)
     _appCond     : ARRAY[1..PL_Fraktal.MAX_PERMINTLK_COND] OF BOOL;
     _applied     : REAL;                 // the scale last sent: MIN(mode ceiling, recipe scale)
@@ -159,7 +159,7 @@ OutCmd.ReachedId := 0;
 _heldOnPath      := FALSE;
 _manualSlot      := 0;          // a manual move names itself in the first dispatch
 _cmdLatched      := FALSE;      // the new command latches its own Command/ParCmd
-_tMove(IN := FALSE);]]></ST>
+_tMove.M_Reset();]]></ST>
         </Implementation>
       </Method>
       <Method Name="OnCyclic" Id="{3edc9db3-eb08-465c-a470-fa9ee45a2511}">
@@ -268,6 +268,7 @@ METHOD PRIVATE _M_DispatchLatched
 VAR
     _cd    : ST_Diagnostic;   // C0185: cannot read .member off a property result
     moveTimeout : TIME;
+    expired : BOOL;
 END_VAR]]></Declaration>
         <Implementation>
           <ST><![CDATA[// §7.6.1 - a manual command arrives through the catalog. A declared move runs
@@ -401,7 +402,6 @@ CASE _step OF
             _M_AdoptRefusal();
             RETURN;
         END_IF
-        _tMove(IN := FALSE);
         _step := 20;
 
     20:
@@ -422,7 +422,7 @@ CASE _step OF
                 _conn.Interrupt();
                 _heldOnPath := TRUE;
             END_IF
-            _tMove(IN := FALSE);               // a hold is not travel time: full window on resume
+            _tMove.M_Pause();                  // a hold is not travel time; what ran still counts
             _M_HoldDiag(Diag := Intlk.Diagnostic);
             RETURN;
         END_IF
@@ -449,16 +449,15 @@ CASE _step OF
             RETURN;
         END_IF
 
-        // The move timer runs HERE, every scan of the wait: a TON only advances when
-        // it is called, and calling it once at step 10 left MoveTimeout and
-        // HomeTimeout dead, so a stalled arm stayed BUSY for ever.
-        _tMove(IN := TRUE, PT := moveTimeout);
+        // The move timer runs HERE, every scan of the wait: it only advances when it
+        // is called, and calling it once at step 10 left MoveTimeout and HomeTimeout
+        // dead, so a stalled arm stayed BUSY for ever.
+        expired := _tMove.M_Run(ActiveTimeMax := moveTimeout);
 
         // (d) completion: accepted, and the arm has stopped moving. A routine has
         //     passed only when the controller withdraws its demand; one that ends
         //     with the demand standing failed - a finding, not a completion.
         IF NOT _conn.MotionBusy THEN
-            _tMove(IN := FALSE);
             IF _M_IsRoutine(Cmd := Command) AND (_routines <> 0) THEN
                 IF ((Command = E_RobotCommand.BRAKE_TEST) AND _routines.BrakeTestDue)
                     OR ((Command = E_RobotCommand.SAFE_REFERENCE) AND _routines.SafeReferenceDue) THEN
@@ -470,7 +469,7 @@ CASE _step OF
             _M_Complete();
             RETURN;
         END_IF
-        IF _tMove.Q THEN
+        IF expired THEN
             _M_FaultStopped(Code := PL_ModuleReasons.ROBOT_MOVE_TIMEOUT,
                             Text := 'std.error.robotMoveTimeout');
         END_IF
@@ -676,6 +675,7 @@ PrepareRecipe := ok;]]></ST>
 // published as requested beside what is reported - visibly ungranted.
 METHOD PRIVATE _M_RequestMode
 VAR
+    expired : BOOL;
     _cd : ST_Diagnostic;
 END_VAR]]></Declaration>
         <Implementation>
@@ -690,19 +690,15 @@ CASE _step OF
             RETURN;
         END_IF
         _requested := ParCmd.Mode;
-        _tMove(IN := FALSE);
         _step := 20;
     20:
-        _tMove(IN := TRUE, PT := ParCfg.ModeTimeout);
+        expired := _tMove.M_Run(ActiveTimeMax := ParCfg.ModeTimeout);
         _cd := _conn.LastResult;
         IF _cd.ReasonCode <> E_Reason.NONE THEN
-            _tMove(IN := FALSE);
             _M_FaultDiag(Diag := _cd);
         ELSIF _conn.ActualMode = _requested THEN
-            _tMove(IN := FALSE);
             _M_Complete();
-        ELSIF _tMove.Q THEN
-            _tMove(IN := FALSE);
+        ELSIF expired THEN
             _M_FaultN(Code := PL_ModuleReasons.ROBOT_MODE_NOT_PERMITTED, Text := 'std.error.robotModeNotGranted');
         END_IF
 ELSE

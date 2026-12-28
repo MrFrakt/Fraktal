@@ -369,11 +369,18 @@ if ($EnableRemoteAccess) {
   foreach ($instance in $instances) {
     $configPath = Get-FraktalInstanceConfigPath $instance.Name
     if ([string]::IsNullOrWhiteSpace($instance.PublicOrigin)) {
-      Remove-FraktalArgument -Path $configPath -Option '--allow-origin'
+      Remove-FraktalPublication -Path $configPath
       continue
     }
-    Set-FraktalArgument -Path $configPath -Option '--allow-origin' `
-      -Value (Get-NormalizedHttpsOrigin $instance.PublicOrigin)
+    $origin = Get-NormalizedHttpsOrigin $instance.PublicOrigin
+    Set-FraktalArgument -Path $configPath -Option '--allow-origin' -Value $origin
+    # The station's other panels reach this one through the same proxy. An
+    # ADMIN still has to switch "Cluster update" on in the Web HMI.
+    $public = [System.Uri]::new($origin)
+    Set-FraktalArgument -Path $configPath -Option '--cluster-address' `
+      -Value "$($public.Host):$($public.Port)"
+    Set-FraktalArgument -Path $configPath -Option '--cluster-data' `
+      -Value (Join-Path (Get-FraktalInstanceDirectory $instance.Name) 'cluster')
   }
 }
 
@@ -390,8 +397,7 @@ if ($authoritative -and -not $EnableRemoteAccess) {
     Write-Output 'The local-subnet firewall rule FraktalHmiHttpsProxy, if any, is left for an administrator to remove.'
   }
   foreach ($instance in $instances) {
-    Remove-FraktalArgument -Path (Get-FraktalInstanceConfigPath $instance.Name) `
-      -Option '--allow-origin'
+    Remove-FraktalPublication -Path (Get-FraktalInstanceConfigPath $instance.Name)
   }
 }
 
@@ -464,7 +470,7 @@ if ($EnableRemoteAccess) {
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FraktalGateway'
 New-Item -Path $uninstallKey -Force | Out-Null
 Set-ItemProperty -Path $uninstallKey -Name DisplayName -Value 'Fraktal Gateway'
-Set-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value '0.1.0'
+Set-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value '0.2.0'
 Set-ItemProperty -Path $uninstallKey -Name Publisher -Value 'Fraktal'
 Set-ItemProperty -Path $uninstallKey -Name InstallLocation -Value $installRoot
 Set-ItemProperty -Path $uninstallKey -Name DisplayIcon -Value $trayExe

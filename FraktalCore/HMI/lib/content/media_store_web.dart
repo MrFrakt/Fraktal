@@ -95,9 +95,9 @@ class WebMediaStore extends MediaStore {
     // A rejected Future must not become the permanent state of the store.
     // Attach the observer now as well, so an unlucky caller cannot leave an
     // unhandled error behind when it stops awaiting the open.
-    opening.then<void>((_) {}, onError: (Object _, StackTrace __) {
+    unawaited(opening.then<void>((_) {}, onError: (Object _, StackTrace __) {
       if (identical(_opened, opening)) _opened = null;
-    });
+    }));
     return opening;
   }
 
@@ -197,7 +197,7 @@ class WebMediaStore extends MediaStore {
       final finished = _finished(transaction);
       // Observe transaction errors even if reading the index fails before the
       // normal `await finished` is reached.
-      finished.catchError((Object _) {});
+      unawaited(finished.catchError((Object _) {}));
       try {
         final index = await _index(transaction);
         final existing = index[sha];
@@ -279,7 +279,7 @@ class WebMediaStore extends MediaStore {
       _exclusive(() async {
         final transaction = await _transaction([_objects, _meta], 'readwrite');
         final finished = _finished(transaction);
-        finished.catchError((Object _) {});
+        unawaited(finished.catchError((Object _) {}));
         try {
           final index = await _index(transaction);
           final objects = transaction.objectStore(_objects);

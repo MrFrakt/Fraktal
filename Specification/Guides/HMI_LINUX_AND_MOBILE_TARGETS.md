@@ -64,7 +64,7 @@ are independent labels and may stay.
 | Platform | Needs |
 |---|---|
 | Linux | Flutter's Linux desktop toolchain (clang, CMake, ninja, GTK 3 headers); `libsecret-1-0` at run time for the remember option; a desktop keyring (GNOME Keyring, KWallet's Secret Service, KeePassXC) unlocked by the session |
-| Android | Android SDK and an emulator or device; `minSdk` is Flutter's default, at least API 23 (Keystore AES-GCM) |
+| Android | Android SDK and an emulator or device; `minSdk` is Flutter's default, at least API 24 (the camera package needs it; Keystore AES-GCM needs 23) |
 | iOS | a Mac with Xcode and CocoaPods; a device or simulator on the plant network |
 
 ## 4. Acceptance checklist

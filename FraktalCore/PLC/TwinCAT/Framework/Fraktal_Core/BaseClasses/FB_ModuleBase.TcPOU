@@ -1364,7 +1364,7 @@ VAR
     pS  : POINTER TO STRING(80);
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[_M_StoreConfigValue := FALSE;
-IF (Idx < 1) OR (Idx > _nConfigWrite) OR (_pConfigWrite[Idx - 1].pTarget = 0) THEN
+IF (Idx < 1) OR_ELSE (Idx > _nConfigWrite) OR_ELSE (_pConfigWrite[Idx - 1].pTarget = 0) THEN
     RETURN;
 END_IF
 // A declared domain is exact and is checked on the raw text, whatever the type.
@@ -1500,7 +1500,7 @@ VAR
     pS : POINTER TO STRING(80);
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[_M_ConfigValueText := '';
-IF (Idx < 1) OR (Idx > _nConfigWrite) OR (_pConfigWrite[Idx - 1].pTarget = 0) THEN
+IF (Idx < 1) OR_ELSE (Idx > _nConfigWrite) OR_ELSE (_pConfigWrite[Idx - 1].pTarget = 0) THEN
     RETURN;
 END_IF
 CASE _pConfigWrite[Idx - 1].Storage OF

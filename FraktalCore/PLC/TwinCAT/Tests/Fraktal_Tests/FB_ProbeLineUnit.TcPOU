@@ -7,12 +7,12 @@
 // edits it through its own scope. ExtraKey registers a second line value the
 // owner does not have, so a mirror built with it cannot apply the owner's line whole.
 FUNCTION_BLOCK FB_ProbeLineUnit EXTENDS FB_UnitBase
-VAR_OUTPUT
-    Line : FB_LineData;
-END_VAR
 VAR_INPUT
     Takt  : DINT := 1000;
     Extra : DINT;
+END_VAR
+VAR_OUTPUT
+    Line : FB_LineData;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Cyclic();]]></ST>

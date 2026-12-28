@@ -2,6 +2,8 @@
 /// (§8.11.4), plant overview dashboard, global alarm banner, connection chip.
 library;
 
+import 'dart:async';
+
 import '../localization/localized_text.dart';
 import 'package:flutter/material.dart';
 import 'theme_surfaces.dart';
@@ -551,7 +553,7 @@ class _MessageListButtonState extends State<_MessageListButton> {
                     count: notes,
                     onTap: () {
                       _menu.close();
-                      openFaultNotes(this.context, app, e);
+                      unawaited(openFaultNotes(this.context, app, e));
                     }),
               if (canAdd)
                 IconButton(
@@ -560,7 +562,7 @@ class _MessageListButtonState extends State<_MessageListButton> {
                   icon: const Icon(Icons.add_comment_outlined),
                   onPressed: () {
                     _menu.close();
-                    addFaultNote(this.context, app, e);
+                    unawaited(addFaultNote(this.context, app, e));
                   },
                 ),
             ]),
@@ -787,9 +789,7 @@ class StationCard extends StatelessWidget {
               Container(
                   width: 12,
                   height: 12,
-                  decoration: BoxDecoration(
-                      color: stateColor(context, r.state),
-                      shape: BoxShape.circle)),
+                  decoration: moduleStateDot(context, r)),
             ]),
             const Spacer(),
             Wrap(

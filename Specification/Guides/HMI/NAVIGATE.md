@@ -42,6 +42,10 @@ The header shows the module's qualified name, its state (READY, BUSY, DONE,
 ERROR or ABORTED) and its current message: the first-out diagnostic, with the
 electrical tag of the input or output involved where the PLC names one.
 
+**HELD**, drawn as a ring, means the module is busy but waits for a condition that is
+expected to return, such as a released two-hand control. The message names it. Nothing
+needs a reset; the movement goes on by itself when the condition is back.
+
 Below it are the module's tabs. The built-in ones are **Overview**,
 **Hardware**, **Statistics** (Units only), **Events**, **Description** and,
 when the module has editable values, **Configuration**. A module that
@@ -62,6 +66,7 @@ The Overview tab carries the cards that matter most for operation, such as:
 
 ## Reference
 
+- [Held state](../../HMI_CONTRACT.md#held-state-and-system-health)
 - [Per-tile bindings](../../HMI_CONTRACT.md#per-tile-bindings-every-module)
 - [Tree and theming](../../HMI_CONTRACT.md#tree--theming-client-behaviour)
 - [Digital nameplate](../../HMI_CONTRACT.md#digital-nameplate-3101)

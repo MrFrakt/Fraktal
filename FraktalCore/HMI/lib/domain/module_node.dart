@@ -2,6 +2,7 @@
 /// a node exists iff the PLC symbol carries `Status : ST_ModuleStatus`.
 library;
 
+import 'hmi_panel.dart';
 import 'types.dart';
 
 enum PublishedTagQuality { good, uncertain, bad }
@@ -71,6 +72,10 @@ class ModuleNode {
   final String typeKey;
   final ModuleType type;
   final ExecState state;
+
+  /// Core §6.1: BUSY with its outputs withdrawn, waiting for the condition its
+  /// diagnostic names. FALSE when a binding does not publish it.
+  final bool held;
   final bool faultActive;
   final String
       message; // Status.Diagnostic.Description (Unit: Pending overlays)
@@ -99,6 +104,7 @@ class ModuleNode {
   final List<HostEvent> hostEvents; // §11.6 bounded ring, newest-first
   final AccessSession? access; // root Units only (per-root manager, 7.7)
   final ConfigPersistStatus? configPersist; // root Units only (§3.8b)
+  final PanelRegistry? panels; // roots that publish `Panels` (§3.10.3)
 
   // optional typed facets (annex data) — null when the module doesn't publish them
   final LinkFacet? link; // Annex D
@@ -165,6 +171,7 @@ class ModuleNode {
     this.descriptionKey = '',
     required this.type,
     this.state = ExecState.ready,
+    this.held = false,
     this.faultActive = false,
     this.message = '',
     this.diagnosticIoTag = '',
@@ -189,6 +196,7 @@ class ModuleNode {
     this.hostEvents = const [],
     this.access,
     this.configPersist,
+    this.panels,
     this.link,
     this.part,
     this.packML,
@@ -232,6 +240,9 @@ class ModuleNode {
 
   bool get isUnit => type == ModuleType.unit;
 
+  /// The state word an operator reads: a held module is not simply busy.
+  String get stateLabel => held ? 'HELD' : state.name.toUpperCase();
+
   Map<String, Object?> get hmiValues => {
         ...publishedValues,
         'Status/Name': path,
@@ -242,6 +253,7 @@ class ModuleNode {
           'Status/Diagnostic/Since': diagnosticSince!.toUtc().toIso8601String(),
         'Status/Diagnostic/TimeSynchronized': diagnosticTimeSynchronized,
         'Busy': state == ExecState.busy,
+        'Held': held,
         'Done': state == ExecState.done,
         'Error': state == ExecState.error,
         'Aborted': state == ExecState.aborted,

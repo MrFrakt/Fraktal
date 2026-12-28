@@ -25,7 +25,7 @@ void _fakeWorker(SendPort host) {
       case 'exit':
         Isolate.exit();
       case 'crash':
-        Future<void>.microtask(() => throw StateError('worker crashed'));
+        unawaited(Future<void>.microtask(() => throw StateError('worker crashed')));
       case 'close':
         host.send({'id': id, 'ok': true, 'value': true});
         inbox.close();

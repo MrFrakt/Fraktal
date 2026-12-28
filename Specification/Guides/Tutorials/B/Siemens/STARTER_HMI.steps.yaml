@@ -8,15 +8,15 @@
   "guide": "Specification/Guides/Tutorials/B/Siemens/STARTER_HMI.md",
   "slug": "tutorials/tia-hmi",
   "status": "draft",
-  "fraktal_revision": "f422e8f8b04861d85f953029e28043b7887931b5",
+  "fraktal_revision": "c85b22cc972080b83ec28a0418936a07e336bfc3",
   "versions": {
-    "starter": "starter-tia-v0.2.1",
+    "starter": "starter-tia-v0.2.2",
     "ide": "TIA Portal V20",
     "runtime": "S7-PLCSIM Advanced V7.0, CPU 1516-3 PN/DP V3.0",
-    "hmi": "Fraktal Windows HMI built from f422e8f8b (native, s7web:// direct to the CPU web server, no gateway)",
+    "hmi": "Fraktal Windows HMI built from e012a8a66 (native, s7web:// direct to the CPU web server, no gateway)",
     "target_class": "isolated S7-PLCSIM Advanced instance on its virtual Ethernet adapter (TCP/IP); simulation; no physical I/O",
     "libraries": {
-      "Fraktal/TIA runtime": "0.2.0 source library (Library/RuntimeCandidate, 116 sources)"
+      "Fraktal/TIA runtime": "0.2.0 source library (Library/RuntimeCandidate, 161 sources)"
     }
   },
   "environment": {
@@ -34,46 +34,59 @@
     ],
     "forbidden_text": []
   },
-  "introduction": "This chapter connects the Windows HMI straight to the TIA starter's CPU over its web server (`s7web://`, no gateway), then homes the Cell, runs AUTO, injects a cylinder fault, follows the diagnosis to its source, recovers with one reset and stops gracefully.\n\nBefore you start: finish the [starter chapter](STARTER.md) and *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi): the web server is on, a web user may read and write tags, and you have the certificate fingerprint. The HMI must reach the CPU over Ethernet: run the PLCSIM Advanced instance on its virtual Ethernet adapter (TCP/IP), on an isolated network, not over Softbus. Afterwards set PLCSIM's Online Access back to PLCSIM; the mode does not revert by itself.\n\nNot covered here: the Pusher's manual Push and Retract, and the hold flag `\"Station\".SimHoldCylinder`.\n\nThe screenshots were taken with starter 0.2.1 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
+  "introduction": "This chapter connects the Windows HMI straight to the TIA starter's CPU over its web server (`s7web://`, no gateway), then homes the Cell, runs AUTO, injects a cylinder fault, follows the diagnosis to its source, recovers with one reset and stops gracefully.\n\nBefore you start: finish the [starter chapter](STARTER.md) and *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi): the web server is on, a web user may read and write tags, and you have the certificate fingerprint. The HMI must reach the CPU over Ethernet: run the PLCSIM Advanced instance on its virtual Ethernet adapter (TCP/IP), on an isolated network, not over Softbus. Afterwards set PLCSIM's Online Access back to PLCSIM; the mode does not revert by itself.\n\nNot covered here: the Pusher's manual Push and Retract, and the hold flag `\"Station\".SimHoldCylinder`.\n\nThe screenshots were taken with starter 0.2.2 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
   "troubleshooting": {
     "label": "TIA starter README",
     "path": "../../../../../FraktalCore/PLC/Siemens/Starter/README.md"
   },
   "source_inputs": {
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_000_ST_CellParCfg.udt": "28194e31df9762d187d0319f56a49e3de6f873bfd7f3e43023656334aa7c62aa",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_001_ST_CellParCmd.udt": "d297f60c2451d528029d9e9f1ef038216a1a9ad6ef43a891bdf69a49d7c11bb6",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_002_ST_CellOutCmd.udt": "cda25cfad2f1b9010f32b2608e862bccfe98788ee97f471471c32f34615059cf",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_003_ST_CellOutImm.udt": "102f75086d4d2072f688e67dcca7ae962da3654bcacf08f65181ccac0966934e",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_10_FB_GRAPH_CellAuto.xml": "00091b85fa92eff397b1cc9f106554ffb6af19833d9ff0a24ec7905dc7f4baee",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_20_FB_CellAutoGraph.scl": "43c06e675c68c6a67c4fbaa7ef0b9178cab4bc54b5b645fa6f1103820c00a3c5",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_30_FB_LD_CellAuto.xml": "94123afada3b4cf9bf6cd49793550b6a85d48e21aab099b1dd5a5d69d0a63761",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_CellChains.scl": "42550eedbec739567da0cf26b2032544a6085eb62fade94769d18167919ed893",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/29_FB_CellUnit.scl": "aad70047cc94f2ca0acd267be3580843006699423cedc752432fa777751e9a53",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_000_ST_PusherParCfg.udt": "904dbc7e8bc115b410ae99781098f1b3d93accfc79e191e3239b765edc24fabc",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_001_ST_PusherParCmd.udt": "c50e6c56a25e0b5a92f89f7321ccab02991a3ada1267656e497f7acbb13532cf",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_002_ST_PusherOutCmd.udt": "ffc6333de2d23d1b53b58e1a5c713d61c91ab6fb48134987bd6cc44d74ef701e",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_003_ST_PusherOutImm.udt": "d0feb6282f6039198cdaafa003e0ddf2607f16a21f68f01dad7a852b578dd813",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/27_FB_PusherEM.scl": "95b3062bb98a1edbe1b003e56576205555583c2f01f32f539bacf1dccf413070",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_000_ST_CellParCfg.udt": "2d5745aa397801865ffb1c37866f115fdbb9949b3910aeaf112b663c43452966",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_001_ST_CellParCmd.udt": "d05d985919ae162200a0e40eaa26a2fb1aa3985730f037d5a228b2160fcdc833",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_002_ST_CellOutCmd.udt": "bc54f15881070eac9e1d9a6a98d523643898297cb1317f7733c435a9ea994c3c",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/24_003_ST_CellOutImm.udt": "0ce516d3c7c390607b3f208ae11eaec68692a19e2b7733710b1baa735515ede3",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_10_FB_GRAPH_CellAuto.xml": "4f9eafa4308c64f8f59e2369ee0c35d8996c444544f4b9be14e4f47fd3dadf44",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_20_FB_CellAutoGraph.scl": "57d6ad6c5812981463785a353a18d9b631f307b5f44eea278b42abfb56c8fd38",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_30_FB_LD_CellAuto.xml": "9ddfb471293a56ecbd3b374bd2624b3ffe4cd6b252de4966fd20fac897304e35",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/28_CellChains.scl": "5ad13852aace1d03a16c10e3bcc15c9efe006009c11d61c2744ccacd0e4c8742",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/29_FB_CellUnit.scl": "e88fa88d7d94f0872e65b2391664b9f85d93451613ebf807aea079e0daa5b9f1",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_000_ST_PusherParCfg.udt": "6b5c5c8bb4987f62248c913b2ca8626504a26f9a0c7ca6c4e64dcaa37fa28e55",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_001_ST_PusherParCmd.udt": "b07f04b98d44f559bc17e440c0e190eda4724f79e16356ba6452cf65cb12762f",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_002_ST_PusherOutCmd.udt": "2ba3afe4ef761dfa2e80ba285fe9734203a228542bef782059289890d805a7b3",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_003_ST_PusherOutImm.udt": "809236a2cfd6cb8556b65cc927789fd013e2853ad4eb62003f8e20477e843fa3",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/27_FB_PusherEM.scl": "c3d1a8045dfe962cfe198eb8a9e57580d7c4ce10f8c5e6363512d99b49013a77",
     "FraktalCore/PLC/Siemens/Starter/src/System/25_F_StarterIo.scl": "a8b8eeba149517c4b05a2047f9effd860c1616b535550f7f552e1ad98e11f13a",
     "FraktalCore/PLC/Siemens/Starter/src/System/26_FB_CylinderSim.scl": "aac5e51ba9e2a67e52f0e39d55821b5ee1b983150e0860da13e48bf7cbfd0e4f",
     "FraktalCore/PLC/Siemens/Starter/src/System/30_CellAutoChart.db": "c6982b5000b788e61c69c70cc779f01fbbe292b88e78c0dfa2086f015955ea24",
-    "FraktalCore/PLC/Siemens/Starter/src/System/30_Station.db": "7a10562c56cb2b20c3ec28dd620932e209614e04f8565e2acb876a71b772a3b5",
+    "FraktalCore/PLC/Siemens/Starter/src/System/30_Commissioning.db": "5ce5d6097c938d2c8347a2cae3ada319ba5c2ea95f845b7d596ede90a0cf0858",
+    "FraktalCore/PLC/Siemens/Starter/src/System/30_Station.db": "c6c7fc26ba1a6eac8a443fba44a0eee4e378a6d913a706f2fc09777736a101a6",
     "FraktalCore/PLC/Siemens/Starter/src/System/31_Cell.db": "33138ee53c70d0e11e17cc1443154086562e716149d6dce5233476eb4921c6fd",
     "FraktalCore/PLC/Siemens/Starter/src/System/32_Sim.db": "70f6d8a806c233ba92571d3ebee9848b4aabd9f81c0ad2b6015703babf9b59af",
-    "FraktalCore/PLC/Siemens/Starter/src/System/40_Main.scl": "b31fdf86797b21fc26e3ad1fbcfeab85761646926a244288112636eb2b112d32",
+    "FraktalCore/PLC/Siemens/Starter/src/System/40_Main.scl": "7b327641dbc1692b7a410f05cc8235f157eae3e266f64465a56f843bf5d2f7bc",
     "FraktalCore/PLC/Siemens/Starter/src/System/StarterIO.xml": "7aac9256116f467b250812190667053d126702b249c022df7fd58c1bedf5d350",
-    "FraktalCore/PLC/Siemens/Starter/README.md": "63a6ec65c3f5589c9a15ee15f621118eaae4c3cfb2e4a14935fc498deb1bdbb7"
+    "FraktalCore/PLC/Siemens/Starter/README.md": "0d1fdca4373fe3f9efce245a8732c68e186ec5f393919eb6864b6577ced0b266"
   },
+  "lessons": [
+    {
+      "id": "run-the-connection-wizard",
+      "title": "Run the connection wizard",
+      "checkpoint_step": "tia-hmi-007"
+    },
+    {
+      "id": "home-run-auto-inject-a-fault-and-recover",
+      "title": "Home, run AUTO, inject a fault and recover",
+      "checkpoint_step": "tia-hmi-021"
+    }
+  ],
   "steps": [
     {
       "step_id": "tia-hmi-001",
       "page_anchor": "tia-hmi-001",
       "action": "Start the Windows HMI. On Select HMI languages keep English and click Continue.",
-      "starting_state": "starter-tia 0.2.1 running on an isolated simulated CPU reachable over TCP/IP, with its web server on and a web user that may read and write tags",
+      "starting_state": "starter-tia 0.2.2 running on an isolated simulated CPU reachable over TCP/IP, with its web server on and a web user that may read and write tags",
       "input_values": {},
       "expected_result": "Step 1 of 5 lists the HMI languages; English is ticked and is the initial language.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Start the Windows HMI. On Select HMI languages keep English and click Continue."
@@ -88,7 +101,7 @@
       ],
       "caption": "Choose the languages",
       "alt_text": "Choose the languages: Step 1 of 5 lists the HMI languages; English is ticked and is the initial language.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -109,7 +122,7 @@
       "input_values": {},
       "expected_result": "Step 2 of 5: Process Grey, an ISA-101 high-performance grey theme, is selected.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "On Appearance keep Process Grey."
@@ -124,7 +137,7 @@
       ],
       "caption": "Choose a theme",
       "alt_text": "Choose a theme: Step 2 of 5: Process Grey, an ISA-101 high-performance grey theme, is selected.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -145,7 +158,7 @@
       "input_values": {},
       "expected_result": "Control size and Continue are at the end of the page.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Scroll to the end of the page, keep Compact and click Continue."
@@ -160,7 +173,7 @@
       ],
       "caption": "Continue",
       "alt_text": "Continue: Control size and Continue are at the end of the page.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "blur": [
@@ -189,7 +202,7 @@
       "input_values": {},
       "expected_result": "Step 3 of 5: the panel adds no requirement of its own to the PLC policy for machine actions.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "On Access and permissions keep the defaults and click Continue."
@@ -204,7 +217,7 @@
       ],
       "caption": "Keep the PLC policy",
       "alt_text": "Keep the PLC policy: Step 3 of 5: the panel adds no requirement of its own to the PLC policy for machine actions.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -227,7 +240,7 @@
       },
       "expected_result": "The endpoint names the CPU by address and pins its certificate. The web login fields stay empty here because this panel received the login through FRAKTAL_TIA_WEB_USER and FRAKTAL_TIA_WEB_PASSWORD; otherwise enter the CPU web user and password.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Enter the endpoint below with your CPU address and its web server certificate fingerprint, and click Save and connect."
@@ -242,7 +255,7 @@
       ],
       "caption": "Enter the CPU endpoint",
       "alt_text": "Enter the CPU endpoint: The endpoint names the CPU by address and pins its certificate. The web login fields stay empty here because this panel received the login through FRAKTAL_TIA_WEB_USER and FRAKTAL_TIA_WEB_PASSWORD; otherwise enter the CPU web user and password.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -253,19 +266,19 @@
           ]
         },
         {
-          "blur": [
-            548,
-            567,
-            504,
-            48
-          ]
-        },
-        {
           "box": [
             548,
             763,
             504,
             40
+          ]
+        },
+        {
+          "blur": [
+            548,
+            567,
+            504,
+            48
           ]
         }
       ],
@@ -279,7 +292,7 @@
       "input_values": {},
       "expected_result": "Step 5 of 5 lists the one root Unit the CPU publishes, Cell.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Wait for Select Unit modules."
@@ -294,7 +307,7 @@
       ],
       "caption": "The HMI finds the root Unit",
       "alt_text": "The HMI finds the root Unit: Step 5 of 5 lists the one root Unit the CPU publishes, Cell.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -302,14 +315,6 @@
             478,
             552,
             52
-          ]
-        },
-        {
-          "blur": [
-            0,
-            896,
-            1600,
-            4
           ]
         }
       ],
@@ -323,7 +328,7 @@
       "input_values": {},
       "expected_result": "Cell is ticked and Save assignment is enabled.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Tick Cell and click Save assignment."
@@ -337,7 +342,7 @@
       ],
       "caption": "Assign the Cell",
       "alt_text": "Assign the Cell: Cell is ticked and Save assignment is enabled.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
@@ -354,14 +359,6 @@
             167,
             40
           ]
-        },
-        {
-          "blur": [
-            0,
-            896,
-            1600,
-            4
-          ]
         }
       ],
       "lesson": "run-the-connection-wizard"
@@ -372,9 +369,9 @@
       "action": "Wait for the plant overview.",
       "starting_state": "Expected result of tia-hmi-007",
       "input_values": {},
-      "expected_result": "The Cell tile shows model DEFAULT, MANUAL and Good 0. The strips say the program is a commissioning build and its simulation driver holds the physical outputs off.",
+      "expected_result": "The Cell tile shows model DEFAULT, MANUAL and Good 0. The strip says the program is a commissioning build and that its simulation driver holds the physical outputs off.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Wait for the plant overview."
@@ -388,13 +385,13 @@
         "starter-checkpoint"
       ],
       "caption": "The plant overview",
-      "alt_text": "The plant overview: The Cell tile shows model DEFAULT, MANUAL and Good 0. The strips say the program is a commissioning build and its simulation driver holds the physical outputs off.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "alt_text": "The plant overview: The Cell tile shows model DEFAULT, MANUAL and Good 0. The strip says the program is a commissioning build and that its simulation driver holds the physical outputs off.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             322,
-            211,
+            171,
             406,
             235
           ]
@@ -405,15 +402,15 @@
     {
       "step_id": "tia-hmi-009",
       "page_anchor": "tia-hmi-009",
-      "action": "Click Cell in the tree.",
+      "action": "Open the arrow beside Pusher, then click Cell in the tree.",
       "starting_state": "Expected result of tia-hmi-008",
       "input_values": {},
       "expected_result": "The tree shows Cell, its Pusher and the Pusher's Cylinder. The Cell is READY in MANUAL.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
-        "instruction": "Click Cell in the tree."
+        "instruction": "Open the arrow beside Pusher, then click Cell in the tree."
       },
       "expect_text": [
         "Pusher",
@@ -426,20 +423,20 @@
       ],
       "caption": "Open the Cell",
       "alt_text": "Open the Cell: The tree shows Cell, its Pusher and the Pusher's Cylinder. The Cell is READY in MANUAL.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             6,
-            242,
+            204,
             292,
-            90
+            124
           ]
         },
         {
           "box": [
             1538,
-            199,
+            158,
             50,
             80
           ]
@@ -455,7 +452,7 @@
       "input_values": {},
       "expected_result": "The menu offers AUTO, MANUAL and HOME.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Click the mode button on the right-hand rail."
@@ -470,14 +467,14 @@
       ],
       "caption": "Open the mode menu",
       "alt_text": "Open the mode menu: The menu offers AUTO, MANUAL and HOME.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             1475,
-            205,
+            159,
             112,
-            153
+            161
           ]
         }
       ],
@@ -491,7 +488,7 @@
       "input_values": {},
       "expected_result": "The rail shows HOME and the green Start button.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Click HOME."
@@ -505,12 +502,12 @@
       ],
       "caption": "Select HOME",
       "alt_text": "Select HOME: The rail shows HOME and the green Start button.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             1538,
-            199,
+            158,
             50,
             80
           ]
@@ -532,15 +529,15 @@
       "action": "Click Start, then open the Sequence tab.",
       "starting_state": "Expected result of tia-hmi-011",
       "input_values": {},
-      "expected_result": "HOME has run: N10, Retract the pusher, commanded Pusher.RETRACT, and the chain reached N999, Home position reached. The Cell is READY again.",
+      "expected_result": "HOME has run: N100, Retract to home, commanded Pusher.RETRACT, and the chain reached N999, Sequence complete. The Cell is READY again.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Click Start, then open the Sequence tab."
       },
       "expect_text": [
-        "Retract the pusher",
+        "Retract to home",
         "Pusher.RETRACT"
       ],
       "depends_on": [
@@ -548,13 +545,13 @@
         "starter-checkpoint"
       ],
       "caption": "Start HOME",
-      "alt_text": "Start HOME: HOME has run: N10, Retract the pusher, commanded Pusher.RETRACT, and the chain reached N999, Home position reached. The Cell is READY again.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "alt_text": "Start HOME: HOME has run: N100, Retract to home, commanded Pusher.RETRACT, and the chain reached N999, Sequence complete. The Cell is READY again.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             534,
-            252,
+            212,
             84,
             66
           ]
@@ -562,9 +559,9 @@
         {
           "box": [
             310,
-            378,
+            336,
             1210,
-            48
+            50
           ]
         }
       ],
@@ -578,7 +575,7 @@
       "input_values": {},
       "expected_result": "The rail shows AUTO. Each mode builds its own step chart, so the HOME chart is gone.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Open the mode menu and click AUTO."
@@ -593,12 +590,12 @@
       ],
       "caption": "Select AUTO",
       "alt_text": "Select AUTO: The rail shows AUTO. Each mode builds its own step chart, so the HOME chart is gone.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             1538,
-            199,
+            158,
             50,
             80
           ]
@@ -612,29 +609,29 @@
       "action": "Click Start and open the Sequence tab.",
       "starting_state": "Expected result of tia-hmi-013",
       "input_values": {},
-      "expected_result": "The Cell is BUSY. The chart names AUTO's steps; N10 waits for Pusher retracted, and the active step, N20 Push and retract (Pusher.PUSH), is highlighted with its PLC-measured time.",
+      "expected_result": "The Cell is BUSY. After a few seconds the chart names AUTO's steps. The active step, N100 Push (Pusher.PUSH), is highlighted with its PLC-measured time; PUSH extends the cylinder, waits the dwell and retracts it.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Click Start and open the Sequence tab."
       },
       "expect_text": [
         "BUSY",
-        "Push and retract"
+        "Pusher.PUSH"
       ],
       "depends_on": [
         "ide-version",
         "starter-checkpoint"
       ],
       "caption": "Start AUTO",
-      "alt_text": "Start AUTO: The Cell is BUSY. The chart names AUTO's steps; N10 waits for Pusher retracted, and the active step, N20 Push and retract (Pusher.PUSH), is highlighted with its PLC-measured time.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "alt_text": "Start AUTO: The Cell is BUSY. After a few seconds the chart names AUTO's steps. The active step, N100 Push (Pusher.PUSH), is highlighted with its PLC-measured time; PUSH extends the cylinder, waits the dwell and retracts it.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             310,
-            432,
+            336,
             1210,
             50
           ]
@@ -658,15 +655,15 @@
       "input_values": {
         "Watch table": "\"Station\".SimFeedbackBlocked := TRUE"
       },
-      "expected_result": "The cylinder's timeout stops the Cell: the banner reads Cylinder not retracted and names Cell.Pusher.Cylinder, all three modules are in ERROR and the awaited step N20 is marked.",
+      "expected_result": "The cylinder's timeout stops the Cell: the banner names Cell.Pusher.Cylinder and reads Cylinder not extended (or Cylinder not retracted, if the return stroke was blocked), all three modules are in ERROR and the awaited step N100 is marked.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "With AUTO running, set \"Station\".SimFeedbackBlocked TRUE in a TIA Portal watch table on your simulated CPU and wait for the stroke to time out."
       },
       "expect_text": [
-        "Cylinder not retracted",
+        "Cylinder not extended",
         "Cell.Pusher.Cylinder",
         "ERROR"
       ],
@@ -675,21 +672,21 @@
         "starter-checkpoint"
       ],
       "caption": "Block the cylinder feedback",
-      "alt_text": "Block the cylinder feedback: The cylinder's timeout stops the Cell: the banner reads Cylinder not retracted and names Cell.Pusher.Cylinder, all three modules are in ERROR and the awaited step N20 is marked.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "alt_text": "Block the cylinder feedback: The cylinder's timeout stops the Cell: the banner names Cell.Pusher.Cylinder and reads Cylinder not extended (or Cylinder not retracted, if the return stroke was blocked), all three modules are in ERROR and the awaited step N100 is marked.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             18,
-            160,
+            104,
             340,
-            28
+            30
           ]
         },
         {
           "box": [
             310,
-            434,
+            327,
             1210,
             50
           ]
@@ -705,7 +702,7 @@
       "input_values": {},
       "expected_result": "The HMI opens the module that raised the fault, Cell.Pusher.Cylinder, in ERROR.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Click Cell.Pusher.Cylinder in the banner."
@@ -719,22 +716,22 @@
       ],
       "caption": "Go to the source",
       "alt_text": "Go to the source: The HMI opens the module that raised the fault, Cell.Pusher.Cylinder, in ERROR.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             18,
-            160,
+            104,
             340,
-            28
+            30
           ]
         },
         {
           "box": [
             340,
-            206,
-            250,
-            36
+            153,
+            232,
+            32
           ]
         }
       ],
@@ -746,15 +743,15 @@
       "action": "Click the plant overview button in the toolbar.",
       "starting_state": "Expected result of tia-hmi-016",
       "input_values": {},
-      "expected_result": "The Cell tile is red and repeats the first-out text, Cylinder not retracted, under AUTO and the good-part count.",
+      "expected_result": "The Cell tile is red and repeats the first-out text, Cylinder not extended, under AUTO and the good-part count.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Click the plant overview button in the toolbar."
       },
       "expect_text": [
-        "Cylinder not retracted",
+        "Cylinder not extended",
         "AUTO"
       ],
       "depends_on": [
@@ -762,13 +759,13 @@
         "starter-checkpoint"
       ],
       "caption": "Read the overview",
-      "alt_text": "Read the overview: The Cell tile is red and repeats the first-out text, Cylinder not retracted, under AUTO and the good-part count.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "alt_text": "Read the overview: The Cell tile is red and repeats the first-out text, Cylinder not extended, under AUTO and the good-part count.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             322,
-            215,
+            161,
             406,
             236
           ]
@@ -786,7 +783,7 @@
       },
       "expected_result": "The tooltip says the button clears latched faults on every Unit shown on this HMI, and that a condition still present is reported again at once.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Set \"Station\".SimFeedbackBlocked FALSE in the watch table. Point at the reset button in the toolbar."
@@ -800,12 +797,12 @@
       ],
       "caption": "Clear the condition, then reset once",
       "alt_text": "Clear the condition, then reset once: The tooltip says the button clears latched faults on every Unit shown on this HMI, and that a condition still present is reported again at once.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             935,
-            88,
+            87,
             655,
             26
           ]
@@ -829,7 +826,7 @@
       "input_values": {},
       "expected_result": "Reset accepted by 1 Unit(s). The tile and the tree are no longer red.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Click the reset button."
@@ -843,20 +840,20 @@
       ],
       "caption": "Reset",
       "alt_text": "Reset: Reset accepted by 1 Unit(s). The tile and the tree are no longer red.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             0,
-            856,
+            851,
             520,
-            40
+            48
           ]
         },
         {
           "box": [
             322,
-            211,
+            171,
             406,
             236
           ]
@@ -867,33 +864,33 @@
     {
       "step_id": "tia-hmi-020",
       "page_anchor": "tia-hmi-020",
-      "action": "Open the Cell and click Start. The cylinder is already retracted, so AUTO starts directly; run HOME first if it is not.",
+      "action": "Open the Cell and click Start. If the HMI answers Start blocked, Retract the cylinder with HOME before starting AUTO, the push was interrupted: select HOME and click Start, then select AUTO and click Start again.",
       "starting_state": "Expected result of tia-hmi-019",
       "input_values": {},
-      "expected_result": "The Cell is BUSY in AUTO again and the chart runs N20, Push and retract.",
+      "expected_result": "The Cell is BUSY in AUTO again and the chart runs N100, Push. For this picture the push had been interrupted, so HOME was run first.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
-        "instruction": "Open the Cell and click Start. The cylinder is already retracted, so AUTO starts directly; run HOME first if it is not."
+        "instruction": "Open the Cell and click Start. If the HMI answers Start blocked, Retract the cylinder with HOME before starting AUTO, the push was interrupted: select HOME and click Start, then select AUTO and click Start again."
       },
       "expect_text": [
         "BUSY",
-        "Push and retract"
+        "Pusher.PUSH"
       ],
       "depends_on": [
         "ide-version",
         "starter-checkpoint"
       ],
       "caption": "Run AUTO again",
-      "alt_text": "Run AUTO again: The Cell is BUSY in AUTO again and the chart runs N20, Push and retract.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "alt_text": "Run AUTO again: The Cell is BUSY in AUTO again and the chart runs N100, Push. For this picture the push had been interrupted, so HOME was run first.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
-            1440,
-            203,
-            74,
+            1449,
+            163,
+            66,
             30
           ]
         },
@@ -916,14 +913,14 @@
       "input_values": {},
       "expected_result": "The current cycle finishes and the Cell is READY in AUTO; the green Start button is back.",
       "source_kind": "hmi-native",
-      "project_checkpoint": "starter-tia-v0.2.1",
+      "project_checkpoint": "starter-tia-v0.2.2",
       "driver": "manual",
       "selector": {
         "instruction": "Click Stop."
       },
       "expect_text": [
         "READY",
-        "Count the cycle"
+        "Sequence complete"
       ],
       "depends_on": [
         "ide-version",
@@ -931,12 +928,12 @@
       ],
       "caption": "Stop gracefully",
       "alt_text": "Stop gracefully: The current cycle finishes and the Cell is READY in AUTO; the green Start button is back.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_QUALIFIED_2026-12-07.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
       "annotations": [
         {
           "box": [
             1440,
-            203,
+            163,
             74,
             30
           ]
@@ -951,18 +948,6 @@
         }
       ],
       "lesson": "home-run-auto-inject-a-fault-and-recover"
-    }
-  ],
-  "lessons": [
-    {
-      "id": "run-the-connection-wizard",
-      "title": "Run the connection wizard",
-      "checkpoint_step": "tia-hmi-007"
-    },
-    {
-      "id": "home-run-auto-inject-a-fault-and-recover",
-      "title": "Home, run AUTO, inject a fault and recover",
-      "checkpoint_step": "tia-hmi-021"
     }
   ]
 }

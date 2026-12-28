@@ -131,6 +131,38 @@ ELSE
         self.assertIn(215, ld)
 
 
+class ChartParityTests(unittest.TestCase):
+    """The SFC rendition, and what each step calls."""
+
+    def _findings(self, change=lambda text: text):
+        import tempfile
+        from tools.check_consistency import _check_chart
+        home = PLC_ROOT / "Starter/Fraktal_Starter/01_Cell/Sequences/Mode"
+        with tempfile.TemporaryDirectory() as temporary:
+            for name in ("FB_CellAuto.TcPOU", "FB_SFC_CellAuto.TcPOU"):
+                text = (home / name).read_text(encoding="utf-8-sig")
+                changed = change(text) if "SFC" in name else text
+                (Path(temporary) / name).write_text(changed, encoding="utf-8")
+            return [f.message for f in _check_chart(Path(temporary) / "FB_SFC_CellAuto.TcPOU")]
+
+    def test_the_shipped_chart_agrees(self):
+        self.assertEqual(self._findings(), [])
+
+    def test_a_result_the_step_never_produces_is_an_error(self):
+        # The press chart shipped this: a transition waiting for ADVANCE while
+        # its step only ever returned JUMP1.
+        found = self._findings(lambda text: text.replace(
+            "_retVal := E_StepResult.ADVANCE;", "_retVal := E_StepResult.JUMP1;"))
+        self.assertTrue(any("never produces" in message for message in found), found)
+
+    def test_a_dropped_method_call_is_an_error(self):
+        from tools.check_consistency import _call_findings
+        found = _call_findings(Path("FB_LD_X.TcPOU"), "FB_X.TcPOU",
+                               {150: {"M_Step", "M_PartStarted"}}, {150: {"M_Step"}})
+        self.assertEqual([f.message for f in found],
+                         ["step 150 calls M_PartStarted in FB_X.TcPOU but not here"])
+
+
 class StepEffectTests(unittest.TestCase):
     """Same steps and same transitions is not yet the same chain.
 
@@ -201,6 +233,13 @@ class GeneratedTests(unittest.TestCase):
         self.assertIn(f"{items[0]['name']}: no brand availability in compatibility.json modules.types", problems)
         self.assertIn("FB_NotInTheLibrary: listed in compatibility.json modules.types but not a library function block", problems)
         self.assertIn("FB_NotInTheLibrary: bad ab status 'maybe'", problems)
+
+    def test_a_library_version_that_the_starter_does_not_require_is_reported(self):
+        from tools.check_consistency import _library_versions
+        requires = {"Fraktal_Core": "0.0.0.0", "Fraktal_Modules": "0.0.0.0"}
+        found = _library_versions({"components": {"starter-tc3": {"requires": requires}}})
+        self.assertEqual(len(found), 2)
+        self.assertIn("requires Fraktal_Core 0.0.0.0", found[0].message)
 
     def test_a_stale_catalog_is_an_error(self):
         from tools import check_consistency, module_catalog
@@ -273,6 +312,52 @@ class ContractCoverageTests(unittest.TestCase):
         self.assertTrue(any("SEQUENCES.md" in m and "#gone" in m for m in messages))
         # linked only from a station guide: still reported as not covered by the HMI manual
         self.assertTrue(any("#sequence-flow-chart-313 no guide" in m for m in messages))
+
+
+class DocLinkTests(unittest.TestCase):
+    def findings(self, files):
+        import tempfile
+        from tools.check_consistency import check_doclinks
+        with tempfile.TemporaryDirectory() as top:
+            for name, text in files.items():
+                path = Path(top, name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            return [f.message for f in check_doclinks(Path("."), "full", Path(top))]
+
+    def test_the_live_documents_are_clean(self):
+        from tools.check_consistency import check_doclinks
+        self.assertEqual([], [str(f) for f in check_doclinks(Path("."), ACTIVE_PROFILE)])
+
+    def test_dead_links_and_references_are_errors(self):
+        self.assertEqual(2, len(self.findings({
+            "README.md": "[a](gone.md) [b](docs/ok.md#x) `[c](code.md)` [d](https://x.y)\n",
+            "docs/ok.md": "[up](../README.md)\n",
+            "docs/Evidence/old.md": "[a](gone.md)\n",
+            "a.steps.yaml": '"evidence_reference": "Specification/gone.md"\n'})))
+
+
+class StatusTests(unittest.TestCase):
+    def findings(self, text, version="1.0.0"):
+        import json
+        import tempfile
+        from tools.check_consistency import STATUS_BRANDS, check_status
+        data = {"components": {key: {"version": version} for key in STATUS_BRANDS}}
+        with tempfile.TemporaryDirectory() as top:
+            Path(top, "Specification").mkdir()
+            Path(top, "Specification/compatibility.json").write_text(json.dumps(data))
+            Path(top, "README.md").write_text(text)
+            return check_status(Path("."), "full", Path(top))
+
+    def test_the_live_pages_are_clean(self):
+        from tools.check_consistency import check_status
+        self.assertEqual([], [str(f) for f in check_status(Path("."), ACTIVE_PROFILE)])
+
+    def test_a_released_brand_is_never_called_unreleased(self):
+        claim = "The Allen-Bradley starter is not yet\nreleased.\n"
+        self.assertEqual(1, len(self.findings(claim)))
+        self.assertEqual([], self.findings(claim, version=None))
+        self.assertEqual([], self.findings("Siemens works.\n\nThe plugin is not yet released.\n"))
 
 
 class CommandLineTests(unittest.TestCase):

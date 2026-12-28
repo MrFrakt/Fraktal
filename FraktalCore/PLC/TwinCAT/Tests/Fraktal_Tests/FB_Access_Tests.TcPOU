@@ -8,12 +8,16 @@ VAR
     _u  : FB_ProbeUnit;
     _pr : FB_LocalAccessProvider;
     _w  : BOOL;
+    _policy : FB_ProbeAccessManager;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Default_policy_is_fully_open();
 Threshold_denies_then_login_permits_then_logout_denies();
 Policy_rejects_invalid_ordinals_and_timeout();
-Re_registering_replaces_the_PIN();]]></ST>
+Re_registering_replaces_the_PIN();
+Lost_policy_is_restored_but_a_first_boot_stays_open();
+Record_follows_authorized_edits_and_upgrades();
+Lost_policy_is_restored_before_the_first_gate();]]></ST>
     </Implementation>
     <Method Name="Default_policy_is_fully_open" Id="{1c4a183c-7370-44bd-8a31-5b4260b328aa}">
       <Declaration><![CDATA[METHOD Default_policy_is_fully_open]]></Declaration>
@@ -127,6 +131,63 @@ AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.NONE),
     Actual := TO_DINT(p.Authenticate(User := 'op', Secret := '')), Message := 'empty secret refused');
 TEST_FINISHED();]]></ST>
       </Implementation>
+    </Method>
+    <Method Name="Lost_policy_is_restored_but_a_first_boot_stays_open" Id="{5d45d84f-b4f2-59e5-9b9d-ac8bf6773b39}">
+      <Declaration><![CDATA[METHOD Lost_policy_is_restored_but_a_first_boot_stays_open]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Lost_policy_is_restored_but_a_first_boot_stays_open');
+_policy.M_FirstBoot();
+AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.NONE), Actual := TO_DINT(_policy.M_StartLevel()),
+    Message := 'a station that was never locked down starts open');
+_policy.ConfigureRequired(Gate := E_GatedAction.START_STOP, Level := E_AccessLevel.ENGINEER);
+_policy.M_LosePolicy();
+AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.ENGINEER), Actual := TO_DINT(_policy.M_StartLevel()),
+    Message := 'a commissioned policy that was reinitialized is restored');
+_policy.M_LosePolicy();
+_policy.M_DamageRecord();
+AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.NONE), Actual := TO_DINT(_policy.M_StartLevel()),
+    Message := 'a damaged record is never applied');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Record_follows_authorized_edits_and_upgrades" Id="{c85e4be0-5965-5852-ac71-0e7f2383632f}">
+      <Declaration><![CDATA[METHOD Record_follows_authorized_edits_and_upgrades]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Record_follows_authorized_edits_and_upgrades');
+_policy.M_FirstBoot();
+_policy.Cyclic();
+_policy.ConfigureRequired(Gate := E_GatedAction.START_STOP, Level := E_AccessLevel.ENGINEER);
+_policy.ConfigureRequired(Gate := E_GatedAction.START_STOP, Level := E_AccessLevel.NONE);
+_policy.M_LosePolicy();
+AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.NONE), Actual := TO_DINT(_policy.M_StartLevel()),
+    Message := 'a deliberate return to open is not undone');
+_policy.ConfigureRequired(Gate := E_GatedAction.START_STOP, Level := E_AccessLevel.ADMIN);
+_policy.M_Upgrade();
+AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.ADMIN), Actual := TO_DINT(_policy.M_StartLevel()),
+    Message := 'an upgrade keeps the commissioned policy');
+_policy.M_LosePolicy();
+AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.ADMIN), Actual := TO_DINT(_policy.M_StartLevel()),
+    Message := 'and the upgrade recorded it');
+_policy.M_AgeRecord();
+_policy.M_LosePolicy();
+AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.ADMIN), Actual := TO_DINT(_policy.M_StartLevel()),
+    Message := 'a version 1 record still restores');
+AssertEquals_UINT(Expected := 2, Actual := _policy.PolicyRecordVersion,
+    Message := 'and is renewed as version 2');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Lost_policy_is_restored_before_the_first_gate" Id="{b7f7f0f2-3c55-4e0b-8a5a-6f7f7a1f2d10}">
+      <Declaration><![CDATA[// A root handles its mailbox before Access.Cyclic, so no scan has run here.
+METHOD Lost_policy_is_restored_before_the_first_gate]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Lost_policy_is_restored_before_the_first_gate');
+_policy.M_FirstBoot();
+_policy.ConfigureRequired(Gate := E_GatedAction.ACCESS_POLICY, Level := E_AccessLevel.ADMIN);
+_policy.ConfigureRequired(Gate := E_GatedAction.DATA_WRITE, Level := E_AccessLevel.ENGINEER);
+_policy.M_LosePolicy();
+AssertFalse(Condition := _policy.Permits(Gate := E_GatedAction.ACCESS_POLICY),
+    Message := 'an access edit is refused although no scan has run');
+_policy.M_LosePolicy();
+AssertEquals_DINT(Expected := TO_DINT(E_AccessLevel.ENGINEER),
+    Actual := TO_DINT(_policy.M_DataLevel(ClassId := '', MinLevel := E_AccessLevel.NONE, ForWrite := TRUE)),
+    Message := 'a data level is read from the restored policy');
+TEST_FINISHED();]]></ST></Implementation>
     </Method>
   </POU>
 </TcPlcObject>

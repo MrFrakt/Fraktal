@@ -100,7 +100,7 @@ class _HeldManualButtonState extends State<HeldManualButton>
     }
 
     _refresh = Timer.periodic(_refreshPeriod, (_) => refresh());
-    refresh();
+    unawaited(refresh());
     setState(() {});
   }
 

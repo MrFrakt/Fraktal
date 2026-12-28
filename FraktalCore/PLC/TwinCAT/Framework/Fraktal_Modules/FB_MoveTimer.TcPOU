@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_MoveTimer" Id="{ace3bd76-f2e2-4fcb-8183-3e9c528525d3}" SpecialFunc="None">
+    <Declaration><![CDATA[// The active time of ONE command, against its limit (Core §6.1): a hold pauses the
+// count and keeps what ran before it, so a blocked move that is held again and
+// again still times out. Owner-private, like FB_ValveDrive: no module identity, no
+// published state. The owner calls M_Reset once per command, M_Run every active
+// scan and M_Pause every held one; M_Start replaces M_Run on a scan that switches
+// the output on.
+FUNCTION_BLOCK FB_MoveTimer
+VAR
+    _t : TON;          // since the command started or last resumed
+    _banked : TIME;    // active time before the last hold
+    _running : BOOL;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[]]></ST></Implementation>
+    <Method Name="M_Reset" Id="{7d91de2f-0749-4ef3-850a-fa94f3e0a09c}">
+      <Declaration><![CDATA[// A new command: nothing has run yet.
+METHOD M_Reset]]></Declaration>
+      <Implementation><ST><![CDATA[_t(IN := FALSE);
+_banked := T#0MS;
+_running := FALSE;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Start" Id="{94bb4cfe-04e0-4808-883b-092f2a55397f}">
+      <Declaration><![CDATA[// The scan that switches the output on, also after a hold. TRUE only when the time
+// before the hold already used the limit up: a new command always gets its output.
+METHOD M_Start : BOOL
+VAR_INPUT
+    ActiveTimeMax : TIME;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[M_Start := (_banked > T#0MS) AND (_banked >= ActiveTimeMax);
+M_Run(ActiveTimeMax := ActiveTimeMax);]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Run" Id="{39aaa9de-d8f0-40dd-9d9f-bd27d4987242}">
+      <Declaration><![CDATA[// One active scan. TRUE once the active time has reached ActiveTimeMax. No time at
+// all is up at once, but the scan still counts, so M_Start sees it after a hold.
+METHOD M_Run : BOOL
+VAR_INPUT
+    ActiveTimeMax : TIME;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF ActiveTimeMax = T#0MS THEN
+    _banked := MAX(_banked, T#1MS);            // a timer without a preset never counts
+END_IF
+IF _banked >= ActiveTimeMax THEN
+    M_Run := TRUE;
+    RETURN;
+END_IF
+_t(IN := TRUE, PT := ActiveTimeMax - _banked);
+_running := TRUE;
+M_Run := _t.Q;]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Pause" Id="{12abcd90-c93a-48d8-ac0e-b1fe35b271e2}">
+      <Declaration><![CDATA[// Keep what has run. Idempotent; safe to call every held scan.
+METHOD M_Pause]]></Declaration>
+      <Implementation><ST><![CDATA[IF _running THEN
+    _t(IN := TRUE);                    // up to now: the output was on until this scan
+    _banked := _banked + _t.ET;
+    _t(IN := FALSE);
+    _running := FALSE;
+END_IF]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

@@ -105,6 +105,8 @@ each new station before enabling it.
 | `--read-root BROWSE_PATH` | the upstream identity's reach | limit discovery and reads to this subtree; repeatable |
 | `--write-root BROWSE_PATH` | none: read-only | allow operator commands for this root Unit; repeatable |
 | `--allow-all-root-mailboxes` | off | commissioning override for every root mailbox; never a production scope |
+| `--cluster-address HOST:PORT` | none: no part | take part in the [HMI cluster](#hmi-cluster) at this address of the site proxy |
+| `--cluster-data PATH` | none | folder for the panel key, notes, layouts and media; needed with `--cluster-address`, one per instance |
 | `--connect-timeout-ms MS` | 5000 | PLC connect timeout |
 | `--security-profile NAME` | `production` | OPC UA [security profile](#security-profiles) |
 | `--commissioning-ttl-minutes N` | 120 | auto-stop for `commissioning-anonymous`, 1–1440 |
@@ -140,6 +142,35 @@ limited to published `HmiRequest` fields, the native desktop HMI is unaffected,
 and the PLC re-checks its own §7.6/§7.7 release and access gates regardless —
 the gateway scope only ever narrows what a browser may attempt. Each health
 reply reports the effective `writeAccess`.
+
+### HMI cluster
+
+With `--cluster-address` and `--cluster-data` the gateway takes part in the
+station's [HMI cluster](../../../Specification/Guides/HMI/CLUSTER.md) for the
+browsers it serves. An ADMIN switches it on in the Web HMI. On Windows the
+installer writes both options for every instance with a public origin; on Linux
+set `FRAKTAL_GATEWAY_CLUSTER_ADDRESS`, and systemd provides the folder.
+
+- The site proxy shall pass `/fraktal/peer/v1/` on **without a login**: the other
+  panels have none. The gateway itself answers there only what a panel of the
+  controller's list has signed; `/fraktal/peer/v1/info` gives anybody its name,
+  its public key and two content hashes. Everything else, `/fraktal/cluster/v1/`
+  included, stays behind the proxy's login. In Caddy:
+
+  ```text
+  @operators not path /fraktal/peer/v1/*
+  basic_auth @operators argon2id {
+  ```
+
+- The proxy's certificate may be renewed or replaced at any time. The gateway
+  reads the one served at `--cluster-address` and signs it for the panels, so it
+  must reach that address itself.
+- The folder holds the private key: sealed with DPAPI for the Windows user, on
+  Linux readable by the service user only. Back the folder up with that in mind,
+  and never copy it to a second gateway. Media may take 2 GiB.
+- A read-only gateway cannot be switched on by a browser. Enter it as a fixed
+  row in the PLC instead, with the `panelId` and `peerKey` its log prints at
+  `stage=ready`.
 
 ## Security profiles
 
@@ -267,14 +298,13 @@ Group-Policy or AppLocker hosts:
 install_fraktal.cmd -Components HMI,Gateway -HmiEndpoint ads://5.1.2.3.1.1:851 -GatewayEndpoint ads://5.1.2.3.1.1:851
 ```
 
-For a multi-PLC host, pass one repeatable `-GatewayInstance` spec per PLC
-instead of `-GatewayEndpoint`. Only `endpoint` is required; `name` defaults to
+For a multi-PLC host, pass `-GatewayInstance` once, with every PLC in it,
+instead of `-GatewayEndpoint`. A repeated field starts the next PLC. Only `endpoint` is required; `name` defaults to
 `default`, `instance2`, … and `port` to 8080, 8081, …:
 
 ```cmd
 install_fraktal.cmd -Components Gateway ^
-  -GatewayInstance "name=press;endpoint=ads://5.1.2.3.1.1:851;port=8080;writeroot=PneumaticPress" ^
-  -GatewayInstance "name=oven;endpoint=opc.tcp://192.168.1.9:4840;port=8081"
+  -GatewayInstance "name=press;endpoint=ads://5.1.2.3.1.1:851;port=8080;writeroot=PneumaticPress;name=oven;endpoint=opc.tcp://192.168.1.9:4840;port=8081"
 ```
 
 | Spec key or switch | Meaning |

@@ -84,8 +84,41 @@ Future<void> main(List<String> arguments) async {
       '${unusedMetadata.toList()..sort()}',
     );
   }
+  // A binding may raise a reason the Core declarations do not carry. The same
+  // registry holds its number and rationalization (Core §8.9), so every edition
+  // of the repository generates the same catalog; a collision stops the generator.
+  final plcReasonCount = reasons.length;
+  final bindingReasons = (jsonDecode(await metadataFile.readAsString())
+          as Map<String, dynamic>)['bindingReasons'] as Map<String, dynamic>? ??
+      const <String, dynamic>{};
+  final bindingMetadata = _rationalizations(bindingReasons);
+  for (final MapEntry(key: symbol, value: record) in bindingReasons.entries) {
+    final code = (record as Map<String, dynamic>)['code'] as int;
+    final source = 'binding_${record['binding']}';
+    if (!_library.containsKey(source)) {
+      throw StateError('Unknown binding for $symbol: ${record['binding']}');
+    }
+    if (!codes.add(code)) throw StateError('Duplicate reason code: $code');
+    if (!symbols.add(symbol)) {
+      throw StateError('Duplicate reason symbol: $symbol');
+    }
+    reasons.add(
+      _Reason(
+        code,
+        symbol,
+        _defaultText(symbol),
+        bindingMetadata[symbol]!,
+        source,
+        record['heading'] as String,
+      ),
+    );
+  }
   reasons.sort((left, right) => left.code.compareTo(right.code));
-  if (reasons.isEmpty) throw StateError('No PLC reasons were discovered.');
+  if (plcReasonCount == 0) throw StateError('No PLC reasons were discovered.');
+  // The TwinCAT tables list what TwinCAT code can raise.
+  final plcReasons = reasons
+      .where((reason) => !reason.declaredIn.startsWith('binding_'))
+      .toList();
 
   final coreRoot = Directory(
     '${hmiRoot.path}/../PLC/TwinCAT/Framework/Fraktal_Core',
@@ -95,10 +128,10 @@ Future<void> main(List<String> arguments) async {
       reasons,
     ),
     File('${coreRoot.path}/Params/PL_ReasonCatalog.TcGVL'): _renderPlcCount(
-      reasons.length,
+      plcReasons.length,
     ),
     File('${coreRoot.path}/Platform/F_ReasonMetaByIndex.TcPOU'):
-        _renderPlcByIndex(reasons),
+        _renderPlcByIndex(plcReasons),
     File('${coreRoot.path}/Platform/F_ReasonMeta.TcPOU'): _renderPlcLookup(),
     // The published reference page (wiki: Specification and reference).
     File('${repositoryRoot.path}/Specification/REASON_CATALOG.md'):
@@ -146,6 +179,12 @@ Future<Map<String, _Rationalization>> _readMetadata(File file) async {
   if (rawReasons is! Map<String, dynamic>) {
     throw StateError('Reason rationalization registry has no reasons object.');
   }
+  return _rationalizations(rawReasons);
+}
+
+Map<String, _Rationalization> _rationalizations(
+  Map<String, dynamic> rawReasons,
+) {
   return rawReasons.map((symbol, raw) {
     if (raw is! Map<String, dynamic>) {
       throw StateError('Invalid rationalization for $symbol.');
@@ -525,6 +564,7 @@ const _library = <String, String>{
       'TCP/ASCII device connectors (Fraktal_Core, `PL_TcpDevReasons`)',
   'PL_ModuleReasons':
       'Reusable module types (Fraktal_Modules, `PL_ModuleReasons`)',
+  'binding_siemens': 'Siemens TIA binding',
 };
 
 String _renderMarkdown(List<_Reason> reasons, Map<String, dynamic> philosophy) {

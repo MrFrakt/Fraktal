@@ -1,0 +1,903 @@
+FUNCTION "FRK_LineDef" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    FieldIndex : Int;
+END_VAR
+BEGIN
+    "FRK_ConfigScratch".Entry := "FRK_ConfigScratch".Blank;
+    "FRK_ConfigScratch".EnumCount := 0;
+    CASE #FieldIndex OF
+        1:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.utcOffsetMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/UtcOffsetMin';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := -840.0;
+            "FRK_ConfigScratch".Entry.Maximum := 840.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shiftUtcOffset';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := -840.0;
+            "FRK_ConfigScratch".Maximum := 840.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        2:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.1.startMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftStartMin[1]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := -1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1439.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.1.start';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := -1.0;
+            "FRK_ConfigScratch".Maximum := 1439.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        3:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.1.durationMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftDurationMin[1]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1440.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.1.duration';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 1.0;
+            "FRK_ConfigScratch".Maximum := 1440.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        4:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.1.activeDays';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftActiveDays[1]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 127.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.1.days';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 127.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        5:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.1.target';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftTarget[1]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 2147483647.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.1.target';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 2147483647.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        6:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.2.startMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftStartMin[2]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := -1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1439.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.2.start';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := -1.0;
+            "FRK_ConfigScratch".Maximum := 1439.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        7:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.2.durationMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftDurationMin[2]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1440.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.2.duration';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 1.0;
+            "FRK_ConfigScratch".Maximum := 1440.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        8:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.2.activeDays';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftActiveDays[2]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 127.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.2.days';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 127.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        9:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.2.target';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftTarget[2]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 2147483647.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.2.target';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 2147483647.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        10:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.3.startMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftStartMin[3]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := -1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1439.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.3.start';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := -1.0;
+            "FRK_ConfigScratch".Maximum := 1439.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        11:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.3.durationMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftDurationMin[3]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1440.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.3.duration';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 1.0;
+            "FRK_ConfigScratch".Maximum := 1440.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        12:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.3.activeDays';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftActiveDays[3]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 127.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.3.days';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 127.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        13:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.3.target';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftTarget[3]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 2147483647.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.3.target';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 2147483647.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        14:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.4.startMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftStartMin[4]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := -1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1439.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.4.start';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := -1.0;
+            "FRK_ConfigScratch".Maximum := 1439.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        15:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.4.durationMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftDurationMin[4]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1440.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.4.duration';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 1.0;
+            "FRK_ConfigScratch".Maximum := 1440.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        16:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.4.activeDays';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftActiveDays[4]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 127.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.4.days';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 127.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        17:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.4.target';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftTarget[4]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 2147483647.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.4.target';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 2147483647.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        18:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.5.startMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftStartMin[5]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := -1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1439.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.5.start';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := -1.0;
+            "FRK_ConfigScratch".Maximum := 1439.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        19:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.5.durationMin';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftDurationMin[5]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 1.0;
+            "FRK_ConfigScratch".Entry.Maximum := 1440.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.5.duration';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 1.0;
+            "FRK_ConfigScratch".Maximum := 1440.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        20:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.5.activeDays';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftActiveDays[5]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 127.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.5.days';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 127.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        21:
+            "FRK_ConfigScratch".Entry.WriteKey := 'line.shift.5.target';
+            "FRK_ConfigScratch".Entry.WriteRevision := UDINT#1;
+            "FRK_ConfigScratch".Entry.ClassId := '';
+            "FRK_ConfigScratch".Entry.EnumDomain := WSTRING#'';
+            "FRK_ConfigScratch".Entry.Item := WSTRING#'Line/ShiftTarget[5]';
+            "FRK_ConfigScratch".Entry.ConfigKind := 2;
+            "FRK_ConfigScratch".Entry.ValueType := 0;
+            "FRK_ConfigScratch".Entry.Writable := TRUE;
+            "FRK_ConfigScratch".Entry.RequiresReady := TRUE;
+            "FRK_ConfigScratch".Entry.HasMinimum := TRUE;
+            "FRK_ConfigScratch".Entry.HasMaximum := TRUE;
+            "FRK_ConfigScratch".Entry.Minimum := 0.0;
+            "FRK_ConfigScratch".Entry.Maximum := 2147483647.0;
+            "FRK_ConfigScratch".Entry.LabelKey := 'std.config.shift.5.target';
+            "FRK_ConfigScratch".Storage := 3;
+            "FRK_ConfigScratch".Schema := 1;
+            "FRK_ConfigScratch".Minimum := 0.0;
+            "FRK_ConfigScratch".Maximum := 2147483647.0;
+            "FRK_ConfigScratch".MaxLength := 0;
+            "FRK_ConfigScratch".MinRead := 0;
+            "FRK_ConfigScratch".MinWrite := 0;
+            "FRK_ConfigScratch".EnumCount := 0;
+        ELSE RETURN;
+    END_CASE;
+END_FUNCTION
+FUNCTION "FRK_LineCalendar" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Values : "ST_ShiftCalendarCfg";
+    Calendar : "ST_ShiftCalendarV3";
+END_VAR
+BEGIN
+    #Calendar.SchemaVersion := 3;
+    #Calendar.UtcOffsetMin := #Values.UtcOffsetMin;
+    #Calendar.Rows[1].StartMin := #Values.ShiftStartMin[1];
+    #Calendar.Rows[1].DurationMin := #Values.ShiftDurationMin[1];
+    #Calendar.Rows[1].ActiveDays := #Values.ShiftActiveDays[1];
+    #Calendar.Rows[1].ProductionTarget := #Values.ShiftTarget[1];
+    #Calendar.Rows[2].StartMin := #Values.ShiftStartMin[2];
+    #Calendar.Rows[2].DurationMin := #Values.ShiftDurationMin[2];
+    #Calendar.Rows[2].ActiveDays := #Values.ShiftActiveDays[2];
+    #Calendar.Rows[2].ProductionTarget := #Values.ShiftTarget[2];
+    #Calendar.Rows[3].StartMin := #Values.ShiftStartMin[3];
+    #Calendar.Rows[3].DurationMin := #Values.ShiftDurationMin[3];
+    #Calendar.Rows[3].ActiveDays := #Values.ShiftActiveDays[3];
+    #Calendar.Rows[3].ProductionTarget := #Values.ShiftTarget[3];
+    #Calendar.Rows[4].StartMin := #Values.ShiftStartMin[4];
+    #Calendar.Rows[4].DurationMin := #Values.ShiftDurationMin[4];
+    #Calendar.Rows[4].ActiveDays := #Values.ShiftActiveDays[4];
+    #Calendar.Rows[4].ProductionTarget := #Values.ShiftTarget[4];
+    #Calendar.Rows[5].StartMin := #Values.ShiftStartMin[5];
+    #Calendar.Rows[5].DurationMin := #Values.ShiftDurationMin[5];
+    #Calendar.Rows[5].ActiveDays := #Values.ShiftActiveDays[5];
+    #Calendar.Rows[5].ProductionTarget := #Values.ShiftTarget[5];
+END_FUNCTION
+FUNCTION "FRK_LineValid" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Values : "ST_ShiftCalendarCfg";
+END_VAR
+VAR_TEMP
+    Calendar : "ST_ShiftCalendarV3";
+END_VAR
+BEGIN
+    "FRK_LineCalendar"(Values := #Values, Calendar := #Calendar);
+    #FRK_LineValid := "FRK_ShiftValidate"(Calendar := #Calendar);
+END_FUNCTION
+FUNCTION "FRK_LineValue" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    FieldIndex : Int;
+END_VAR
+VAR_IN_OUT
+    Values : "ST_ShiftCalendarCfg";
+END_VAR
+BEGIN
+    CASE #FieldIndex OF
+        1:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.UtcOffsetMin);
+        2:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftStartMin[1]);
+        3:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftDurationMin[1]);
+        4:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftActiveDays[1]);
+        5:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftTarget[1]);
+        6:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftStartMin[2]);
+        7:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftDurationMin[2]);
+        8:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftActiveDays[2]);
+        9:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftTarget[2]);
+        10:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftStartMin[3]);
+        11:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftDurationMin[3]);
+        12:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftActiveDays[3]);
+        13:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftTarget[3]);
+        14:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftStartMin[4]);
+        15:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftDurationMin[4]);
+        16:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftActiveDays[4]);
+        17:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftTarget[4]);
+        18:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftStartMin[5]);
+        19:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftDurationMin[5]);
+        20:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftActiveDays[5]);
+        21:
+    "FRK_ConfigScratch".Entry.ValueText := DINT_TO_WSTRING(#Values.ShiftTarget[5]);
+        ELSE "FRK_ConfigScratch".Entry.ValueText := WSTRING#'';
+    END_CASE;
+END_FUNCTION
+FUNCTION "FRK_LineAssign" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    FieldIndex : Int;
+END_VAR
+VAR_IN_OUT
+    Values : "ST_ShiftCalendarCfg";
+END_VAR
+BEGIN
+    CASE #FieldIndex OF
+        1:
+    #Values.UtcOffsetMin := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        2:
+    #Values.ShiftStartMin[1] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        3:
+    #Values.ShiftDurationMin[1] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        4:
+    #Values.ShiftActiveDays[1] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        5:
+    #Values.ShiftTarget[1] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        6:
+    #Values.ShiftStartMin[2] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        7:
+    #Values.ShiftDurationMin[2] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        8:
+    #Values.ShiftActiveDays[2] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        9:
+    #Values.ShiftTarget[2] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        10:
+    #Values.ShiftStartMin[3] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        11:
+    #Values.ShiftDurationMin[3] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        12:
+    #Values.ShiftActiveDays[3] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        13:
+    #Values.ShiftTarget[3] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        14:
+    #Values.ShiftStartMin[4] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        15:
+    #Values.ShiftDurationMin[4] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        16:
+    #Values.ShiftActiveDays[4] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        17:
+    #Values.ShiftTarget[4] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        18:
+    #Values.ShiftStartMin[5] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        19:
+    #Values.ShiftDurationMin[5] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        20:
+    #Values.ShiftActiveDays[5] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        21:
+    #Values.ShiftTarget[5] := LINT_TO_DINT("FRK_ConfigScratch".Value.Number);
+        ELSE RETURN;
+    END_CASE;
+END_FUNCTION
+FUNCTION "FRK_LineBuild" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    State : "FRK_LineState";
+END_VAR
+VAR_TEMP
+    FieldIndex : Int;
+    StageImage : "ST_LineImage";
+END_VAR
+BEGIN
+    IF #State.Status.LineId <> "FRK_Line".LineId OR #State.Status.Owner <> "FRK_Line".Owner
+        OR #State.Status.Role <> 1 OR #State.Status.Revision = 0
+        OR #State.BuiltRevision = #State.Status.Revision THEN RETURN; END_IF;
+    IF NOT "FRK_LineValid"(Values := #State.Values) THEN #State.Status.SourceError := 2; RETURN; END_IF;
+    #StageImage := "FRK_LineDefaults".Image;
+    #StageImage.LineId := "FRK_Line".LineId;
+    #StageImage.Owner := "FRK_Line".Owner;
+    #StageImage.Revision := #State.Status.Revision;
+    #StageImage.Count := 21;
+    FOR #FieldIndex := 1 TO 21 DO
+        "FRK_LineDef"(FieldIndex := #FieldIndex);
+        "FRK_LineValue"(FieldIndex := #FieldIndex, Values := #State.Values);
+        IF NOT "FRK_ConfigValidate"(Text := "FRK_ConfigScratch".Entry.ValueText) THEN
+            #State.Status.SourceError := 2; RETURN;
+        END_IF;
+        #StageImage.Records[#FieldIndex].WriteKey := "FRK_ConfigScratch".Entry.WriteKey;
+        #StageImage.Records[#FieldIndex].Revision := "FRK_ConfigScratch".Entry.WriteRevision;
+        #StageImage.Records[#FieldIndex].ValueText := WSTRING_TO_STRING("FRK_ConfigScratch".Entry.ValueText);
+    END_FOR;
+    #State.Image := #StageImage;
+    #State.Applied := TRUE;
+    #State.Status.SourceError := 0;
+    #State.BuiltRevision := #State.Status.Revision;
+END_FUNCTION
+
+FUNCTION "FRK_LineBoot" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    OwnerRole : Bool;
+    NowMs : UDInt;
+END_VAR
+VAR_IN_OUT
+    State : "FRK_LineState";
+END_VAR
+BEGIN
+    #State.Values := "FRK_LineDefaults".Values;
+    #State.Image := "FRK_LineDefaults".Image;
+    #State.Status := "FRK_LineDefaults".Status;
+    #State.Status.LineId := "FRK_Line".LineId;
+    #State.Status.Owner := "FRK_Line".Owner;
+    #State.Status.Role := 2;
+    #State.Applied := FALSE;
+    #State.HaveSuccess := FALSE;
+    #State.LastSuccessMs := #NowMs;
+    #State.StartedMs := #NowMs;
+    #State.BuiltRevision := 0;
+    #State.Dirty := FALSE;
+    #State.StaleSlot := 0;
+    IF #OwnerRole THEN
+        #State.Status.Role := 1;
+        #State.Status.Revision := 1;
+        #State.Dirty := TRUE;
+        "FRK_LineBuild"(State := #State);
+        #State.Applied := #State.Image.Revision <> 0;
+    END_IF;
+END_FUNCTION
+
+FUNCTION "FRK_LineCommit" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    State : "FRK_LineState";
+END_VAR
+BEGIN
+    IF #State.Status.Role <> 1 THEN RETURN; END_IF;
+    IF #State.Status.Revision = UDINT#4294967295 THEN #State.Status.Revision := 1;
+    ELSE #State.Status.Revision := #State.Status.Revision + 1; END_IF;
+    #State.Dirty := TRUE;
+    "FRK_LineBuild"(State := #State);
+END_FUNCTION
+
+FUNCTION "FRK_LineWrite" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Request : "ST_HmiRequest";
+    Access : "FRK_Access";
+    Ready : Bool;
+END_VAR
+VAR_IN_OUT
+    State : "FRK_LineState";
+    Matched : Bool;
+END_VAR
+VAR_TEMP
+    FieldIndex : Int;
+    Stage : "ST_ShiftCalendarCfg";
+END_VAR
+BEGIN
+    #FRK_LineWrite := FALSE;
+    FOR #FieldIndex := 1 TO 21 DO
+        "FRK_LineDef"(FieldIndex := #FieldIndex);
+        IF #Request.NameValue = "FRK_ConfigScratch".Entry.WriteKey THEN
+            #Matched := TRUE;
+            "FRK_ConfigScratch".CommittedScope := "FRK_Line".Owner;
+            IF NOT "FRK_ConfigDataAllowed"(Access := #Access, ForWrite := TRUE, Scope := "FRK_Line".Owner) THEN
+                "FRK_ConfigScratch".RejectDescription := WSTRING#'std.error.accessDenied';
+                "FRK_ConfigScratch".RejectReason := 2002; RETURN;
+            END_IF;
+            IF "FRK_ConfigScratch".Entry.RequiresReady AND NOT #Ready THEN
+                "FRK_ConfigScratch".RejectDescription := WSTRING#'std.release.unitNotReady';
+                "FRK_ConfigScratch".RejectReason := 2002; RETURN;
+            END_IF;
+            IF #State.Status.LineId <> "FRK_Line".LineId OR #State.Status.Owner <> "FRK_Line".Owner
+                OR #State.Status.Role <> 1 OR #Request.Kind <> 19
+                OR #Request.DurationMs <> 0
+                OR DINT_TO_UDINT(#Request.IntValue) <> "FRK_ConfigScratch".Entry.WriteRevision
+                THEN RETURN; END_IF;
+            IF NOT "FRK_ConfigValidate"(Text := #Request.TextValue) THEN RETURN; END_IF;
+            #Stage := #State.Values;
+            "FRK_LineAssign"(FieldIndex := #FieldIndex, Values := #Stage);
+            IF NOT "FRK_LineValid"(Values := #Stage) THEN RETURN; END_IF;
+            #State.Values := #Stage;
+            "FRK_LineCommit"(State := #State);
+            #FRK_LineWrite := TRUE;
+            RETURN;
+        END_IF;
+    END_FOR;
+END_FUNCTION
+
+FUNCTION "FRK_LineManifest" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Scope : String;
+    Access : "FRK_Access";
+END_VAR
+VAR_IN_OUT
+    State : "FRK_LineState";
+    Cursor : "FRK_ConfigCursor";
+    Page : "ST_ConfigPage";
+END_VAR
+VAR_TEMP
+    FieldIndex : Int;
+END_VAR
+BEGIN
+    FOR #FieldIndex := 1 TO 21 DO
+        "FRK_LineDef"(FieldIndex := #FieldIndex);
+        "FRK_LineValue"(FieldIndex := #FieldIndex, Values := #State.Values);
+        "FRK_ConfigScratch".Entry.Scope := STRING_TO_WSTRING(#Scope);
+        "FRK_ConfigScratch".Entry.Writable := #State.Status.Role = 1;
+        "FRK_ConfigScratch".Entry.ReadLevel := "FRK_DataLevel"(Access := #Access, ClassId := "FRK_ConfigScratch".Entry.ClassId, Minimum := "FRK_ConfigScratch".MinRead, ForWrite := FALSE);
+        "FRK_ConfigScratch".Entry.WriteLevel := "FRK_DataLevel"(Access := #Access, ClassId := "FRK_ConfigScratch".Entry.ClassId, Minimum := "FRK_ConfigScratch".MinWrite, ForWrite := TRUE);
+        "FRK_ConfigScratch".Entry.Readable := #State.Applied AND #Access.CurrentLevel >= "FRK_ConfigScratch".Entry.ReadLevel;
+        IF NOT "FRK_ConfigScratch".Entry.Readable THEN "FRK_ConfigScratch".Entry.ValueText := WSTRING#''; END_IF;
+        "FRK_ConfigAppendEntry"(Cursor := #Cursor, Page := #Page);
+    END_FOR;
+END_FUNCTION
+
+// The shift calendar of entry-call Units (NA-TIA, Core 3.8e and 8.5.2). Rendered from
+// Framework/Core/shift_entry.scl.in. The calendar is line data: one per PLC program,
+// owned here, edited by the operator under the line.shift.* keys and kept through a
+// power cycle. A root Unit joins by calling FRK_UnitFrameShift with the line's name;
+// every root that names the same line follows the same calendar.
+
+FUNCTION "FRK_LineSave" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+    IF NOT "FRK_Line".Data.Dirty THEN RETURN; END_IF;
+    "FRK_LineStore".Values := "FRK_Line".Data.Values;
+    "FRK_LineStore".Revision := "FRK_Line".Data.Status.Revision;
+    "FRK_LineStore".LineId := "FRK_Line".LineId;
+    "FRK_LineStore".SchemaVersion := 1;
+    "FRK_Line".Data.Dirty := FALSE;
+END_FUNCTION
+
+// TRUE while this root follows the line. The first caller after a start restores
+// the calendar; an image that no longer fits is annunciated and replaced by defaults.
+FUNCTION "FRK_LineJoin" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    RootIndex : Int;
+    Scope : String;
+    LineId : String;
+END_VAR
+VAR_TEMP
+    Id : String[40];
+    Restored : Bool;
+END_VAR
+BEGIN
+    #FRK_LineJoin := FALSE;
+    IF #RootIndex < 1 OR #RootIndex > 2 THEN RETURN; END_IF;
+    "FRK_Line".Joined[#RootIndex] := FALSE;
+    IF LEN(#LineId) < 1 OR LEN(#LineId) > 40 THEN RETURN; END_IF;
+    #Id := #LineId;
+    IF "FRK_Line".LineId = '' THEN
+        "FRK_Line".LineId := #Id;
+        "FRK_Line".Owner := #Scope;
+        "FRK_LineBoot"(OwnerRole := TRUE, NowMs := "FRK_Clock".NowMs, State := "FRK_Line".Data);
+        IF "FRK_LineStore".SchemaVersion <> 0 THEN
+            #Restored := FALSE;
+            IF "FRK_LineStore".SchemaVersion = 1 AND "FRK_LineStore".LineId = #Id AND "FRK_LineStore".Revision <> 0 THEN
+                #Restored := "FRK_LineValid"(Values := "FRK_LineStore".Values);
+            END_IF;
+            IF #Restored THEN
+                "FRK_Line".Data.Values := "FRK_LineStore".Values;
+                "FRK_Line".Data.Status.Revision := "FRK_LineStore".Revision;
+                "FRK_Line".Data.BuiltRevision := 0;
+                "FRK_LineBuild"(State := "FRK_Line".Data);
+                "FRK_Line".Data.Dirty := FALSE;
+            ELSE
+                "FRK_ConfigLoss"(RootIndex := #RootIndex, Scope := #Scope);
+            END_IF;
+        END_IF;
+        "FRK_LineSave"();
+    END_IF;
+    IF "FRK_Line".LineId <> #Id OR NOT "FRK_Line".Data.Applied THEN RETURN; END_IF;
+    "FRK_Line".Joined[#RootIndex] := TRUE;
+    #FRK_LineJoin := TRUE;
+END_FUNCTION
+
+// A write of one line value, after no module of the root's tree had its key. Every
+// root on the line has to be ready, because the value belongs to all of them.
+FUNCTION "FRK_CfgLineWrite" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Root : Int;
+    Ready : Bool;
+END_VAR
+BEGIN
+    IF "FRK_CfgRoute".Matched OR NOT "FRK_Line".Joined["FRK_CfgRoute".Root] THEN RETURN; END_IF;
+    IF "FRK_CfgRoute".Request.TargetPath <> WSTRING#'' AND "FRK_CfgRoute".Request.TargetPath <> STRING_TO_WSTRING(#Status.Name) THEN RETURN; END_IF;
+    #Ready := "FRK_CfgRoute".Ready;
+    FOR #Root := 1 TO 2 DO
+        IF "FRK_Line".Joined[#Root] AND NOT "FRK_Line".RootReady[#Root] THEN #Ready := FALSE; END_IF;
+    END_FOR;
+    "FRK_CfgRoute".Ok := "FRK_LineWrite"(Request := "FRK_CfgRoute".Request, Access := "FRK_CfgRoute".Access, Ready := #Ready,
+        State := "FRK_Line".Data, Matched := "FRK_CfgRoute".Matched);
+    IF "FRK_CfgRoute".Ok THEN
+        "FRK_ConfigScratch".CommittedText := "FRK_CfgRoute".Request.TextValue;
+        "FRK_LineSave"();
+    END_IF;
+END_FUNCTION

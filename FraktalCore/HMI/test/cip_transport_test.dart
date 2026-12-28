@@ -21,7 +21,7 @@ class Peer {
   bool hangWrite = false;
   bool split = false, hang = false;
   String? corrupt;
-  int identitySerial = 0x601fc87b;
+  int identitySerial = 0x0a1b2c3d;
   Peer._(this.server) {
     server.listen((s) {
       socket = s;
@@ -40,7 +40,7 @@ class Peer {
   }
 
   Future<CipSocketTransport> connect(
-          {String serial = '601FC87B',
+          {String serial = '0A1B2C3D',
           Duration timeout = const Duration(seconds: 1)}) =>
       CipSocketTransport.connect(
           host: '127.0.0.1',
@@ -227,7 +227,7 @@ void main() {
     addTearDown(peer.close);
     final client = await peer.connect();
     addTearDown(client.close);
-    expect(client.controllerSerial, 0x601fc87b);
+    expect(client.controllerSerial, 0x0a1b2c3d);
     expect(await CipNamespace.readDint(client, 'Counter'), 42);
     expect(peer.services, [0x5b, 0x0e, 0x52]);
     await client.close();

@@ -6,17 +6,18 @@
 // it would on a station; the tests only observe.
 FUNCTION_BLOCK FB_LineData_Tests EXTENDS TcUnit.FB_TestSuite
 VAR
-    _owner, _mirror, _odd, _flaky, _adsMirror : FB_ProbeLineUnit;
+    _owner, _mirror, _odd, _flaky, _adsMirror, _local : FB_ProbeLineUnit;
+    _localSrc : FB_LineLocalSource;
     _src, _oddSrc, _flakySrc : FB_ProbeLineSource;
     _ads : FB_LineAdsSource;
     _init : BOOL;
     _rev : UDINT;
     _takt : DINT;
     _staleSeen : BOOL;
-    _n2, _n4, _n5, _n6 : INT;
+    _n2, _n4, _n5, _n6, _n8 : INT;
     _k : INT;
     _found : STRING(80);
-    _w1, _w2, _w3, _w4, _w5, _w6, _w7 : BOOL;
+    _w1, _w2, _w3, _w4, _w5, _w6, _w7, _w8 : BOOL;
     _probe : DINT;
 END_VAR]]></Declaration>
     <Implementation>
@@ -36,18 +37,23 @@ END_VAR]]></Declaration>
         StaleAfterMs := 0, ExtraKey := FALSE);
     _adsMirror.Setup(Name := 'Test.LineAds', Role := E_LineRole.MIRROR, Source := _ads,
         StaleAfterMs := 5000, ExtraKey := FALSE);
+    // Left without an owner here: the local-source test attaches it.
+    _local.Setup(Name := 'Test.LineLocal', Role := E_LineRole.MIRROR, Source := _localSrc,
+        StaleAfterMs := 5000, ExtraKey := FALSE);
 END_IF
 _owner();
 _mirror();
 _odd();
 _flaky();
 _adsMirror();
+_local();
 The_owner_revision_rises_with_every_accepted_write();
 A_mirror_applies_the_owner_revision_whole();
 A_mirror_refuses_a_direct_write();
 A_mirror_that_cannot_apply_a_revision_applies_nothing();
 A_mirror_without_updates_goes_stale_and_recovers();
 The_ADS_source_reads_the_owner_image();
+The_local_source_reads_the_owner_on_this_controller();
 A_line_is_no_child_and_its_keys_are_its_own();]]></ST>
     </Implementation>
     <Method Name="The_owner_revision_rises_with_every_accepted_write" Id="{d032aac7-e0ab-4f32-9afb-d5b236ca39da}">
@@ -173,6 +179,34 @@ IF NOT _w6 THEN
     AssertEquals_DINT(Expected := 0, Actual := _adsMirror.Line.OutImm.SourceError,
         Message := 'with no transport error');
     _w6 := TRUE;
+END_IF
+TEST_FINISHED();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="The_local_source_reads_the_owner_on_this_controller" Id="{6c1f0d52-3b7e-4f0a-9d15-8a7be2c4f361}">
+      <Declaration><![CDATA[METHOD The_local_source_reads_the_owner_on_this_controller]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('The_local_source_reads_the_owner_on_this_controller');
+IF NOT _w8 THEN
+    _n8 := _n8 + 1;
+    IF _n8 = 1 THEN
+        AssertEquals_DINT(Expected := 1, Actual := _localSrc.M_Error(),
+            Message := 'a source without an owner reports an error');
+        AssertFalse(Condition := _localSrc.Setup(pOwner := 0),
+            Message := 'and refuses to be set up without one');
+        AssertTrue(Condition := _localSrc.Setup(pOwner := ADR(_owner.Line)),
+            Message := 'the owner on this controller is attached');
+        AssertEquals_DINT(Expected := 0, Actual := _localSrc.M_Error(),
+            Message := 'which clears the error');
+    END_IF
+    IF (_local.Line.OutImm.Revision <> _owner.Line.OutImm.Revision) AND (_n8 < 300) THEN
+        RETURN;
+    END_IF
+    AssertEquals_UDINT(Expected := _owner.Line.OutImm.Revision, Actual := _local.Line.OutImm.Revision,
+        Message := 'the mirror reaches the owner revision');
+    AssertEquals_DINT(Expected := _owner.Takt, Actual := _local.Takt,
+        Message := 'and applies the owner value');
+    _w8 := TRUE;
 END_IF
 TEST_FINISHED();]]></ST>
       </Implementation>

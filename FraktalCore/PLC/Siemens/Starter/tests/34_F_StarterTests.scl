@@ -2,7 +2,7 @@
 // rendering rather than this file. A test build calls it once per scan at the end of
 // Main, after the Cell and the I/O driver:
 //     "F_StarterTests"(Startup := #Initial_Call);
-// Results are in "GDB_StarterTest": Done, Failures, Failed[1..59] and Scenario[1..9].
+// Results are in "GDB_StarterTest": Done, Failures, Failed[1..62] and Scenario[1..9].
 FUNCTION "F_StarterTests" : Void
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
@@ -13,6 +13,8 @@ VAR_TEMP
     ElapsedMs : UDInt;
     ScanMs : UDInt;
     CheckIndex : DInt;
+    Stamp : DTL;
+    ClockResult : Int;
 END_VAR
 BEGIN
     IF #Startup THEN
@@ -42,7 +44,7 @@ BEGIN
         "Station".SimFeedbackBlocked := FALSE;
         "Station".SimHoldCylinder := FALSE;
         "GDB_StarterTest".ShelfSlot := 0;
-        FOR #CheckIndex := 1 TO 59 DO
+        FOR #CheckIndex := 1 TO 62 DO
             "GDB_StarterTest".Failed[#CheckIndex] := FALSE;
         END_FOR;
         FOR #CheckIndex := 1 TO 9 DO
@@ -59,12 +61,12 @@ BEGIN
     END_IF;
     #ElapsedMs := "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := "GDB_StarterTest".PhaseStartMs);
     "GDB_StarterTest".SawExtended := "GDB_StarterTest".SawExtended OR ("GDB_StarterTest".Phase = 2 AND "Cell".Pusher.Cylinder.OutImm.Extended AND "Station".CylinderHal.CoilExtend);
-    "GDB_StarterTest".Row20 := 0;
+    "GDB_StarterTest".RowPush := 0;
     FOR #CheckIndex := 1 TO 8 DO
-        IF #CheckIndex <= "Cell".SequenceStepCount AND "Cell".SequenceStepDef[#CheckIndex].StepNo = 20 THEN "GDB_StarterTest".Row20 := DINT_TO_INT(#CheckIndex); END_IF;
+        IF #CheckIndex <= "Cell".SequenceStepCount AND "Cell".SequenceStepDef[#CheckIndex].StepNo = 100 THEN "GDB_StarterTest".RowPush := DINT_TO_INT(#CheckIndex); END_IF;
     END_FOR;
     IF "GDB_StarterTest".Phase = 13 OR "GDB_StarterTest".Phase = 14 THEN
-        IF "GDB_StarterTest".Row20 > 0 THEN "GDB_StarterTest".Marked := "GDB_StarterTest".Marked OR "Cell".SequenceSteps["GDB_StarterTest".Row20].ErrorActive; END_IF;
+        IF "GDB_StarterTest".RowPush > 0 THEN "GDB_StarterTest".Marked := "GDB_StarterTest".Marked OR "Cell".SequenceSteps["GDB_StarterTest".RowPush].ErrorActive; END_IF;
     ELSE
         "GDB_StarterTest".Marked := FALSE;
     END_IF;
@@ -98,7 +100,7 @@ BEGIN
                 END_FOR;
                 "GDB_StarterTest".Failed[35] := NOT (
                     "GDB_StarterTest".Alarms = 1 AND "GDB_StarterTest".GateEvents = 1 AND "FRK_Engineering".Count = 1
-                    AND "Cell".Nameplate.SerialNumber = 'SN-0001' AND "Cell".Nameplate.SoftwareVersion = 'starter-tia-v0.2.1'
+                    AND "Cell".Nameplate.SerialNumber = 'SN-0001' AND "Cell".Nameplate.SoftwareVersion = 'starter-tia-v0.2.2'
                 );
                 "Cell".HmiRequest.Kind := 11;
                 "Cell".HmiRequest.IntValue := 1;
@@ -211,8 +213,8 @@ BEGIN
                     "GDB_StarterTest".Failed[11] := NOT ("Cell".Pusher.Cylinder.Busy AND "Station".CylinderHal.CoilExtend);
                     "GDB_StarterTest".CycleBase := "Cell".OutCmd.CycleCount;
                     "GDB_StarterTest".Failed[26] := NOT (
-                        "Cell".CurrentStep.StepNo = 20 AND "Cell".SequenceStepCount >= 3 AND "GDB_StarterTest".Row20 > 0
-                        AND "Cell".ActiveSteps[0].RowIdx = "GDB_StarterTest".Row20 AND "Cell".SequenceViewEnabled
+                        "Cell".CurrentStep.StepNo = 100 AND "Cell".SequenceStepCount >= 3 AND "GDB_StarterTest".RowPush > 0
+                        AND "Cell".ActiveSteps[0].RowIdx = "GDB_StarterTest".RowPush AND "Cell".SequenceViewEnabled
                     );
                     "Cell".HmiRequest.Kind := 6;
                     "Cell".HmiRequest.IntValue := 0;
@@ -227,10 +229,10 @@ BEGIN
                         "Cell".HmiResponse.AckSequence = "GDB_StarterTest".Sequence AND "Cell".HmiResponse.Accepted AND NOT "Cell".RunningPublished AND NOT "Cell".Error
                         AND "Cell".OutCmd.CycleCount = "GDB_StarterTest".CycleBase + 1 AND "Cell".Pusher.OutImm.Retracted AND NOT "Station".CylinderHal.CoilExtend
                     );
-                    IF "GDB_StarterTest".Row20 > 0 THEN
+                    IF "GDB_StarterTest".RowPush > 0 THEN
                         "GDB_StarterTest".Failed[27] := NOT (
-                            "Cell".SequenceSteps["GDB_StarterTest".Row20].Visited AND "Cell".SequenceSteps["GDB_StarterTest".Row20].LastDuration >= T#900ms
-                            AND "Cell".Profiler.LastCycleTime >= T#900ms AND NOT "Cell".SequenceSteps["GDB_StarterTest".Row20].ErrorActive
+                            "Cell".SequenceSteps["GDB_StarterTest".RowPush].Visited AND "Cell".SequenceSteps["GDB_StarterTest".RowPush].LastDuration >= T#900ms
+                            AND "Cell".Profiler.LastCycleTime >= T#900ms AND NOT "Cell".SequenceSteps["GDB_StarterTest".RowPush].ErrorActive
                         );
                     ELSE
                         "GDB_StarterTest".Failed[27] := TRUE;
@@ -483,7 +485,7 @@ BEGIN
                         IF #CheckIndex <= "Cell".HmiResponse.ConfigPage.EntryCount THEN
                             IF "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Scope = WSTRING#'Cell' AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Item = WSTRING#'ParCfg/Timeout' AND NOT "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].ModelScoped AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Writable
                                 AND ("Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].ValueText = WSTRING#'30000' OR "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].ValueText = WSTRING#'+30000') THEN "GDB_StarterTest".SawCellTimeout := TRUE; END_IF;
-                            IF "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Scope = WSTRING#'Cell.Pusher' AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Item = WSTRING#'ParCfg/Dwell' AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].ModelScoped AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].WriteKey = 'dwell'
+                            IF "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Scope = WSTRING#'Cell.Pusher' AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Item = WSTRING#'ParCfg/Dwell' AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].ModelScoped AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].WriteKey = 'pusher.dwell'
                                 AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].HasMaximum AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Maximum = 10000.0
                                 AND ("Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].ValueText = WSTRING#'250' OR "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].ValueText = WSTRING#'+250') THEN "GDB_StarterTest".SawDwell := TRUE; END_IF;
                             IF "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Scope = WSTRING#'Cell.Pusher.Cylinder' AND "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].Item = WSTRING#'ParCfg/Timeout' AND NOT "Cell".HmiResponse.ConfigPage.Entries[#CheckIndex].ModelScoped
@@ -501,7 +503,7 @@ BEGIN
                         "GDB_StarterTest".Failed[29] := NOT ("Cell".HmiResponse.Accepted AND "GDB_StarterTest".SawCellTimeout AND "GDB_StarterTest".SawDwell AND "GDB_StarterTest".SawCylinderTimeout
                             AND "GDB_StarterTest".SawModel AND "GDB_StarterTest".SawGate);
                         "GDB_StarterTest".RevBase := "Cell".ConfigRev;
-                        "Cell".HmiRequest.NameValue := 'dwell';
+                        "Cell".HmiRequest.NameValue := 'pusher.dwell';
                         "Cell".HmiRequest.TextValue := WSTRING#'400';
                         "Cell".HmiRequest.DurationMs := 0;
                         "Cell".HmiRequest.Kind := 19;
@@ -517,7 +519,7 @@ BEGIN
                     "GDB_StarterTest".Failed[30] := NOT (
                         "Cell".HmiResponse.AckSequence = "GDB_StarterTest".Sequence AND "Cell".HmiResponse.Accepted AND "Cell".Pusher.ParCfg.Dwell = T#400ms AND "Cell".ConfigRev <> "GDB_StarterTest".RevBase AND "Cell".ConfigPersist.LastRejectKey = ''
                     );
-                    "Cell".HmiRequest.NameValue := 'dwell';
+                    "Cell".HmiRequest.NameValue := 'pusher.dwell';
                     "Cell".HmiRequest.TextValue := WSTRING#'20000';
                     "Cell".HmiRequest.DurationMs := 0;
                     "Cell".HmiRequest.Kind := 19;
@@ -531,7 +533,7 @@ BEGIN
                 IF "Cell".HmiResponse.AckSequence = "GDB_StarterTest".Sequence OR #ElapsedMs > 1000 THEN
                     "GDB_StarterTest".Failed[31] := NOT (
                         "Cell".HmiResponse.AckSequence = "GDB_StarterTest".Sequence AND NOT "Cell".HmiResponse.Accepted AND "Cell".Pusher.ParCfg.Dwell = T#400ms
-                        AND "Cell".ConfigPersist.LastRejectKey = 'dwell' AND "Cell".ConfigPersist.LastRejectScope = 'Cell.Pusher'
+                        AND "Cell".ConfigPersist.LastRejectKey = 'pusher.dwell' AND "Cell".ConfigPersist.LastRejectScope = 'Cell.Pusher'
                         AND "Cell".HmiResponse.Diagnostic = WSTRING#'std.error.recipeSchemaInvalid'
                     );
                     "Cell".Pusher.ParCfg.Dwell := T#100ms;
@@ -802,7 +804,7 @@ BEGIN
                     ELSE
                         "GDB_StarterTest".Failed[51] := TRUE;
                     END_IF;
-                    "Cell".HmiRequest.NameValue := 'dwell';
+                    "Cell".HmiRequest.NameValue := 'pusher.dwell';
                     "Cell".HmiRequest.TextValue := WSTRING#'250';
                     "Cell".HmiRequest.DurationMs := 0;
                     "Cell".HmiRequest.Kind := 19;
@@ -969,9 +971,50 @@ BEGIN
                     );
                     "GDB_StarterTest".Phase := 84;
                 END_IF;
+            84:
+                IF "FRK_AccessStorage".UsersReady OR #ElapsedMs >= 1000 THEN
+                    #ClockResult := RD_SYS_T(OUT => #Stamp);
+                    "GDB_StarterTest".Pin := CONCAT(IN1 := UDINT_TO_STRING(#Stamp.NANOSECOND), IN2 := UDINT_TO_STRING("FRK_Clock".NowMs));
+                    "Commissioning".AdminPin := "GDB_StarterTest".Pin;
+                    "GDB_StarterTest".Phase := 85;
+                END_IF;
+            85:
+                IF ("Commissioning".Result = 1 AND NOT "Commissioning".Hashing) OR #ElapsedMs >= 8000 THEN
+                    "GDB_StarterTest".Failed[60] := NOT (
+                        "Commissioning".Result = 1 AND "Commissioning".AdminPin = '' AND "FRK_LocalUsers".Count >= 1
+                    );
+                    "Cell".HmiRequest.User := 'admin';
+                    "Cell".HmiRequest.Secret := "GDB_StarterTest".Pin;
+                    "GDB_StarterTest".Pin := '';
+                    "Cell".HmiRequest.Kind := 1;
+                    "Cell".HmiRequest.IntValue := 0;
+                    "Cell".HmiRequest.TargetPath := WSTRING#'Cell';
+                    "GDB_StarterTest".Sequence := "GDB_StarterTest".Sequence + 1;
+                    "Cell".HmiRequest.Sequence := "GDB_StarterTest".Sequence;
+                    "GDB_StarterTest".Phase := 86;
+                END_IF;
+            86:
+                IF "Cell".Access.CurrentLevel = 4 OR "Cell".Access.LoginFailed OR #ElapsedMs >= 7000 THEN
+                    "GDB_StarterTest".Failed[61] := NOT (
+                        "Cell".Access.CurrentLevel = 4 AND "Cell".Access.CurrentUser = 'admin'
+                    );
+                    "Cell".HmiRequest.Kind := 2;
+                    "Cell".HmiRequest.IntValue := 0;
+                    "Cell".HmiRequest.TargetPath := WSTRING#'Cell';
+                    "GDB_StarterTest".Sequence := "GDB_StarterTest".Sequence + 1;
+                    "Cell".HmiRequest.Sequence := "GDB_StarterTest".Sequence;
+                    "GDB_StarterTest".Phase := 87;
+                END_IF;
+            87:
+                IF "Cell".Access.CurrentLevel = 0 OR #ElapsedMs >= 1000 THEN
+                    "GDB_StarterTest".Failed[62] := NOT (
+                        "Cell".Access.CurrentLevel = 0
+                    );
+                    "GDB_StarterTest".Phase := 88;
+                END_IF;
             ELSE
-                "GDB_StarterTest".Checks := 59;
-                FOR #CheckIndex := 1 TO 59 DO
+                "GDB_StarterTest".Checks := 62;
+                FOR #CheckIndex := 1 TO 62 DO
                     IF "GDB_StarterTest".Failed[#CheckIndex] THEN
                         "GDB_StarterTest".Failures := "GDB_StarterTest".Failures + 1;
                         IF "GDB_StarterTest".FirstFailure = 0 THEN "GDB_StarterTest".FirstFailure := #CheckIndex; END_IF;

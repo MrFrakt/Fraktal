@@ -456,6 +456,8 @@ Linux or a site-managed Windows proxy shall equivalently:
 - authenticate access to both the static HMI and the WebSocket upgrade;
 - proxy ordinary HTTP paths to `http://127.0.0.1:8080`;
 - proxy `/fraktal` as WebSocket to `ws://127.0.0.1:8080/fraktal`;
+- pass `/fraktal/peer/v1/` on without a login if the gateway takes part in the
+  HMI cluster ([gateway reference](../../FraktalCore/HMI/gateway/DEPLOYMENT.md#hmi-cluster));
 - preserve `Origin` and WebSocket upgrade headers/control frames;
 - use an idle timeout comfortably above the 2 s heartbeat;
 - apply connection/rate limits and audit access;
@@ -487,16 +489,16 @@ $env:FRAKTAL_PROXY_PASSWORD = '<from protected deployment secret>'
 Remove-Item Env:FRAKTAL_PROXY_PASSWORD
 ```
 
-For several PLCs, replace `-GatewayEndpoint`/`-PublicOrigin` with one repeatable
-`-GatewayInstance` spec per controller (`name`, `port`, and `origin` all
+For several PLCs, replace `-GatewayEndpoint`/`-PublicOrigin` with one
+`-GatewayInstance` that lists every controller; a repeated field starts the next
+one (`name`, `port`, and `origin` all
 default sensibly; only `endpoint` is required):
 
 ```powershell
 $env:FRAKTAL_PROXY_PASSWORD = '<from protected deployment secret>'
 .\install_fraktal.cmd `
   -Components Gateway `
-  -GatewayInstance "name=press;endpoint=ads://5.1.2.3.1.1:851;port=8080;origin=https://192.168.100.126" `
-  -GatewayInstance "name=oven;endpoint=opc.tcp://192.168.1.9:4840;port=8081;origin=https://192.168.100.126:8443" `
+  -GatewayInstance "name=press;endpoint=ads://5.1.2.3.1.1:851;port=8080;origin=https://192.168.100.126;name=oven;endpoint=opc.tcp://192.168.1.9:4840;port=8081;origin=https://192.168.100.126:8443" `
   -EnableRemoteAccess `
   -ProxyUsername fraktal `
   -ConfigureFirewall `

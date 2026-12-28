@@ -1,0 +1,28 @@
+TYPE "ST_SystemHealthStatus"
+VERSION : 0.1
+   STRUCT
+      "Present" {ExternalWritable := 'False'} : Bool;
+      "Healthy" {ExternalWritable := 'False'} : Bool;
+      "SourcePath" {ExternalWritable := 'False'} : WString[255];
+      "TaskAvailable" {ExternalWritable := 'False'} : Bool;
+      "TaskCycleUs" {ExternalWritable := 'False'} : UDInt;
+      "TaskJitterUs" {ExternalWritable := 'False'} : UDInt;
+      "TaskOverrun" {ExternalWritable := 'False'} : Bool;
+      "ControllerAvailable" {ExternalWritable := 'False'} : Bool;
+      "CpuLoadPct" {ExternalWritable := 'False'} : LReal;
+      "MemoryAvailableMb" {ExternalWritable := 'False'} : UDInt;
+      "IpcAvailable" {ExternalWritable := 'False'} : Bool;
+      "IpcTemperatureC" {ExternalWritable := 'False'} : LReal;
+      "FanHealthy" {ExternalWritable := 'False'} : Bool;
+      "StorageHealthPct" {ExternalWritable := 'False'} : LReal;
+      "FieldbusAvailable" {ExternalWritable := 'False'} : Bool;
+      "FieldbusMasterHealthy" {ExternalWritable := 'False'} : Bool;
+      "LostFrameCount" {ExternalWritable := 'False'} : UDInt;
+      "SlaveErrorCount" {ExternalWritable := 'False'} : UDInt;
+      "DcAvailable" {ExternalWritable := 'False'} : Bool;
+      "DcSynchronized" {ExternalWritable := 'False'} : Bool;
+      "TimeQuality" {ExternalWritable := 'False'} : "ST_TimeQuality";
+      "FanAvailable" {ExternalWritable := 'False'} : Bool;
+      "StorageAvailable" {ExternalWritable := 'False'} : Bool;
+   END_STRUCT;
+END_TYPE

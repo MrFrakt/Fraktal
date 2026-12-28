@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../domain/module_node.dart';
@@ -14,7 +16,7 @@ void showControlInspection(
   bool? synchronized,
   CommandInfo? command,
 }) {
-  showDialog<void>(
+  unawaited(showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
       title: const LText('std.module.custom.inspect'),
@@ -65,7 +67,7 @@ void showControlInspection(
             child: const LText('std.common.close')),
       ],
     ),
-  );
+  ));
 }
 
 String controlQualityText(BuildContext context, PublishedTagValue? tag) {

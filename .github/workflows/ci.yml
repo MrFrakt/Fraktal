@@ -71,7 +71,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check agreement between PLC, HMI and specification
-        run: python tools/check_consistency.py --strict
+        run: |
+          python tools/check_consistency.py --strict
       - name: Test the repository-level gates
         run: python -m unittest tools.test_check_consistency
 
@@ -92,13 +93,14 @@ jobs:
           cache: true
       - name: Resolve dependencies
         run: flutter pub get
-      # flutter analyze also walks the nested gateway package, which is not a
-      # dependency of this app. Resolve it too, as a local checkout has it, or
-      # its tests' imports (package:test) cannot resolve. Its own job below
-      # still analyzes and tests it.
-      - name: Resolve nested gateway dependencies
-        working-directory: FraktalCore/HMI/gateway
-        run: dart pub get
+      # flutter analyze also walks the nested packages. Resolve those with tests
+      # too, as a local checkout has them, or their tests' imports (package:test)
+      # cannot resolve. Their own job below still analyzes and tests them.
+      - name: Resolve nested package dependencies
+        run: |
+          for package in gateway packages/*; do
+            (cd "$package" && dart pub get)
+          done
       - name: Analyze
         run: flutter analyze
       - name: Verify generated reason catalog
@@ -119,6 +121,8 @@ jobs:
         package:
           - FraktalCore/HMI/gateway
           - FraktalCore/HMI/packages/fraktal_opcua_client
+          - FraktalCore/HMI/packages/fraktal_peer
+          - FraktalCore/HMI/packages/fraktal_cluster
     defaults:
       run:
         working-directory: ${{ matrix.package }}
@@ -143,6 +147,30 @@ jobs:
             echo "No test suite in ${{ matrix.package }} — skipping."
           fi
 
+  # ---- native bridges and the Windows tray: build, sanitizers, tests -------
+  native:
+    name: Native bridges (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the sanitizer runtime on PATH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dll = Get-ChildItem "$root\VC\Tools\MSVC\*\bin\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" | Select-Object -Last 1
+          $dll.DirectoryName >> $env:GITHUB_PATH
+      - name: Configure
+        run: cmake -S FraktalCore/HMI/native/tests -B build/native-tests -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - name: Build
+        run: cmake --build build/native-tests --config RelWithDebInfo --parallel
+      - name: Test
+        run: ctest --test-dir build/native-tests -C RelWithDebInfo --output-on-failure
+
   # ---- build: the Web HMI must still compile ------------------------------
   web-build:
     name: Web HMI build
@@ -161,4 +189,6 @@ jobs:
       - run: flutter pub get
       - name: Build web
         run: flutter build web --release
+      - name: Build web (Wasm)
+        run: flutter build web --release --wasm
 

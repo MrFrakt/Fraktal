@@ -68,4 +68,6 @@ for its security profiles.
 - [Write surface](../../HMI_CONTRACT.md#write-surface-deliberately-narrow-14)
 - [Access levels](../../HMI_CONTRACT.md#access-levels-77--how-the-flutter-client-behaves)
 - [WebSocket gateway protocol](../../OPCUA_TRANSPORT.md#websocket-gateway-protocol)
+- [Set up an HMI cluster](CLUSTER.md): which panels may exchange changes, and how
+  they prove who they are.
 - [Users and access](USERS_AND_ACCESS.md)

@@ -26,3 +26,15 @@ foreach ($vector in $vectors) {
   if ($actual -ne $vector[1]) { throw "Endpoint validation differs: $($vector[0]), expected $($vector[1]), actual $actual" }
 }
 Write-Output "$($vectors.Count) installer endpoint cases passed."
+
+$two = @(ConvertFrom-FraktalInstanceSpec 'name=press;endpoint=opc.tcp://localhost:4841;writeroot=A,B;name=oven;endpoint=opc.tcp://localhost:4840;port=8081')
+if ($two.Count -ne 2 -or $two[0]['writeroot'] -ne 'A,B' -or $two[1]['name'] -ne 'oven' -or $two[1].ContainsKey('writeroot')) {
+  throw 'A repeated field did not start the next instance.'
+}
+$array = @(ConvertFrom-FraktalInstanceSpec @('endpoint=opc.tcp://localhost:4841', 'cip://localhost' -replace '^', 'endpoint='))
+if ($array.Count -ne 2) { throw 'Two specs did not give two instances.' }
+$refused = $false
+try { ConvertFrom-FraktalInstanceSpec 'name=press;endpoint' | Out-Null } catch { $refused = $true }
+if (-not $refused) { throw 'A field without a value was accepted.' }
+Write-Output 'Installer instance specs passed.'
+

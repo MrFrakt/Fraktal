@@ -4,6 +4,8 @@
 /// flows (those stay phase transitions in ConnectionBootstrap — not reimplemented).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../localization/default_catalogs.dart';
 import '../localization/localized_text.dart';
@@ -13,6 +15,7 @@ import 'app_theme.dart';
 import 'theme_picker.dart';
 import 'access_policy_editor.dart';
 import 'language_settings.dart';
+import 'panels_page.dart';
 import 'top_bar_brand.dart';
 import 'field_notes/field_notes_settings.dart';
 
@@ -65,9 +68,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   void initState() {
     super.initState();
     // The browser may already be fullscreen (F11) — reflect reality, not a guess.
-    widget.app.panel.isFullscreen().then((value) {
+    unawaited(widget.app.panel.isFullscreen().then((value) {
       if (mounted) setState(() => _fullscreen = value);
-    });
+    }));
   }
 
   /// Quitting hides the machine view, so it is confirmed rather than immediate.
@@ -309,6 +312,18 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                                 root.path,
                                 GatedAction.accessPolicy,
                                 'std.accessPolicy.blocked'),
+                      ),
+                    if (app.panelRegistry case final panels?)
+                      ListTile(
+                        key: const Key('open-panels'),
+                        leading: const Icon(Icons.devices_outlined),
+                        title: const LText('std.panels.title'),
+                        subtitle: LText('std.panels.count', args: {
+                          'count': panels.rows.length,
+                          'capacity': panels.capacity,
+                        }),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => showPanelsPage(context, app),
                       ),
                     if (!isAdmin) const LText('std.settings.adminOnly'),
                     // Web only: a browser grants fullscreen solely from a user

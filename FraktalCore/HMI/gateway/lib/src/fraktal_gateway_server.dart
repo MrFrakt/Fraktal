@@ -4,7 +4,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fraktal_cluster/fraktal_cluster.dart';
 import 'package:fraktal_opcua_client/opcua_session_client.dart';
+
+import 'gateway_cluster.dart';
 
 const String kFraktalGatewayProtocol = 'fraktal.opcua.gateway.v1';
 const int _maxRequestBytes = 256 * 1024;
@@ -170,8 +173,11 @@ class FraktalGatewayConfig {
 
 /// A standalone WebSocket gateway sharing one native OPC UA session across
 /// browser clients. Writes are globally serialized and are attempted once.
-class FraktalGatewayServer {
+class FraktalGatewayServer implements ClusterStation {
   final OpcUaSessionClient _client;
+
+  /// This gateway's part in the HMI cluster; null = none configured.
+  GatewayCluster? _cluster;
   final FraktalGatewayConfig config;
   final GatewayLog _log;
   final Set<WebSocket> _sockets = {};
@@ -269,6 +275,88 @@ class FraktalGatewayServer {
     }
   }
 
+  /// Starts [create]'s cluster member. Its failure is its own: the gateway
+  /// goes on serving the HMI without it.
+  Future<void> startCluster(
+      GatewayCluster Function(ClusterStation station) create) async {
+    try {
+      final cluster = create(this);
+      await cluster.start();
+      _closing ? cluster.close() : _cluster = cluster;
+    } on Object catch (error) {
+      _log('[Fraktal/Cluster] stage=start-failed error=$error');
+    }
+  }
+
+  Future<Map<String, Object?>> _readClusterPaths(
+      bool Function(String path) wanted) async {
+    final client = _client;
+    if (client is! OpcUaBulkReadClient) return const {};
+    await _ensureDiscovery();
+    final paths = _allowedDiscoveredPaths().where(wanted).toList();
+    if (paths.isEmpty) return const {};
+    final values = await client.readValues(paths);
+    final plain = values['protocol'] == 'fraktal.opcua.read-values.v1'
+        ? decodeTargetedDataValues(values)['values']
+        : values;
+    return (plain as Map).cast<String, Object?>();
+  }
+
+  static final _panelRow = RegExp(r'^.+/Panels/Rows(?:/Rows)?[/\[](\d+)\]?/\w+$');
+
+  /// Every root shows the same table; the first that names an owner is read.
+  @override
+  Future<PanelRegistry?> readRegistry() async {
+    const owner = '/Panels/OwnerPath';
+    final owners = await _readClusterPaths((path) => path.endsWith(owner));
+    final base = [
+      for (final MapEntry(:key, :value) in owners.entries)
+        if (value is String && value.isNotEmpty)
+          key.substring(0, key.length - owner.length),
+    ].firstOrNull;
+    if (base == null) return null;
+    final values =
+        await _readClusterPaths((path) => path.startsWith('$base/Panels/'));
+    final prefixes = <int, String>{
+      for (final path in values.keys)
+        if (_panelRow.firstMatch(path) case final row?)
+          int.parse(row[1]!): path.substring(0, path.lastIndexOf('/')),
+    };
+    final order = prefixes.keys.toList()..sort();
+    return panelRegistryOf(values, base,
+        (i) => i <= order.length ? prefixes[order[i - 1]] : null);
+  }
+
+  /// The controller has one session per root, and the browsers all see the
+  /// same ones: what any of them may do, a browser may do.
+  @override
+  Future<List<ClusterSession>> readSessions() async {
+    const level = '/Access/CurrentLevel', user = '/Access/CurrentUser';
+    final values = await _readClusterPaths(
+        (path) => path.endsWith(level) || path.endsWith(user));
+    return [
+      for (final MapEntry(:key, :value) in values.entries)
+        if (key.endsWith(level) &&
+            value is num &&
+            value.isFinite &&
+            value == value.truncate() &&
+            value > 0 &&
+            value < AccessLevel.values.length)
+          (
+            level: AccessLevel.values[value.toInt()],
+            user: switch (values[
+                '${key.substring(0, key.length - level.length)}$user']) {
+              final String name => name,
+              _ => '',
+            },
+          ),
+    ];
+  }
+
+  @override
+  bool get readOnly =>
+      config.writeRoots.isEmpty && !config.allowAllRootMailboxes;
+
   /// AB §2.7: observe the controller's wall clock against the host's. Read
   /// only, never sets the clock, and says nothing about PLC readiness, which
   /// the snapshot path owns. A change of a second or more is logged.
@@ -342,6 +430,11 @@ class FraktalGatewayServer {
       }));
       await request.response.close();
       return;
+    }
+
+    final cluster = _cluster;
+    if (cluster != null && cluster.owns(request.uri)) {
+      return cluster.handle(request, acceptsOrigin: config.acceptsOrigin);
     }
 
     if (request.uri.path != config.webSocketPath ||
@@ -1170,6 +1263,7 @@ class FraktalGatewayServer {
     if (_closing) return;
     _closing = true;
     _controllerClockTimer?.cancel();
+    _cluster?.close();
     final server = _server;
     _server = null;
     final sockets = List<WebSocket>.from(_sockets);

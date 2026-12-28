@@ -2,9 +2,9 @@
 
 <!-- Generated from the TwinCAT library declarations by tools/module_catalog.py; brand availability comes from Specification/compatibility.json. Edit those sources, never this file. -->
 
-The TwinCAT libraries Fraktal_Core 0.28.0.0 and Fraktal_Modules 0.18.5.0 ship these types. A station composes its machine from them: each type already carries the command handshake, its diagnostics and its published data, so a project adds only its sequences and wiring. Every type is available on TwinCAT 3; the other brands' columns say where the same type exists in their binding. ✔ Available; ◐ Available with a stated limit; ✘ Not available; ? Not yet checked.
+The TwinCAT libraries Fraktal_Core 0.29.0.0 and Fraktal_Modules 0.18.6.0 ship these types. A station composes its machine from them: each type already carries the command handshake, its diagnostics and its published data, so a project adds only its sequences and wiring. Every type is available on TwinCAT 3; the other brands' columns say where the same type exists in their binding. ✔ Available; ◐ Available with a stated limit; ✘ Not available; ? Not yet checked.
 
-Siemens TIA: the type is generated from the binding's Framework/Modules templates and runs in simulated-CPU fixtures. Allen-Bradley: the type is an add-on instruction in Fraktal_AB_Runtime 0.2.6.
+Siemens TIA: the type is generated from the binding's Framework/Modules templates and runs in simulated-CPU fixtures. Allen-Bradley: the type is an add-on instruction in Fraktal_AB_Runtime 0.2.8.
 
 | Type | Kind | Extends | Commands | Reason codes | Siemens TIA | Allen-Bradley |
 |---|---|---|---|---|:-:|:-:|
@@ -25,6 +25,7 @@ Siemens TIA: the type is generated from the binding's Framework/Modules template
 | [`FB_TcpVisionCM`](#fb_tcpvisioncm) | Control Module | `FB_AsciiDeviceCM` | — | 10403 | ✘ | ✘ |
 | [`FB_ClampEM`](#fb_clampem) | Equipment Module | `FB_EquipmentModuleBase` | CLAMP, UNCLAMP | 11001 | ◐ | ✘ |
 | [`FB_CurveMonitor`](#fb_curvemonitor) | Device connectors and helper | — | — | 10901, 10902, 10903, 10904 | ✘ | ✘ |
+| [`FB_MoveTimer`](#fb_movetimer) | Device connectors and helper | — | — | — | ✘ | ✘ |
 | [`FB_RobotRoutePlanner`](#fb_robotrouteplanner) | Device connectors and helper | — | — | 10308, 10310 | ✘ | ✘ |
 | [`FB_SimRobotConnector`](#fb_simrobotconnector) | Device connectors and helper | `FB_DeviceConnectorBase` | — | 10301, 10302, 10304, 10308, 10311, 10313, 10314, 10315 | ✘ | ✘ |
 | [`FB_StaubliVal3Connector`](#fb_staublival3connector) | Device connectors and helper | `FB_DeviceConnectorBase` | — | 10302, 10304, 10311, 10314, 10315, 10402, 10405 | ✘ | ✘ |
@@ -471,6 +472,12 @@ Library: Fraktal_Modules (`Fraktal_Modules/FB_CurveMonitor.TcPOU`).
 The verdict on ONE measured curve — force over stroke, pressure over time — judged against windows the curve must pass through and envelopes it must stay on one side of. Owner-private, like FB_ValveDrive: no module identity, no published state, no I/O, and it raises nothing. The owner validates the spec in PrepareRecipe (M_Validate; refuse with CURVE_SPEC_INVALID), calls M_Begin when the curve starts, M_Sample once per measured point and M_Finish when it ends, then decides what a NOK means: a fault (_M_FaultN(Result.Reason, Result.DescriptionKey)) or a part verdict.  Every rule is decided as the samples arrive, O(windows + envelopes) per sample, so the verdict needs no sample buffer. A window is judged on its samples: a curve sampled too sparsely to land one inside it misses it. The first PL_Curve.MAX_SAMPLES samples are kept only so M_Record can publish what was measured.
 
 **Reason codes** it raises, rationalized in the [reason and alarm code catalog](../../../../Specification/REASON_CATALOG.md): 10901 `CURVE_WINDOW_VIOLATED`, 10902 `CURVE_ENVELOPE_VIOLATED`, 10903 `CURVE_INCOMPLETE`, 10904 `CURVE_SPEC_INVALID`.
+
+### FB_MoveTimer
+
+Library: Fraktal_Modules (`Fraktal_Modules/FB_MoveTimer.TcPOU`).
+
+The active time of ONE command, against its limit (Core §6.1): a hold pauses the count and keeps what ran before it, so a blocked move that is held again and again still times out. Owner-private, like FB_ValveDrive: no module identity, no published state. The owner calls M_Reset once per command, M_Run every active scan and M_Pause every held one; M_Start replaces M_Run on a scan that switches the output on.
 
 ### FB_RobotRoutePlanner
 

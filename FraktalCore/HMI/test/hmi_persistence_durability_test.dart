@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fraktal_hmi/content/atomic_file_io.dart';
 import 'package:fraktal_hmi/content/content_store.dart';
@@ -13,11 +14,16 @@ import 'package:fraktal_hmi/content/field_notes.dart';
 import 'package:fraktal_hmi/content/hmi_data_dir_io.dart';
 import 'package:fraktal_hmi/content/module_content_controller.dart';
 import 'package:fraktal_hmi/content/write_queue.dart';
+import 'package:fraktal_hmi/data/sim_repository.dart';
+import 'package:fraktal_hmi/domain/module_node.dart';
 import 'package:fraktal_hmi/domain/types.dart';
 import 'package:fraktal_hmi/localization/catalog_csv.dart';
 import 'package:fraktal_hmi/localization/catalog_store.dart';
 import 'package:fraktal_hmi/localization/localization_controller.dart';
+import 'package:fraktal_hmi/localization/localized_text.dart';
+import 'package:fraktal_hmi/state/app_state.dart';
 import 'package:fraktal_hmi/state/field_notes_controller.dart';
+import 'package:fraktal_hmi/ui/module_information.dart';
 
 class _FailingContentStore extends MemoryContentStore {
   bool failing = false;
@@ -411,9 +417,57 @@ void main() {
     });
   });
 
+  testWidgets('a section access level that cannot be stored is reported (CHK-20)',
+      (tester) async {
+    final store = _FailingContentStore();
+    final app = AppState(SimRepository(),
+        content: ModuleContentController(
+            store: store,
+            localization: LocalizationController(
+                enabledLanguages: {'en'}, activeLanguage: 'en')));
+    late ModuleNode node;
+    await tester.runAsync(
+        () async => node = (await app.repo.forest().first).first);
+    late BuildContext page;
+    await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => LocalizationScope(
+            controller: app.localization, child: child!),
+        home: Scaffold(body: Builder(builder: (context) {
+      page = context;
+      return const SizedBox();
+    }))));
+    unawaited(showSectionAccessDialog(page, app, node));
+    await tester.pumpAndSettle();
+    store.failing = true;
+    tester
+        .widgetList<DropdownButton<AccessLevel>>(
+            find.byType(DropdownButton<AccessLevel>))
+        .first
+        .onChanged!(AccessLevel.admin);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    app.dispose();
+  });
+
   group('Web stores', () {
-    // dart.library.html is absent under dart2wasm, so a store selected on it
-    // silently becomes the in-memory stub in a --wasm build.
+    // dart.library.html is absent under dart2wasm, so whatever is selected on
+    // it silently becomes its stub in a --wasm build: a store that forgets, or
+    // a gateway client that cannot connect.
+    test('nothing in lib uses dart:html', () {
+      final uses = [
+        for (final file in Directory('lib').listSync(recursive: true))
+          if (file is File &&
+              file.path.endsWith('.dart') &&
+              RegExp(r"""dart\.library\.html|['"]dart:html['"]""")
+                  .hasMatch(file.readAsStringSync()))
+            file.path,
+      ];
+      expect(uses, isEmpty);
+    });
+
     test('every persistent store is selected on js_interop', () {
       for (final path in [
         'lib/content/content_store.dart',

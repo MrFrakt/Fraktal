@@ -8,8 +8,8 @@ PLC publishes them.
 The **System health** card summarizes the controller: its overall state, the
 task's cycle time, jitter and overruns, and, where the platform measures them,
 CPU load, memory, IPC temperature, fans, storage and the fieldbus master and
-distributed clocks. A value the platform does not provide reads as
-unavailable, which is different from zero.
+distributed clocks. A value the platform does not provide is left out of
+the card, which is different from zero.
 
 ## Clock quality
 

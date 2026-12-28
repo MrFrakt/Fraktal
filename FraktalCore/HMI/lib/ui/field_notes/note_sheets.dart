@@ -678,9 +678,9 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
   void initState() {
     super.initState();
     _text.addListener(() => setState(() {}));
-    widget.app.notes.media.nearQuota().then((near) {
+    unawaited(widget.app.notes.media.nearQuota().then((near) {
       if (mounted && near) setState(() => _nearQuota = true);
-    }, onError: (Object _) {});
+    }, onError: (Object _) {}));
   }
 
   @override

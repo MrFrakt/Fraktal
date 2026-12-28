@@ -1,0 +1,167 @@
+// Optional services of an entry-call Unit (NA-TIA). Rendered from
+// Framework/Core/unit_frame_services.scl.in. Each one is a single call between
+// FRK_UnitFrameEnd and FRK_UnitFrameFinish, in the order they appear here: the first
+// has taken the fault of this scan, the second acknowledges the operator request a
+// service answered. A Unit declares and calls only the services it has; a client
+// reads a service it does not find as not implemented.
+
+// 7a. Controller health (Core 8.12): the alarms of the measured limits and the
+// controller's own maintenance demand, which a TIA force job raises. The composition
+// root calls FRK_S7HealthProbe once per scan, before the Units.
+FUNCTION "FRK_UnitFrameHealth" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    HealthConfig : "ST_SystemHealthParCfg";
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    AlarmLog : "FRK_AlarmLog";
+    SystemHealth : "ST_SystemHealthStatus";
+    HealthBook : "FRK_HealthBook";
+    MaintenanceSlot : Int;
+END_VAR
+VAR_TEMP
+    Healthy : Bool;
+END_VAR
+BEGIN
+    IF #Core.RegIndex < 1 OR "FRK_Registry".Fault THEN RETURN; END_IF;
+    #Healthy := "FRK_HealthCyclic"(Configured := TRUE, Scope := #Status.Name, Input := "FRK_HealthProbe".Input,
+        ParCfg := #HealthConfig, Status := #SystemHealth, Book := #HealthBook, AlarmLog := #AlarmLog);
+    "FRK_S7MaintenanceCondition"(Scope := #Status.Name, Slot := #MaintenanceSlot, AlarmLog := #AlarmLog);
+END_FUNCTION
+
+// 7b. Machine state, OEE and its trend (Core 8.5, 8.11), with the RESET_OEE request.
+// An IdealCycleMs of zero leaves performance not valid; a BaselineMs of zero turns
+// the cycle time degradation message off.
+FUNCTION "FRK_UnitFrameProduction" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Starved : Bool;
+    Blocked : Bool;
+    IdealCycleMs : UDInt;
+    BaselineMs : UDInt;
+    BandPercent : UInt;
+END_VAR
+VAR_OUTPUT
+    MachineState : DInt;
+    OeeTrendHead : Int;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    AlarmLog : "FRK_AlarmLog";
+    Profiler : "FRK_Profiler";
+    ProductionBook : "FRK_Production";
+    Oee : "ST_Oee";
+    OeeTrend : Array[1..60] of "ST_OeeSample";
+END_VAR
+BEGIN
+    IF #Startup THEN
+        #ProductionBook := "FRK_ProductionDefaults".Book;
+        #Oee := "FRK_ProductionDefaults".Oee;
+    END_IF;
+    "FRK_ProductionRequest"(Unit := #Unit, Access := #Access, Response := #HmiResponse, Book := #ProductionBook, Oee := #Oee,
+        Trend := #OeeTrend, AlarmLog := #AlarmLog, Scope := #Status.Name);
+    #MachineState := "FRK_MachineState"(Exec := #Core.Exec, Mode := #Unit.Mode, Blocking := #Unit.AlarmBlocking,
+        Starved := #Starved, Blocked := #Blocked, StopRequested := #Unit.StopReq);
+    "FRK_OeeTick"(NowMs := "FRK_Clock".NowMs, Exec := #Core.Exec, Blocking := #Unit.AlarmBlocking, Good := #Unit.Good, Nok := #Unit.Nok,
+        IdealCycleMs := #IdealCycleMs, Book := #ProductionBook, Oee := #Oee, Trend := #OeeTrend);
+    #OeeTrendHead := #ProductionBook.TrendHead;
+    IF "FRK_WorkDegradation"(CycleNo := #Profiler.LastCycle.CycleNo, WorkMs := TIME_TO_UDINT(#Profiler.LastCycle.WorkTime),
+        BaselineMs := #BaselineMs, BandPercent := #BandPercent, Book := #ProductionBook) THEN
+        "FRK_AlarmMessage"(AlarmLog := #AlarmLog, Reason := 2007,
+            Description := WSTRING#'std.maintenance.cycleTimeDegraded', SourcePath := STRING_TO_WSTRING(#Status.Name));
+    END_IF;
+END_FUNCTION
+
+// 7b, continued. The shift calendar of the Unit's line (Core 8.5.2): closes a shift at
+// its end, keeps its counts and OEE in the history and starts the next one with the
+// counters at zero. Needs 7b in the same scan. LineId names the line; the operator
+// edits its calendar in the configuration pages. The PLC clock has no quality signal
+// here, so every record says its time is not synchronized.
+FUNCTION "FRK_UnitFrameShift" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    LineId : String;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    AlarmLog : "FRK_AlarmLog";
+    ProductionBook : "FRK_Production";
+    Oee : "ST_Oee";
+    Line : "ST_LineStatus";
+    LineRevisionSeen : UDInt;
+    ConfigRev : UDInt;
+    CurrentShift : Int;
+    ShiftStartedAt : LDT;
+    ShiftProductionTarget : UDInt;
+    ShiftHistory : Array[1..8] of "ST_ShiftRecordV3";
+    ShiftHistoryCount : Int;
+    ShiftHistoryTruncated : Bool;
+END_VAR
+VAR_TEMP
+    Root : Int;
+    Closed : Bool;
+END_VAR
+BEGIN
+    IF #Core.RegIndex < 1 OR #Core.ParentIndex <> 0 THEN RETURN; END_IF;
+    #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+    IF NOT "FRK_LineJoin"(RootIndex := #Root, Scope := #Status.Name, LineId := #LineId) THEN RETURN; END_IF;
+    "FRK_Line".RootReady[#Root] := #Core.Exec = 0 AND NOT #Unit.ModePending AND NOT #Unit.Clearing
+        AND "FRK_DescendantsReady"(OwnerIndex := #Core.RegIndex);
+    #Line := "FRK_Line".Data.Status;
+    IF #LineRevisionSeen <> #Line.Revision THEN
+        #LineRevisionSeen := #Line.Revision;
+        #ConfigRev := "FRK_ConfigRevision"(Previous := #ConfigRev);
+    END_IF;
+    "FRK_LineCalendar"(Values := "FRK_Line".Data.Values, Calendar := "FRK_ProductionScratch".Calendar);
+    #Closed := "FRK_ShiftTick"(Now := "FRK_Now"(), Synchronized := FALSE, Revision := #Line.Revision, Scope := #Status.Name,
+        Calendar := "FRK_ProductionScratch".Calendar, Book := #ProductionBook, Unit := #Unit, Oee := #Oee, CurrentShift := #CurrentShift,
+        StartedAt := #ShiftStartedAt, ProductionTarget := #ShiftProductionTarget, History := #ShiftHistory, Count := #ShiftHistoryCount,
+        Truncated := #ShiftHistoryTruncated, AlarmLog := #AlarmLog);
+END_FUNCTION
+
+// 7c. Signal tower (Core 8.13) and its lamp test request. The project writes the
+// published lamp states to its outputs. MachineState comes from 7b; a Unit without 7b
+// passes FRK_MachineState.
+FUNCTION "FRK_UnitFrameTower" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    MachineState : DInt;
+END_VAR
+VAR_IN_OUT
+    TowerConfig : "ST_SignalTowerParCfg";
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    AlarmLog : "FRK_AlarmLog";
+    Decision : "ST_DecisionRequest";
+    TowerBook : "FRK_TowerBook";
+    SignalTower : "ST_SignalTowerOut";
+END_VAR
+VAR_TEMP
+    Waiting : Bool;
+END_VAR
+BEGIN
+    IF #Startup THEN #TowerBook.TestActive := FALSE; END_IF;
+    "FRK_TowerRequest"(Scope := #Status.Name, Core := #Core, Unit := #Unit, Access := #Access, Response := #HmiResponse,
+        Book := #TowerBook, ParCfg := #TowerConfig);
+    #Waiting := #Decision.Prompt <> WSTRING#'';
+    IF #Core.RegIndex > 0 AND #Core.RegIndex <= 16 THEN
+        #Waiting := #Waiting OR "FRK_Registry".Rows[#Core.RegIndex].StepWait;
+    END_IF;
+    "FRK_TowerFrame"(MachineState := #MachineState, OperatorActionRequired := #Waiting, ParCfg := #TowerConfig, Book := #TowerBook,
+        AlarmLog := #AlarmLog, Status := #SignalTower);
+END_FUNCTION

@@ -18,6 +18,9 @@ ExecStart=/opt/fraktal-gateway/run_gateway_instance.sh
 Restart=on-failure
 RestartSec=2
 UMask=0077
+# The HMI cluster's panel key, notes, layouts and media.
+StateDirectory=fraktal-gateway
+StateDirectoryMode=0700
 NoNewPrivileges=true
 PrivateDevices=true
 PrivateTmp=true

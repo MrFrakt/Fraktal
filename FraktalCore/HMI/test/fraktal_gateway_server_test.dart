@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fraktal_cluster/fraktal_cluster.dart' show AccessLevel;
 import 'package:fraktal_gateway/fraktal_gateway.dart';
 import 'package:fraktal_hmi/data/opcua_gateway_client_io.dart';
 import 'package:fraktal_hmi/data/opcua_session_client.dart';
@@ -143,6 +144,43 @@ void main() {
     expect(reply['ok'], isFalse);
     expect(client.writes, isEmpty);
     await socket.close();
+  });
+
+  test('the cluster reads the panel list and the level from the controller',
+      () async {
+    const press = 'PLC1/MAIN/Press';
+    client.document = {
+      'protocol': 'fraktal.opcua.snapshot.v1',
+      'values': <String, Object?>{
+        'PLC1/MAIN/Robot/Panels/OwnerPath': '',
+        'PLC1/MAIN/Robot/Access/CurrentLevel': 9,
+        '$press/Panels/OwnerPath': 'Press',
+        '$press/Panels/Count': 2,
+        '$press/Panels/Rows[1]/PanelId': 'a',
+        '$press/Panels/Rows[1]/Port': 8443,
+        '$press/Panels/Rows[1]/PeerKey': 'ab' * 32,
+        '$press/Panels/Rows[2]/PanelId': 'b',
+        '$press/Panels/Rows[10]/PanelId': '',
+        // A controller that has only REALs says it so.
+        '$press/Access/CurrentLevel': AccessLevel.engineer.index.toDouble(),
+        '$press/Access/CurrentUser': 'eng1',
+        'PLC1/MAIN/Oven/Access/CurrentLevel': double.nan,
+        'PLC1/MAIN/Saw/Access/CurrentLevel': 2.5,
+        'PLC1/MAIN/Lift/Access/CurrentLevel': 0,
+      },
+    };
+    server =
+        FraktalGatewayServer(client, config: FraktalGatewayConfig(port: 0));
+    await server!.start();
+    final registry = (await server!.readRegistry())!;
+    expect(registry.ownerPath, 'Press');
+    expect(registry.rows.map((row) => row.panelId), ['a', 'b']);
+    expect(registry.byId('a')!.port, 8443);
+    expect(registry.capacity, 3);
+    expect(await server!.readSessions(),
+        [(level: AccessLevel.engineer, user: 'eng1')],
+        reason: 'a level that does not exist counts for nothing');
+    expect(server!.readOnly, isTrue);
   });
 
   test('path discovery does not acquire unrequested station values', () async {

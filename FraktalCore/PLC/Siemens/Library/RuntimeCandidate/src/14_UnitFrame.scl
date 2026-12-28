@@ -285,7 +285,10 @@ VAR_TEMP
     Adopted : Bool;
 END_VAR
 BEGIN
-    IF #CompletedGoodCycle THEN #Unit.Good := #Unit.Good + 1; END_IF;
+    IF #CompletedGoodCycle THEN
+        #Unit.Good := #Unit.Good + 1;
+        "FRK_NokCount"(IsNok := FALSE, Core := #Core, Unit := #Unit);
+    END_IF;
     // After the chains: a chain that awaits the faulted child takes its first-out
     // and marks its step. Only a fault no chain awaited is adopted here.
     IF #Core.Exec = 1 AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault THEN

@@ -1,0 +1,277 @@
+// 3a. After FRK_UnitFrameResolve: take a set request and stage its walk.
+FUNCTION "FRK_UnitFrameSetsBegin" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    ConfigRev : UDInt;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    ModePolicy : Array[0..6] of "ST_ModePolicy";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    SupportedModes : Array[0..6] of Bool;
+    Sets : Array[*] of "FRK_SetPayload";
+END_VAR
+VAR_TEMP
+    Root : Int;
+    Slot : Int;
+    Phase : Int;
+    Kind : DInt;
+    SetName : String[80];
+    Ok : Bool;
+    Exporting : Bool;
+    Stamp : DTL;
+    ResultCode : Int;
+END_VAR
+BEGIN
+    #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+    IF #Core.ParentIndex <> 0 OR #Root < 1 OR #Root > 2 THEN RETURN; END_IF;
+    "FRK_SetRuntime".Used[#Root] := TRUE;
+    #Unit.ConfigSetsEnabled := TRUE;
+    "FRK_SetRuntime".Work[#Root].Phase := 0;
+    "FRK_SetRuntime".Work[#Root].Answer := FALSE;
+    "FRK_SetRuntime".Work[#Root].Ok := FALSE;
+    // A document in transfer ends with a restart and with its session.
+    IF #Startup OR "FRK_SetRuntime".Work[#Root].Generation <> #Access.SessionGeneration THEN
+        "FRK_SetRuntime".Work[#Root].Importing := FALSE;
+        "FRK_SetRuntime".Work[#Root].Exporting := FALSE;
+        "FRK_SetRuntime".Work[#Root].Piece := WSTRING#'';
+        "FRK_SetRuntime".Work[#Root].Generation := #Access.SessionGeneration;
+    END_IF;
+    IF NOT #Unit.RequestPending THEN RETURN; END_IF;
+    #Kind := #Unit.Request.Kind;
+    #Exporting := "FRK_SetRuntime".Work[#Root].Exporting;
+    "FRK_SetRuntime".Work[#Root].Exporting := FALSE;
+    IF #Kind <> 33 THEN
+        "FRK_SetRuntime".Work[#Root].Importing := FALSE;
+        "FRK_SetRuntime".Work[#Root].Piece := WSTRING#'';
+    END_IF;
+    IF #Kind <> 28 AND #Kind <> 29
+        AND #Kind <> 30 AND #Kind <> 32
+        AND #Kind <> 33 AND #Kind <> 35
+        AND #Kind <> 38 THEN RETURN; END_IF;
+    #HmiResponse.Accepted := FALSE;
+    #HmiResponse.Diagnostic := WSTRING#'std.error.configSetRejected';
+    #HmiResponse.Report.Count := 0;
+    #HmiResponse.Report.Released := TRUE;
+    "FRK_SetRuntime".Work[#Root].Answer := TRUE;
+    "FRK_SetRuntime".Work[#Root].RejectScope := #Status.Name;
+    "FRK_SetRuntime".Work[#Root].RejectKey := '';
+    // The commit of an accepted model or set change owns this scan's field calls.
+    IF "FRK_CfgRoute".Owner <> 0 THEN RETURN; END_IF;
+    IF #Access.PolicyLost OR #Access.CurrentLevel < #Access.Policy.Required[11] THEN
+        "FRK_SetRuntime".Work[#Root].Importing := FALSE;
+        "FRK_SetRuntime".Work[#Root].Piece := WSTRING#'';
+        RETURN;
+    END_IF;
+    #SetName := WSTRING_TO_STRING(#Unit.Request.TextValue);
+    IF #Kind <> 33 THEN
+        IF LEN(#Unit.Request.TextValue) < 1 AND #Kind <> 30 THEN RETURN; END_IF;
+        IF LEN(#Unit.Request.TextValue) > 80 OR STRING_TO_WSTRING(#SetName) <> #Unit.Request.TextValue THEN RETURN; END_IF;
+    END_IF;
+    "FRK_CfgRoute".Root := #Root;
+    "FRK_CfgRoute".Request := #Unit.Request;
+    "FRK_CfgRoute".Access := #Access;
+    "FRK_CfgRoute".Ready := #Core.Exec = 0 AND NOT #Unit.ModePending AND NOT #Unit.Clearing
+        AND "FRK_DescendantsReady"(OwnerIndex := #Core.RegIndex);
+    #Phase := 0;
+    CASE #Kind OF
+        30:
+            #HmiResponse.Accepted := TRUE;
+        35:
+            #Slot := "FRK_SetIn"(SetName := #SetName, FreeSlot := FALSE, Sets := #Sets);
+            IF #Slot >= 0 THEN #Sets[#Slot].Info.Used := FALSE; #HmiResponse.Accepted := TRUE; END_IF;
+        28, 38:
+            // Field calls cover ParCfg, so a set of this Unit is a model's set.
+            IF #Unit.Request.IntValue <> 0 THEN RETURN; END_IF;
+            "FRK_SetRuntime".Work[#Root].Payload.Info.ModelCode := "FRK_ConfigStore".ActiveModels[#Root];
+            #Phase := 1;
+            IF #Kind = 38 THEN
+                IF NOT "FRK_ExportTokenValid"(Token := #Unit.Request.NameValue) THEN RETURN; END_IF;
+                IF #Unit.Request.DurationMs > INT_TO_UDINT("FRK_ConfigModelCount"(RootIndex := #Root)) THEN RETURN; END_IF;
+                "FRK_SetRuntime".Work[#Root].Payload.Info.ModelCode := "FRK_ConfigModelCode"(RootIndex := #Root, ModelIndex := #Unit.Request.DurationMs);
+                #Phase := 2;
+            ELSIF "FRK_SetIn"(SetName := #SetName, FreeSlot := TRUE, Sets := #Sets) < 0 THEN
+                RETURN;
+            END_IF;
+            "FRK_SetRuntime".Work[#Root].Payload.Info.SetName := #SetName;
+            "FRK_SetRuntime".Work[#Root].Payload.Info.RootIdentity := #Status.Name;
+            "FRK_SetRuntime".Work[#Root].Payload.Info.SetSchema := 1;
+            "FRK_SetRuntime".Work[#Root].Payload.Info.ConfigRev := #ConfigRev;
+            "FRK_SetRuntime".Work[#Root].Payload.Info.Kind := 0;
+            "FRK_SetRuntime".Work[#Root].Payload.Info.RecordCount := 0;
+            #ResultCode := RD_SYS_T(OUT => #Stamp);
+            "FRK_SetRuntime".Work[#Root].Payload.Info.CreatedAt := DTL_TO_LDT(#Stamp);
+            "FRK_SetRuntime".Work[#Root].Payload.Info.TimeSynchronized := FALSE;
+            "FRK_SetRuntime".Work[#Root].Payload.Info.Used := TRUE;
+        29:
+            #Slot := "FRK_SetIn"(SetName := #SetName, FreeSlot := FALSE, Sets := #Sets);
+            IF #Slot < 0 THEN RETURN; END_IF;
+            "FRK_SetRuntime".Work[#Root].Payload := #Sets[#Slot];
+            #Ok := "FRK_SetShape"(RootIndex := #Root, RootIdentity := #Status.Name);
+            IF NOT #Ok OR "FRK_SetRuntime".Work[#Root].Payload.Info.Kind <> 0 THEN RETURN; END_IF;
+            "FRK_UnitRelease"(Core := #Core, Unit := #Unit, Status := #Status, Policy := #ModePolicy, Access := #Access, Supported := #SupportedModes,
+                Report := #HmiResponse.Report, Gate := 3, Desired := -1, Trusted := FALSE);
+            IF NOT #HmiResponse.Report.Released THEN RETURN; END_IF;
+            "FRK_SetValidateBegin"(RootIndex := #Root);
+            #Phase := 3;
+        32:
+            IF #Unit.Request.IntValue < 0 THEN RETURN; END_IF;
+            IF #Unit.Request.IntValue = 0 THEN
+                IF #Unit.Request.NameValue <> '' THEN RETURN; END_IF;
+                #Slot := "FRK_SetIn"(SetName := #SetName, FreeSlot := FALSE, Sets := #Sets);
+                IF #Slot < 0 THEN RETURN; END_IF;
+                "FRK_SetRuntime".Work[#Root].Payload := #Sets[#Slot];
+                "FRK_SetRuntime".Work[#Root].CurrentExport := FALSE;
+                "FRK_SetRuntime".Work[#Root].ExportToken := '';
+                "FRK_SetRuntime".Work[#Root].NextLine := 0;
+                #Exporting := TRUE;
+            END_IF;
+            IF NOT #Exporting OR #Unit.Request.NameValue <> "FRK_SetRuntime".Work[#Root].ExportToken
+                OR #SetName <> "FRK_SetRuntime".Work[#Root].Payload.Info.SetName
+                OR #Unit.Request.IntValue <> "FRK_SetRuntime".Work[#Root].NextLine
+                OR #Unit.Request.IntValue > "FRK_SetRuntime".Work[#Root].Payload.Info.RecordCount THEN RETURN; END_IF;
+            #Ok := "FRK_SetShape"(RootIndex := #Root, RootIdentity := #Status.Name);
+            IF NOT #Ok THEN RETURN; END_IF;
+            "FRK_SetValidateBegin"(RootIndex := #Root);
+            #Phase := 4;
+        33:
+            #Ok := "FRK_SetImport"(RootIndex := #Root, Request := #Unit.Request);
+            IF #Ok AND #Unit.Request.BoolValue THEN
+                #Ok := "FRK_SetShape"(RootIndex := #Root, RootIdentity := #Status.Name);
+                IF #Ok AND "FRK_SetRuntime".Work[#Root].Payload.Info.Kind = 0 THEN
+                    "FRK_SetValidateBegin"(RootIndex := #Root);
+                    #Phase := 5;
+                ELSE
+                    #Ok := FALSE;
+                END_IF;
+            ELSE
+                #HmiResponse.Accepted := #Ok;
+            END_IF;
+            IF NOT #Ok THEN
+                "FRK_SetRuntime".Work[#Root].Importing := FALSE;
+                "FRK_SetRuntime".Work[#Root].Piece := WSTRING#'';
+            END_IF;
+        ELSE
+            RETURN;
+    END_CASE;
+    IF #Phase <> 0 THEN
+        "FRK_SetRuntime".Work[#Root].Phase := #Phase;
+        "FRK_SetRuntime".Work[#Root].Ok := TRUE;
+        "FRK_CfgRoute".Owner := #Core.RegIndex;
+        "FRK_CfgRoute".Kind := 5;
+    END_IF;
+END_FUNCTION
+
+// 5a. After FRK_UnitFrameConfig: every field has answered; finish the request.
+FUNCTION "FRK_UnitFrameSetsEnd" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    HmiResponse : "ST_HmiResponse";
+    AlarmLog : "FRK_AlarmLog";
+    ConfigPersist : "ST_ConfigPersistStatus";
+    Sets : Array[*] of "FRK_SetPayload";
+    ConfigSets : Array[*] of "ST_ConfigSetInfo";
+    ConfigSetCount : Int;
+    ConfigSetDocument : WString;
+    ConfigSetDocumentLine : Int;
+    ConfigSetDocumentLines : Int;
+END_VAR
+VAR_TEMP
+    Root : Int;
+    Slot : Int;
+    Index : DInt;
+    Line : Int;
+    Ok : Bool;
+END_VAR
+BEGIN
+    #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
+    IF #Core.ParentIndex <> 0 OR #Root < 1 OR #Root > 2 THEN RETURN; END_IF;
+    IF NOT #Unit.RequestPending OR NOT "FRK_SetRuntime".Work[#Root].Answer THEN RETURN; END_IF;
+    "FRK_SetRuntime".Work[#Root].Answer := FALSE;
+    #Ok := "FRK_SetRuntime".Work[#Root].Ok;
+    IF #Unit.Request.Kind = 32 OR #Unit.Request.Kind = 38 THEN
+        #ConfigSetDocument := WSTRING#'';
+        #ConfigSetDocumentLine := -1;
+        #ConfigSetDocumentLines := 0;
+    END_IF;
+    IF #Unit.Request.Kind = 30 AND #HmiResponse.Accepted THEN
+        #ConfigSetCount := 0;
+        FOR #Index := LOWER_BOUND(ARR := #Sets, DIM := 1) TO UPPER_BOUND(ARR := #Sets, DIM := 1) DO
+            IF #Sets[#Index].Info.Used AND LOWER_BOUND(ARR := #ConfigSets, DIM := 1) + #ConfigSetCount <= UPPER_BOUND(ARR := #ConfigSets, DIM := 1) THEN
+                #ConfigSets[LOWER_BOUND(ARR := #ConfigSets, DIM := 1) + #ConfigSetCount] := #Sets[#Index].Info;
+                #ConfigSetCount := #ConfigSetCount + 1;
+            END_IF;
+        END_FOR;
+    END_IF;
+    CASE "FRK_SetRuntime".Work[#Root].Phase OF
+        1:
+            IF #Ok THEN #Ok := "FRK_SetShape"(RootIndex := #Root, RootIdentity := #Status.Name); END_IF;
+            IF #Ok THEN
+                #Slot := "FRK_SetIn"(SetName := "FRK_SetRuntime".Work[#Root].Payload.Info.SetName, FreeSlot := TRUE, Sets := #Sets);
+                IF #Slot >= 0 THEN #Sets[#Slot] := "FRK_SetRuntime".Work[#Root].Payload; #HmiResponse.Accepted := TRUE; END_IF;
+            END_IF;
+        3:
+            IF #Ok THEN #Ok := "FRK_SetValidateEnd"(RootIndex := #Root); END_IF;
+            IF #Ok THEN
+                // The next scan commits every staged record, before any command can start.
+                "FRK_ConfigRuntime".CommitPending[#Root] := TRUE;
+                "FRK_ConfigRuntime".CommitSet[#Root] := TRUE;
+                "FRK_ConfigRuntime".CommitModel[#Root] := "FRK_SetRuntime".Work[#Root].Payload.Info.ModelCode;
+                #HmiResponse.Accepted := TRUE;
+            END_IF;
+        4, 2:
+            #Line := 0;
+            IF "FRK_SetRuntime".Work[#Root].Phase = 4 THEN
+                #Line := DINT_TO_INT(#Unit.Request.IntValue);
+                IF #Ok THEN #Ok := "FRK_SetValidateEnd"(RootIndex := #Root); END_IF;
+            ELSE
+                IF #Ok THEN #Ok := "FRK_SetShape"(RootIndex := #Root, RootIdentity := #Status.Name); END_IF;
+                "FRK_SetRuntime".Work[#Root].CurrentExport := TRUE;
+                "FRK_SetRuntime".Work[#Root].ExportToken := #Unit.Request.NameValue;
+            END_IF;
+            IF #Ok THEN
+                IF #Line = 0 THEN
+                    #Ok := "FRK_JsonHeader"(Data := "FRK_SetRuntime".Work[#Root].Payload.Info, Line := #ConfigSetDocument);
+                ELSE
+                    #Ok := "FRK_JsonRecord"(Data := "FRK_SetRuntime".Work[#Root].Payload.Records[#Line], Line := #ConfigSetDocument);
+                END_IF;
+            END_IF;
+            IF #Ok THEN
+                #ConfigSetDocumentLine := #Line;
+                #ConfigSetDocumentLines := "FRK_SetRuntime".Work[#Root].Payload.Info.RecordCount;
+                "FRK_SetRuntime".Work[#Root].NextLine := #Line + 1;
+                "FRK_SetRuntime".Work[#Root].Exporting := #Line < "FRK_SetRuntime".Work[#Root].Payload.Info.RecordCount;
+                #HmiResponse.Accepted := TRUE;
+            END_IF;
+        5:
+            IF #Ok THEN #Ok := "FRK_SetValidateEnd"(RootIndex := #Root); END_IF;
+            IF #Ok THEN
+                #Slot := "FRK_SetIn"(SetName := "FRK_SetRuntime".Work[#Root].Payload.Info.SetName, FreeSlot := TRUE, Sets := #Sets);
+                IF #Slot >= 0 THEN #Sets[#Slot] := "FRK_SetRuntime".Work[#Root].Payload; #HmiResponse.Accepted := TRUE; END_IF;
+            END_IF;
+        ELSE
+            ;
+    END_CASE;
+    "FRK_SetRuntime".Work[#Root].Phase := 0;
+    IF #HmiResponse.Accepted THEN
+        #HmiResponse.Diagnostic := WSTRING#'';
+        #ConfigPersist.LastSetName := "FRK_SetRuntime".Work[#Root].Payload.Info.SetName;
+        #ConfigPersist.LastSetRecords := "FRK_SetRuntime".Work[#Root].Payload.Info.RecordCount;
+        #ConfigPersist.LastRejectScope := '';
+        #ConfigPersist.LastRejectKey := '';
+    ELSE
+        #ConfigPersist.LastRejectScope := "FRK_SetRuntime".Work[#Root].RejectScope;
+        #ConfigPersist.LastRejectKey := "FRK_SetRuntime".Work[#Root].RejectKey;
+    END_IF;
+    "FRK_SetResult"(Request := #Unit.Request, Response := #HmiResponse, Persist := #ConfigPersist, AlarmLog := #AlarmLog,
+        Scope := #Status.Name, RootIndex := #Root);
+END_FUNCTION

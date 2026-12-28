@@ -1,14 +1,14 @@
 TYPE "ST_Diagnostic"
 VERSION : 0.1
    STRUCT
-      "ReasonCode" : DInt;
-      "SourcePath" : WString[255];
-      "Description" : WString[255];
-      "IoTag" : String[80];
-      "IoAddress" : String[80];
-      "Severity" : DInt;
-      "Category" : DInt;
-      "Since" : LDT;
-      "TimeSynchronized" : Bool;
+      "ReasonCode" {ExternalWritable := 'False'} : DInt;
+      "SourcePath" {ExternalWritable := 'False'} : WString[255];
+      "Description" {ExternalWritable := 'False'} : WString[255];
+      "IoTag" {ExternalWritable := 'False'} : String[80];
+      "IoAddress" {ExternalWritable := 'False'} : String[80];
+      "Severity" {ExternalWritable := 'False'} : DInt;
+      "Category" {ExternalWritable := 'False'} : DInt;
+      "Since" {ExternalWritable := 'False'} : LDT;
+      "TimeSynchronized" {ExternalWritable := 'False'} : Bool;
    END_STRUCT;
 END_TYPE

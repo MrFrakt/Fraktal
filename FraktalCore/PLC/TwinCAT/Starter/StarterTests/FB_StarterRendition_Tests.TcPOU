@@ -64,12 +64,12 @@ END_IF]]></ST></Implementation>
     <Method Name="M_Cycle" Id="{5e441e96-0264-43b7-9ded-f27e1d8b548e}">
       <Declaration><![CDATA[// HOME, then ten AUTO cycles on the cell's rendition. TRUE once finished.
 METHOD M_Cycle : BOOL
+VAR_INPUT
+    Label : STRING(8);
+END_VAR
 VAR_IN_OUT
     Cell : FB_CellRenditionProbe;
     Phase : INT;
-END_VAR
-VAR_INPUT
-    Label : STRING(8);
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[CASE Phase OF
 0: Cell.SetMode(Mode := E_Mode.HOME); Phase := 1;

@@ -4324,7 +4324,7 @@ workflow §9.1); `check_consistency --strict` 0/0; its 27 tests OK.
 
 **The Core/Modules gate was blocked by a stack overflow that predates this change;
 it now runs, and is red identically with and without it.** On the local UmRT
-(`192.168.1.6.1.1:851`, `-Interactive`) `Fraktal_Tests` first stopped on
+(`<local NetId>:851`, `-Interactive`) `Fraktal_Tests` first stopped on
 `0xc00000fd` stack overflow in `PlcTask` moments after Start. The same gate from a
 clean worktree of `46efbc2` against Core/Modules `0.6.0.0` overflowed identically,
 and its download build names the cause:
@@ -4492,7 +4492,7 @@ to ST passed 8/8, which located both in `FB_LD_PressDemoAuto`:
 
 ### Runtime
 
-Local UmRT `192.168.1.6.1.1:851`, `-Interactive`, Core 0.8.0.0 / Modules 0.7.0.0:
+Local UmRT `<local NetId>:851`, `-Interactive`, Core 0.8.0.0 / Modules 0.7.0.0:
 `PRG_TcUnitRunner` **167/167** across 39 suites and `PRG_PressTestRunner` **8/8**
 across 2 suites, both validated by `tcunit_to_junit.py`. The first fully green run of
 either gate since 2026-08-24 and 2026-08-02 respectively
@@ -5227,7 +5227,7 @@ criterion - was refreshed after the first scan only while the HMI bus view was o
   providers in the real profile only.
 
 On the test host both stay unavailable, as they should: no Device Manager
-(`0xECA8070C`) and no EtherCAT master (ADS 0x7 on `192.168.1.6.2.1`). Positive values
+(`0xECA8070C`) and no EtherCAT master (ADS 0x7 on the master's address). Positive values
 need the Beckhoff IPC target.
 
 ## 162. Clock acceptance findings and an unattended runtime gate (2026-10-06)
@@ -6200,7 +6200,7 @@ COM startup failure (0x80080005) was retried from a clean XAE process; the test
 check's benign Unknown TMC file version row is retained verbatim. Both lint
 profiles are clean (469 files), 79 TC3 tool tests OK (one skip), strict
 consistency 0/0 and its 36 tests OK, reason catalog --check clean (97 entries).
-On UmRT_Default 192.168.1.6.1.1:851 with boot autostart disabled: aggregate
+On UmRT_Default <local NetId>:851 with boot autostart disabled: aggregate
 353/353 in 54 suites and Press 9/9 in two, both independently validated.
 PressTests is stopped. Both documented native force flags read FALSE over ADS;
 adding the maintenance alarm source remains the handover's owner decision.
@@ -6248,7 +6248,7 @@ after probing so the existing TcUnit suites retain their own clock authority.
 No framework, released contract or library version changes: Core 0.26.9.0 and
 Modules 0.18.0.1 remain the installed/tested pair.
 
-On UmRT_Default 192.168.1.6.1.1:851, XAE forcing the witness TRUE set
+On UmRT_Default <local NetId>:851, XAE forcing the witness TRUE set
 ActivePlcForces TRUE (ActiveIoForces FALSE); the real probe and Unit published
 one LOW/SYSTEM/AUTO_RESET reason-22 event and kept Healthy TRUE. The held
 snapshot remained one event with unchanged ring head. Unforce returned witness
@@ -6854,8 +6854,7 @@ stale `_awaits`/`Pending` after a mode change, `RunStyle` re-validation on a mod
 
 ## 190. Review of the Wave 1-3 fixes (Core 0.27.2.0, Modules 0.18.3.0, 2026-12-09)
 
-Executes the review plan `Specification/Reports/TC3_BUGFIX_WAVES_1_3_REVIEW_2026-12-09.md`
-(Phases 0-2). The fixes change behaviour only, with no layout change. Core 0.27.2.0 and
+Executes Phases 0-2 of the private Wave 1-3 review plan of 2026-12-09. The fixes change behaviour only, with no layout change. Core 0.27.2.0 and
 Modules 0.18.3.0 replace 0.27.1.0 and 0.18.2.0 everywhere those were pinned. The starter
 stays on 0.27.0.0 / 0.18.1.3.
 
@@ -7023,3 +7022,118 @@ Modules 0.18.5.0, the same pair as everything else, so a single install serves e
 project. The nameplate reads `starter-tc3-v0.2.3`. The website's Quick Start screenshots
 show the 0.2.2 pins in the Library Manager. They follow the public docs pin, so they
 need retaking only when that pin moves past this change.
+
+## 194. Decision answers and the access policy record (2026-12-22)
+
+**Decision answer (§6.11).** `DecisionAnswer` is a `VAR_INPUT`, so a transport that can
+write it skipped the `START_STOP` and release checks that `SubmitDecision` applies. The
+chain now consumes only the private `_decisionAccepted`. A written value is taken as a
+request, put through `SubmitDecision`, and withdrawn if refused. The member keeps its
+name and direction, so existing clients and ST still compile and behave the same on an
+open station.
+
+**Access policy record (§7.7(b)).** `FB_AccessManager` keeps a second persistent copy of
+the policy in its `PolicyRecord*` variables (version 1, FNV-1a checksum, 32 level slots
+so an appended gate does not move it). They are plain variables rather than a new DUT
+because every Core DUT is a hashed input of the generated Siemens packages. `ST_AccessPolicy` is unchanged. A
+factory-open `Policy` beside a sound locked-down record is restored and audited. A
+damaged record is reported and left until the next accepted edit. A deliberate return to
+open goes through `ConfigureRequired`, which records it. An online write that opens every
+gate is restored at the next start, and loss of all retained memory is not covered.
+
+The Core version is **not** stepped here; the next library release must step it.
+
+## 195. Policy reconciled before its first use, and the first decision answer stands (2026-12-25)
+
+**Access policy (§7.7(b)).** §194 reconciled the policy in `FB_AccessManager.Cyclic`, but
+a root handles its request mailbox before that call. A request already waiting on the
+first scan was therefore judged against the factory-open policy that §194 was about to
+replace. `Permits` and `M_DataLevel` now reconcile first.
+
+The record's checksum covered only the gates that existed when it was written, so
+appending a gate would have made every deployed record look damaged and left a lost policy
+open. Version 2 covers all 32 slots. A version 1 record is still verified and is renewed.
+The `PolicyRecord*` variables are no longer published over OPC UA: a client that could
+write them could choose what is restored. The data-class levels (`Classes`, §3.8d) are
+not in the record; a class that is lost comes back with its declared default levels.
+
+**Decision (§6.11).** `SubmitDecision` refuses once an answer is accepted, including the
+default a timeout chose. Before, a second answer in the same scan replaced the first
+after it had been accepted. An accepted written answer now counts as operator activity.
+
+**Configuration values (§5.6).** `FB_ModuleBase` tested an index and used it in one
+condition joined with `OR` in `_M_StoreConfigValue` and `_M_ConfigValueText`. IEC evaluates
+both sides, so an index outside the list read a pointer outside the array. The tests are
+now joined with `OR_ELSE`. Lint rule C7 missed them because it looked at one shape of
+bound; it now judges each operator.
+
+The Core version is **not** stepped here; the next library release must step it.
+
+## 196. A hold pauses the move timeout, and audit records carry a key (2026-12-26)
+
+**Held moves (§6.1).** `FB_CylinderCM`, `FB_ConfigurableCylinderCM`, `FB_AxisCM` and
+`FB_RobotCM` gave the move its full time again after every hold, so an interlock that
+flutters kept a jammed device from ever timing out. The Allen-Bradley and Siemens kernels
+already paused and kept the time that had run; Core §6.1 now requires it. The four types
+share `FB_MoveTimer`, which counts active time only: `M_Run` while moving, `M_Pause` in a
+hold, `M_Reset` when a command starts. A new command starts from zero, as before.
+
+**Audit records (§8.3, LOCALIZATION §1).** `FB_AccessManager` and `FB_UnitBase` wrote
+details straight behind the key (`std.audit.hmiAccepted kind=14 user=ana`), so no
+catalogue could translate the line. A record is now `<key>: <who> [details]`, for example
+`std.audit.operatorAction: ana [kind=14]`. The HMI translates the key and still reads the
+old form. The user and detail strings are `STRING(80)`; 40 characters cut long names.
+
+**Lint.** H1 now covers `OnOperatorReset` and `OnChainReset`, which found five chain
+overrides that did not call the base. The new N3 holds the §5.1 section order and found
+six declarations. Neither changes behaviour.
+
+**Tests.** Four hold tests, and the first test of `FB_LineLocalSource`: 414 in 55 suites. The
+flutter test found that both cylinders ignored the used-up time at the first step of a move,
+which an interlock lost every other scan never leaves; both now check it there
+(`FB_MoveTimer.M_Start`), and a new command still gets its output for one scan.
+
+**Alarm priority (§8.8).** `ROBOT_MOVE_TIMEOUT` and `ROBOT_RESUME_INVALID` are Medium, as
+the cylinder and axis timeouts already were (owner decision, 2026-12-26). The fault, its
+reset and its text are unchanged.
+
+The Core and Modules versions are **not** stepped here; the next library release must
+step both.
+
+## 197. An axis flutter times out as well (2026-12-26)
+
+§196 made both cylinders check the used-up time at the first step of a move. `FB_AxisCM`
+was missed: its first step commands nothing and did not count, so an interlock that is
+back for one scan at a time kept a command busy for ever. A stop that never ended had the
+same effect, because the first step waits for it. That step now counts against
+`HomeTimeout` or `MoveTimeout` for all three moves, and a timeout there faults with
+`AXIS_MOVE_TIMEOUT` before any motion is commanded. The robot was already right: a hold
+keeps it at its second step, where the time counts.
+
+`FB_MoveTimer` with no time at all (`T#0MS`) never started its clock, so it had nothing to
+keep in a hold and `M_Start` gave the output back after each one. It now banks one
+millisecond itself, because a timer with no preset never counts. The answer of `M_Run` is
+unchanged: no time is up at once.
+
+**Tests.** Four rows: an axis hold and an axis flutter, a robot flutter, and the timer
+without time. All 418 in 55 suites pass on the local usermode runtime (3.1.4026.24,
+2026-12-26). The first run failed the timer row and corrected the fix.
+
+The Modules version is **not** stepped here; the next library release must step it.
+
+## 198. Core 0.29.0.0, Modules 0.18.6.0 and starter 0.2.4 (2026-12-27)
+
+The version step that §194 to §197 left to the next library release.
+
+**Core 0.29.0.0** is a minor step, because a consumer must act: `FB_AccessManager` has new
+persistent variables, so its retained layout changed, and an audit record is now
+`<key>: <who> [details]`, which a reader of the old text has to follow. The decision
+answer keeps its name and its type.
+
+**Modules 0.18.6.0** is a patch: `FB_MoveTimer` is new, and a hold pauses the move timeout
+of the cylinders, the axis and the robot. No published or persistent layout changed.
+
+**Starter 0.2.4.** `Fraktal_Starter` and `StarterTests` pin the new pair, and the nameplate
+reads `starter-tc3-v0.2.4`. Its step, type and dwell texts now use the keys every binding
+shares (`project.step.*`, `project.moduleType.*`, `project.config.*`), so an HMI layout or
+translation made for another binding's starter fits this one.

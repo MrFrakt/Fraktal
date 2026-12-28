@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -131,7 +133,7 @@ String formatTrendTimeTick(BuildContext context, DateTime stamp,
 }
 
 bool _initializeDateSymbols() {
-  initializeDateFormatting();
+  unawaited(initializeDateFormatting());
   return true;
 }
 

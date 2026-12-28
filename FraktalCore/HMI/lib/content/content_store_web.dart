@@ -17,6 +17,9 @@ ContentStore createContentStore() => _WebContentStore(
 ContentStore createFieldNotesStore() =>
     _WebContentStore(key: 'fraktal.hmi.fieldNotes.v1');
 
+/// A browser is no cluster panel itself: nothing to remember.
+ContentStore createClusterContentStore() => MemoryContentStore();
+
 Future<JSAny?> _request(web.IDBRequest request, {bool blockedFails = false}) {
   final done = Completer<JSAny?>();
   request.onsuccess = ((web.Event _) {
@@ -74,9 +77,9 @@ class _WebContentStore implements ContentStore {
       if (identical(_opened, opening)) _opened = null;
     });
     _opened = opening;
-    opening.then<void>((_) {}, onError: (Object _, StackTrace __) {
+    unawaited(opening.then<void>((_) {}, onError: (Object _, StackTrace __) {
       if (identical(_opened, opening)) _opened = null;
-    });
+    }));
     return opening;
   }
 
@@ -168,7 +171,7 @@ class _WebContentStore implements ContentStore {
     final transaction =
         database.transaction([_objectStore.toJS].toJS, 'readwrite');
     final finished = _finished(transaction);
-    finished.catchError((Object _) {});
+    unawaited(finished.catchError((Object _) {}));
     transaction.objectStore(_objectStore).put(encoded.toJS, _key.toJS);
     await finished;
     try {

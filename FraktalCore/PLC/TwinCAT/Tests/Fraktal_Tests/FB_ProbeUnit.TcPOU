@@ -6,6 +6,7 @@ FUNCTION_BLOCK FB_ProbeUnit EXTENDS FB_UnitBase
 VAR_INPUT
     SimA, SimB : BOOL;
     SimFault : BOOL;                    // deterministic fault injection for base-path tests
+    RefuseOption : INT;                 // decision option the project release refuses
 END_VAR
 VAR_OUTPUT
     ModeChangedCount : UDINT;
@@ -55,6 +56,19 @@ ELSE
     _M_Fault(E_Reason.STEP_STALLED, 'undefined step');
 END_CASE]]></ST>
       </Implementation>
+    </Method>
+    <Method Name="_M_AppendDecisionInterlocks" Id="{c3a5f1d4-52b7-4d0c-9c86-1e0f3b7a4d22}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_AppendDecisionInterlocks
+VAR_INPUT
+    Option : INT;
+END_VAR
+VAR_IN_OUT
+    Report : ST_ReleaseReport;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF Option = RefuseOption THEN
+    _M_AddReason(Report := Report, Text := 'project.test.optionRefused',
+        Reason := E_Reason.NONE, Kind := E_ReleaseKind.OTHER);
+END_IF]]></ST></Implementation>
     </Method>
     <Method Name="M_TestAskDecision" Id="{bd411061-9e75-4b2c-9300-92de13c0bb48}">
       <Declaration><![CDATA[// Test-probe seam for the protected §6.11 host service.

@@ -619,7 +619,7 @@ finally {
 
 Write-Host ''
 Write-Host "Validate with:"
-Write-Host "  python tools\tcunit_to_junit.py `"$rawLogPath`" `"$($rawLogPath -replace '\.raw\.log$', '.junit.xml')`" ``"
+Write-Host "  python FraktalCore\PLC\TwinCAT\tools\tcunit_to_junit.py `"$rawLogPath`" `"$($rawLogPath -replace '\.raw\.log$', '.junit.xml')`" ``"
 Write-Host "    --gate-name $solutionName --expected-tests $ExpectedTests ``"
 Write-Host "    --expected-suites $ExpectedSuites --expected-runner $ExpectedRunner"
 Write-Host ''

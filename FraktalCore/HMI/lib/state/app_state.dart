@@ -7,6 +7,7 @@ import 'module_view_state.dart';
 import 'package:flutter/foundation.dart';
 import '../data/panel_platform.dart';
 import '../data/plc_repository.dart';
+import '../domain/hmi_panel.dart';
 import '../domain/module_node.dart';
 import '../domain/fieldbus.dart';
 import '../domain/connection_settings.dart'
@@ -16,6 +17,10 @@ import '../localization/reason_catalog.g.dart';
 import '../content/module_content_controller.dart';
 import '../diagnostics/hmi_log.dart';
 import 'field_notes_controller.dart';
+import 'hmi_clock.dart';
+import 'cluster_controller.dart';
+import 'content_sync.dart';
+import 'panel_address_log.dart';
 import '../localization/localization_controller.dart';
 import '../ui/on_screen_keyboard.dart';
 import '../ui/app_theme.dart' show ControlScale, UiMetrics;
@@ -96,6 +101,13 @@ class AppState extends ChangeNotifier {
   /// test can substitute a recording double.
   final PanelPlatform panel;
 
+  /// This panel's part in the HMI cluster. Owned by the app's start screen, as
+  /// it outlives a reconnect. Null in an embedded host without one.
+  final ClusterController? cluster;
+
+  /// Layouts and settings between the cluster's panels; comes with [cluster].
+  final ContentSync? contentSync;
+
   /// §7.7-style gate for quitting the HMI — see [HmiConfig.closeAppMinLevel].
   bool get mayCloseApp =>
       panel.canCloseApp && session.level.index >= config.closeAppMinLevel.index;
@@ -137,6 +149,8 @@ class AppState extends ChangeNotifier {
     VoidCallback? onUiPrefsChanged,
     PanelPlatform? panel,
     String? connectedEndpoint,
+    ClusterController? cluster,
+    ContentSync? contentSync,
   }) {
     final resolvedLocalization = localization ?? LocalizationController();
     return AppState._(
@@ -151,6 +165,8 @@ class AppState extends ChangeNotifier {
       onUiPrefsChanged,
       panel ?? createPanelPlatform(),
       connectedEndpoint,
+      cluster,
+      contentSync,
     );
   }
 
@@ -165,7 +181,9 @@ class AppState extends ChangeNotifier {
       ControlScale initialControlScale,
       this._onUiPrefsChanged,
       this.panel,
-      this.connectedEndpoint)
+      this.connectedEndpoint,
+      this.cluster,
+      this.contentSync)
       : themeIndex = initialThemeIndex,
         floatingKeyboard = initialFloatingKeyboard,
         controlScale = initialControlScale {
@@ -213,6 +231,9 @@ class AppState extends ChangeNotifier {
         scopedRoot = null;
         showOverview = true;
       }
+      final panels = panelRegistry;
+      if (panels != null) panelAddressLog.observe(panels, hmiNow());
+      cluster?.observe(repo, panels, live: link == LinkState.live);
       _syncOnDemandScopes();
       notifyListeners();
     });
@@ -220,6 +241,7 @@ class AppState extends ChangeNotifier {
     _linkSub = repo.linkState().listen((s) {
       link = s;
       if (s != LinkState.live) trends.pauseAll();
+      cluster?.observe(repo, panelRegistry, live: s == LinkState.live);
       notifyListeners();
     });
     _busSub = repo.fieldbus().listen((b) {
@@ -287,6 +309,41 @@ class AppState extends ChangeNotifier {
   List<ModuleNode> get visibleRoots => scopedRoot == null
       ? forest
       : forest.where((r) => r.path == scopedRoot).toList();
+
+  /// Core §3.10.3 - the controller's panel registry, read once however many
+  /// roots publish it. Null when the station keeps none.
+  PanelRegistry? get panelRegistry {
+    for (final root in forest) {
+      final panels = root.panels;
+      if (panels != null && panels.present) return panels;
+    }
+    return null;
+  }
+
+  final PanelAddressLog panelAddressLog = PanelAddressLog();
+
+  // The owner may lie outside this panel's assignment; then its session is not
+  // visible here and the PLC alone decides.
+  AccessSession? get _registrySession =>
+      rootOf(panelRegistry?.ownerPath ?? '')?.access;
+
+  /// Whether the PLC would accept a registry change from this session.
+  bool get permitsRegistryChange =>
+      _registrySession?.permits(GatedAction.accessPolicy) ?? true;
+
+  /// ACCESS_POLICY is at its shipped NONE: anybody on the network can register
+  /// a panel, so cluster trust is network trust (cluster spec §3.2).
+  bool get registryIsOpen {
+    final required = _registrySession?.required ?? const <AccessLevel>[];
+    final gate = GatedAction.accessPolicy.index;
+    return gate < required.length && required[gate] == AccessLevel.none;
+  }
+
+  bool get repoReadOnly {
+    final source = repo;
+    return source is PlcRepositoryWritePolicy &&
+        (source as PlcRepositoryWritePolicy).readOnly;
+  }
 
   AccessSession get session =>
       rootOf(selectedPath ?? '')?.access ?? const AccessSession();
@@ -582,6 +639,39 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /// The "Cluster update" switch (cluster spec §2, §5.0): ADMIN on this panel,
+  /// logged. '' when it is as asked, else why it was not changed.
+  ///
+  /// Switching on brings this panel together with the others first; [ask]
+  /// answers what they changed differently. Declined, the panel leaves again
+  /// and shows what it showed before.
+  Future<String> setClusterUpdate(bool enabled,
+      {ClusterSettings? as, ReviewAsk? ask}) async {
+    final controller = cluster;
+    if (controller == null) return 'std.panels.unsupported';
+    if (session.level != AccessLevel.admin) return 'std.settings.adminOnly';
+    final user = session.user.isEmpty ? 'admin' : session.user;
+    final refusal = enabled
+        ? await _joinCluster(controller, as ?? controller.settings, ask)
+        : await controller.switchOff();
+    hmiLog('settings: cluster update ${enabled ? 'on' : 'off'} by $user at '
+        '${DateTime.now().toUtc().toIso8601String()}: '
+        '${refusal.isEmpty ? 'done' : refusal}');
+    return refusal;
+  }
+
+  Future<String> _joinCluster(ClusterController controller,
+      ClusterSettings settings, ReviewAsk? ask) async {
+    final sync = contentSync;
+    if (sync == null) return controller.switchOn(settings);
+    final refusal =
+        await sync.whileJoining(() => controller.switchOn(settings));
+    if (refusal.isNotEmpty) return refusal;
+    if (await sync.reconcile(ask ?? (_) async => null)) return '';
+    final stays = await controller.switchOff();
+    return stays.isEmpty ? 'std.panels.joinDeclined' : stays;
+  }
+
   /// The panel's media quota (cluster spec §6.4), ADMIN only, logged.
   bool setMediaQuotaMiB(int mib) {
     if (session.level != AccessLevel.admin) return false;
@@ -621,6 +711,7 @@ class AppState extends ChangeNotifier {
     _sub.cancel();
     _linkSub.cancel();
     _busSub.cancel();
+    cluster?.detach(repo);
     repo.dispose();
     super.dispose();
   }

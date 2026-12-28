@@ -84,7 +84,7 @@ while idle:
 
 ```iecst
 Ok := M_RegisterConfigDuration(Key := 'pusher.dwell', Item := 'ParCfg/Dwell',
-    LabelKey := 'project.starter.dwell', Kind := E_ConfigKind.PAR_CFG,
+    LabelKey := 'project.config.dwell', Kind := E_ConfigKind.PAR_CFG,
     pTarget := ADR(ParCfg.Dwell), MinimumMs := 0, MaximumMs := MAX_DWELL_MS,
     RequiresReady := TRUE) AND Ok;
 ```

@@ -279,7 +279,6 @@
     <Member Name="Row1" Datatype="&quot;FRK_SequenceRow&quot;" Accessibility="Public" />
     <Member Name="Row2" Datatype="&quot;FRK_SequenceRow&quot;" Accessibility="Public" />
     <Member Name="Row3" Datatype="&quot;FRK_SequenceRow&quot;" Accessibility="Public" />
-    <Member Name="Row4" Datatype="&quot;FRK_SequenceRow&quot;" Accessibility="Public" />
     <Member Name="Cycles" Datatype="UDInt" Accessibility="Public"><AttributeList><BooleanAttribute Name="ExternalAccessible" SystemDefined="true">false</BooleanAttribute><BooleanAttribute Name="ExternalVisible" SystemDefined="true">false</BooleanAttribute><BooleanAttribute Name="ExternalWritable" SystemDefined="true">false</BooleanAttribute></AttributeList></Member>
     <Member Name="Ready1" Datatype="BOOL" Accessibility="Public"><AttributeList><BooleanAttribute Name="ExternalAccessible" SystemDefined="true">false</BooleanAttribute><BooleanAttribute Name="ExternalVisible" SystemDefined="true">false</BooleanAttribute><BooleanAttribute Name="ExternalWritable" SystemDefined="true">false</BooleanAttribute></AttributeList></Member>
   </Section>
@@ -628,7 +627,7 @@
             <Token Text=" " />
             <Token Text=":=" />
             <Token Text=" " />
-            <Token Text="'project.step.cellAutoInitialize'" />
+            <Token Text="'project.step.sequenceStart'" />
             <Token Text="&#xA;" />
             <Token Text="     " />
             <Token Text="AwaitingLabel" />
@@ -762,7 +761,7 @@
           </Interlock>
         </Interlocks>
       </Step>
-      <Step Number="2" Init="false" Name="N010" MaximumStepTime="T#10S" WarningTime="T#7S">
+      <Step Number="2" Init="false" Name="N100" MaximumStepTime="T#10S" WarningTime="T#7S">
         <Actions>
           <Action Qualifier="N">
             <Token Text="CALL" />
@@ -783,215 +782,14 @@
             <Token Text=" " />
             <Token Text=":=" />
             <Token Text=" " />
-            <Token Text="10" />
+            <Token Text="100" />
             <Token Text="&#xA;" />
             <Token Text="     " />
             <Token Text="StepName" />
             <Token Text=" " />
             <Token Text=":=" />
             <Token Text=" " />
-            <Token Text="'project.step.cellAutoAwaitRetracted'" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="AwaitingLabel" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="'project.condition.pusherRetracted'" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="AwaitsPath" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="#Pusher.Status.Name" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="TimeClass" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="1" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="ExpectedTime" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="#Seq.NoTimeGuard" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Seq" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="#Seq" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Row" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="#Row2" />
-            <Token Text="&#xA;" />
-            <Token Text="    " />
-            <Token Text=")" />
-            <Token Text="&#xA;" />
-          </Action>
-          <Action Qualifier="N">
-            <Token Text="CALL" />
-            <Token Text=" " />
-            <Token Text="&quot;FRK_SeqAwait&quot;" />
-            <Token Text=" " />
-            <Token Text="&#xA;" />
-            <Token Text="    " />
-            <Token Text="(" />
-            <Token Text="Seq" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="#Seq" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Label" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="'project.condition.pusherRetracted'" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Ok" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="#Pusher.OutImm.Retracted" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Ret_Val" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="#Ready1" />
-            <Token Text="&#xA;" />
-            <Token Text="    " />
-            <Token Text=")" />
-            <Token Text="&#xA;" />
-          </Action>
-          <Action Qualifier="N">
-            <Token Text="CALL" />
-            <Token Text=" " />
-            <Token Text="&quot;FRK_SeqReady&quot;" />
-            <Token Text=" " />
-            <Token Text="&#xA;" />
-            <Token Text="    " />
-            <Token Text="(" />
-            <Token Text="Seq" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="#Seq" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Ok1" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="#Ready1" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Ok2" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="TRUE" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Ok3" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="TRUE" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Ok4" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="TRUE" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="Ok5" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="TRUE" />
-            <Token Text="&#xA;" />
-            <Token Text="    " />
-            <Token Text=")" />
-            <Token Text="&#xA;" />
-          </Action>
-          <Action />
-        </Actions>
-        <Supervisions>
-          <Supervision ProgrammingLanguage="LAD">
-            <FlgNet>
-              <Parts>
-                <Part Name="SvCoil" UId="21" />
-              </Parts>
-              <Wires>
-                <Wire UId="22">
-                  <Powerrail />
-                  <NameCon UId="21" Name="in" />
-                </Wire>
-              </Wires>
-            </FlgNet>
-          </Supervision>
-        </Supervisions>
-        <Interlocks>
-          <Interlock ProgrammingLanguage="LAD">
-            <FlgNet>
-              <Parts>
-                <Part Name="IlCoil" UId="21" />
-              </Parts>
-              <Wires>
-                <Wire UId="22">
-                  <Powerrail />
-                  <NameCon UId="21" Name="in" />
-                </Wire>
-              </Wires>
-            </FlgNet>
-          </Interlock>
-        </Interlocks>
-      </Step>
-      <Step Number="3" Init="false" Name="N020" MaximumStepTime="T#10S" WarningTime="T#7S">
-        <Actions>
-          <Action Qualifier="N">
-            <Token Text="CALL" />
-            <Token Text=" " />
-            <Token Text="&quot;FRK_SeqStep&quot;" />
-            <Token Text=" " />
-            <Token Text="&#xA;" />
-            <Token Text="    " />
-            <Token Text="(" />
-            <Token Text="Steppable" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="TRUE" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="StepNo" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="20" />
-            <Token Text="&#xA;" />
-            <Token Text="     " />
-            <Token Text="StepName" />
-            <Token Text=" " />
-            <Token Text=":=" />
-            <Token Text=" " />
-            <Token Text="'project.step.cellAutoPush'" />
+            <Token Text="'project.step.push'" />
             <Token Text="&#xA;" />
             <Token Text="     " />
             <Token Text="AwaitingLabel" />
@@ -1033,7 +831,7 @@
             <Token Text=" " />
             <Token Text=":=" />
             <Token Text=" " />
-            <Token Text="#Row3" />
+            <Token Text="#Row2" />
             <Token Text="&#xA;" />
             <Token Text="    " />
             <Token Text=")" />
@@ -1199,7 +997,7 @@
           </Interlock>
         </Interlocks>
       </Step>
-      <Step Number="4" Init="false" Name="N999" MaximumStepTime="T#10S" WarningTime="T#7S">
+      <Step Number="3" Init="false" Name="N999" MaximumStepTime="T#10S" WarningTime="T#7S">
         <Actions>
           <Action Qualifier="N">
             <Token Text="CALL" />
@@ -1227,7 +1025,7 @@
             <Token Text=" " />
             <Token Text=":=" />
             <Token Text=" " />
-            <Token Text="'project.step.cellAutoCycleEnd'" />
+            <Token Text="'project.step.sequenceComplete'" />
             <Token Text="&#xA;" />
             <Token Text="     " />
             <Token Text="AwaitingLabel" />
@@ -1269,7 +1067,7 @@
             <Token Text=" " />
             <Token Text=":=" />
             <Token Text=" " />
-            <Token Text="#Row4" />
+            <Token Text="#Row3" />
             <Token Text="&#xA;" />
             <Token Text="    " />
             <Token Text=")" />
@@ -1396,24 +1194,6 @@
             <Wire UId="28"><NameCon UId="23" Name="out" /><NameCon UId="27" Name="in" /></Wire>
           </Wires></FlgNet>
       </Transition>
-      <Transition IsMissing="false" Name="T4" Number="4" ProgrammingLanguage="LAD">
-        <FlgNet><Parts>
-            <Access Scope="LocalVariable" UId="21">
-              <Symbol>
-                <Component Name="Seq" />
-                <Component Name="RetVal" />
-              </Symbol>
-            </Access>
-            <Access Scope="LiteralConstant" UId="22"><Constant><ConstantType>DInt</ConstantType><ConstantValue>1</ConstantValue></Constant></Access>
-            <Part Name="Eq" UId="23"><TemplateValue Name="SrcType" Type="Type">DInt</TemplateValue></Part>
-            <Part Name="TrCoil" UId="27" />
-          </Parts><Wires>
-            <Wire UId="24"><Powerrail /><NameCon UId="23" Name="pre" /></Wire>
-            <Wire UId="25"><IdentCon UId="21" /><NameCon UId="23" Name="in1" /></Wire>
-            <Wire UId="26"><IdentCon UId="22" /><NameCon UId="23" Name="in2" /></Wire>
-            <Wire UId="28"><NameCon UId="23" Name="out" /><NameCon UId="27" Name="in" /></Wire>
-          </Wires></FlgNet>
-      </Transition>
     </Transitions>
     <Branches />
     <Connections>
@@ -1465,24 +1245,6 @@
       <Connection>
         <NodeFrom>
           <TransitionRef Number="3" />
-        </NodeFrom>
-        <NodeTo>
-          <StepRef Number="4" />
-        </NodeTo>
-        <LinkType>Direct</LinkType>
-      </Connection>
-      <Connection>
-        <NodeFrom>
-          <StepRef Number="4" />
-        </NodeFrom>
-        <NodeTo>
-          <TransitionRef Number="4" />
-        </NodeTo>
-        <LinkType>Direct</LinkType>
-      </Connection>
-      <Connection>
-        <NodeFrom>
-          <TransitionRef Number="4" />
         </NodeFrom>
         <NodeTo>
           <StepRef Number="2" />

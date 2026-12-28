@@ -1,7 +1,9 @@
 # Share a customization
 
 A panel keeps its customization locally. To back it up, or to give another
-panel the same layouts, export it as one file and import it there.
+panel the same layouts, export it as one file and import it there. Panels of one
+TwinCAT station can also keep each other the same by themselves: see
+[Set up an HMI cluster](CLUSTER.md).
 
 ## What the bundle carries
 

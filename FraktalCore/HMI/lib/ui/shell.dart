@@ -9,6 +9,7 @@ import '../data/plc_repository.dart';
 import '../state/app_state.dart';
 import 'login_dialog.dart';
 import 'module_detail.dart';
+import 'cluster_merge_form.dart';
 import 'overview_and_indicators.dart';
 import 'tree_menu.dart';
 import 'fieldbus_tree.dart';
@@ -75,6 +76,7 @@ class Shell extends StatelessWidget {
           // active process alarm and will never appear in that list, so the
           // alarm strip cannot carry it at all.
           ConfigDurabilityBanner(app: app),
+          ClusterReviewBanner(app: app),
           // §8.3 and §7.5.2 in one bar: the gate keeps its own permanent
           // segment there rather than competing for the lead.
           GlobalAlarmBanner(app: app),

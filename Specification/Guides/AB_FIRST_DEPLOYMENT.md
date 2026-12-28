@@ -30,7 +30,7 @@ Replace the starter's synthetic nameplate (Example Machines, SN-0001) with the m
 
 1. Add the machine's I/O modules to the controller's I/O configuration. Every process tag and channel name is the approved electrical tag, verbatim.
 2. Touch raw module tags in one place only: the station's I/O routine, which samples the inputs once before the root programs run and writes the outputs once after them (Part III §4.1, §10.2.1). Modules and chains read their HAL data, never module tags.
-3. Select real I/O with the controller constant `USE_SIMULATION`. While it is TRUE, the simulated cylinder supplies feedback and the HMI shows the simulation notice. When it is FALSE, the starter selects an unmapped physical stub and holds motion until your project provides its I/O binding, so a missing binding stops the machine rather than moving it.
+3. Select real I/O with the controller constant `USE_SIMULATION`. While it is TRUE, the simulated cylinder supplies feedback and the HMI shows the simulation notice. When it is FALSE, the starter's cylinder runs on real I/O: map its two end sensors and its area-safe condition in the *Real I/O* branch of `Main` in `FRK_CellOwner`, and copy its two coils, `OutExtend` and `OutRetract`, to the outputs at the end of `Main`. Until you do, the cylinder holds and both coils stay off, so a missing binding stops the machine rather than moving it. With both end sensors on during a move, the cylinder faults with reason 10103.
 
 Before the first download with real I/O, have the responsible commissioning engineer confirm the wiring, the output polarity and which outputs may move. Verify the inputs first, with the machine in a state where nothing can move.
 
@@ -46,7 +46,7 @@ Before the first download with real I/O, have the responsible commissioning engi
 2. Export the project as L5X from Studio and run the public lint against the released library, from the repository root:
 
    ```text
-   python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py <your.L5X> FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.6.L5X
+   python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py <your.L5X> FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.8.L5X
    ```
 
 3. On an identified Echo controller, run discovery, the starter's operations, and its fault and recovery checks.

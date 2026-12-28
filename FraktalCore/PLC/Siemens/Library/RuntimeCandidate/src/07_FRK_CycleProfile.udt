@@ -1,15 +1,15 @@
 TYPE "FRK_CycleProfile"
 VERSION : 0.1
    STRUCT
-      "CycleNo" : UDInt;
-      "Started" : LDT;
-      "StartedTimeSynchronized" : Bool;
-      "Total" : Time;
-      "WorkTime" : Time;
-      "WaitTime" : Time;
-      "ByClass" : Array[0..4] of Time;
-      "NSteps" : Int;
-      "Truncated" : Bool;
-      "Steps" : Array[1..8] of "ST_StepTiming";
+      "CycleNo" {ExternalWritable := 'False'} : UDInt;
+      "Started" {ExternalWritable := 'False'} : LDT;
+      "StartedTimeSynchronized" {ExternalWritable := 'False'} : Bool;
+      "Total" {ExternalWritable := 'False'} : Time;
+      "WorkTime" {ExternalWritable := 'False'} : Time;
+      "WaitTime" {ExternalWritable := 'False'} : Time;
+      "ByClass" {ExternalWritable := 'False'} : Array[0..4] of Time;
+      "NSteps" {ExternalWritable := 'False'} : Int;
+      "Truncated" {ExternalWritable := 'False'} : Bool;
+      "Steps" {ExternalWritable := 'False'} : Array[1..8] of "ST_StepTiming";
    END_STRUCT;
 END_TYPE

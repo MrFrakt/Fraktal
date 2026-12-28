@@ -624,7 +624,7 @@
       "consequence": "The robot has stopped and will accept no motion command until its own fault is acknowledged."
     },
     "ROBOT_MOVE_TIMEOUT": {
-      "priority": "HIGH",
+      "priority": "MED",
       "category": "PROCESS",
       "shelvable": false,
       "action": "Check for obstruction along the taught path, then acknowledge and repeat the command. If the robot reports its own fault, read it on the pendant first.",
@@ -659,7 +659,7 @@
       "consequence": "The command is refused before motion because a parameter is outside its configured band."
     },
     "ROBOT_RESUME_INVALID": {
-      "priority": "HIGH",
+      "priority": "MED",
       "category": "PROCESS",
       "shelvable": false,
       "action": "The arm was moved while the sequence was held. Recover by driving to a defined position from the current area, or jog back to a known position, then restart the step.",
@@ -685,6 +685,28 @@
       "shelvable": false,
       "action": "None if you released the control deliberately. If you were still holding it, the connection to the panel was interrupted - check the handheld's link before jogging again.",
       "consequence": "The axis stopped because the jog request stopped arriving."
+    }
+  },
+  "bindingReasons": {
+    "TIA_ALARM_RECOVERY_IMAGE_INVALID": {
+      "code": 2044,
+      "binding": "siemens",
+      "heading": "Alarm recovery",
+      "priority": "HIGH",
+      "category": "SYSTEM",
+      "shelvable": false,
+      "action": "Check the machine state before resetting: alarms raised before the restart may be missing. Have the controller's retained memory checked.",
+      "consequence": "The alarm list and alarm durations from before the restart are lost."
+    },
+    "TIA_EVENT_DELIVERY_RESTORE_LOST": {
+      "code": 11002,
+      "binding": "siemens",
+      "heading": "Event delivery",
+      "priority": "LOW",
+      "category": "SYSTEM",
+      "shelvable": false,
+      "action": "Have an engineer check which events reached the plant system, then acknowledge or discard the lost deliveries.",
+      "consequence": "Events that were waiting for delivery before the restart may never reach the plant system."
     }
   }
 }

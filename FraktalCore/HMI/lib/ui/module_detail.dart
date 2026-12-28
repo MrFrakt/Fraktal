@@ -5,6 +5,8 @@
 /// access-gated (7.7) and re-checked in the PLC.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'theme_surfaces.dart';
 import '../domain/module_node.dart';
@@ -109,6 +111,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
     if (_detailModulePath case final path?) {
       app.setModuleDetailContainers(path, const {});
     }
+    if (_editing) app.contentSync?.draftOpen = false;
     _detailController?.removeListener(_onDetailTabChanged);
     _detailDemandChanged = null;
     _detailSelectionChanged = null;
@@ -297,10 +300,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
             Container(
               width: 14,
               height: 14,
-              decoration: BoxDecoration(
-                color: stateColor(context, node.state),
-                shape: BoxShape.circle,
-              ),
+              decoration: moduleStateDot(context, node),
             ),
             const SizedBox(width: 10),
             ModuleIcon(node: node),
@@ -316,7 +316,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
             // §8.1 state semantics as a GLYPH; this chip is a SENTENCE and only
             // has to be readable on its own fill (4.5:1), so it pairs rather
             // than tinting itself.
-            _pairedChip(context, null, node.state.name.toUpperCase()),
+            _pairedChip(context, null, node.stateLabel),
             if (isAdmin) ...[
               const SizedBox(width: 8),
               IconButton.filledTonal(
@@ -751,10 +751,10 @@ class _ModuleDetailState extends State<ModuleDetail> {
   }
 
   void _previewTab(ModuleNode node, ModuleTabDefinition tab) {
-    showDialog<void>(
+    unawaited(showDialog<void>(
       context: context,
       builder: (context) => _LayoutPreview(app: app, node: node, tab: tab),
-    );
+    ));
   }
 
   void _moveGroupChild(ModuleTabDefinition tab, String id, int delta) {
@@ -806,6 +806,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
     final capabilities = moduleTabCapabilities(node);
     setState(() {
       _editing = true;
+      app.contentSync?.draftOpen = true;
       _draftPath = node.path;
       _draftTabs = List.unmodifiable(_scopeTabs(node, capabilities));
       _undoDrafts.clear();
@@ -875,6 +876,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
 
   void _clearDraft() {
     _editing = false;
+    app.contentSync?.draftOpen = false;
     _draftPath = null;
     _draftTabs = const [];
     _undoDrafts.clear();
@@ -1656,14 +1658,14 @@ class _ModuleCardsTab extends StatelessWidget {
           onReset: () async {
             // §7.8 act-or-explain: blocked reset opens the release panel
             if (!app.permitsLocal(GatedAction.dataWrite)) {
-              app.showReleaseReportAction(
-                  n.path, GatedAction.dataWrite, 'OEE reset blocked');
+              unawaited(app.showReleaseReportAction(
+                  n.path, GatedAction.dataWrite, 'OEE reset blocked'));
               return;
             }
             final ok = await app.repo.resetOee(n.path);
             if (!ok) {
-              app.showReleaseReportAction(
-                  n.path, GatedAction.dataWrite, 'OEE reset blocked');
+              unawaited(app.showReleaseReportAction(
+                  n.path, GatedAction.dataWrite, 'OEE reset blocked'));
             }
           },
         );
@@ -2340,8 +2342,8 @@ class _ModuleCardsTab extends StatelessWidget {
       final ok =
           await app.repo.unshelveAlarm(root, e.sourcePath, e.description);
       if (!ok && context.mounted)
-        app.showReleaseReportAction(
-            root, GatedAction.alarmShelve, 'Unshelve blocked');
+        unawaited(app.showReleaseReportAction(
+            root, GatedAction.alarmShelve, 'Unshelve blocked'));
       return;
     }
     // act-or-explain: unrationalized/unshelvable explains instead of a dead press
@@ -2352,8 +2354,8 @@ class _ModuleCardsTab extends StatelessWidget {
       return;
     }
     if (!app.permitsLocal(GatedAction.alarmShelve)) {
-      app.showReleaseReportAction(
-          root, GatedAction.alarmShelve, 'Shelve blocked');
+      unawaited(app.showReleaseReportAction(
+          root, GatedAction.alarmShelve, 'Shelve blocked'));
       return;
     }
     final messenger = ScaffoldMessenger.of(context);

@@ -36,6 +36,15 @@ VAR
     _cmBoth, _cmIdle, _cmRestore : FB_CylinderCM;
     _hBoth, _hIdle, _hRestore : ST_CylinderHal;
     _bothDone, _idleDone, _restoreDone : BOOL;
+    // §6.1 rows: a hold pauses MoveTimeout.
+    _cmPause, _cmFlutter : FB_CylinderCM;
+    _hPause, _hFlutter : ST_CylinderHal;
+    _pauseStep, _flutterStep : INT;
+    _pauseT0, _flutterT0 : TIME;
+    _flutterOk : BOOL;
+    _zeroTimer : FB_MoveTimer;
+    _zeroStep : INT;
+    _zeroT0 : TIME;
 END_VAR
 VAR CONSTANT
     TEST_TIMEOUT : TIME := T#5S;
@@ -116,6 +125,10 @@ END_VAR]]></Declaration>
     _cmBoth.Setup(Name := 'Test.BothSensors', HalRef := _hBoth, Recipe := 0);
     _cmIdle.Setup(Name := 'Test.IdleIntlk', HalRef := _hIdle, Recipe := 0);
     _cmRestore.Setup(Name := 'Test.RestoreAfterAbort', HalRef := _hRestore, Recipe := 0);
+    _cmPause.ParCfg.MoveTimeout := T#500MS;
+    _cmPause.Setup(Name := 'Test.HoldPause', HalRef := _hPause, Recipe := 0);
+    _cmFlutter.ParCfg.MoveTimeout := T#100MS;
+    _cmFlutter.Setup(Name := 'Test.HoldFlutter', HalRef := _hFlutter, Recipe := 0);
     _w := TRUE;
 END_IF
 Extend_completes_against_sim();
@@ -140,7 +153,10 @@ Stored_v1_record_refused_RECIPE_INVALID();
 Invalid_combinations_refused_CYL_CFG_INVALID();
 Both_sensors_fault_withdraws_the_coil();
 Interlock_lost_after_done_withdraws_the_held_coil();
-Restore_after_an_abort_keeps_the_coils_off();]]></ST>
+Restore_after_an_abort_keeps_the_coils_off();
+A_hold_pauses_the_move_timeout();
+A_fluttering_interlock_still_times_out();
+No_move_time_is_used_up_after_a_hold();]]></ST>
     </Implementation>
     <Method Name="Extend_completes_against_sim" Id="{3ef42ed9-e916-4872-9b7b-3c0317591c20}">
       <Declaration><![CDATA[METHOD Extend_completes_against_sim]]></Declaration>
@@ -746,6 +762,92 @@ _cmRestore();
 AssertFalse(Condition := _hRestore.ExtendOut OR _hRestore.RetractOut, Message := 'and the coils stay off afterwards');
 _restoreDone := TRUE;
 TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_hold_pauses_the_move_timeout" Id="{582bbbf8-a849-467d-9211-1cb6cec47dec}">
+      <Declaration><![CDATA[METHOD A_hold_pauses_the_move_timeout]]></Declaration>
+      <Implementation><ST><![CDATA[// §6.1: 60 % of MoveTimeout, a hold longer than all of it, then the other 40 %.
+TEST('A_hold_pauses_the_move_timeout');
+IF _pauseStep = 99 THEN
+    RETURN;
+END_IF
+_cmPause.Command := E_CylinderCommand.EXTEND;
+_cmPause.Execute := TRUE;
+_cmPause.SetAreaSafe(Ok := _pauseStep <> 1, DescriptionKey := '');
+_cmPause();
+CASE _pauseStep OF
+    0:
+        IF _pauseT0 = T#0MS THEN
+            _pauseT0 := TIME();
+        ELSIF TIME() - _pauseT0 >= T#300MS THEN
+            AssertTrue(Condition := _cmPause.Busy, Message := 'a blocked move inside its window');
+            _pauseT0 := TIME();
+            _pauseStep := 1;
+        END_IF
+    1:
+        IF TIME() - _pauseT0 >= T#800MS THEN
+            AssertTrue(Condition := _cmPause.Held, Message := 'held time never times out');
+            AssertFalse(Condition := _hPause.ExtendOut, Message := 'and the coil is off');
+            _pauseT0 := TIME();
+            _pauseStep := 2;
+        END_IF
+    2:
+        IF _cmPause.Error THEN
+            AssertTrue(Condition := TIME() - _pauseT0 >= T#100MS, Message := 'the hold itself cost no time');
+        ELSIF TIME() - _pauseT0 < T#400MS THEN
+            RETURN;                              // a full new window would still be running
+        END_IF
+        AssertTrue(Condition := _cmPause.Error, Message := 'what ran before the hold still counts');
+        _cmPause.Execute := FALSE;
+        _pauseStep := 99;
+        TEST_FINISHED();
+ELSE
+    _pauseStep := 99;
+    TEST_FINISHED();
+END_CASE]]></ST></Implementation>
+    </Method>
+    <Method Name="A_fluttering_interlock_still_times_out" Id="{c072601f-f958-40fc-bacc-7cbfea632a90}">
+      <Declaration><![CDATA[METHOD A_fluttering_interlock_still_times_out]]></Declaration>
+      <Implementation><ST><![CDATA[// The worst flutter: lost every other scan, so the move never passes its first step.
+TEST('A_fluttering_interlock_still_times_out');
+IF _flutterStep = 99 THEN
+    RETURN;
+END_IF
+IF _flutterStep = 0 THEN
+    _flutterT0 := TIME();
+    _flutterStep := 1;
+END_IF
+_flutterOk := NOT _flutterOk;
+_cmFlutter.SetAreaSafe(Ok := _flutterOk, DescriptionKey := '');
+_cmFlutter.Command := E_CylinderCommand.EXTEND;
+_cmFlutter.Execute := TRUE;
+_cmFlutter();
+IF _cmFlutter.Error OR (TIME() - _flutterT0 >= T#2S) THEN
+    AssertTrue(Condition := _cmFlutter.Error, Message := 'the time the coil was on adds up to a timeout');
+    _cmFlutter.Execute := FALSE;
+    _flutterStep := 99;
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="No_move_time_is_used_up_after_a_hold" Id="{aaa96cfd-0342-40fd-8c45-21ef9a7f93aa}">
+      <Declaration><![CDATA[METHOD No_move_time_is_used_up_after_a_hold]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('No_move_time_is_used_up_after_a_hold');
+IF _zeroStep = 99 THEN
+    RETURN;
+END_IF
+IF _zeroStep = 0 THEN
+    _zeroTimer.M_Reset();
+    AssertFalse(Condition := _zeroTimer.M_Start(ActiveTimeMax := T#0MS),
+        Message := 'a new command still gets its output');
+    AssertTrue(Condition := _zeroTimer.M_Run(ActiveTimeMax := T#0MS), Message := 'its time is up at once');
+    _zeroT0 := TIME();
+    _zeroStep := 1;
+ELSIF TIME() - _zeroT0 >= T#50MS THEN
+    _zeroTimer.M_Pause();
+    AssertTrue(Condition := _zeroTimer.M_Start(ActiveTimeMax := T#0MS),
+        Message := 'after a hold the output does not come back');
+    _zeroStep := 99;
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
     </Method>
   </POU>
 </TcPlcObject>

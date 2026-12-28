@@ -14,6 +14,7 @@ import 'package:fraktal_hmi/ui/mode_bar.dart';
 class _HoldRepository extends SimRepository {
   final forestController = StreamController<List<ModuleNode>>.broadcast();
   final busController = StreamController<List<BusNode>>.broadcast();
+  final linkController = StreamController<LinkState>.broadcast();
   final holdRuns = <(String, bool)>[];
   final manualHolds = <(String, String, int, bool)>[];
   late AppState app;
@@ -24,6 +25,9 @@ class _HoldRepository extends SimRepository {
 
   @override
   Stream<List<BusNode>> fieldbus() => busController.stream;
+
+  @override
+  Stream<LinkState> linkState() => linkController.stream;
 
   @override
   Future<void> setHoldRun(String unitPath, bool held) async {
@@ -41,8 +45,9 @@ class _HoldRepository extends SimRepository {
 
   @override
   void dispose() {
-    forestController.close();
-    busController.close();
+    unawaited(forestController.close());
+    unawaited(busController.close());
+    unawaited(linkController.close());
     super.dispose();
   }
 }
@@ -84,6 +89,7 @@ Future<_HoldRepository> _pumpModeBar(WidgetTester tester) async {
       ),
     ),
   ));
+  repository.linkController.add(LinkState.live);
   repository.emit([_unit('Cell')]);
   await tester.pumpAndSettle();
   return repository;
@@ -111,6 +117,7 @@ Future<AppState> _pumpManualButton(
       ),
     ),
   ));
+  repository.linkController.add(LinkState.live);
   repository.emit([_unit('Cell')]);
   await tester.pumpAndSettle();
   return app;
@@ -231,6 +238,69 @@ void main() {
     await tester.pump();
     await _teardown(tester, app, repository);
   });
+
+  testWidgets('a cancelled pointer releases both hold controls',
+      (tester) async {
+    final modeBar = await _pumpModeBar(tester);
+    final run = await tester
+        .startGesture(tester.getCenter(find.byIcon(Icons.touch_app)));
+    await tester.pump();
+    expect(modeBar.holdRuns.last, ('Cell', true));
+    await run.cancel();
+    await tester.pump();
+    expect(modeBar.holdRuns.last, ('Cell', false));
+    await _teardown(tester, modeBar.app, modeBar);
+
+    final repository = _HoldRepository();
+    final app = await _pumpManualButton(tester, repository);
+    final jog = await tester
+        .startGesture(tester.getCenter(find.byType(HeldManualButton)));
+    await tester.pump();
+    expect(repository.manualHolds.last.$4, isTrue);
+    await jog.cancel();
+    await tester.pump();
+    expect(repository.manualHolds.last.$4, isFalse);
+    await _teardown(tester, app, repository);
+  });
+
+  for (final lost in [LinkState.stale, LinkState.down]) {
+    testWidgets('a ${lost.name} link releases, and its return never re-presses',
+        (tester) async {
+      final modeBar = await _pumpModeBar(tester);
+      final run = await tester
+          .startGesture(tester.getCenter(find.byIcon(Icons.touch_app)));
+      await tester.pump();
+      expect(modeBar.holdRuns.last, ('Cell', true));
+      modeBar.linkController.add(lost);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(modeBar.holdRuns.last, ('Cell', false));
+      final presses = modeBar.holdRuns.where((hold) => hold.$2).length;
+      modeBar.linkController.add(LinkState.live);
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(modeBar.holdRuns.where((hold) => hold.$2).length, presses,
+          reason: 'the finger is still down, but it is not a new press');
+      await run.up();
+      await _teardown(tester, modeBar.app, modeBar);
+
+      final repository = _HoldRepository();
+      final app = await _pumpManualButton(tester, repository);
+      final jog = await tester
+          .startGesture(tester.getCenter(find.byType(HeldManualButton)));
+      await tester.pump();
+      expect(repository.manualHolds.last.$4, isTrue);
+      repository.linkController.add(lost);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(repository.manualHolds.last.$4, isFalse);
+      final jogs = repository.manualHolds.where((hold) => hold.$4).length;
+      repository.linkController.add(LinkState.live);
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(repository.manualHolds.where((hold) => hold.$4).length, jogs);
+      await jog.up();
+      await _teardown(tester, app, repository);
+    });
+  }
 
   testWidgets('HeldManualButton modal deactivation releases and recovers',
       (tester) async {

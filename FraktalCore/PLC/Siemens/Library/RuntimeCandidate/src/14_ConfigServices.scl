@@ -791,7 +791,7 @@ BEGIN
     #Persist.Failed := "FRK_ConfigRuntime".Failed[#RootIndex];
     #Persist.StoreKind := 0;
     // Named set operations are not wired by the live retained-value provider.
-    #Persist.StorePresent := FALSE;
+    #Persist.StorePresent := "FRK_SetRuntime".Used[#RootIndex];
     #Persist.RestoreLost := "FRK_ConfigStore".Lost[#RootIndex] OR #PolicyLost OR #UsersLost;
     #Persist.RestoreAcknowledged := "FRK_ConfigStore".Acknowledged[#RootIndex] AND NOT #PolicyLost AND NOT #UsersLost;
     IF #PolicyLost THEN #Persist.LostPath := CONCAT(IN1 := #Scope, IN2 := '.AccessPolicy');
@@ -915,6 +915,7 @@ BEGIN
     END_IF;
     FOR #Root := 1 TO 2 DO
         "FRK_ConfigRuntime".CommitPending[#Root] := FALSE;
+        "FRK_ConfigRuntime".CommitSet[#Root] := FALSE;
         IF "FRK_ConfigRuntime".ModelCount[#Root] = 0 THEN CONTINUE; END_IF;
         #Known := FALSE;
         FOR #Index := 1 TO "FRK_ConfigRuntime".ModelCount[#Root] DO

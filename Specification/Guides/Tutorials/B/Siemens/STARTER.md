@@ -2,11 +2,11 @@
 
 This chapter builds the TIA starter by hand in TIA Portal V20, downloads it to a simulated CPU, takes a first look in a watch table and prepares the CPU web server for the generic HMI. It does not commission physical I/O or safety.
 
-This chapter builds starter 0.2.1 from its sources; there is no TIA project archive to download. You need TIA Portal V20 and S7-PLCSIM Advanced, and the repository's `Starter` and `Library/RuntimeCandidate` folders on your disk. The paths below use `C:\Fraktal\Source\Fraktal` as the place of that copy; replace it with wherever you cloned or unpacked the repository. Keep the TIA project outside the repository.
+This chapter builds starter 0.2.2 from its sources; there is no TIA project archive to download. You need TIA Portal V20 and S7-PLCSIM Advanced, and the repository's `Starter` and `Library/RuntimeCandidate` folders on your disk. The paths below use `C:\Fraktal\Source\Fraktal` as the place of that copy; replace it with wherever you cloned or unpacked the repository. Keep the TIA project outside the repository.
 
 The chapter uses PLCSIM Advanced in its PLCSIM (Softbus) mode, which TIA Portal reaches without any network setting. The generic HMI cannot use Softbus: it reaches the CPU web server over the PLCSIM virtual Ethernet adapter (TCP/IP), set up as *Connect the generic HMI* in the starter README describes. Download only to the one simulated instance you identified.
 
-Every action below has a stable capture ID. The screenshots were taken with starter 0.2.1 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi); the [illustrated HMI chapter](STARTER_HMI.md) then connects the HMI and operates the starter.
+Every action below has a stable capture ID. The screenshots were taken with starter 0.2.2 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi); the [illustrated HMI chapter](STARTER_HMI.md) then connects the HMI and operates the starter.
 
 Code is the native [starter](../../../../../FraktalCore/PLC/Siemens/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.
 
@@ -282,7 +282,7 @@ Bool %Q0.1
 
 <a id="tia-starter-021"></a>
 
-### 21. Select the 116 library sources
+### 21. Select the 161 library sources
 
 **Do:** In File name type the library source folder of your copy of the repository and press Enter. Click a file, press Ctrl+A to select all files, then click Open. If the dialog lists only some file types, set the filter at the right of File name to All sources.
 
@@ -294,13 +294,13 @@ Bool %Q0.1
 C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Library\RuntimeCandidate\src
 ```
 
-**Expect:** The address bar shows the src folder and File name lists the selected files: all 116, with .udt, .db and .scl shown.
+**Expect:** The address bar shows the src folder and File name lists the selected files: all 161, with .udt, .db and .scl shown.
 
 <a id="tia-starter-022"></a>
 
 ### 22. Generate the first batch
 
-**Do:** Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (97 files). Right-click the selection and click Generate blocks from source.
+**Do:** Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (133 files). Right-click the selection and click Generate blocks from source.
 
 **Expect:** The selection ends at 08_FRK_Views.db; the rows above it, scrolled up to 00_000_ST_Diagnostic.udt, are selected as well.
 
@@ -324,9 +324,9 @@ C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Library\RuntimeCandidate\src
 
 ### 25. Generate the second batch
 
-**Do:** Select 10_Registry.scl down to 22_CylinderApi.scl (19 files), right-click and click Generate blocks from source, then OK.
+**Do:** Select 10_Registry.scl down to 22_CylinderApi.scl (28 files), right-click and click Generate blocks from source, then OK.
 
-**Expect:** The 19 service sources starting 10_ to 22_ are selected.
+**Expect:** The 28 service sources starting 10_ to 22_ are selected.
 
 <a id="tia-starter-026"></a>
 
@@ -350,7 +350,7 @@ C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Library\RuntimeCandidate\src
 
 ### 28. Add the System sources
 
-**Do:** Use Add new external file again. Open the folder src\System of the starter, select all seven files and click Open.
+**Do:** Use Add new external file again. Open the folder src\System of the starter, select all eight files and click Open.
 
 **Enter:**
 
@@ -360,7 +360,7 @@ C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Library\RuntimeCandidate\src
 C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Starter\src\System
 ```
 
-**Expect:** The All sources filter shows the seven System sources, 30_CellAutoChart.db among them, and hides StarterIO.xml.
+**Expect:** The All sources filter shows the eight System sources, 30_CellAutoChart.db and 30_Commissioning.db among them, and hides StarterIO.xml.
 
 <a id="tia-starter-029"></a>
 
@@ -392,7 +392,7 @@ C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Starter\src\Cell
 C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Starter\src\Cell\Pusher
 ```
 
-**Expect:** Five files are selected. With System and Cell that makes the 19 starter sources.
+**Expect:** Five files are selected. With System and Cell that makes the 20 starter sources.
 
 <a id="tia-starter-031"></a>
 
@@ -454,9 +454,9 @@ C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Starter\src\Cell
 
 ### 37. Generate the data blocks
 
-**Do:** Select 30_CellAutoChart.db, 30_Station.db, 31_Cell.db and 32_Sim.db and generate them, then OK.
+**Do:** Select 30_CellAutoChart.db, 30_Commissioning.db, 30_Station.db, 31_Cell.db and 32_Sim.db and generate them, then OK.
 
-**Expect:** The four data blocks are generated without errors.
+**Expect:** The five data blocks are generated without errors.
 
 <a id="tia-starter-038"></a>
 
@@ -480,7 +480,7 @@ C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Starter\src\Cell
 
 **Do:** Look at Info > Compile when the compile finishes.
 
-**Expect:** Compiling finished (errors: 0; warnings: 0). FB_PusherEM, FB_CellHome, FB_CellAuto, FB_CellAutoGraph, FB_CellUnit, Main, Sim, CellAutoChart and Cell are in the list.
+**Expect:** Compiling finished (errors: 0; warnings: 0). FB_PusherEM, FB_CellHome, FB_CellAuto, FB_CellAutoGraph, FB_CellUnit, Main, Sim, Commissioning, CellAutoChart and Cell are in the list.
 
 <a id="tia-starter-041"></a>
 
@@ -550,7 +550,7 @@ Direct at slot '1 X1'
 
 **Do:** Click Connect.
 
-**Expect:** On the first connection the CPU presents a self-signed certificate. Connect only after the one-device check.
+**Expect:** On the first connection the CPU presents a self-signed certificate. Connect only after the one-device check. If Portal then offers to save this connection as the default path for online access, No is enough.
 
 <a id="tia-starter-047"></a>
 
@@ -656,7 +656,7 @@ Direct at slot '1 X1'
 
 **Do:** (1) Click Monitor all, the glasses on the watch table toolbar (enlarged). (2) Read the values. (3) Check the CPU operator panel.
 
-**Expect:** Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.2.1'. The CPU is in RUN.
+**Expect:** Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.2.2'. The CPU is in RUN. If NActive is higher, the simulated CPU may still hold retained settings of an older Fraktal version: do a memory reset (MRES) in the PLCSIM panel and set it to RUN again, or start a new instance.
 
 <a id="tia-starter-054"></a>
 
@@ -704,15 +704,15 @@ Direct at slot '1 X1'
 
 ### 59. Give the user tag rights
 
-**Do:** In Add new user type a user name. Open its Access level list and, under Tag access, tick Read tags and Write tags.
+**Do:** In Add new user type a user name. Open its Access level list and, under Tag access, tick Read tags and Write tags. Scroll to the bottom of the list and click the green check mark; closing the list any other way discards the ticks.
 
-**Expect:** Read tags and Write tags are ticked; the Access level column then reads Restricted.
+**Expect:** Read tags and Write tags are ticked. After the green check mark the Access level column reads Restricted instead of Minimum.
 
 <a id="tia-starter-060"></a>
 
 ### 60. Set the user password
 
-**Do:** Close the list. In the Password cell click the button, enter the password twice and click OK.
+**Do:** In the Password cell click the button, enter the password twice and click OK.
 
 **Expect:** The row shows the user, Restricted and a masked password. Keep the password out of the folders you share.
 
@@ -736,6 +736,6 @@ Direct at slot '1 X1'
 
 ### 63. Download the web server settings
 
-**Do:** Right-click PLC_1 and click Download to device > Hardware and software (only changes). If Portal goes straight to asking whether PLC_1 is trustworthy, without a search, it is reconnecting to a previous target: cancel, click Online > Extended download to device and search with the same settings as step 45. Click Connect only after the search lists exactly the one instance. In the load preview click Load; in the results set Start modules to Start module and click Finish.
+**Do:** Right-click PLC_1 and click Download to device > Hardware and software (only changes). If Portal goes straight to asking whether PLC_1 is trustworthy, without a search, it is reconnecting to a previous target: cancel, click Online > Extended download to device and search with the same settings as step 45. Click Connect only after the search lists exactly the one instance. Portal can also open the load preview directly: click Load only when its Simulated module row says that the loading will be performed from a simulated PLC; in the results set Start modules to Start module and click Finish.
 
 **Expect:** Downloading to device completed without error. The Info list shows the hardware configuration, with the web server settings, loaded with the software, and the CPU goes to RUN with its web server on. To read the certificate fingerprint and connect the HMI, continue with Connect the generic HMI in the starter README; that needs the PLCSIM instance in TCP/IP mode, not Softbus. The chapter Operate the TIA starter with the generic HMI then shows a first session.

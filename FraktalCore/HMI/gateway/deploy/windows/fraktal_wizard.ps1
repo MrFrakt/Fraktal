@@ -3,12 +3,14 @@
   # components are installed with the supplied endpoints. Escape hatch for
   # Group-Policy/AppLocker hosts where the WinForms UI cannot run, and for
   # scripted deployment.
-  [ValidateSet('HMI', 'Gateway', IgnoreCase = $true)]
+  # Validated below, not by ValidateSet: powershell -File (install_fraktal.cmd)
+  # delivers `HMI,Gateway` as one string.
   [string[]]$Components,
   [string]$HmiEndpoint,
   # Single-gateway shorthand. One gateway process serves one PLC.
   [string]$GatewayEndpoint,
-  # One gateway instance per PLC, repeatable. Each value is a spec:
+  # One gateway instance per PLC. A repeated field starts the next instance, so
+  # one value can carry several (PowerShell refuses a parameter given twice):
   #   name=<label>;endpoint=<uri>;port=<loopback port>;origin=<https://host[:port]>
   #   ;writeroot=<root Unit path[,root Unit path...]>;webuser=<CPU web user>
   # webuser= (s7web:// only) takes its password from FRAKTAL_TIA_WEB_PASSWORD
@@ -202,6 +204,13 @@ function Run-SelectedInstalls(
 
 # ---- Silent path -----------------------------------------------------------
 if ($PSBoundParameters.ContainsKey('Components')) {
+  $Components = @($Components | ForEach-Object { "$_" -split ',' } |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  $unknown = @($Components | Where-Object { @('HMI', 'Gateway') -notcontains $_ })
+  if ($unknown.Count -gt 0) {
+    [Console]::Error.WriteLine("Unknown component: $($unknown -join ', '). Pass -Components HMI and/or Gateway.")
+    exit 2
+  }
   if ($Components.Count -eq 0) {
     [Console]::Error.WriteLine('No components selected. Pass -Components HMI and/or Gateway.')
     exit 2
@@ -210,17 +219,13 @@ if ($PSBoundParameters.ContainsKey('Components')) {
   $instances = @()
   if ($GatewayInstance) {
     $index = 0
-    foreach ($spec in $GatewayInstance) {
-      $fields = @{}
-      foreach ($pair in ($spec -split ';')) {
-        if (-not $pair.Trim()) { continue }
-        $parts = $pair.Split('=', 2)
-        if ($parts.Count -ne 2) {
-          [Console]::Error.WriteLine("Malformed -GatewayInstance field: $pair")
-          exit 2
-        }
-        $fields[$parts[0].Trim().ToLowerInvariant()] = $parts[1].Trim()
-      }
+    try {
+      $specs = @(ConvertFrom-FraktalInstanceSpec $GatewayInstance)
+    } catch {
+      [Console]::Error.WriteLine($_.Exception.Message)
+      exit 2
+    }
+    foreach ($fields in $specs) {
       $name = if ($fields.ContainsKey('name')) {
         $fields['name']
       } elseif ($index -eq 0) {

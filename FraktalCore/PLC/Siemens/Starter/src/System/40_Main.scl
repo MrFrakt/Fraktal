@@ -18,6 +18,9 @@ BEGIN
     END_IF;
     "FRK_ClockTick"();
     "FRK_AccessStoreBoot"(Startup := #Initial_Call);
+    // Users: type a PIN into "Commissioning" in TIA Portal's online view (README). None is in the program.
+    "Commissioning"();
+    "Cell".Access.ProviderEnabled := TRUE;
     "FRK_ConfigModelRegister"(Startup := #Initial_Call, RootIndex := 1, ModelIndex := 1,
         Code := 'DEFAULT', Initial := TRUE);
     "FRK_ConfigBoot"(Startup := #Initial_Call);

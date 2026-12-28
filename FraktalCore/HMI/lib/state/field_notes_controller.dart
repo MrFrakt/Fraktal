@@ -9,7 +9,10 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:fraktal_cluster/fraktal_cluster.dart'
+    show NotesHolder, notesIndexOf, notesNewTo;
 
+import '../content/canonical_json.dart';
 import '../content/content_store.dart';
 import '../content/field_notes.dart';
 import '../content/media_store.dart';
@@ -39,7 +42,7 @@ class NoteAuthor {
   final AccessLevel level;
 }
 
-class FieldNotesController extends ChangeNotifier {
+class FieldNotesController extends ChangeNotifier implements NotesHolder {
   FieldNotesController({
     ContentStore? store,
     MediaStore Function(int quotaBytes)? mediaFactory,
@@ -274,7 +277,7 @@ class FieldNotesController extends ChangeNotifier {
   /// Replaces the text of an entry; a photo or video entry keeps its media.
   Future<FieldNoteEntry> editText(
       String id, String text, NoteAuthor author) =>
-      _commit(() {
+      _commitEntry(() {
         final current = _book[id];
         if (current == null || current.deleted) {
           throw StateError('no such note $id');
@@ -306,7 +309,7 @@ class FieldNotesController extends ChangeNotifier {
       throw StateError('no such photo note $id');
     }
     final shown = await _putPhoto(flattened);
-    return _commit(() {
+    return _commitEntry(() {
       // The upload yields to the event loop. Re-read the note so a delete or a
       // concurrent text edit cannot be overwritten by this older operation.
       final latest = _book[id];
@@ -331,13 +334,43 @@ class FieldNotesController extends ChangeNotifier {
     });
   }
 
-  Future<void> delete(String id, NoteAuthor by) => _commit(() {
-        _book.delete(id,
-            by: by.user.isEmpty ? by.level.name : by.user,
-            nowUtc: _clock().toUtc());
-      });
+  Future<void> delete(String id, NoteAuthor by) async {
+    await _commit(() => _book.delete(id,
+        by: by.user.isEmpty ? by.level.name : by.user,
+        nowUtc: _clock().toUtc()));
+    final deleted = _book[id];
+    if (deleted != null) onSaved?.call(deleted);
+  }
 
-  Future<Uint8List?> readMedia(MediaRef ref) => media.read(ref.sha256);
+  Future<Uint8List?> readMedia(MediaRef ref) async =>
+      await media.read(ref.sha256) ?? await fetchMissing?.call(ref);
+
+  // --- cluster (§6.7) --------------------------------------------------------
+
+  /// Called with each entry this panel wrote, once it is saved.
+  void Function(FieldNoteEntry entry)? onSaved;
+
+  /// Finds a media object this panel does not hold.
+  Future<Uint8List?> Function(MediaRef ref)? fetchMissing;
+
+  @override
+  Map<String, String> syncIndex() => notesIndexOf(_book, _clock());
+
+  @override
+  FieldNoteEntry? entry(String id) => _book[id];
+
+  @override
+  String get syncHash => canonicalHash(syncIndex());
+
+  /// Union with [entries] of another panel. Returns how many changed anything
+  /// here. Not announced through [onSaved]: a received note is never re-sent.
+  @override
+  Future<int> mergeRemote(List<FieldNoteEntry> entries) async {
+    final fresh = notesNewTo(_book, entries, _clock());
+    if (fresh.isEmpty) return 0;
+    await _commit(() => _book.merge(FieldNotesBook(fresh)));
+    return fresh.length;
+  }
 
   /// Frees media nothing references any more (§6.4).
   Future<int> collectMedia({Set<String> alsoReferenced = const {}}) =>
@@ -367,7 +400,7 @@ class FieldNotesController extends ChangeNotifier {
     MediaRef? baseMedia,
     AnnotationLayer? drawing,
   }) async {
-    final entry = await _commit(() => _book.add(
+    final entry = await _commitEntry(() => _book.add(
           scope: scope,
           subject: subject,
           kind: kind,
@@ -382,6 +415,12 @@ class FieldNotesController extends ChangeNotifier {
         ));
     hmiLog('field note ${entry.id} added: ${kind.name} on ${scope.key} '
         'by ${author.user.isEmpty ? author.level.name : author.user}');
+    return entry;
+  }
+
+  Future<FieldNoteEntry> _commitEntry(FieldNoteEntry Function() mutation) async {
+    final entry = await _commit(mutation);
+    onSaved?.call(entry);
     return entry;
   }
 

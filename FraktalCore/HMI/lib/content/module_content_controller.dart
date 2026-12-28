@@ -3,10 +3,13 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:fraktal_cluster/src/content_history.dart'
+    show contentMediaOf, kContentRefPrefix;
 import 'package:fraktal_opcua_client/certificate_pin.dart' show sha256Hex;
 import '../diagnostics/hmi_log.dart';
 import '../domain/types.dart';
 import '../localization/localization_controller.dart';
+import 'bundle_merge.dart';
 import 'content_store.dart';
 import 'ids.dart';
 import 'module_image_codec.dart';
@@ -14,6 +17,8 @@ import 'module_layout.dart';
 import 'write_queue.dart';
 
 export 'module_layout.dart';
+
+part 'module_content_cluster.dart';
 
 enum ModuleSection {
   information,
@@ -282,6 +287,11 @@ class ModuleContentController extends ChangeNotifier {
   final Map<String, ModuleTileProfile> _tiles = {};
   final Map<String, List<ModuleLayoutRevision>> _revisions = {};
   HmiLogo? _logo;
+
+  /// Hashes already taken, so asking again costs nothing: by image, and by
+  /// document id (a document never changes under its id).
+  final Map<String, String> _shaOfImage = {};
+  final Map<String, String> _shaOfDocument = {};
 
   /// The demo content items this panel was offered already (see
   /// [demoPending]). Kept in this panel's store only, never in a bundle.

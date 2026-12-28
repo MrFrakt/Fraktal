@@ -11,3 +11,7 @@ ContentStore createContentStore() => platform.createContentStore();
 
 /// The separate field-notes store (HMI cluster spec §6.7).
 ContentStore createFieldNotesStore() => platform.createFieldNotesStore();
+
+/// Where this panel is in the history the cluster's panels share (§5.2).
+ContentStore createClusterContentStore() =>
+    platform.createClusterContentStore();

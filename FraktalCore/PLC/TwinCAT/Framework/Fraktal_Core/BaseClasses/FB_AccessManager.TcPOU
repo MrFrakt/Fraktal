@@ -25,6 +25,20 @@ VAR PERSISTENT
     // fully open. A new variable starts empty and touches nothing that exists.
     ClassCount : INT;
     Classes    : ARRAY[1..PL_Fraktal.MAX_DATA_CLASSES] OF ST_DataClassPolicy;        // §3.8a station config; edit gated by ACCESS_POLICY
+    // §7.7(b) - a second copy of the commissioned policy, in its own variable so
+    // that a reinitialized Policy (layout change, partial restore) is told apart
+    // from a station that was never locked down. Version 0 = never recorded. The
+    // level array is longer than the gated actions so appending one moves nothing,
+    // and version 2 checksums the whole array for the same reason. Not published:
+    // a client that could write the record could choose what is restored.
+    {attribute 'OPC.UA.DA' := '0'}
+    PolicyRecordVersion   : UINT;
+    {attribute 'OPC.UA.DA' := '0'}
+    PolicyRecordLevels    : ARRAY[0..31] OF INT;   // index = TO_INT(E_GatedAction)
+    {attribute 'OPC.UA.DA' := '0'}
+    PolicyRecordTimeoutMs : UDINT;
+    {attribute 'OPC.UA.DA' := '0'}
+    PolicyRecordChecksum  : UDINT;
 END_VAR
 VAR
     {attribute 'OPC.UA.DA' := '0'}
@@ -40,6 +54,9 @@ VAR
     _restoreLossSeen : BOOL;          // this root has taken the provider's loss
     _restoreLossTake : BOOL;          // pending for the root's §3.8b annunciation
     _saveFailedSlot : INT;            // open CONFIG_PERSIST_FAILED event (0 = none)
+    _policyChecked : BOOL;          // PolicyRecord reconciled since start
+    _policyRestored : BOOL;         // pending audit message
+    _policyRecordBad : BOOL;        // pending audit message
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[// event/session handling is in Cyclic (called by the owning Unit each scan)]]></ST>
@@ -59,6 +76,19 @@ END_VAR]]></Declaration>
 IF _store <> 0 THEN
     _storeRestored := _store.M_Service();
     _M_StoreCyclic();
+END_IF
+// §7.7(b) - Permits and M_DataLevel reconcile too: the root handles its mailbox
+// before this call, so the first gate of a run may be evaluated earlier.
+_M_CheckPolicy();
+IF _log <> 0 THEN
+    IF _policyRestored THEN
+        _M_Audit('std.audit.accessPolicyRestored', '');
+        _policyRestored := FALSE;
+    END_IF
+    IF _policyRecordBad THEN
+        _M_Audit('std.audit.accessPolicyRecordInvalid', '');
+        _policyRecordBad := FALSE;
+    END_IF
 END_IF
 sessionRearm := FALSE;
 loginHandled := ReqLogin;
@@ -120,7 +150,9 @@ IF (TO_INT(Gate) < 0) OR (TO_INT(Gate) > TO_INT(E_GatedAction.CONFIG_SET))
 OR (TO_INT(Level) < TO_INT(E_AccessLevel.NONE)) OR (TO_INT(Level) > TO_INT(E_AccessLevel.ADMIN)) THEN
     ConfigureRequired := FALSE;
 ELSE
+    _M_CheckPolicy();                    // a startup call must not overwrite the record
     Policy.Required[TO_INT(Gate)] := Level;
+    _M_RecordPolicy();
     ConfigureRequired := TRUE;
 END_IF]]></ST></Implementation>
     </Method>
@@ -135,7 +167,9 @@ END_VAR]]></Declaration>
     ConfigureSessionTimeout := FALSE;
     RETURN;
 END_IF
+_M_CheckPolicy();
 Policy.SessionTimeout := DINT_TO_TIME(TO_DINT(TimeoutMs));
+_M_RecordPolicy();
 ConfigureSessionTimeout := TRUE;]]></ST></Implementation>
     </Method>
     <Method Name="RequestLogin" Id="{126d9072-7c2d-4ed5-978f-501975d1299e}">
@@ -178,6 +212,7 @@ END_VAR]]></Declaration>
 IF (TO_INT(Gate) < 0) OR (TO_INT(Gate) > TO_INT(E_GatedAction.CONFIG_SET)) THEN
     RETURN;
 END_IF
+_M_CheckPolicy();                                // a lost policy is restored before its first use
 IF (TO_INT(CurrentLevel) < TO_INT(E_AccessLevel.NONE)) OR (TO_INT(CurrentLevel) > TO_INT(E_AccessLevel.ADMIN)) THEN
     RETURN;
 END_IF
@@ -204,7 +239,8 @@ VAR
     n     : INT;
     level : E_AccessLevel;
 END_VAR]]></Declaration>
-      <Implementation><ST><![CDATA[level := E_AccessLevel.ADMIN;
+      <Implementation><ST><![CDATA[_M_CheckPolicy();                                // a lost policy is restored before its first use
+level := E_AccessLevel.ADMIN;
 IF ClassId = '' THEN
     IF ForWrite THEN
         level := Policy.Required[TO_INT(E_GatedAction.DATA_WRITE)];
@@ -402,12 +438,87 @@ ELSIF _saveFailedSlot > 0 THEN
     _saveFailedSlot := 0;
 END_IF]]></ST></Implementation>
     </Method>
+    <Method Name="_M_CheckPolicy" Id="{b18d5514-226d-53e8-9106-050d29bcfb51}">
+      <Declaration><![CDATA[// §7.7(b) - once per start. No record: first boot or first upgrade, so the live
+// policy is the truth. A sound record that was locked down while the live policy
+// reads factory-open means the policy was lost: put it back. A damaged record
+// changes nothing and is reported; the next authorized edit rewrites it.
+METHOD PRIVATE _M_CheckPolicy
+VAR
+    i : INT;
+    factory : BOOL;
+    recorded : BOOL;
+    sound : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF _policyChecked THEN
+    RETURN;
+END_IF
+_policyChecked := TRUE;
+IF PolicyRecordVersion = 0 THEN
+    _M_RecordPolicy();
+    RETURN;
+END_IF
+CASE PolicyRecordVersion OF
+    1: sound := PolicyRecordChecksum = _M_RecordChecksum(Last := 11);   // the gates version 1 covered
+    2: sound := PolicyRecordChecksum = _M_RecordChecksum(Last := 31);
+ELSE
+    sound := FALSE;
+END_CASE
+IF NOT sound THEN
+    _policyRecordBad := TRUE;
+    RETURN;
+END_IF
+factory := Policy.SessionTimeout = T#0S;
+recorded := PolicyRecordTimeoutMs <> 0;
+FOR i := 0 TO TO_INT(E_GatedAction.CONFIG_SET) DO
+    factory := factory AND_THEN (Policy.Required[i] = E_AccessLevel.NONE);
+    recorded := recorded OR (PolicyRecordLevels[i] <> 0);
+END_FOR
+IF factory AND recorded THEN
+    FOR i := 0 TO TO_INT(E_GatedAction.CONFIG_SET) DO
+        // An out-of-range level stays out of range, and Permits fails closed on it.
+        Policy.Required[i] := PolicyRecordLevels[i];
+    END_FOR
+    Policy.SessionTimeout := DINT_TO_TIME(UDINT_TO_DINT(PolicyRecordTimeoutMs));
+    _policyRestored := TRUE;
+END_IF
+_M_RecordPolicy();                               // also renews a version 1 record]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_RecordChecksum" Id="{8ebf8a44-e4a8-5157-a1a0-933435b3ddfa}">
+      <Declaration><![CDATA[// FNV-1a over the record's values (not its bytes, so padding cannot matter).
+METHOD PROTECTED _M_RecordChecksum : UDINT
+VAR_INPUT
+    Last : INT;                     // highest level slot covered
+END_VAR
+VAR
+    i : INT;
+    h : UDINT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[h := 2166136261;
+FOR i := 0 TO LIMIT(0, Last, 31) DO
+    h := (h XOR INT_TO_UDINT(PolicyRecordLevels[i])) * 16777619;
+END_FOR
+_M_RecordChecksum := (h XOR PolicyRecordTimeoutMs) * 16777619;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_RecordPolicy" Id="{2b8c3c6a-494d-5cb9-ae10-80eb26b039d4}">
+      <Declaration><![CDATA[// Copy the live policy into the record.
+METHOD PRIVATE _M_RecordPolicy
+VAR
+    i : INT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[PolicyRecordVersion := 2;
+FOR i := 0 TO TO_INT(E_GatedAction.CONFIG_SET) DO
+    PolicyRecordLevels[i] := TO_INT(Policy.Required[i]);
+END_FOR
+PolicyRecordTimeoutMs := TIME_TO_UDINT(Policy.SessionTimeout);
+PolicyRecordChecksum := _M_RecordChecksum(Last := 31);]]></ST></Implementation>
+    </Method>
     <Method Name="_M_Audit" Id="{4a43a0c7-56fe-4d93-9850-5fda5b3cfdb6}">
       <Declaration><![CDATA[// audit trail for free: come+gone MESSAGE lands in the §8.3 ring
 METHOD PRIVATE _M_Audit
 VAR_INPUT
     What : STRING(64);
-    Who : STRING(32);
+    Who : STRING(80);
 END_VAR
 VAR
     auditSlot : INT;
@@ -434,10 +545,11 @@ VAR_INPUT
     Gate : E_GatedAction;
 END_VAR
 VAR
-    detail : STRING(32);
+    detail : STRING(80);     // a full user name and its gate
 END_VAR]]></Declaration>
-      <Implementation><ST><![CDATA[detail := CONCAT(CurrentUser, ' gate=');
+      <Implementation><ST><![CDATA[detail := CONCAT(CurrentUser, ' [gate=');
 detail := CONCAT(detail, TO_STRING(TO_DINT(Gate)));
+detail := CONCAT(detail, ']');
 _M_Audit(What := 'std.audit.accessDenied', Who := detail);]]></ST></Implementation>
     </Method>
   </POU>

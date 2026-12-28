@@ -161,12 +161,12 @@ BEGIN
         10308: #Diag.Severity := 1; #Diag.Category := 0;
         10310: #Diag.Severity := 1; #Diag.Category := 0;
         10304: #Diag.Severity := 2; #Diag.Category := 0;
-        10303: #Diag.Severity := 2; #Diag.Category := 0;
+        10303: #Diag.Severity := 1; #Diag.Category := 0;
         10305: #Diag.Severity := 1; #Diag.Category := 0;
         10311: #Diag.Severity := 1; #Diag.Category := 0;
         10313: #Diag.Severity := 2; #Diag.Category := 0;
         10314: #Diag.Severity := 1; #Diag.Category := 0;
-        10315: #Diag.Severity := 2; #Diag.Category := 0;
+        10315: #Diag.Severity := 1; #Diag.Category := 0;
         10301: #Diag.Severity := 1; #Diag.Category := 0;
         10205: #Diag.Severity := 1; #Diag.Category := 0;
         10206: #Diag.Severity := 0; #Diag.Category := 0;
@@ -438,8 +438,8 @@ FUNCTION "FRK_TimingUpdate" : Void
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
 VAR_INPUT DurationMs : UDInt; END_VAR
-VAR_IN_OUT Row : "ST_TimingRow"; END_VAR
-VAR_TEMP BoundedMs : UDInt; Duration : Time; AverageMs : LInt; END_VAR
+VAR_IN_OUT Row : "ST_TimingRow"; Rest : LInt; END_VAR
+VAR_TEMP BoundedMs : UDInt; Duration : Time; AverageMs : LInt; Delta : LInt; Samples : LInt; END_VAR
 BEGIN
     #BoundedMs := #DurationMs;
     IF #BoundedMs > UDINT#2147483647 THEN #BoundedMs := UDINT#2147483647; END_IF;
@@ -448,8 +448,15 @@ BEGIN
     #Row.Last := #Duration;
     IF #Row.Count = 1 OR #Duration < #Row.Minimum THEN #Row.Minimum := #Duration; END_IF;
     IF #Duration > #Row.Maximum THEN #Row.Maximum := #Duration; END_IF;
-    #AverageMs := DINT_TO_LINT(TIME_TO_DINT(#Row.Avg));
-    #AverageMs := #AverageMs + (UDINT_TO_LINT(#BoundedMs) - #AverageMs) / UDINT_TO_LINT(#Row.Count);
+    // The exact mean, rounded down: Avg * Count + Rest is the sum of all samples. A
+    // running mean without the rest stops moving once Count exceeds the spread.
+    #Samples := UDINT_TO_LINT(#Row.Count);
+    #AverageMs := 0;
+    IF #Samples = 1 THEN #Rest := 0; ELSE #AverageMs := DINT_TO_LINT(TIME_TO_DINT(#Row.Avg)); END_IF;
+    #Delta := #Rest + UDINT_TO_LINT(#BoundedMs) - #AverageMs;
+    #AverageMs := #AverageMs + #Delta / #Samples;
+    #Rest := #Delta MOD #Samples;
+    IF #Rest < 0 THEN #Rest := #Rest + #Samples; #AverageMs := #AverageMs - 1; END_IF;
     #Row.Avg := DINT_TO_TIME(LINT_TO_DINT(#AverageMs));
 END_FUNCTION
 
@@ -485,7 +492,7 @@ BEGIN
     ELSE
         #Core.Timing.Rows[#Slot].Id := #Core.Command;
         #Core.Timing.Rows[#Slot].Label := #Core.CommandLabel;
-        "FRK_TimingUpdate"(DurationMs := #DurationMs, Row := #Core.Timing.Rows[#Slot]);
+        "FRK_TimingUpdate"(DurationMs := #DurationMs, Row := #Core.Timing.Rows[#Slot], Rest := #Core.TimingRest[#Slot]);
     END_IF;
     #Core.TimingOpen := FALSE;
 END_FUNCTION

@@ -22,7 +22,7 @@ VAR
     _hal    : REFERENCE TO ST_CylinderHal;
     {attribute 'OPC.UA.DA' := '0'}
     _recipe : I_RecipeProvider;
-    _tMove  : TON;
+    _tMove  : FB_MoveTimer;
     _tSettle : TON;
     _drive  : FB_ValveDrive;            // the commanded coil's level for this move
     // WithdrawOutputs is the owner's functional stop. A pulsed move writes its coil
@@ -148,6 +148,14 @@ _withdrawn := FALSE;
 _hal.ExtendOut  := (Command = E_CylinderCommand.EXTEND) AND _holdCoil;
 _hal.RetractOut := (Command = E_CylinderCommand.RETRACT) AND _holdCoil;]]></ST></Implementation>
     </Method>
+    <Method Name="OnCommandStart" Id="{61a06b12-96c3-4081-9fb7-4f4bcee47b20}">
+      <Declaration><![CDATA[// §3.14 - one-shot on the accepted Execute edge.
+METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+_tMove.M_Reset();]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="OnAbort" Id="{e057e446-dbf0-4d4e-8095-e77cb11fc9d8}">
       <Declaration><![CDATA[METHOD PROTECTED OnAbort : DINT]]></Declaration>
       <Implementation>
@@ -268,6 +276,7 @@ VAR
     ext : BOOL;
     reached : BOOL;
     coil : BOOL;
+    expired : BOOL;
     d   : ST_Diagnostic;
 END_VAR]]></Declaration>
       <Implementation>
@@ -313,13 +322,14 @@ IF NOT Intlk.AllOk THEN
     // same permit — only the classification and the way out change: the module stays
     // BUSY with its outputs off and resumes when the condition returns (§8.4: this
     // is a wait, not a downtime event). Rewinding to N010 means the resume
-    // re-energizes the direction output and re-arms MoveTimeout with a full window,
-    // so a hold cannot silently consume the travel time it was not moving for.
+    // re-energizes the direction output. MoveTimeout pauses: the hold costs no travel
+    // time, and what ran before it still counts.
     _hal.ExtendOut := FALSE;
     _hal.RetractOut := FALSE;
     d := Intlk.Diagnostic;
     d.SourcePath := _name;                            // owner sets the path (§7.2)
     _M_HoldDiag(Diag := d);
+    _tMove.M_Pause();
     _step := 10;
     RETURN;
 END_IF
@@ -354,47 +364,58 @@ CASE _step OF
         _holdCoil := TRUE;
         _restorable := TRUE;
         _M_DriveCoil(Level := TRUE);
-        _tMove(IN := FALSE);
         _tSettle(IN := FALSE);
+        // Time that ran before a hold counts here too: an interlock lost every other
+        // scan never lets the move past this step (§6.1).
+        IF _tMove.M_Start(ActiveTimeMax := ParCfg.MoveTimeout) AND NOT reached THEN
+            _M_MoveTimedOut(Extend := ext);
+            RETURN;
+        END_IF
         _step := 20;
     20:
-        _tMove(IN := TRUE, PT := ParCfg.MoveTimeout);
+        expired := _tMove.M_Run(ActiveTimeMax := ParCfg.MoveTimeout);
         _tSettle(IN := reached, PT := ParCfg.SettleTime);
         coil := _drive.M_Coil(Steady := reached, PulsingWidth := ParCfg.PulsingWidth,
             PulsingPeriod := ParCfg.PulsingPeriod);
         _M_DriveCoil(Level := coil);
         IF _tSettle.Q AND _drive.MinTimeElapsed THEN
-            _tMove(IN := FALSE);
             _tSettle(IN := FALSE);
             _holdCoil := NOT ParCfg.ResetOnEndPos;
             _M_DriveCoil(Level := _holdCoil);
             OutCmd.Reached := TRUE;
             _M_Complete();
-        ELSIF _tMove.Q THEN
-            _tMove(IN := FALSE);
-            _tSettle(IN := FALSE);
-            IF ParCfg.ResetOnTimeout OR _drive.Pulsing THEN
-                _holdCoil := FALSE;
-                _M_DriveCoil(Level := FALSE);
-            END_IF
-            _drive.M_Reset();
-            _restorable := FALSE;
-            IF ext AND (_extendedSensorTag <> '') THEN
-                _M_FaultIoN(Code := PL_ModuleReasons.CYL_NOT_EXTENDED, Text := _extendedTimeoutKey,
-                    IoTag := _extendedSensorTag, IoAddress := _extendedSensorAddress);
-            ELSIF (NOT ext) AND (_retractedSensorTag <> '') THEN
-                _M_FaultIoN(Code := PL_ModuleReasons.CYL_NOT_RETRACTED, Text := _retractedTimeoutKey,
-                    IoTag := _retractedSensorTag, IoAddress := _retractedSensorAddress);
-            ELSIF ext THEN
-                _M_FaultN(Code := PL_ModuleReasons.CYL_NOT_EXTENDED, Text := 'std.error.cylinderExtendTimeout');
-            ELSE
-                _M_FaultN(Code := PL_ModuleReasons.CYL_NOT_RETRACTED, Text := 'std.error.cylinderRetractTimeout');
-            END_IF
+        ELSIF expired THEN
+            _M_MoveTimedOut(Extend := ext);
         END_IF
 ELSE
     _M_Fault(E_Reason.STEP_STALLED, 'std.error.undefinedStep');    // defined ELSE (§5.6)
 END_CASE]]></ST>
       </Implementation>
+    </Method>
+    <Method Name="_M_MoveTimedOut" Id="{d784f802-099a-43c2-9a93-76f5d1382f70}">
+      <Declaration><![CDATA[// The move used up its active time: outputs per ParCfg, then the direction's fault.
+METHOD PRIVATE _M_MoveTimedOut
+VAR_INPUT
+    Extend : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_tSettle(IN := FALSE);
+IF ParCfg.ResetOnTimeout OR _drive.Pulsing THEN
+    _holdCoil := FALSE;
+    _M_DriveCoil(Level := FALSE);
+END_IF
+_drive.M_Reset();
+_restorable := FALSE;
+IF Extend AND (_extendedSensorTag <> '') THEN
+    _M_FaultIoN(Code := PL_ModuleReasons.CYL_NOT_EXTENDED, Text := _extendedTimeoutKey,
+        IoTag := _extendedSensorTag, IoAddress := _extendedSensorAddress);
+ELSIF (NOT Extend) AND (_retractedSensorTag <> '') THEN
+    _M_FaultIoN(Code := PL_ModuleReasons.CYL_NOT_RETRACTED, Text := _retractedTimeoutKey,
+        IoTag := _retractedSensorTag, IoAddress := _retractedSensorAddress);
+ELSIF Extend THEN
+    _M_FaultN(Code := PL_ModuleReasons.CYL_NOT_EXTENDED, Text := 'std.error.cylinderExtendTimeout');
+ELSE
+    _M_FaultN(Code := PL_ModuleReasons.CYL_NOT_RETRACTED, Text := 'std.error.cylinderRetractTimeout');
+END_IF]]></ST></Implementation>
     </Method>
     <Method Name="_M_DriveCoil" Id="{0221bce7-b6e5-4fcf-a935-2d1735159825}">
       <Declaration><![CDATA[// The commanded direction's coil at Level, the other coil off - unless the owner

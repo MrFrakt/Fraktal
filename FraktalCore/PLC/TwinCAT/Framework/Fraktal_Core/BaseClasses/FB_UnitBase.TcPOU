@@ -9,7 +9,7 @@
 // A Unit type overrides _M_Dispatch (its mode chain) + _M_Supports (+ §3.14 hooks).
 FUNCTION_BLOCK ABSTRACT FB_UnitBase EXTENDS FB_CompositeModuleBase IMPLEMENTS I_Unit, I_SequenceHost
 VAR_INPUT
-    DecisionAnswer : INT;              // §6.11: chosen option index (0 = none yet)
+    DecisionAnswer : INT;              // §6.11: published choice (0 = none); a write here is only a request
     ReqControlOn   : BOOL;             // §9.8 HMI/data request; edge-consumed and access-gated
     ReqControlOff  : BOOL;
     HmiRequest     : ST_HmiRequest;     // §3.10/§14: arguments first, Sequence last
@@ -166,6 +166,12 @@ VAR
     _tDecision: TON;                   // §6.11 monotonic active-decision timeout
     _decisionConflictLogged : BOOL;    // one audit record per conflicting request
     _decisionResolutionLogged : BOOL;  // operator/timeout resolution logged once
+    // §6.11/§7.7 - the ONLY answer a chain consumes. SubmitDecision and the
+    // validated timeout default write it; DecisionAnswer merely mirrors it.
+    {attribute 'OPC.UA.DA' := '0'}
+    _decisionAccepted : INT;
+    {attribute 'OPC.UA.DA' := '0'}
+    _decisionReport : ST_ReleaseReport; // releases of a written (not submitted) answer
     _stepReq  : BOOL;                  // §3.4.2 pending single-step request (edge-consumed)
     _holdRun  : BOOL;                  // §3.4.2 HOLD_TO_RUN input held (NON-SAFETY, §9)
     _stepArm  : R_TRIG;
@@ -325,13 +331,13 @@ END_VAR]]></Declaration>
     <Method Name="_M_AddReason" Id="{63c5e93f-708a-4c3a-aa1b-ee43d815fb4a}">
       <Declaration><![CDATA[// Core §7.8 helper — append one non-interlock reason (bounds-checked).
 METHOD PROTECTED _M_AddReason
-VAR_IN_OUT
-    Report : ST_ReleaseReport;
-END_VAR
 VAR_INPUT
     Text : STRING(255);
     Reason : E_Reason;
     Kind : E_ReleaseKind;
+END_VAR
+VAR_IN_OUT
+    Report : ST_ReleaseReport;
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[IF Report.Count >= PL_Fraktal.MAX_RELEASE_REASONS THEN
@@ -422,6 +428,7 @@ IF NOT _M_ValidateDecision(Req := candidate) THEN
 END_IF
 Decision := candidate;
 DecisionAnswer := 0;
+_decisionAccepted := 0;
 _decisionConflictLogged := FALSE;
 _decisionResolutionLogged := FALSE;
 _tDecision(IN := FALSE);
@@ -437,6 +444,7 @@ VAR
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[_tDecision(IN := FALSE);
 DecisionAnswer := 0;
+_decisionAccepted := 0;
 Decision.Prompt := '';
 Decision.Default := 0;
 Decision.Timeout := T#0S;
@@ -450,7 +458,10 @@ _decisionResolutionLogged := FALSE;]]></ST></Implementation>
     <Method Name="_M_DecisionCyclic" Id="{ff058255-d664-4ce3-986d-8ad7a970388c}">
       <Declaration><![CDATA[// §6.11 one-slot resolver. Operator input wins if it is accepted in the same scan
 // the timeout expires; _M_HandleHmiRequest runs immediately before this method.
-METHOD PRIVATE _M_DecisionCyclic]]></Declaration>
+METHOD PRIVATE _M_DecisionCyclic
+VAR
+    requested : INT;
+END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[IF _exec <> E_ExecState.BUSY THEN
     IF Decision.Prompt <> '' THEN
         _M_LogDecision(EventKey := 'std.audit.decisionWithdrawn',
@@ -465,23 +476,26 @@ IF Decision.Prompt = '' THEN
     _tDecision(IN := FALSE);
     RETURN;
 END_IF
-IF DecisionAnswer <> 0 THEN
+// §6.11/§7.7 - the published slot is externally writable on some transports, so
+// a write is only a request: it faces the same access and release checks as
+// SubmitDecision, and a refused one never reaches the chain.
+IF DecisionAnswer <> _decisionAccepted THEN
+    requested := DecisionAnswer;
+    DecisionAnswer := _decisionAccepted;
+    IF requested <> 0 THEN
+        IF SubmitDecision(Option := requested, Report := _decisionReport) THEN
+            Access.RecordActivity();
+        ELSE
+            _M_LogDecision(EventKey := 'std.audit.decisionAnswerRejected',
+                SourcePath := Decision.SourcePath, Option := requested);
+        END_IF
+    END_IF
+END_IF
+IF _decisionAccepted <> 0 THEN
     _tDecision(IN := FALSE);
-    IF (DecisionAnswer < 1) OR (DecisionAnswer > PL_Fraktal.MAX_OPTIONS) THEN
-        _M_LogDecision(EventKey := 'std.audit.decisionAnswerRejected',
-            SourcePath := Decision.SourcePath, Option := DecisionAnswer);
-        DecisionAnswer := 0;
-        RETURN;
-    END_IF
-    IF Decision.Options[DecisionAnswer] = '' THEN
-        _M_LogDecision(EventKey := 'std.audit.decisionAnswerRejected',
-            SourcePath := Decision.SourcePath, Option := DecisionAnswer);
-        DecisionAnswer := 0;
-        RETURN;
-    END_IF
     IF NOT _decisionResolutionLogged THEN
         _M_LogDecision(EventKey := 'std.audit.decisionOperatorResolved',
-            SourcePath := Decision.SourcePath, Option := DecisionAnswer);
+            SourcePath := Decision.SourcePath, Option := _decisionAccepted);
         _decisionResolutionLogged := TRUE;
     END_IF
     RETURN;
@@ -492,7 +506,8 @@ IF Decision.Timeout <= T#0S THEN
 END_IF
 _tDecision(IN := TRUE, PT := Decision.Timeout);
 IF _tDecision.Q THEN
-    DecisionAnswer := Decision.Default;             // validated when accepted
+    _decisionAccepted := Decision.Default;          // validated when the request was published
+    DecisionAnswer := _decisionAccepted;
     _tDecision(IN := FALSE);
     _M_LogDecision(EventKey := 'std.audit.decisionTimeoutResolved',
         SourcePath := Decision.SourcePath, Option := DecisionAnswer);
@@ -672,19 +687,20 @@ IF NOT auditable THEN
     RETURN;
 END_IF
 Access.RecordActivity();
-textValue := CONCAT('std.audit.hmiAccepted kind=', TO_STRING(TO_DINT(Kind)));
-textValue := CONCAT(textValue, ' user=');
-textValue := CONCAT(textValue, Access.CurrentUser);
+textValue := CONCAT('std.audit.operatorAction: ', Access.CurrentUser);
+textValue := CONCAT(textValue, ' [kind=');
+textValue := CONCAT(textValue, TO_STRING(TO_DINT(Kind)));
 // §3.8b — a set operation is audited WITH the set name and record count: "the
 // operator loaded a set" is not an audit record anyone can act on later.
 IF (Kind = E_HmiRequestKind.SAVE_CONFIG_SET)
 OR (Kind = E_HmiRequestKind.LOAD_CONFIG_SET)
 OR (Kind = E_HmiRequestKind.DELETE_CONFIG_SET) THEN
-    textValue := CONCAT(textValue, ' set=');
+    textValue := CONCAT(textValue, ', set=');
     textValue := CONCAT(textValue, ConfigPersist.LastSetName);
-    textValue := CONCAT(textValue, ' records=');
+    textValue := CONCAT(textValue, ', records=');
     textValue := CONCAT(textValue, INT_TO_STRING(ConfigPersist.LastSetRecords));
 END_IF
+textValue := CONCAT(textValue, ']');
 sourcePath := TargetPath;
 IF sourcePath = '' THEN
     sourcePath := _name;
@@ -1810,11 +1826,11 @@ END_VAR]]></Declaration>
       <Declaration><![CDATA[// §6.11 — returns the chosen option once and clears the request (0 = none yet)
 METHOD PROTECTED _M_TakeDecision : INT]]></Declaration>
       <Implementation>
-        <ST><![CDATA[IF DecisionAnswer > 0 THEN
-    _M_TakeDecision := DecisionAnswer;
+        <ST><![CDATA[IF _decisionAccepted > 0 THEN
+    _M_TakeDecision := _decisionAccepted;
     IF NOT _decisionResolutionLogged THEN
         _M_LogDecision(EventKey := 'std.audit.decisionOperatorResolved',
-            SourcePath := Decision.SourcePath, Option := DecisionAnswer);
+            SourcePath := Decision.SourcePath, Option := _decisionAccepted);
     END_IF
     _M_ClearDecisionState();
 ELSE
@@ -3174,11 +3190,12 @@ HmiResponse.Diagnostic := diagnostic;
 IF NOT changed THEN
     RETURN;
 END_IF
-textValue := CONCAT('std.audit.hmiAccepted kind=', TO_STRING(TO_DINT(HmiRequest.Kind)));
-textValue := CONCAT(textValue, ' user=');
-textValue := CONCAT(textValue, Access.CurrentUser);
-textValue := CONCAT(textValue, ' panel=');
+textValue := CONCAT('std.audit.operatorAction: ', Access.CurrentUser);
+textValue := CONCAT(textValue, ' [kind=');
+textValue := CONCAT(textValue, TO_STRING(TO_DINT(HmiRequest.Kind)));
+textValue := CONCAT(textValue, ', panel=');
 textValue := CONCAT(textValue, LEFT(STR := HmiRequest.NameValue, SIZE := 36));
+textValue := CONCAT(textValue, ']');
 auditSlot := AlarmLog.Raise(Reason := E_Reason.NONE, Text := textValue,
     Source := CONCAT(_name, '.Panels'), Severity := E_Severity.LOW,
     Category := E_Category.SYSTEM, ResetClass := E_ResetClass.AUTO_RESET);
@@ -4088,7 +4105,8 @@ END_VAR]]></Declaration>
 END_FOR
 // A decision belongs to the chain step that asked it; a restarted chain asks again.
 Decision.Prompt := '';
-DecisionAnswer := 0;]]></ST>
+DecisionAnswer := 0;
+_decisionAccepted := 0;]]></ST>
       </Implementation>
     </Method>
     <Method Name="OnAbort" Id="{045fbfe7-105f-49b4-bf25-f60661612052}">
@@ -4979,7 +4997,9 @@ RequestControlPower := TRUE;]]></ST></Implementation>
     <Method Name="SubmitDecision" Id="{70347f2b-2424-4514-beb7-8788c8d00fca}">
       <Declaration><![CDATA[// §6.11 authoritative decision entry. START_STOP is the access gate because the
 // answer advances a running Unit chain; option-specific process releases append
-// through _M_AppendDecisionInterlocks. A stale/invalid answer never latches.
+// through _M_AppendDecisionInterlocks. A stale/invalid answer never latches, and
+// the first accepted answer stands: a second one, or one that arrives after the
+// timeout chose the default, is refused rather than replacing it unseen.
 METHOD SubmitDecision : BOOL
 VAR_INPUT
     Option : INT;
@@ -4994,7 +5014,7 @@ IF NOT Access.PermitsLogged(Gate := E_GatedAction.START_STOP) THEN
     _M_AddReason(Report := Report, Text := 'std.release.insufficientStartStop',
         Reason := E_Reason.NONE, Kind := E_ReleaseKind.ACCESS);
 END_IF
-IF (_exec <> E_ExecState.BUSY) OR (Decision.Prompt = '') THEN
+IF (_exec <> E_ExecState.BUSY) OR (Decision.Prompt = '') OR (_decisionAccepted <> 0) THEN
     _M_AddReason(Report := Report, Text := 'std.release.noActiveDecision',
         Reason := E_Reason.NONE, Kind := E_ReleaseKind.OTHER);
 ELSIF (Option < 1) OR (Option > PL_Fraktal.MAX_OPTIONS) THEN
@@ -5008,6 +5028,7 @@ ELSE
 END_IF
 Report.Released := (Report.Count = 0);
 IF Report.Released THEN
+    _decisionAccepted := Option;
     DecisionAnswer := Option;
     SubmitDecision := TRUE;
 END_IF]]></ST></Implementation>

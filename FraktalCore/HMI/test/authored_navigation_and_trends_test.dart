@@ -268,7 +268,7 @@ void main() {
     addTearDown(() {
       hmiNow = originalClock;
       app.dispose();
-      repo.snapshots.close();
+      unawaited(repo.snapshots.close());
     });
     const path = 'Station';
     const trendTab = ModuleTabDefinition(
@@ -371,7 +371,7 @@ void main() {
     final app = AppState(repo);
     addTearDown(() {
       app.dispose();
-      repo.snapshots.close();
+      unawaited(repo.snapshots.close());
     });
     const type = 'project.moduleType.parent';
     const childType = 'project.moduleType.clamp';

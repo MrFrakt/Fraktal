@@ -1,12 +1,12 @@
 TYPE "ST_SequenceCommandLease"
 VERSION : 0.1
    STRUCT
-      "OwnerIndex" : DInt;
-      "ChainIndex" : DInt;
-      "BranchIndex" : DInt;
-      "Step" : DInt;
-      "Raised" : Bool;
-      "AbortIssued" : Bool;
-      "ReleasedScan" : UDInt;
+      "OwnerIndex" {ExternalWritable := 'False'} : DInt;
+      "ChainIndex" {ExternalWritable := 'False'} : DInt;
+      "BranchIndex" {ExternalWritable := 'False'} : DInt;
+      "Step" {ExternalWritable := 'False'} : DInt;
+      "Raised" {ExternalWritable := 'False'} : Bool;
+      "AbortIssued" {ExternalWritable := 'False'} : Bool;
+      "ReleasedScan" {ExternalWritable := 'False'} : UDInt;
    END_STRUCT;
 END_TYPE

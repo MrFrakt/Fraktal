@@ -1,15 +1,15 @@
 TYPE "ST_ModuleStatus"
 VERSION : 0.1
    STRUCT
-      "Name" : String[80];
-      "DisplayNameKey" : String[160];
-      "DescriptionKey" : String[160];
-      "TypeKey" : String[160];
-      "ModuleType" : DInt;
-      "State" : DInt;
-      "FaultActive" : Bool;
-      "Diagnostic" : "ST_Diagnostic";
-      "TileEnable" : Bool := TRUE;
-      "ControlDomainId" : String[80];
+      "Name" {ExternalWritable := 'False'} : String[80];
+      "DisplayNameKey" {ExternalWritable := 'False'} : String[160];
+      "DescriptionKey" {ExternalWritable := 'False'} : String[160];
+      "TypeKey" {ExternalWritable := 'False'} : String[160];
+      "ModuleType" {ExternalWritable := 'False'} : DInt;
+      "State" {ExternalWritable := 'False'} : DInt;
+      "FaultActive" {ExternalWritable := 'False'} : Bool;
+      "Diagnostic" {ExternalWritable := 'False'} : "ST_Diagnostic";
+      "TileEnable" {ExternalWritable := 'False'} : Bool := TRUE;
+      "ControlDomainId" {ExternalWritable := 'False'} : String[80];
    END_STRUCT;
 END_TYPE

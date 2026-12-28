@@ -194,6 +194,16 @@ Future<void> main(List<String> arguments) async {
       log: stdout.writeln,
     );
     await gateway.start();
+    final public = options.clusterAddress;
+    if (public != null) {
+      await gateway.startCluster((station) => GatewayCluster(
+            data: Directory(options.clusterData),
+            address: public.host,
+            port: public.port,
+            station: station,
+            log: stdout.writeln,
+          ));
+    }
   } on Object catch (error) {
     stderr.writeln('[Fraktal/Gateway] stage=start-failed error=$error');
     await gateway?.close();
@@ -332,6 +342,11 @@ class _GatewayOptions {
   final S7WebEndpoint? webApi;
   final String plcLoginFile;
   final String sealPlcLoginFile;
+
+  /// Where the station's other panels reach this gateway through its proxy;
+  /// null = no part in the HMI cluster.
+  final Uri? clusterAddress;
+  final String clusterData;
   final bool help;
 
   const _GatewayOptions({
@@ -357,6 +372,8 @@ class _GatewayOptions {
     required this.webApi,
     required this.plcLoginFile,
     required this.sealPlcLoginFile,
+    required this.clusterAddress,
+    required this.clusterData,
     required this.help,
   });
 
@@ -413,6 +430,8 @@ class _GatewayOptions {
     var webApiBatch = 20;
     var plcLoginFile = '';
     var sealPlcLoginFile = '';
+    Uri? clusterAddress;
+    var clusterData = '';
     var help = false;
 
     String valueAfter(int index, String option) {
@@ -500,9 +519,28 @@ class _GatewayOptions {
         case '--seal-plc-login':
           sealPlcLoginFile = valueAfter(index, argument);
           index++;
+        case '--cluster-address':
+          final value = valueAfter(index, argument);
+          clusterAddress = Uri.tryParse('https://$value');
+          if (clusterAddress == null ||
+              clusterAddress.host.isEmpty ||
+              clusterAddress.port == 0 ||
+              clusterAddress.authority != value.toLowerCase() &&
+                  clusterAddress.authority != value.replaceAll(':443', '')) {
+            throw const FormatException(
+                '--cluster-address needs HOST:PORT, as the panels reach it.');
+          }
+          index++;
+        case '--cluster-data':
+          clusterData = valueAfter(index, argument);
+          index++;
         default:
           throw FormatException('Unknown option: $argument');
       }
+    }
+    if ((clusterAddress == null) != clusterData.isEmpty) {
+      throw const FormatException(
+          '--cluster-address and --cluster-data belong together.');
     }
     // Two PLC transports: opc.tcp (TF6100/multi-brand) and ads (native TwinCAT,
     // ads://<AmsNetId a.b.c.d.e.f>:<port>). ADS bypasses the OPC UA security
@@ -577,6 +615,8 @@ class _GatewayOptions {
       webApi: webApi,
       plcLoginFile: plcLoginFile,
       sealPlcLoginFile: sealPlcLoginFile,
+      clusterAddress: clusterAddress,
+      clusterData: clusterData,
       help: help,
     );
   }
@@ -648,6 +688,14 @@ Options:
   --allow-all-root-mailboxes
                             Commissioning override for every root mailbox
   --web-root PATH           Serve a compiled Flutter Web HMI from this folder
+  --cluster-address HOST:PORT
+                            Take part in the HMI cluster for the browsers this
+                            gateway serves. The address of the site proxy, as
+                            the station's other panels reach it; the proxy
+                            passes /fraktal/peer/v1/ on without a login (each
+                            request there is signed by a registered panel)
+  --cluster-data PATH       Folder for the gateway's panel key, notes, layouts
+                            and media; private to the user running it
   --security-profile NAME  production (default), secure-anonymous,
                             commissioning-anonymous, or isolated-anonymous
   --security-policy URI    SecureChannel policy (default Basic256Sha256)

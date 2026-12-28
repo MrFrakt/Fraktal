@@ -4,37 +4,38 @@ DATA_BLOCK "GDB_StarterTest"
 VERSION : 0.1
 NON_RETAIN
 VAR
-    Phase : DInt;
-    Checks : DInt;
-    Failures : DInt;
-    FirstFailure : DInt;
-    Failed : Array[1..59] of Bool;
-    Scenario : Array[1..9] of Bool;
-    PhaseSeen : DInt := -1;
-    PhaseStartMs : UDInt;
-    LastScanMs : UDInt;
-    MaxScanMs : UDInt;
-    Sequence : UDInt;
-    CycleBase : UDInt;
-    Page : Int;
-    Row20 : Int;
-    Used : Int;
-    Alarms : Int;
-    ShelfSlot : Int;
-    GateEvents : Int;
-    RevBase : UDInt;
-    Done : Bool;
-    SawExtended : Bool;
-    Violation : Bool;
-    SawCatalog : Bool;
-    Marked : Bool;
-    Unsupported : Bool;
-    SawCellTimeout : Bool;
-    SawDwell : Bool;
-    SawCylinderTimeout : Bool;
-    SawModel : Bool;
-    SawGate : Bool;
-    ForceConflictingFeedback : Bool;
+    Phase {ExternalWritable := 'False'} : DInt;
+    Checks {ExternalWritable := 'False'} : DInt;
+    Failures {ExternalWritable := 'False'} : DInt;
+    FirstFailure {ExternalWritable := 'False'} : DInt;
+    Failed {ExternalWritable := 'False'} : Array[1..62] of Bool;
+    Scenario {ExternalWritable := 'False'} : Array[1..9] of Bool;
+    PhaseSeen {ExternalWritable := 'False'} : DInt := -1;
+    PhaseStartMs {ExternalWritable := 'False'} : UDInt;
+    LastScanMs {ExternalWritable := 'False'} : UDInt;
+    MaxScanMs {ExternalWritable := 'False'} : UDInt;
+    Sequence {ExternalWritable := 'False'} : UDInt;
+    CycleBase {ExternalWritable := 'False'} : UDInt;
+    Page {ExternalWritable := 'False'} : Int;
+    RowPush {ExternalWritable := 'False'} : Int;
+    Used {ExternalWritable := 'False'} : Int;
+    Alarms {ExternalWritable := 'False'} : Int;
+    Pin {ExternalWritable := 'False'} : String[32];
+    ShelfSlot {ExternalWritable := 'False'} : Int;
+    GateEvents {ExternalWritable := 'False'} : Int;
+    RevBase {ExternalWritable := 'False'} : UDInt;
+    Done {ExternalWritable := 'False'} : Bool;
+    SawExtended {ExternalWritable := 'False'} : Bool;
+    Violation {ExternalWritable := 'False'} : Bool;
+    SawCatalog {ExternalWritable := 'False'} : Bool;
+    Marked {ExternalWritable := 'False'} : Bool;
+    Unsupported {ExternalWritable := 'False'} : Bool;
+    SawCellTimeout {ExternalWritable := 'False'} : Bool;
+    SawDwell {ExternalWritable := 'False'} : Bool;
+    SawCylinderTimeout {ExternalWritable := 'False'} : Bool;
+    SawModel {ExternalWritable := 'False'} : Bool;
+    SawGate {ExternalWritable := 'False'} : Bool;
+    ForceConflictingFeedback {ExternalWritable := 'False'} : Bool;
 END_VAR
 BEGIN
 END_DATA_BLOCK

@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 import '../domain/fieldbus.dart';
+import '../domain/hmi_panel.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
 import 'plc_repository.dart';
@@ -227,6 +228,23 @@ class ScopedPlcRepository implements PlcRepository, PlcRepositoryWritePolicy {
           () => source.setClassLevel(rootPath, classId, level,
               forWrite: forWrite));
   @override
+  Future<String> registerPanel(String rootPath, HmiPanel panel) =>
+      _panel(rootPath, () => source.registerPanel(rootPath, panel));
+  @override
+  Future<String> removePanel(String rootPath, String panelId) =>
+      _panel(rootPath, () => source.removePanel(rootPath, panelId));
+  @override
+  Future<String> panelHeartbeat(String rootPath, HmiPanel panel) =>
+      _panel(rootPath, () => source.panelHeartbeat(rootPath, panel));
+
+  // The registry belongs to the controller, not to one Unit: the owning root
+  // may be outside this panel's assignment, so any root of the station counts.
+  Future<String> _panel(String rootPath, Future<String> Function() call) =>
+      _availableRoots.any((root) => root.path == rootPath)
+          ? call()
+          : Future.value(kPanelNoAnswer);
+
+  @override
   Future<List<ConfigSetInfo>?> listConfigSets(String rootPath) =>
       _allows(rootPath) ? source.listConfigSets(rootPath) : Future.value(null);
   @override
@@ -324,10 +342,10 @@ class ScopedPlcRepository implements PlcRepository, PlcRepositoryWritePolicy {
 
   @override
   void dispose() {
-    _forestSub.cancel();
-    _fieldbusSub.cancel();
+    unawaited(_forestSub.cancel());
+    unawaited(_fieldbusSub.cancel());
     source.dispose();
-    _forest.close();
-    _fieldbus.close();
+    unawaited(_forest.close());
+    unawaited(_fieldbus.close());
   }
 }

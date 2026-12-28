@@ -368,6 +368,7 @@ void main() {
             .single;
         final step = node.sequenceSteps.single;
         expect(step.stepNo, 42);
+        expect(step.numberLabel, 'N42');
         expect(step.stepName, 'test.main');
         expect(step.active, isTrue);
         expect(step.visited, isTrue);
@@ -376,6 +377,21 @@ void main() {
         expect(step.expected.inMilliseconds, 50);
         expect(step.elapsed.inMilliseconds, 75);
         expect(step.timedOut, isTrue);
+        // Before the manifest page arrives the row has only its history. It
+        // must not claim to be step N0, which is a real step.
+        final pending = OpcUaSnapshotMapper()
+            .map({
+              'protocol': 'fraktal.opcua.snapshot.v1',
+              'nodeCount': live.length,
+              'truncated': false,
+              'values': live,
+            })
+            .forest
+            .single
+            .sequenceSteps
+            .single;
+        expect(pending.visited, isTrue);
+        expect(pending.numberLabel, '…');
       }
     });
     // Regression: the whole sequence flow chart rendered "N0" on every row with

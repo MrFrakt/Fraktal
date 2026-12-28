@@ -9,6 +9,7 @@ import 'package:fraktal_hmi/content/module_content_controller.dart';
 import 'package:fraktal_hmi/data/sim_demo_content.dart';
 import 'package:fraktal_hmi/data/sim_repository.dart';
 import 'package:fraktal_hmi/domain/module_node.dart';
+import 'package:fraktal_hmi/domain/types.dart';
 import 'package:fraktal_hmi/localization/default_catalogs.dart';
 import 'package:fraktal_hmi/localization/localization_controller.dart';
 import 'package:fraktal_hmi/ui/custom_module_tabs.dart'
@@ -89,8 +90,8 @@ void main() {
             final target = control.settings.navigateTarget!;
             final destination = node.find('${node.path}.${target.path}');
             expect(destination, isNotNull, reason: target.path);
-            final tabs = content.tabsFor(destination!.path,
-                moduleTabCapabilities(destination),
+            final tabs = content.tabsFor(
+                destination!.path, moduleTabCapabilities(destination),
                 typeKey: destination.typeKey);
             expect(tabs.map((t) => t.id), contains(target.tab),
                 reason: '${destination.path} ${target.tab}');
@@ -156,8 +157,11 @@ void main() {
     await content.setTabs(scope, [tabs.first]);
     expect(await seedSimDemoContent(content, paint), 0);
     expect(painted, 1, reason: 'nothing pending needs the picture');
-    expect(content.tabsFor(station.path, moduleTabCapabilities(station),
-            typeKey: station.typeKey).map((t) => t.id),
+    expect(
+        content
+            .tabsFor(station.path, moduleTabCapabilities(station),
+                typeKey: station.typeKey)
+            .map((t) => t.id),
         isNot(contains('demo.process')));
 
     // A panel with a layout of its own for one station still gets the
@@ -167,12 +171,47 @@ void main() {
     addTearDown(other.dispose);
     await other.setTabs(scope, [tabs.first]);
     expect(await seedSimDemoContent(other, paint), greaterThan(0));
-    expect(other.tabsFor(station.path, moduleTabCapabilities(station),
-            typeKey: station.typeKey).map((t) => t.id),
+    expect(
+        other
+            .tabsFor(station.path, moduleTabCapabilities(station),
+                typeKey: station.typeKey)
+            .map((t) => t.id),
         isNot(contains('demo.process')));
     final packer = forest.firstWhere((n) => n.path == 'PackerC');
-    expect(other.tabsFor(packer.path, moduleTabCapabilities(packer),
-            typeKey: packer.typeKey).map((t) => t.id),
+    expect(
+        other
+            .tabsFor(packer.path, moduleTabCapabilities(packer),
+                typeKey: packer.typeKey)
+            .map((t) => t.id),
         contains('demo.packing'));
+  });
+
+  group('Packer', () {
+    test('simulation publishes Packer C and its packing cell and nested Unit',
+        () async {
+      final repository = SimRepository();
+      addTearDown(repository.dispose);
+      final forest = await repository.forest().first;
+      expect(forest.map((node) => node.path),
+          ['StationA', 'ConveyorB', 'PackerC']);
+
+      final packer = forest.singleWhere((node) => node.path == 'PackerC');
+      expect(packer.type, ModuleType.unit);
+      expect(packer.controlDomainId, 'Cell2');
+      expect(packer.controlDomainName, 'Cell 2 (packing)');
+      expect(packer.controlDomainMembers, ['PackerC']);
+      final labeler =
+          packer.children.singleWhere((node) => node.path == 'PackerC.Labeler');
+      expect(labeler.type, ModuleType.unit);
+      expect(
+          labeler.children.map((node) => node.path),
+          containsAll(
+              ['PackerC.Labeler.Printer', 'PackerC.Labeler.Applicator']));
+
+      final localization = LocalizationController(
+          enabledLanguages: {'en'}, activeLanguage: 'en');
+      addTearDown(localization.dispose);
+      expect(localization.resolve(packer.displayNameKey), 'Packer C');
+    });
   });
 }

@@ -124,6 +124,15 @@ class ConnectionSettings {
   /// This panel accepts cluster pushes and pushes its own publishes.
   final bool clusterUpdateEnabled;
 
+  /// How this panel introduces itself to the others (cluster spec §3.3): its
+  /// name, a fixed address when the detected one is wrong (empty = detected)
+  /// and the port of its peer service.
+  final String panelName;
+  final String peerAddress;
+  final int peerPort;
+
+  static const int defaultPeerPort = 8447;
+
   /// This panel's identity in the notes it writes (cluster spec §5.7): a
   /// UUIDv4 created on first start, never exported. Empty until then.
   final String panelId;
@@ -155,6 +164,9 @@ class ConnectionSettings {
     this.appearanceSetupComplete = false,
     this.mediaCaptureEnabled = false,
     this.clusterUpdateEnabled = false,
+    this.panelName = '',
+    this.peerAddress = '',
+    this.peerPort = defaultPeerPort,
     this.panelId = '',
     this.mediaQuotaMiB = defaultMediaQuotaMiB,
   });
@@ -178,6 +190,9 @@ class ConnectionSettings {
     bool? appearanceSetupComplete,
     bool? mediaCaptureEnabled,
     bool? clusterUpdateEnabled,
+    String? panelName,
+    String? peerAddress,
+    int? peerPort,
     String? panelId,
     int? mediaQuotaMiB,
   }) =>
@@ -206,6 +221,9 @@ class ConnectionSettings {
         mediaCaptureEnabled: mediaCaptureEnabled ?? this.mediaCaptureEnabled,
         clusterUpdateEnabled:
             clusterUpdateEnabled ?? this.clusterUpdateEnabled,
+        panelName: panelName ?? this.panelName,
+        peerAddress: peerAddress ?? this.peerAddress,
+        peerPort: peerPort ?? this.peerPort,
         panelId: panelId ?? this.panelId,
         mediaQuotaMiB: mediaQuotaMiB ?? this.mediaQuotaMiB,
       );
@@ -231,6 +249,9 @@ class ConnectionSettings {
         'mediaCaptureEnabled': mediaCaptureEnabled,
         'clusterUpdateEnabled': clusterUpdateEnabled,
         if (panelId.isNotEmpty) 'panelId': panelId,
+        if (panelName.isNotEmpty) 'panelName': panelName,
+        if (peerAddress.isNotEmpty) 'peerAddress': peerAddress,
+        if (peerPort != defaultPeerPort) 'peerPort': peerPort,
         if (mediaQuotaMiB != defaultMediaQuotaMiB) 'mediaQuotaMiB': mediaQuotaMiB,
       };
 
@@ -290,6 +311,9 @@ class ConnectionSettings {
     final rawCapture = value['mediaCaptureEnabled'];
     final rawCluster = value['clusterUpdateEnabled'];
     final rawPanelId = value['panelId'];
+    final rawName = value['panelName'];
+    final rawAddress = value['peerAddress'];
+    final rawPort = value['peerPort'];
     final rawQuota = value['mediaQuotaMiB'];
     return ConnectionSettings(
       transport: transport,
@@ -316,6 +340,11 @@ class ConnectionSettings {
       appearanceSetupComplete: rawAppearanceDone == true,
       mediaCaptureEnabled: rawCapture == true,
       clusterUpdateEnabled: rawCluster == true,
+      panelName: rawName is String ? rawName : '',
+      peerAddress: rawAddress is String ? rawAddress : '',
+      peerPort: rawPort is int && rawPort >= 1 && rawPort <= 65535
+          ? rawPort
+          : defaultPeerPort,
       panelId: rawPanelId is String && isUuidV4(rawPanelId) ? rawPanelId : '',
       mediaQuotaMiB: rawQuota is int
           ? rawQuota.clamp(minMediaQuotaMiB, maxMediaQuotaMiB)

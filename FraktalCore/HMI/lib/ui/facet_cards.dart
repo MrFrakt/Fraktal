@@ -103,6 +103,16 @@ class SystemHealthCard extends StatelessWidget {
                       Chip(
                           label:
                               LText('Memory ${health.memoryAvailableMb} MB')),
+                    if (health.ipcAvailable && health.fanAvailable)
+                      Chip(
+                          label: LText(health.fanHealthy
+                              ? 'std.health.fanOk'
+                              : 'std.health.fanFault')),
+                    if (health.ipcAvailable && health.storageAvailable)
+                      Chip(
+                          label: LText('std.health.storage', args: {
+                        'percent': health.storageHealthPct.toStringAsFixed(0)
+                      })),
                   ]),
             if (tower != null) ...[
               const SizedBox(height: kInlineItemGap),

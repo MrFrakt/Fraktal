@@ -6,11 +6,11 @@
 // so a test that writes a child's value proves the generic path rather than a
 // hand-written override (§1.1 O1).
 FUNCTION_BLOCK FB_ProbeConfigUnit EXTENDS FB_UnitBase
-VAR_OUTPUT
-    Child : FB_ProbeConfigCM;
-END_VAR
 VAR_INPUT
     CycleLimit : DINT := 100;
+END_VAR
+VAR_OUTPUT
+    Child : FB_ProbeConfigCM;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[Cyclic();]]></ST>

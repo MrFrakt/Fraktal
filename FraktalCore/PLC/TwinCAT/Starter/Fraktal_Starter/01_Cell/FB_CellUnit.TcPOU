@@ -40,7 +40,7 @@ VAR
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[_M_SetName(Name);
 _M_SetPresentation(DisplayNameKey := 'project.starter.cell',
-    DescriptionKey := 'project.starter.cellDescription', TypeKey := 'project.starter.cell');
+    DescriptionKey := 'project.starter.cellDescription', TypeKey := 'project.moduleType.cell');
 Ok := Pusher.Setup(Name := CONCAT(Name, '.Pusher'), HalRef := HalRef, Recipe := Recipe);
 Ok := _M_Register(Child := Pusher) AND Ok;
 IF AUTO_SEQUENCE_LANGUAGE = E_RenditionLanguage.SEQUENTIAL_FUNCTION_CHART THEN

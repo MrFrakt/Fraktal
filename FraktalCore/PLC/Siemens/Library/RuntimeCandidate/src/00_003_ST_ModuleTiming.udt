@@ -1,8 +1,8 @@
 TYPE "ST_ModuleTiming"
 VERSION : 0.1
    STRUCT
-      "LastCmdTime" : Time;
-      "Rows" : Array[1..8] of "ST_TimingRow";
-      "Truncated" : Bool;
+      "LastCmdTime" {ExternalWritable := 'False'} : Time;
+      "Rows" {ExternalWritable := 'False'} : Array[1..8] of "ST_TimingRow";
+      "Truncated" {ExternalWritable := 'False'} : Bool;
    END_STRUCT;
 END_TYPE

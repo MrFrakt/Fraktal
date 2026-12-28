@@ -10,6 +10,8 @@
 /// normal window (see [PanelPlatform]).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../data/panel_platform.dart';
@@ -40,21 +42,21 @@ class _PanelWindowWatcherState extends State<PanelWindowWatcher>
     WidgetsBinding.instance.addObserver(this);
     // Hold the wake lock for the whole session, not just while in fullscreen:
     // a windowed panel showing an alarm must stay lit too.
-    widget.platform.setKeepAwake(true);
+    unawaited(widget.platform.setKeepAwake(true));
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncFullscreen());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.platform.setKeepAwake(false);
+    unawaited(widget.platform.setKeepAwake(false));
     super.dispose();
   }
 
   @override
   void didChangeMetrics() {
     super.didChangeMetrics();
-    _syncFullscreen();
+    unawaited(_syncFullscreen());
   }
 
   @override
@@ -62,7 +64,7 @@ class _PanelWindowWatcherState extends State<PanelWindowWatcher>
     super.didChangeAppLifecycleState(state);
     // Some hosts drop a wake lock when the app is backgrounded; re-take it.
     if (state == AppLifecycleState.resumed) {
-      widget.platform.setKeepAwake(true);
+      unawaited(widget.platform.setKeepAwake(true));
     }
   }
 

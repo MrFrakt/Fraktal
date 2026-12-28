@@ -1,0 +1,13 @@
+TYPE "ST_LineStatus"
+VERSION : 0.1
+   STRUCT
+      "LineId" {ExternalWritable := 'False'} : String[40];
+      "Role" {ExternalWritable := 'False'} : DInt;
+      "Owner" {ExternalWritable := 'False'} : String[80];
+      "Revision" {ExternalWritable := 'False'} : UDInt;
+      "LastUpdate" {ExternalWritable := 'False'} : LDT;
+      "TimeSynchronized" {ExternalWritable := 'False'} : Bool;
+      "Stale" {ExternalWritable := 'False'} : Bool;
+      "SourceError" {ExternalWritable := 'False'} : DInt;
+   END_STRUCT;
+END_TYPE

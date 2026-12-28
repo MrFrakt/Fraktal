@@ -463,7 +463,7 @@ Expect these counts for the next run:
 
 | Gate | Required runner in the log | Expected from current source |
 |---|---|---:|
-| Core/Modules | `PRG_TcUnitRunner` | 405 tests / 55 suites (current inventory) |
+| Core/Modules | `PRG_TcUnitRunner` | 418 tests / 55 suites (current inventory) |
 | Starter | `PRG_StarterTestRunner` | 15 tests / 2 suites (current inventory) |
 | Internal Press integration | `PRG_PressTestRunner` | 9 tests / 2 suites / 0 failed |
 
@@ -475,7 +475,7 @@ and would make the log's own totals self-consistent while silently under-testing
 Validate captured logs with:
 
 ```powershell
-python tools\tcunit_to_junit.py <raw-log> <junit.xml> `
+python FraktalCore\PLC\TwinCAT\tools\tcunit_to_junit.py <raw-log> <junit.xml> `
   --gate-name <name> --expected-tests <n> --expected-suites <n> `
   --expected-runner <PRG_runner>
 ```

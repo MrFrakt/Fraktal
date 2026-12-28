@@ -1,7 +1,7 @@
 # Fraktal/TC3 — TwinCAT 3 Binding (Part II)
 *Unified PLC Programming Standard · **Part II: the TwinCAT 3 binding of Fraktal Core***
 
-**Status:** Draft · Part II of III (Part I: `Fraktal_Core_Part_I.md`; Part III: `Fraktal_AB_Part_III.md`)
+**Status:** Draft · Part II of IV (Part I: `Fraktal_Core_Part_I.md`; Part III: `Fraktal_AB_Part_III.md`; Part IV: `Fraktal_TIA_Part_IV.md`)
 **Platform:** Beckhoff TwinCAT 3 · IEC 61131-3 (ST, TwinCAT OOP extensions)
 
 > Every clause in this Part **binds** a Core contract and cites it as **Core §x.y**; a binding clause carries the number of the Core clause it realizes (numbering is preserved across the split). Nothing here introduces new normative model content — tiers, contracts, state machines, diagnostics, and routing live in Part I; this Part maps them onto TwinCAT 3 language extensions and services. A port to another platform re-implements this document only (Core §1.1 O8).
@@ -16,7 +16,7 @@
 
 **Fraktal/TC3** is the TwinCAT 3 binding of Fraktal Core. Conformance claims compose as *"Fraktal Core + Fraktal/TC3 (+ profiles)"* (Core §1.1 O8).
 
-**Technology baseline.** TwinCAT 3 (IEC 61131-3 with the TwinCAT OOP extensions) for control; **EtherCAT** for fieldbus and device integration (TC3 §10); **Beckhoff TwinSAFE / FSoE** for functional safety (TC3 §9); the **TF6100** OPC UA server for connectivity and self-description (TC3 §3.10, TC3 §11.1); a generic Flutter operator HMI auto-discovering the module tree (Core §3.13).
+**Technology baseline.** TwinCAT 3 (IEC 61131-3 with the TwinCAT OOP extensions) for control; **EtherCAT** for fieldbus and device integration (TC3 §10); **Beckhoff TwinSAFE / FSoE** for functional safety (TC3 §9); **ADS**, licence-free, as the default HMI transport and the **TF6100** OPC UA server for other clients (TC3 §3.10, TC3 §11.1); a generic Flutter operator HMI auto-discovering the module tree (Core §3.13).
 
 **Binding definitions** (extends the Core §1.6 table):
 
@@ -364,6 +364,26 @@ mailbox member names are wire-contract data and are append-only.
 > defect in the shared design, not in one transport, and the fix (a two-slot or
 > seqlock mailbox) would likewise apply to both.
 
+### TC3 §3.10.3 HMI panel registry
+*Binds Core §3.10.3.* `FB_PanelRegistry` keeps the table. The composition root declares
+one beside the roots and attaches it to each root on the station:
+
+```iecst
+Press.SetPanelRegistry(pRegistry := ADR(Panels), Owner := TRUE);
+Feeder.SetPanelRegistry(pRegistry := ADR(Panels), Owner := FALSE);
+```
+
+Exactly one root is the owner. Only its mailbox takes `REGISTER_PANEL` (39),
+`REMOVE_PANEL` (40) and `PANEL_HEARTBEAT` (41), and only it services the table's
+storage. A second owner, or none, stands as a configuration event on every attached
+root. Every root publishes `Panels : ST_HmiPanels`, because a function block cannot
+publish a member conditionally; without a registry `OwnerPath` is empty, which a client
+reads as no registry.
+
+The table is one checksummed image document on an `I_PersistMedium` (TC3 §3.8b):
+the registry's own file medium in the Boot directory, or the project's through
+`M_UseMedium`. It is restored whole or not at all, and a loss is announced once.
+
 ### TC3 §3.11 Constructor injection: `FB_init`, `REF=`, and member ordering
 *Binds Core §3.11.* Top-level identity/HAL injection uses `FB_init`:
 
@@ -427,6 +447,38 @@ The Core responsibility table binds to TwinCAT as follows:
 - `MAIN` calls setup and the driver methods in scan order but contains no individual raw channel assignments.
 
 The catalog and driver are application infrastructure, not `FB_Unit`/`FB_EquipmentModule`/`FB_ControlModule` objects and therefore do not create a fourth tier. `GVL_<Project>Fieldbus.Topology : ST_FieldbusTopology` is the published HMI data. `FB_EcBusHealth` supplies runtime slave count/order, state/link data, and configured-identity mismatch flags from the EtherCAT master; the catalog supplies reviewed node/channel identity and project semantics; `FB_IoTopologyPublisher` validates and joins them. Either authority failing validation keeps `MappingValid=FALSE`.
+
+---
+
+### TC3 §10.2.2 Output retention in `FB_CylinderCM`
+*Binds Core §6.1 and §7.2.* The type drives a double-solenoid valve, so both coils off
+holds the position.
+
+- After `DONE` the coil stays energized unless `ParCfg.ResetOnEndPos` is TRUE.
+- A coil kept that way still obeys the interlock: when it is lost, both coils go off,
+  as they do in a hold. They stay off when it returns, until `RestoreOutputs` or the
+  next move drives them again.
+- An abort, and the fault for both end sensors made, switch both coils off.
+- `RestoreOutputs` drives the last direction again only for a move that started and was
+  not ended by an abort, a both-sensors fault or a timeout.
+
+### TC3 §10.2.3 Judging a measured curve
+*Binds Core §3.8 and §8.2.* `FB_CurveMonitor` (`Fraktal_Modules`) judges one measured
+curve, such as force over stroke, against windows it must pass through and envelopes it
+must stay on one side of. It is a private helper of the module that owns it: it has no
+module identity, publishes nothing and raises nothing itself.
+
+- The owner embeds an `ST_CurveSpec` in its `ParCfg` and checks it with `M_Validate` in
+  `PrepareRecipe`, so an invalid specification is refused before it is applied.
+- It calls `M_Begin` when the curve starts, `M_Sample` once per measured point and
+  `M_Finish` at the end. `M_Begin` copies the specification, so a changeover cannot move
+  the verdict of a running curve.
+- A curve is OK only when it is complete, passed every window and crossed no envelope.
+  Otherwise the result names the first failing rule, and the owner raises its `Reason`
+  and `DescriptionKey` (10901 to 10904).
+- `M_Record` copies the last finished curve into an `ST_CurveRecord`, which the owner
+  may publish as `OutImm.Curve`. The record keeps the first 256 samples and says so when
+  there were more; the verdict covers all of them.
 
 ---
 

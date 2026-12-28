@@ -1,4 +1,4 @@
-# TIA starter: Cell → Pusher → Cylinder (0.2.1 source candidate)
+# TIA starter: Cell → Pusher → Cylinder (0.2.2)
 
 Copy this project when starting a new Fraktal station on a Siemens S7-1500 in TIA Portal. It contains one project-owned Unit, one project-owned equipment module and one library control module:
 
@@ -22,6 +22,7 @@ Everything here is SCL source you import, read and edit in TIA Portal, except th
 | Path | Contents | Edit point |
 |---|---|---|
 | `src/System/40_Main.scl` | Composition root: boot services, the `USE_SIMULATION` build constant, the simulation gate, simulation or real I/O, scan order. | `USE_SIMULATION`, direction permits, the order of calls. |
+| `src/System/30_Commissioning.db` | Where the first users get their PINs, typed online ([Log in](#log-in)). No PIN is in the program. | Keep the start values empty. |
 | `src/System/30_Station.db` | The cylinder's HAL record, the simulation-only `SimFeedbackBlocked` and `SimHoldCylinder` flags and the functional `Abort` input. Nothing here is published to the HMI. | Add your station's HAL records. |
 | `src/System/25_F_StarterIo.scl` | The only block that touches the process tags: inputs before the Cell, outputs after it, outputs held FALSE in simulation. | Map your terminals. |
 | `src/System/StarterIO.xml` | The PLC tag table `StarterIO`: four Bool tags on the first channels of the DI and DQ modules. In simulation nothing is wired to them and the outputs stay FALSE. | Your terminals. |
@@ -60,7 +61,7 @@ Every step happens in TIA Portal's project view. The same procedure with a scree
 
    `src/System/StarterIO.xml` holds the same table for scripted imports through TIA Openness. Without the modules of step 4, the compile warns that inputs or outputs do not exist in the configured hardware.
 6. **Import the runtime library.** CPU → *External source files → Add new external file*, open the folder `Library/RuntimeCandidate/src` and select all source files (if the dialog lists only some file types, switch its filter so `.udt`, `.db` and `.scl` all show). Generate the blocks in two batches, each time selecting the files in the project tree and choosing right-click → **Generate blocks from source**: first everything starting `00_` to `08_` (types and data blocks), then everything starting `10_` to `22_` (functions and function blocks). The second batch reports errors on its first pass, because its blocks call blocks later in the same batch: generate the same selection once more and it ends with 0 errors. If Portal reports a missing type or block in any batch, generate that batch again.
-7. **Import the starter.** Add every `.udt`, `.scl` and `.db` file from `Starter/src/System`, `Starter/src/Cell` and `Starter/src/Cell/Pusher` (19 files; leave out the `.xml` files; in `Cell`, select the files with Shift+click, because Ctrl+A also selects the `Pusher` folder and *Open* then opens that folder) and generate them in file-name order: `23_` and `24_` (types), `25_` to `28_CellChains` (functions and blocks). Then import the two SimaticML blocks `28_10_FB_GRAPH_CellAuto.xml` and `28_30_FB_LD_CellAuto.xml`: *External source files* does not take them. The qualification imported them through TIA Openness; from the editor, the *Version control interface* imports a block when you add a workspace on the folder that holds the file and drag the file onto *Program blocks* (both the GRAPH and the LAD block were imported this way on 6 December 2026). TIA Portal creates a `.vci` folder in the workspace folder (`src\Cell`); do not commit it. Then generate `28_20_FB_CellAutoGraph.scl` and `29_FB_CellUnit.scl`, the data blocks `30_` to `32_`, and `40_Main`, which replaces the empty OB1 of a new project; confirm the overwrite. Check that *Program blocks* now holds `FB_CellUnit`, `FB_PusherEM`, `FB_CellHome`, `FB_CellAuto`, `FB_GRAPH_CellAuto`, `FB_CellAutoGraph`, `FB_LD_CellAuto`, `F_StarterIo`, `FB_CylinderSim`, `Station`, `Cell`, `CellAutoChart` and `Sim`.
+7. **Import the starter.** Add every `.udt`, `.scl` and `.db` file from `Starter/src/System`, `Starter/src/Cell` and `Starter/src/Cell/Pusher` (20 files; leave out the `.xml` files; in `Cell`, select the files with Shift+click, because Ctrl+A also selects the `Pusher` folder and *Open* then opens that folder) and generate them in file-name order: `23_` and `24_` (types), `25_` to `28_CellChains` (functions and blocks). Then import the two SimaticML blocks `28_10_FB_GRAPH_CellAuto.xml` and `28_30_FB_LD_CellAuto.xml`: *External source files* does not take them. The qualification imported them through TIA Openness; from the editor, the *Version control interface* imports a block when you add a workspace on the folder that holds the file and drag the file onto *Program blocks* (both the GRAPH and the LAD block were imported this way on 6 December 2026). TIA Portal creates a `.vci` folder in the workspace folder (`src\Cell`); do not commit it. Then generate `28_20_FB_CellAutoGraph.scl` and `29_FB_CellUnit.scl`, the data blocks `30_` to `32_`, and `40_Main`, which replaces the empty OB1 of a new project; confirm the overwrite. Check that *Program blocks* now holds `FB_CellUnit`, `FB_PusherEM`, `FB_CellHome`, `FB_CellAuto`, `FB_GRAPH_CellAuto`, `FB_CellAutoGraph`, `FB_LD_CellAuto`, `F_StarterIo`, `FB_CylinderSim`, `Commissioning`, `Station`, `Cell`, `CellAutoChart` and `Sim`.
 8. **Compile.** CPU → right-click → *Compile → Software (rebuild all)*, not *Software (only changes)*; then *Hardware (rebuild all)*. Expect **0 errors and 0 warnings** in software. With full access the hardware compile warns that the CPU has no protection level and its display no password.
 
 ## Download to a simulated CPU
@@ -69,7 +70,7 @@ Start a PLCSIM Advanced instance: in its Control Panel keep *Online Access* on *
 
 `USE_SIMULATION` is `TRUE`, so the simulator drives the cylinder's feedback and the outputs are held FALSE. Selecting real I/O is a source edit of the constant plus your hardware configuration, tag addresses and safety commissioning; [Deploy to a real CPU](../../../../Specification/Guides/TIA_FIRST_DEPLOYMENT.md) (draft) lists the checks.
 
-**A first look without the HMI.** Add a watch table with `"Cell".ModeActivePublished` (1 = MANUAL), `"Cell".Status.State`, `"Cell".Pusher.Status.State` and `"Cell".Pusher.Cylinder.Status.State` (0 = READY), `"Cell".OutImm.Homed`, `"Cell".AlarmLog.NActive` (1: the simulation notice), and `"Cell".Nameplate.SerialNumber` and `"Cell".Nameplate.SoftwareVersion` with display format *String*. They read `SN-0001` and `starter-tia-v0.2.1`; another version means the CPU runs a different program. After a start no coil is energized until the first move; the cylinder reads retracted from its feedback. To issue a manual PUSH from the table, write `"Cell".HmiRequest.Kind` = `11`, `IntValue` = `1`, `TargetPath` = `WSTRING#'Cell.Pusher'` and a new `Sequence` number together with *Modify now*; `"Cell".Pusher.OutCmd.Confirmed` turns TRUE when it completes. Untick the modify values afterwards so they cannot write again.
+**A first look without the HMI.** Add a watch table with `"Cell".ModeActivePublished` (1 = MANUAL), `"Cell".Status.State`, `"Cell".Pusher.Status.State` and `"Cell".Pusher.Cylinder.Status.State` (0 = READY), `"Cell".OutImm.Homed`, `"Cell".AlarmLog.NActive` (1: the simulation notice), and `"Cell".Nameplate.SerialNumber` and `"Cell".Nameplate.SoftwareVersion` with display format *String*. They read `SN-0001` and `starter-tia-v0.2.2`; another version means the CPU runs a different program. After a start no coil is energized until the first move; the cylinder reads retracted from its feedback. To issue a manual PUSH from the table, write `"Cell".HmiRequest.Kind` = `11`, `IntValue` = `1`, `TargetPath` = `WSTRING#'Cell.Pusher'` and a new `Sequence` number together with *Modify now*; `"Cell".Pusher.OutCmd.Confirmed` turns TRUE when it completes. Untick the modify values afterwards so they cannot write again.
 
 ## Connect the generic HMI
 
@@ -81,9 +82,15 @@ The Windows HMI reaches the CPU directly over its web server (`s7web://`, no gat
 4. Read the certificate's SHA-256 fingerprint, for example from your browser's certificate view of `https://<cpu>`.
 5. In the HMI's connection wizard enter `s7web://<cpu>?pin=<fingerprint>` and the web user's login.
 
-The HMI then shows `Cell` with its Pusher and cylinder, the simulation strip, the manual commands, the modes and the step chart, and its nameplate shows software version `starter-tia-v0.2.1`. Writing configuration values needs the Unit idle.
+The HMI then shows `Cell` with its Pusher and cylinder, the simulation strip, the manual commands, the modes and the step chart, and its nameplate shows software version `starter-tia-v0.2.2`. Writing configuration values needs the Unit idle.
 
 **First check.** With the Unit idle in MANUAL, set the Pusher's `Dwell` to 400 ms and check that the HMI reads 400 ms back. Then run HOME, select AUTO, Start, let a few cycles complete and Stop: the Cell's GoodCount equals its completed AUTO cycles (`OutCmd.CycleCount`).
+
+## Log in
+
+The program contains no user and no PIN. Go online, open the data block `Commissioning`, and set `OperatorPin`, `TechnicianPin` or `AdminPin` to a PIN of 1 to 32 characters with *Modify*. The CPU takes it in the same scan, clears the entry, and registers the user `operator`, `tech` or `admin` with a salted hash of the PIN; `Result` shows `1`, or `-1` when it refused the entry. The users survive a restart. Typing a new PIN for a user replaces the old one and ends the current session. Then log in from the HMI with that user and PIN.
+
+A PIN typed online is visible on your screen and may stay in a watch table: use the data block, not a saved table, and only over a connection you trust. Every action is open to everyone until an administrator raises the level it requires, so set the access policy from the HMI before handing the station over.
 
 ## Operate the example
 
@@ -107,9 +114,9 @@ Operate it through the generic Fraktal HMI (see *Connect the generic HMI* above,
 
 **Simulation notice.** `USE_SIMULATION` is declared to the engineering-gate register in `Main`, so the Cell raises one LOW, SYSTEM event and the HMI shows its permanent simulation strip. It is the only alarm after a clean start.
 
-**Configuration.** Every `ParCfg` member is registered by one field call in its own module (`FRK_CfgTime` in the Cell and the Pusher, and in the library cylinder). Main registers `DEFAULT`. Each root can register up to four models. Pusher dwell is model-scoped. The Cell and Cylinder timeouts apply to every model. The HMI lists the values, writes them within their bounds, and changes the model; a write needs the Unit idle.
+**Configuration.** Every `ParCfg` member is registered by one field call in its own module (`FRK_CfgTime` in the Cell and the Pusher, and in the library cylinder). The step names, `pusher.dwell` and the cylinder's movement timeout (500 ms to 10 s) carry the same names and limits as in the TwinCAT starter. A project copied from starter 0.2.1 or earlier keeps its own names; do not copy these over a running station, or its saved values no longer match. Main registers `DEFAULT`. Each root can register up to four models. Pusher dwell is model-scoped. The Cell and Cylinder timeouts apply to every model. The HMI lists the values, writes them within their bounds, and changes the model; a write needs the Unit idle.
 
-**Nameplate.** Synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-tia-v0.2.1`. Replace it in `FB_CellUnit`'s setup.
+**Nameplate.** Synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-tia-v0.2.2`. Replace it in `FB_CellUnit`'s setup.
 
 ### One chain, three languages
 
@@ -117,7 +124,7 @@ The AUTO chain is carried in SCL (`FB_CellAuto`), as an S7-GRAPH chart (`FB_GRAP
 
 ## Start your own station
 
-Follow [Hand-authoring the TIA starter](HAND_AUTHORING.md) to rename the root to `Line` and add a `PartPresent` digital input on the same library.
+Follow [Hand-authoring the TIA starter](HAND_AUTHORING.md) to add a `PartPresent` digital input under the Pusher, rename the root to `Line`, and add a service such as the signal tower or shifts.
 
 ## Verify a changed copy
 
@@ -127,7 +134,7 @@ Import `tests/33_GDB_StarterTest.db` and `tests/34_F_StarterTests.scl` as well, 
 "F_StarterTests"(Startup := #Initial_Call);
 ```
 
-Download to an identified PLCSIM instance and allow up to two minutes. `"GDB_StarterTest".Done` becomes TRUE with `Failures = 0`. `Scenario[1..9]` report S1–S9; `Failed[1..51]` name each check. Remove the test call and blocks before using the program on a machine.
+Download to an identified PLCSIM instance and allow up to two minutes. `"GDB_StarterTest".Done` becomes TRUE with `Failures = 0`. `Scenario[1..9]` report S1–S9; `Failed[1..62]` name each check. The harness registers `admin` with a PIN nobody knows; type your own `AdminPin` afterwards. Remove the test call and blocks before using the program on a machine.
 
 | Scenario | Checked |
 |---|---|
@@ -141,8 +148,10 @@ Download to an identified PLCSIM instance and allow up to two minutes. `"GDB_Sta
 | S8 Abort | Aborted reported; nothing moves while the abort is held. |
 | S9 Unsupported command | Command 99 refused with `UNSUPPORTED_COMMAND`; nothing moves. |
 
-The harness also checks the good-cycle count, manual and AUTO holds longer than the cylinder timeout, manual exclusion in both directions, and shelving, unshelving and automatic expiry. The manifest and configuration checks cover the catalog, engineering gate, model scope, restore, accepted and refused writes, model change, unknown model and refused restore acknowledgement.
+The harness also checks the good-cycle count, manual and AUTO holds longer than the cylinder timeout, manual exclusion in both directions, and shelving, unshelving and automatic expiry. The manifest and configuration checks cover the catalog, engineering gate, model scope, restore, accepted and refused writes, model change, unknown model and refused restore acknowledgement. The last checks register a user from a PIN, log in and log out.
 
 ## Qualification status
 
-Version 0.2.1 passed the 51 PLC assertions with each AUTO rendition selected (SCL, GRAPH and LAD) on an isolated simulated CPU 1516 and compiled in TIA Portal V20 with zero software errors and warnings. The Cell and Feeder two-root project and the Line and PartPresent exercise passed on the same library. On 2026-12-06 the live direct `s7web://` test passed against 0.2.1, and the native Windows HMI, connected straight over `s7web://`, ran HOME, AUTO, a blocked-feedback fault, one operator reset and a graceful Stop on it. See the [compatibility record](../../../../Specification/COMPATIBILITY.md).
+Version 0.2.2 compiled in TIA Portal V20 with zero software errors and warnings. On an isolated simulated CPU 1516 it passed the 62 PLC assertions with each AUTO rendition selected (SCL, GRAPH and LAD), the 93 checks of the optional Unit services over four starts, the Cell and Feeder two-root project and the Line and PartPresent exercise. The HMI added, changed and removed panels straight over `s7web://`. It has not run on a physical CPU.
+
+The HMI walkthrough passed on version 0.2.2 on 2026-12-27, on the isolated simulated CPU: the live direct `s7web://` test, and the native Windows HMI with HOME, AUTO, a blocked-feedback fault, one operator reset, HOME again and a graceful Stop. See the [compatibility record](../../../../Specification/COMPATIBILITY.md).

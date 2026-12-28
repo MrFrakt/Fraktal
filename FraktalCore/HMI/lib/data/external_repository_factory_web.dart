@@ -19,5 +19,5 @@ Future<PlcRepository> createExternalRepository(
     factory: () => WebGatewayOpcUaClient.connect(endpoint),
     log: debugPrint,
   );
-  return OpcUaRepository.connectWithClient(client);
+  return OpcUaRepository.connectWithClient(client, scheme: endpoint.scheme);
 }

@@ -1,12 +1,12 @@
 TYPE "ST_StepTiming"
 VERSION : 0.1
    STRUCT
-      "StepNo" : Int;
-      "StepName" : String[120];
-      "TimeClass" : DInt;
-      "Started" : LDT;
-      "StartedTimeSynchronized" : Bool;
-      "Duration" : Time;
-      "Expected" : Time;
+      "StepNo" {ExternalWritable := 'False'} : Int;
+      "StepName" {ExternalWritable := 'False'} : String[120];
+      "TimeClass" {ExternalWritable := 'False'} : DInt;
+      "Started" {ExternalWritable := 'False'} : LDT;
+      "StartedTimeSynchronized" {ExternalWritable := 'False'} : Bool;
+      "Duration" {ExternalWritable := 'False'} : Time;
+      "Expected" {ExternalWritable := 'False'} : Time;
    END_STRUCT;
 END_TYPE

@@ -11,6 +11,8 @@
 /// concurrent leg are indented under the fork and carry their leg number.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../domain/module_node.dart';
@@ -159,10 +161,10 @@ class _SequenceModuleTabState extends State<SequenceModuleTab>
         }
       }
     }
-    showDialog<void>(
+    unawaited(showDialog<void>(
       context: context,
       builder: (context) => _StepDetailDialog(step: step),
-    );
+    ));
   }
 }
 
@@ -266,7 +268,7 @@ class _StepRow extends StatelessWidget {
                 SizedBox(
                   width: 58 * metrics.textScale,
                   child: Text(
-                    'N${step.stepNo}',
+                    step.numberLabel,
                     style: TextStyle(
                       color: fg,
                       fontWeight: FontWeight.w700,
@@ -354,7 +356,7 @@ class _StepDetailDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('N${step.stepNo}'),
+      title: Text(step.numberLabel),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

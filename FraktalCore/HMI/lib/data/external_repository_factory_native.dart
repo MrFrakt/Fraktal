@@ -36,7 +36,7 @@ Future<PlcRepository> createExternalRepository(
         'amsNetId=$amsNetId amsPort=$amsPort');
     final client =
         await AdsSessionClient.connect(amsNetId: amsNetId, amsPort: amsPort);
-    return OpcUaRepository.connectWithClient(client);
+    return OpcUaRepository.connectWithClient(client, scheme: endpoint.scheme);
   }
   // Direct Siemens S7 Web API (TIA-native path, the counterpart of ADS):
   // s7web://<cpu>?pin=<sha256>. HTTPS trusting only the pinned CPU
@@ -118,7 +118,7 @@ Future<PlcRepository> createExternalRepository(
       factory: openSession,
       log: debugPrint,
     );
-    return OpcUaRepository.connectWithClient(client);
+    return OpcUaRepository.connectWithClient(client, scheme: endpoint.scheme);
   }
   if (endpoint.scheme == 'ws' || endpoint.scheme == 'wss') {
     final security = IoGatewaySecurityOptions(
@@ -138,7 +138,7 @@ Future<PlcRepository> createExternalRepository(
       ),
       log: debugPrint,
     );
-    return OpcUaRepository.connectWithClient(client);
+    return OpcUaRepository.connectWithClient(client, scheme: endpoint.scheme);
   }
   // Direct unsecured CIP is a canonical, read-only desktop connection.
   if (endpoint.scheme == 'cip') {
@@ -153,7 +153,7 @@ Future<PlcRepository> createExternalRepository(
             slot: cip.slot,
             expectSerial: cip.serial),
         log: debugPrint);
-    return OpcUaRepository.connectWithClient(client);
+    return OpcUaRepository.connectWithClient(client, scheme: endpoint.scheme);
   }
   if (endpoint.scheme != 'opc.tcp') {
     throw UnsupportedError(
@@ -167,5 +167,5 @@ Future<PlcRepository> createExternalRepository(
       'detail=opc.tcp direct mode uses SecurityPolicy None and Anonymous; '
       'use only for commissioning/troubleshooting or a physically isolated PLC.');
   final client = await NativeOpcUaClient.connect(endpoint);
-  return OpcUaRepository.connectWithClient(client);
+  return OpcUaRepository.connectWithClient(client, scheme: endpoint.scheme);
 }

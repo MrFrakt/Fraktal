@@ -52,6 +52,7 @@ VAR
     _cmY : FB_RobotCM;  _rbY : FB_SimRobotConnector;  _sY : INT;  _nY : INT;
     _cmZ : FB_RobotCM;  _rbZ : FB_SimRobotConnector;  _sZ : INT;  _nZ : INT;
     _cmTo : FB_RobotCM;  _rbTo : FB_SimRobotConnector;  _sTo : INT;  _nTo : INT;
+    _cmFl : FB_RobotCM;  _rbFl : FB_SimRobotConnector;  _sFl : INT;  _nFl : INT;  _okFl, _heldFl : BOOL;
     _rbHa : FB_SimRobotConnector;  _sHa : INT;  _nHa : INT;
 END_VAR]]></Declaration>
     <Implementation>
@@ -82,7 +83,8 @@ A_due_brake_test_is_published_and_withdrawn_by_running_it();
 An_aborted_home_establishes_no_reference();
 A_routine_that_leaves_its_demand_standing_faults();
 A_declared_manual_move_runs_to_its_point_at_the_slowest_speed();
-A_stalled_move_times_out_and_stops_the_arm();]]></ST>
+A_stalled_move_times_out_and_stops_the_arm();
+A_fluttering_permissive_still_times_out();]]></ST>
     </Implementation>
       <Method Name="Command_on_a_down_link_faults_with_the_link_reason" Id="{744a01e7-6ead-4f66-b518-a75649c37cc2}">
         <Declaration><![CDATA[METHOD PRIVATE Command_on_a_down_link_faults_with_the_link_reason]]></Declaration>
@@ -113,11 +115,13 @@ CASE _sA OF
             AssertFalse(Condition := _cmA.Busy,
                 Message := 'and does not sit BUSY waiting for a robot that never heard it');
             TEST_FINISHED();
+            _sA := 99;     // parked: TcUnit keeps calling
         ELSE
             _nA := _nA + 1;
 IF _nA > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'a command on a down link never faulted');
     TEST_FINISHED();
+    _sA := 99;     // parked: TcUnit keeps calling
 END_IF
         END_IF
 END_CASE]]></ST>
@@ -151,6 +155,7 @@ CASE _sB OF
 IF _nB > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
     TEST_FINISHED();
+    _sB := 99;     // parked: TcUnit keeps calling
 END_IF
     1:
         _cmB.Command := E_RobotCommand.MOVE_TO;
@@ -169,11 +174,13 @@ END_IF
             AssertFalse(Condition := _rbB.MotionBusy,
                 Message := 'and nothing was sent - the refusal is BEFORE motion (S5.6)');
             TEST_FINISHED();
+            _sB := 99;     // parked: TcUnit keeps calling
         ELSE
             _nB := _nB + 1;
 IF _nB > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'motion before homing was not refused');
     TEST_FINISHED();
+    _sB := 99;     // parked: TcUnit keeps calling
 END_IF
         END_IF
 END_CASE]]></ST>
@@ -212,6 +219,7 @@ CASE _sC OF
 IF _nC > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
     TEST_FINISHED();
+    _sC := 99;     // parked: TcUnit keeps calling
 END_IF
     1:
         _cmC.Command := E_RobotCommand.HOME;
@@ -224,16 +232,19 @@ END_IF
             AssertTrue(Condition := _rbC.Referenced,
                 Message := 'homing completes and establishes the reference');
             TEST_FINISHED();
+            _sC := 99;     // parked: TcUnit keeps calling
         ELSIF _cmC.Error THEN
             _diag := _cmC.Status.Diagnostic;
             AssertEquals_DINT(Expected := 0, Actual := _diag.ReasonCode,
                 Message := 'HOME must not be refused for being unreferenced');
             TEST_FINISHED();
+            _sC := 99;     // parked: TcUnit keeps calling
         ELSE
             _nC := _nC + 1;
 IF _nC > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'HOME neither completed nor faulted');
     TEST_FINISHED();
+    _sC := 99;     // parked: TcUnit keeps calling
 END_IF
         END_IF
 END_CASE]]></ST>
@@ -268,6 +279,7 @@ CASE _sD OF
 IF _nD > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
     TEST_FINISHED();
+    _sD := 99;     // parked: TcUnit keeps calling
 END_IF
     1:
         _cmD();
@@ -278,6 +290,7 @@ END_IF
 IF _nD > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated robot never homed');
     TEST_FINISHED();
+    _sD := 99;     // parked: TcUnit keeps calling
 END_IF
     2:
         _cmD.Command := E_RobotCommand.MOVE_TO;
@@ -296,11 +309,13 @@ END_IF
             AssertFalse(Condition := _rbD.MotionBusy,
                 Message := 'and the robot never started moving');
             TEST_FINISHED();
+            _sD := 99;     // parked: TcUnit keeps calling
         ELSE
             _nD := _nD + 1;
 IF _nD > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'an out-of-band speed scale was not refused');
     TEST_FINISHED();
+    _sD := 99;     // parked: TcUnit keeps calling
 END_IF
         END_IF
 END_CASE]]></ST>
@@ -336,6 +351,7 @@ CASE _sE OF
 IF _nE > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
     TEST_FINISHED();
+    _sE := 99;     // parked: TcUnit keeps calling
 END_IF
     1:
         _cmE();
@@ -349,6 +365,7 @@ END_IF
 IF _nE > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated robot never homed');
     TEST_FINISHED();
+    _sE := 99;     // parked: TcUnit keeps calling
 END_IF
     2:
         _cmE.Command := E_RobotCommand.MOVE_TO;
@@ -365,11 +382,13 @@ END_IF
             AssertFalse(Condition := _rbE.MotionBusy,
                 Message := 'and nothing was sent to the robot');
             TEST_FINISHED();
+            _sE := 99;     // parked: TcUnit keeps calling
         ELSE
             _nE := _nE + 1;
 IF _nE > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'a non-permitting mode did not refuse the move');
     TEST_FINISHED();
+    _sE := 99;     // parked: TcUnit keeps calling
 END_IF
         END_IF
 END_CASE]]></ST>
@@ -412,6 +431,7 @@ CASE _sF OF
 IF _nF > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
     TEST_FINISHED();
+    _sF := 99;     // parked: TcUnit keeps calling
 END_IF
     1:
         _cmF.SetCondition(Index := 1, Ok := TRUE);
@@ -423,6 +443,7 @@ END_IF
 IF _nF > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated robot never homed');
     TEST_FINISHED();
+    _sF := 99;     // parked: TcUnit keeps calling
 END_IF
     2:
         _cmF.SetCondition(Index := 1, Ok := TRUE);
@@ -440,6 +461,7 @@ END_IF
 IF _nF > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the move never started');
     TEST_FINISHED();
+    _sF := 99;     // parked: TcUnit keeps calling
 END_IF
     4:
         _cmF.SetCondition(Index := 1, Ok := FALSE);   // the permissive drops
@@ -455,6 +477,7 @@ END_IF
 IF _nF > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the lost permissive did not raise HELD');
     TEST_FINISHED();
+    _sF := 99;     // parked: TcUnit keeps calling
 END_IF
         END_IF
     5:
@@ -466,11 +489,13 @@ END_IF
             AssertFalse(Condition := _cmF.Error,
                 Message := 'the restored permissive resumes rather than faulting');
             TEST_FINISHED();
+            _sF := 99;     // parked: TcUnit keeps calling
         ELSE
             _nF := _nF + 1;
 IF _nF > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the hold never cleared after the condition returned');
     TEST_FINISHED();
+    _sF := 99;     // parked: TcUnit keeps calling
 END_IF
         END_IF
 END_CASE]]></ST>
@@ -505,6 +530,7 @@ CASE _sG OF
 IF _nG > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
     TEST_FINISHED();
+    _sG := 99;     // parked: TcUnit keeps calling
 END_IF
     1:
         _cmG();
@@ -515,6 +541,7 @@ END_IF
 IF _nG > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated robot never homed');
     TEST_FINISHED();
+    _sG := 99;     // parked: TcUnit keeps calling
 END_IF
     2:
         _cmG.Command := E_RobotCommand.MOVE_TO;
@@ -533,16 +560,19 @@ END_IF
             AssertFalse(Condition := _cmG.OutImm.MotionBusy,
                 Message := 'with motion finished');
             TEST_FINISHED();
+            _sG := 99;     // parked: TcUnit keeps calling
         ELSIF _cmG.Error THEN
             _diag := _cmG.Status.Diagnostic;
             AssertEquals_DINT(Expected := 0, Actual := _diag.ReasonCode,
                 Message := 'the move should have completed, not faulted');
             TEST_FINISHED();
+            _sG := 99;     // parked: TcUnit keeps calling
         ELSE
             _nG := _nG + 1;
 IF _nG > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the move neither completed nor faulted');
     TEST_FINISHED();
+    _sG := 99;     // parked: TcUnit keeps calling
 END_IF
         END_IF
 END_CASE]]></ST>
@@ -581,6 +611,7 @@ CASE _sH OF
 IF _nH > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
     TEST_FINISHED();
+    _sH := 99;     // parked: TcUnit keeps calling
 END_IF
     1:
         _cmH();
@@ -591,6 +622,7 @@ END_IF
 IF _nH > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the simulated robot never homed');
     TEST_FINISHED();
+    _sH := 99;     // parked: TcUnit keeps calling
 END_IF
     2:
         _cmH.Command := E_RobotCommand.MOVE_TO;
@@ -607,6 +639,7 @@ END_IF
 IF _nH > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the move never started');
     TEST_FINISHED();
+    _sH := 99;     // parked: TcUnit keeps calling
 END_IF
     4:
         _cmH();
@@ -618,11 +651,13 @@ END_IF
             AssertTrue(Condition := _cmH.OutImm.ProtectiveStop,
                 Message := 'and the condition is published while it stands');
             TEST_FINISHED();
+            _sH := 99;     // parked: TcUnit keeps calling
         ELSE
             _nH := _nH + 1;
 IF _nH > 2000 THEN
     AssertTrue(Condition := FALSE, Message := 'the protective stop did not fault the command');
     TEST_FINISHED();
+    _sH := 99;     // parked: TcUnit keeps calling
 END_IF
         END_IF
 END_CASE]]></ST>
@@ -1989,6 +2024,72 @@ ELSE
     ;
 END_CASE]]></ST>
         </Implementation>
+      </Method>
+      <Method Name="A_fluttering_permissive_still_times_out" Id="{fbf6804a-58ec-4f8c-9557-30c8bf01136e}">
+        <Declaration><![CDATA[METHOD PRIVATE A_fluttering_permissive_still_times_out]]></Declaration>
+        <Implementation><ST><![CDATA[TEST('A_fluttering_permissive_still_times_out');
+_rbFl.Connect();
+_rbFl.Cyclic();
+CASE _sFl OF
+    0:
+        _cmFl.Setup(Name := 'Test.RobotFlutter', Robot := _rbFl);
+        _cmFl.ParCfg.DefaultMode := E_RobotOpMode.AUTO_REMOTE;
+        _cmFl.DeclareCondition(Index := 1, DescriptionKey := 'std.interlock.areaSafe',
+            Reason := E_Reason.INTERLOCK_DROPPED, Bypassable := FALSE);
+        _cmFl.SetCondition(Index := 1, Ok := TRUE);
+        _cmFl.ParCfg.SpeedScaleMin := 1.0;
+        _cmFl.ParCfg.SpeedScaleMax := 100.0;
+        _cmFl.ParCfg.MoveTimeout := T#200MS;
+        _cmFl.ParCfg.SpeedCeiling[E_RobotOpMode.AUTO_REMOTE] := 100.0;
+        _cmFl.ParCmd.SpeedScale := 50.0;
+        _cmFl.ParCmd.TargetId := 4;
+        _cmFl();
+        IF _rbFl.Linked THEN
+            _rbFl.PowerOn();
+            _rbFl.Home();
+            _sFl := 1;
+        END_IF
+        _nFl := _nFl + 1;
+        IF _nFl > 5000 THEN
+            AssertTrue(Condition := FALSE, Message := 'the simulated link never came up');
+            TEST_FINISHED();
+            _sFl := 99;
+        END_IF
+    1:
+        _cmFl();
+        IF _rbFl.Referenced THEN
+            _rbFl.MoveTime := T#60S;           // the arm never gets there in this test
+            _cmFl.Command := E_RobotCommand.MOVE_TO;
+            _sFl := 2;
+        END_IF
+        _nFl := _nFl + 1;
+        IF _nFl > 5000 THEN
+            AssertTrue(Condition := FALSE, Message := 'the simulated robot never homed');
+            TEST_FINISHED();
+            _sFl := 99;
+        END_IF
+    2:
+        _okFl := NOT _okFl;                    // the permissive is back every other scan only
+        _cmFl.SetCondition(Index := 1, Ok := _okFl);
+        _cmFl.Execute := TRUE;
+        _cmFl();
+        _heldFl := _heldFl OR _cmFl.Held;
+        IF _cmFl.Error THEN
+            _diag := _cmFl.Status.Diagnostic;
+            AssertTrue(Condition := _heldFl, Message := 'the lost permissive holds the move');
+            AssertEquals_DINT(Expected := PL_ModuleReasons.ROBOT_MOVE_TIMEOUT, Actual := _diag.ReasonCode,
+                Message := 'and the scans between the holds add up to a timeout');
+            _cmFl.Execute := FALSE;
+            TEST_FINISHED();
+            _sFl := 99;
+        END_IF
+        _nFl := _nFl + 1;
+        IF _nFl > 5000 THEN
+            AssertTrue(Condition := FALSE, Message := 'a fluttering permissive never timed out');
+            TEST_FINISHED();
+            _sFl := 99;
+        END_IF
+END_CASE]]></ST></Implementation>
       </Method>
   </POU>
 </TcPlcObject>

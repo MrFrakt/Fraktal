@@ -1,5 +1,8 @@
 library;
 
+import 'legacy_reason_codes.dart';
+import 'package:fraktal_cluster/src/panel_registry_reader.dart';
+
 import '../domain/fieldbus.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
@@ -378,6 +381,8 @@ class OpcUaSnapshotMapper {
         final live = liveRows[i];
         sequenceSteps.add(SequenceStep(
           stepNo: _integer(values['$prefix/StepNo']),
+          defined: values.containsKey('$prefix/StepNo') ||
+              _string(values['$prefix/StepName']).isNotEmpty,
           branch: _integer(values['$prefix/Branch']),
           // Liveness comes from the cursor, not the row: a row is active exactly
           // when some leg's cursor points at it.
@@ -675,7 +680,8 @@ class OpcUaSnapshotMapper {
           groups.add(PowerGroupStatus(
             name: _string(values['$prefix/Name']),
             diagnostic: reasonDescriptionKey(
-              _integer(values['$prefix/Diagnostic/ReasonCode']),
+              currentReasonCode(_integer(values['$prefix/Diagnostic/ReasonCode']),
+                  _string(values['$prefix/Diagnostic/Description'])),
               _string(values['$prefix/Diagnostic/Description']),
             ),
             kind: _enumAt(PowerGroupKind.values,
@@ -700,7 +706,8 @@ class OpcUaSnapshotMapper {
           transitioning: _boolean(values['$base/ControlPower/Transitioning']),
           rearmRequired: _boolean(values['$base/ControlPower/RearmRequired']),
           diagnostic: reasonDescriptionKey(
-            _integer(values['$base/ControlPower/Diagnostic/ReasonCode']),
+            currentReasonCode(_integer(values['$base/ControlPower/Diagnostic/ReasonCode']),
+                _string(values['$base/ControlPower/Diagnostic/Description'])),
             _string(values['$base/ControlPower/Diagnostic/Description']),
           ),
           groups: groups,
@@ -842,7 +849,10 @@ class OpcUaSnapshotMapper {
           ipcAvailable: _boolean(values['$base/SystemHealth/IpcAvailable']),
           ipcTemperatureC:
               _number(values['$base/SystemHealth/IpcTemperatureC']),
+          fanAvailable: _boolean(values['$base/SystemHealth/FanAvailable']),
           fanHealthy: _boolean(values['$base/SystemHealth/FanHealthy']),
+          storageAvailable:
+              _boolean(values['$base/SystemHealth/StorageAvailable']),
           storageHealthPct:
               _number(values['$base/SystemHealth/StorageHealthPct']),
           fieldbusAvailable:
@@ -892,9 +902,11 @@ class OpcUaSnapshotMapper {
         descriptionKey: _string(values['$base/Status/DescriptionKey']),
         type: candidate.type,
         state: state,
+        held: _boolean(values['$base/Held']),
         faultActive: _boolean(values['$base/Status/FaultActive']),
         message: reasonDescriptionKey(
-          _integer(values['$base/Status/Diagnostic/ReasonCode']),
+          currentReasonCode(_integer(values['$base/Status/Diagnostic/ReasonCode']),
+              _string(values['$base/Status/Diagnostic/Description'])),
           _string(values['$base/Status/Diagnostic/Description']),
         ),
         diagnosticIoTag: _string(values['$base/Status/Diagnostic/IoTag']),
@@ -971,6 +983,13 @@ class OpcUaSnapshotMapper {
                     _integer(values['$base/ConfigPersist/RestorePolicy']),
                     ConfigRestorePolicy.defaultsAndAnnunciate),
               )
+            : null,
+        panels: isUnit
+            ? panelRegistryOf(
+                values,
+                base,
+                (i) => _indexedPrefix(values, '$base/Panels/Rows', i,
+                    parentPaths: parentPaths))
             : null,
         commands: commands,
         decision: decision,
@@ -1150,8 +1169,9 @@ AlarmEvent? _alarmEvent(Map<String, Object?> values, String prefix,
   final state = _enumAt(
       AlarmState.values, _integer(values['$prefix/State']), AlarmState.closed);
   if (active && state == AlarmState.closed) return null;
-  final reasonCode = _integer(values['$prefix/ReasonCode']);
   final publishedDescription = _string(values['$prefix/Description']);
+  final reasonCode = currentReasonCode(
+      _integer(values['$prefix/ReasonCode']), publishedDescription);
   final isEngineeringGate =
       generatedReasonSymbolByCode[reasonCode] == 'COMMISSIONING_GATE_ACTIVE';
   final description = isEngineeringGate && publishedDescription.isNotEmpty
@@ -1198,36 +1218,7 @@ DateTime? _nonPlaceholderDateTime(Object? value) {
 /// targeted reads (the §3.8b set listing) that do not go through the mapper.
 DateTime? parsePlcDateTime(Object? value) => _dateTime(value);
 
-/// Normalizes the two deployed transport encodings: OPC UA DateTime is a
-/// 100-ns count from 1601, while ADS exposes TwinCAT DT as Unix seconds.
-DateTime? _dateTime(Object? value) {
-  if (value is String && value.contains(RegExp(r'[^0-9-]'))) {
-    return DateTime.tryParse(value)?.toUtc();
-  }
-  final raw = value is num && value.isFinite
-      ? value.toInt()
-      : value is String
-          ? int.tryParse(value)
-          : null;
-  if (raw == null || raw == 0) return null;
-  try {
-    if (raw.abs() >= 10000000000000000) {
-      const uaUnixOffset100ns = 116444736000000000;
-      return DateTime.fromMicrosecondsSinceEpoch(
-          (raw - uaUnixOffset100ns) ~/ 10,
-          isUtc: true);
-    }
-    if (raw.abs() >= 100000000000000) {
-      return DateTime.fromMicrosecondsSinceEpoch(raw, isUtc: true);
-    }
-    if (raw.abs() >= 100000000000) {
-      return DateTime.fromMillisecondsSinceEpoch(raw, isUtc: true);
-    }
-    return DateTime.fromMillisecondsSinceEpoch(raw * 1000, isUtc: true);
-  } on Object {
-    return null;
-  }
-}
+DateTime? _dateTime(Object? value) => plcDateTime(value);
 
 PublishedTagValue _publishedTag(Object? source, Object? fallbackValue) {
   if (source is! Map) return PublishedTagValue.good(fallbackValue);
