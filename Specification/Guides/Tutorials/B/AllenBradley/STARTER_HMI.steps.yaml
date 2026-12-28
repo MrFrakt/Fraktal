@@ -8,15 +8,15 @@
   "guide": "Specification/Guides/Tutorials/B/AllenBradley/STARTER_HMI.md",
   "slug": "tutorials/ab-hmi",
   "status": "release",
-  "fraktal_revision": "b62e75c8cf5d39ee6f2a57562046111c474537b9",
+  "fraktal_revision": "6dd27624ab1d3adaea69c37e668720d18f7b5beb",
   "versions": {
-    "starter": "starter-ab-v0.2.12",
+    "starter": "starter-ab-v0.2.13",
     "ide": "Studio 5000 Logix Designer v38",
     "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
-    "hmi": "Fraktal HMI and gateway built from 6d377b6f9 (Web HMI through the gateway; Windows desktop HMI over cip://)",
+    "hmi": "Fraktal HMI and gateway built from 6dd27624a (Web HMI through the gateway; Windows desktop HMI over cip://)",
     "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
     "libraries": {
-      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.8 (inside Starter.L5X)"
+      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.9 (inside Starter.L5X)"
     }
   },
   "environment": {
@@ -39,13 +39,84 @@
       "fraktal-ab-finish"
     ]
   },
-  "introduction": "This chapter connects the generic HMI to the Allen-Bradley starter running on your Echo controller. It first runs a read-only gateway and shows it refusing a command, then reads the controller directly from the desktop HMI, then runs a write-enabled gateway to home the Cell, run AUTO, stop gracefully, inject a cylinder fault, read the diagnosis and recover with one reset.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so the starter runs on your Echo controller and you know its serial number. Build or install the gateway and the HMI (the gateway folder holds `fraktal_gateway.exe` and the Web HMI in `web`).\n\nWrite access is a gateway setting, not PLC code. This chapter enables it only for the emulated Echo controller on your own computer, on loopback. A real controller needs the authenticated same-host proxy and least-privilege roles first (Part III §11.2.1); decide and record that posture per station.\n\nNot covered here: the Pusher's manual Push and Retract. They need a login, and the starter ships with no PLC users. *Register a first user and command the Pusher* adds a user and walks them.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. The owner reviewed and approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
+  "introduction": "This chapter connects the generic HMI to the Allen-Bradley starter running on your Echo controller. It first runs a read-only gateway and shows it refusing a command, then reads the controller directly from the desktop HMI, then runs a write-enabled gateway to home the Cell, run AUTO, stop gracefully, inject a cylinder fault, read the diagnosis and recover with one reset.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so the starter runs on your Echo controller and you know its serial number. Build or install the gateway and the HMI (the gateway folder holds `fraktal_gateway.exe` and the Web HMI in `web`).\n\nWrite access is a gateway setting, not PLC code. This chapter enables it only for the emulated Echo controller on your own computer, on loopback. A real controller needs the authenticated same-host proxy and least-privilege roles first (Part III §11.2.1); decide and record that posture per station.\n\nNot covered here: the Pusher's manual Push and Retract. They need a login, and the starter ships with no PLC users. *Register a first user and command the Pusher* adds a user and walks them.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; step 12 was taken again with starter 0.2.13. A written comparison explains, step by step, why the others also hold for 0.2.13. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
   "troubleshooting": {
     "label": "AB starter troubleshooting",
     "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
   },
   "source_inputs": {
-    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "5f43016bd112637770f226f04640d890ebc080c4df4d3490b05e4d9fe61bf096"
+    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "60ba0b2c61efde1b1982e73b8eb7228b09a4294b1db5bff51f69b15c8ef0aaa7"
+  },
+  "comparison": {
+    "captured": {
+      "fraktal_revision": "b62e75c8cf5d39ee6f2a57562046111c474537b9",
+      "versions": {
+        "starter": "starter-ab-v0.2.12",
+        "ide": "Studio 5000 Logix Designer v38",
+        "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
+        "hmi": "Fraktal HMI and gateway built from 6d377b6f9 (Web HMI through the gateway; Windows desktop HMI over cip://)",
+        "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
+        "libraries": {
+          "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.8 (inside Starter.L5X)"
+        }
+      },
+      "source_inputs": {
+        "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "5f43016bd112637770f226f04640d890ebc080c4df4d3490b05e4d9fe61bf096"
+      }
+    },
+    "report": "Specification/Guides/Tutorials/B/AllenBradley/figures/ab-hmi/comparison-0.2.13.md",
+    "report_sha256": "67ae70be7777f25116e852b38f29b305fae5c2cf2169995f6847f9b94fda850d",
+    "unchanged_steps": [
+      "ab-hmi-001",
+      "ab-hmi-002",
+      "ab-hmi-003",
+      "ab-hmi-004",
+      "ab-hmi-005",
+      "ab-hmi-006",
+      "ab-hmi-007",
+      "ab-hmi-008",
+      "ab-hmi-009",
+      "ab-hmi-010",
+      "ab-hmi-011",
+      "ab-hmi-013",
+      "ab-hmi-014",
+      "ab-hmi-015",
+      "ab-hmi-016",
+      "ab-hmi-017",
+      "ab-hmi-018",
+      "ab-hmi-019",
+      "ab-hmi-020",
+      "ab-hmi-021",
+      "ab-hmi-022",
+      "ab-hmi-023",
+      "ab-hmi-024",
+      "ab-hmi-025",
+      "ab-hmi-026",
+      "ab-hmi-027",
+      "ab-hmi-028",
+      "ab-hmi-029",
+      "ab-hmi-030",
+      "ab-hmi-031",
+      "ab-hmi-032",
+      "ab-hmi-033",
+      "ab-hmi-034",
+      "ab-hmi-035",
+      "ab-hmi-036",
+      "ab-hmi-037",
+      "ab-hmi-038",
+      "ab-hmi-039",
+      "ab-hmi-040",
+      "ab-hmi-041",
+      "ab-hmi-042",
+      "ab-hmi-043"
+    ],
+    "review": {
+      "status": "approved",
+      "reviewer": "MrFrakt",
+      "reviewer_kind": "human",
+      "date": "2026-12-28",
+      "report_sha256": "67ae70be7777f25116e852b38f29b305fae5c2cf2169995f6847f9b94fda850d"
+    }
   },
   "steps": [
     {
@@ -515,9 +586,9 @@
       "action": "Look at the gateway window.",
       "starting_state": "Expected result of ab-hmi-011",
       "input_values": {},
-      "expected_result": "One client is connected; discovery revision 1 published 4941 paths.",
+      "expected_result": "One client is connected; discovery revision 1 published 4943 paths.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.12",
+      "project_checkpoint": "starter-ab-v0.2.13",
       "driver": "manual",
       "selector": {
         "instruction": "Look at the gateway window."
@@ -531,8 +602,8 @@
         "starter-checkpoint"
       ],
       "caption": "Read discovery in the gateway",
-      "alt_text": "Read discovery in the gateway: One client is connected; discovery revision 1 published 4941 paths.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
+      "alt_text": "Read discovery in the gateway: One client is connected; discovery revision 1 published 4943 paths.",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RETAKE_2026-12-28.md",
       "annotations": [
         {
           "box": [

@@ -47,8 +47,8 @@ The gateway serves the compiled Web HMI and the WebSocket it uses from one
 origin, so no separate web server is needed. One gateway process serves one
 PLC; a computer that serves several PLCs runs one gateway instance per PLC.
 Follow the [web gateway deployment guide](../WEB_HMI_GATEWAY_DEPLOYMENT.md)
-for the Windows installer or the Linux systemd package, and the
-[gateway reference](../../../FraktalCore/HMI/gateway/DEPLOYMENT.md) for its
+for the Windows installer, the Linux systemd package or the Docker container,
+and the [gateway reference](../../../FraktalCore/HMI/gateway/DEPLOYMENT.md) for its
 command-line options.
 
 A browser on the gateway's own computer opens `http://127.0.0.1:8080/` (the

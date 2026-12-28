@@ -5,17 +5,19 @@
 # variable was unset took the NEXT flag's name as its value. Each optional flag
 # is emitted here only when its variable is set and non-empty.
 #
-#   run_gateway_instance.sh [instance-name]
+#   run_gateway_instance.sh [instance-name [gateway options...]]
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 INSTANCE=${1:-}
+if [ "$#" -gt 0 ]; then shift; fi
 
 set -- \
   --plc-endpoint "${FRAKTAL_PLC_ENDPOINT:-opc.tcp://127.0.0.1:4840}" \
   --port "${FRAKTAL_GATEWAY_PORT:-8080}" \
   --web-root "$SCRIPT_DIR/web" \
-  --security-profile "${FRAKTAL_GATEWAY_SECURITY_PROFILE:-production}"
+  --security-profile "${FRAKTAL_GATEWAY_SECURITY_PROFILE:-production}" \
+  "$@"
 if [ -n "$INSTANCE" ]; then
   set -- --instance-name "$INSTANCE" "$@"
 fi

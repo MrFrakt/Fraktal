@@ -8,7 +8,7 @@ Write access is a gateway setting, not PLC code. This chapter enables it only fo
 
 Not covered here: the Pusher's manual Push and Retract. They need a login, and the starter ships with no PLC users. *Register a first user and command the Pusher* adds a user and walks them.
 
-Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. The owner reviewed and approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
+Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; step 12 was taken again with starter 0.2.13. A written comparison explains, step by step, why the others also hold for 0.2.13. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
 **Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 
@@ -116,7 +116,7 @@ Every action below has a stable capture ID. The screenshots were taken with star
 
 **Do:** Look at the gateway window.
 
-**Expect:** One client is connected; discovery revision 1 published 4941 paths.
+**Expect:** One client is connected; discovery revision 1 published 4943 paths.
 
 <a id="ab-hmi-013"></a>
 

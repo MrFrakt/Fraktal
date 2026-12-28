@@ -6,7 +6,7 @@ Before you start: finish the [starter chapter](STARTER.md) and *Connect the gene
 
 Not covered here: the Pusher's manual Push and Retract, and the hold flag `"Station".SimHoldCylinder`.
 
-The screenshots were taken with starter 0.2.2 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
+The screenshots were taken with starter 0.2.2 on the qualified capture machine, and the owner approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
 **Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 

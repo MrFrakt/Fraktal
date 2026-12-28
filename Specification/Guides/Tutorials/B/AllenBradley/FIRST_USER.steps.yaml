@@ -8,15 +8,15 @@
   "guide": "Specification/Guides/Tutorials/B/AllenBradley/FIRST_USER.md",
   "slug": "tutorials/ab-first-user",
   "status": "release",
-  "fraktal_revision": "b62e75c8cf5d39ee6f2a57562046111c474537b9",
+  "fraktal_revision": "6dd27624ab1d3adaea69c37e668720d18f7b5beb",
   "versions": {
-    "starter": "starter-ab-v0.2.12",
+    "starter": "starter-ab-v0.2.13",
     "ide": "Studio 5000 Logix Designer v38",
     "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
-    "hmi": "Fraktal HMI and gateway built from 6d377b6f9 (Web HMI through the gateway)",
+    "hmi": "Fraktal HMI and gateway built from 6dd27624a (Web HMI through the gateway)",
     "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
     "libraries": {
-      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.8 (inside Starter.L5X)"
+      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.9 (inside Starter.L5X)"
     }
   },
   "environment": {
@@ -39,13 +39,50 @@
       "fraktal-ab-finish"
     ]
   },
-  "introduction": "The Pusher's manual Push and Retract are behind a login, and the starter ships with an empty PLC user table. This chapter registers a first user from Studio, logs in from the HMI and commands the Pusher by hand.\n\nBefore you start: finish *Operate the Allen-Bradley starter with the generic HMI*, with starter 0.2.2 or later running on your Echo controller.\n\nThe starter has three PIN tags: FRK_Cell_OperatorPin, FRK_Cell_TechnicianPin and FRK_Cell_AdminPin. They have no external access, so only Studio online can write them. The PLC turns a PIN into a salted hash, clears the tag and files the user under the fixed name operator, tech or admin. Writing a tag again replaces that user's PIN. A download replaces the user table, so register again after each download.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. The owner reviewed and approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
+  "introduction": "The Pusher's manual Push and Retract are behind a login, and the starter ships with an empty PLC user table. This chapter registers a first user from Studio, logs in from the HMI and commands the Pusher by hand.\n\nBefore you start: finish *Operate the Allen-Bradley starter with the generic HMI*, with starter 0.2.2 or later running on your Echo controller.\n\nThe starter has three PIN tags: FRK_Cell_OperatorPin, FRK_Cell_TechnicianPin and FRK_Cell_AdminPin. They have no external access, so only Studio online can write them. The PLC turns a PIN into a salted hash, clears the tag and files the user under the fixed name operator, tech or admin. Writing a tag again replaces that user's PIN. A download replaces the user table, so register again after each download.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; steps 8 to 10 were taken again with starter 0.2.13. A written comparison explains, step by step, why the others also hold for 0.2.13. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
   "troubleshooting": {
     "label": "AB starter troubleshooting",
     "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
   },
   "source_inputs": {
-    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "5f43016bd112637770f226f04640d890ebc080c4df4d3490b05e4d9fe61bf096"
+    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "60ba0b2c61efde1b1982e73b8eb7228b09a4294b1db5bff51f69b15c8ef0aaa7"
+  },
+  "comparison": {
+    "captured": {
+      "fraktal_revision": "b62e75c8cf5d39ee6f2a57562046111c474537b9",
+      "versions": {
+        "starter": "starter-ab-v0.2.12",
+        "ide": "Studio 5000 Logix Designer v38",
+        "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
+        "hmi": "Fraktal HMI and gateway built from 6d377b6f9 (Web HMI through the gateway)",
+        "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
+        "libraries": {
+          "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.8 (inside Starter.L5X)"
+        }
+      },
+      "source_inputs": {
+        "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "5f43016bd112637770f226f04640d890ebc080c4df4d3490b05e4d9fe61bf096"
+      }
+    },
+    "report": "Specification/Guides/Tutorials/B/AllenBradley/figures/ab-first-user/comparison-0.2.13.md",
+    "report_sha256": "4a51500d77ae05dc38ed3e967f83c803940106566342f817b49a416f80241fd1",
+    "unchanged_steps": [
+      "ab-first-user-001",
+      "ab-first-user-002",
+      "ab-first-user-003",
+      "ab-first-user-004",
+      "ab-first-user-005",
+      "ab-first-user-006",
+      "ab-first-user-007",
+      "ab-first-user-011"
+    ],
+    "review": {
+      "status": "approved",
+      "reviewer": "MrFrakt",
+      "reviewer_kind": "human",
+      "date": "2026-12-28",
+      "report_sha256": "4a51500d77ae05dc38ed3e967f83c803940106566342f817b49a416f80241fd1"
+    }
   },
   "steps": [
     {
@@ -320,7 +357,7 @@
       "input_values": {},
       "expected_result": "Overview now shows Manual commands with Push and Retract. Without a login the card is not shown.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.12",
+      "project_checkpoint": "starter-ab-v0.2.13",
       "driver": "manual",
       "selector": {
         "instruction": "Expand Cell and select Pusher."
@@ -336,7 +373,7 @@
       ],
       "caption": "Open the Pusher",
       "alt_text": "Open the Pusher: Overview now shows Manual commands with Push and Retract. Without a login the card is not shown.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RETAKE_2026-12-28.md",
       "annotations": [
         {
           "box": [
@@ -357,7 +394,7 @@
       "input_values": {},
       "expected_result": "The HMI reports Manual command accepted and logged. The cylinder extends, waits the Dwell (250 ms) and retracts; Pusher is READY again about a second later.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.12",
+      "project_checkpoint": "starter-ab-v0.2.13",
       "driver": "manual",
       "selector": {
         "instruction": "Click Push."
@@ -371,7 +408,7 @@
       ],
       "caption": "Push",
       "alt_text": "Push: The HMI reports Manual command accepted and logged. The cylinder extends, waits the Dwell (250 ms) and retracts; Pusher is READY again about a second later.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RETAKE_2026-12-28.md",
       "annotations": [
         {
           "box": [
@@ -400,7 +437,7 @@
       "input_values": {},
       "expected_result": "Manual command accepted and logged again. The cylinder is already retracted, so Pusher completes at once.",
       "source_kind": "hmi-gateway-live",
-      "project_checkpoint": "starter-ab-v0.2.12",
+      "project_checkpoint": "starter-ab-v0.2.13",
       "driver": "manual",
       "selector": {
         "instruction": "Select Cell, select Pusher again, then click Retract."
@@ -414,7 +451,7 @@
       ],
       "caption": "Retract",
       "alt_text": "Retract: Manual command accepted and logged again. The cylinder is already retracted, so Pusher completes at once.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RETAKE_2026-12-28.md",
       "annotations": [
         {
           "box": [

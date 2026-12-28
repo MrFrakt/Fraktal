@@ -7,7 +7,7 @@
   "profile": "tia-v20-plcsim-advanced",
   "guide": "Specification/Guides/Tutorials/B/Siemens/STARTER_HMI.md",
   "slug": "tutorials/tia-hmi",
-  "status": "draft",
+  "status": "release",
   "fraktal_revision": "c85b22cc972080b83ec28a0418936a07e336bfc3",
   "versions": {
     "starter": "starter-tia-v0.2.2",
@@ -34,7 +34,7 @@
     ],
     "forbidden_text": []
   },
-  "introduction": "This chapter connects the Windows HMI straight to the TIA starter's CPU over its web server (`s7web://`, no gateway), then homes the Cell, runs AUTO, injects a cylinder fault, follows the diagnosis to its source, recovers with one reset and stops gracefully.\n\nBefore you start: finish the [starter chapter](STARTER.md) and *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi): the web server is on, a web user may read and write tags, and you have the certificate fingerprint. The HMI must reach the CPU over Ethernet: run the PLCSIM Advanced instance on its virtual Ethernet adapter (TCP/IP), on an isolated network, not over Softbus. Afterwards set PLCSIM's Online Access back to PLCSIM; the mode does not revert by itself.\n\nNot covered here: the Pusher's manual Push and Retract, and the hold flag `\"Station\".SimHoldCylinder`.\n\nThe screenshots were taken with starter 0.2.2 on the qualified capture machine and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
+  "introduction": "This chapter connects the Windows HMI straight to the TIA starter's CPU over its web server (`s7web://`, no gateway), then homes the Cell, runs AUTO, injects a cylinder fault, follows the diagnosis to its source, recovers with one reset and stops gracefully.\n\nBefore you start: finish the [starter chapter](STARTER.md) and *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi): the web server is on, a web user may read and write tags, and you have the certificate fingerprint. The HMI must reach the CPU over Ethernet: run the PLCSIM Advanced instance on its virtual Ethernet adapter (TCP/IP), on an isolated network, not over Softbus. Afterwards set PLCSIM's Online Access back to PLCSIM; the mode does not revert by itself.\n\nNot covered here: the Pusher's manual Push and Retract, and the hold flag `\"Station\".SimHoldCylinder`.\n\nThe screenshots were taken with starter 0.2.2 on the qualified capture machine, and the owner approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.",
   "troubleshooting": {
     "label": "TIA starter README",
     "path": "../../../../../FraktalCore/PLC/Siemens/Starter/README.md"
@@ -63,7 +63,7 @@
     "FraktalCore/PLC/Siemens/Starter/src/System/32_Sim.db": "70f6d8a806c233ba92571d3ebee9848b4aabd9f81c0ad2b6015703babf9b59af",
     "FraktalCore/PLC/Siemens/Starter/src/System/40_Main.scl": "7b327641dbc1692b7a410f05cc8235f157eae3e266f64465a56f843bf5d2f7bc",
     "FraktalCore/PLC/Siemens/Starter/src/System/StarterIO.xml": "7aac9256116f467b250812190667053d126702b249c022df7fd58c1bedf5d350",
-    "FraktalCore/PLC/Siemens/Starter/README.md": "0d1fdca4373fe3f9efce245a8732c68e186ec5f393919eb6864b6577ced0b266"
+    "FraktalCore/PLC/Siemens/Starter/README.md": "039b07a1a07821d58766925e64a9ac7a8493cb07df660a977244ed23d065d995"
   },
   "lessons": [
     {
