@@ -310,7 +310,8 @@ int8_t readDaAttribute(Reader& r) {
     if (name == "OPC.UA.DA")
       da = value == "0" ? kDaHidden : value == "1" ? kDaPublished : kDaUnset;
   }
-  return r.ok ? da : kDaUnset;
+  if (!r.ok) da = kDaUnset;  // no conditional: GCC refuses to mix int8_t and enum
+  return da;
 }
 
 // The OPC.UA.DA marker of a datatype entry, read from the sections that follow

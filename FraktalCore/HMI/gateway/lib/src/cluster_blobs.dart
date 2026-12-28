@@ -118,16 +118,21 @@ class ClusterBlobs {
       {Duration grace = const Duration(hours: 1)}) async {
     if (!await directory.exists()) return;
     final now = DateTime.now();
-    await for (final entity in directory.list()) {
-      if (entity is! File) continue;
-      if (referenced.contains(entity.uri.pathSegments.last)) continue;
-      try {
-        if (now.difference(await entity.lastModified()) >= grace) {
-          await entity.delete();
+    try {
+      await for (final entity in directory.list()) {
+        if (entity is! File) continue;
+        if (referenced.contains(entity.uri.pathSegments.last)) continue;
+        try {
+          if (now.difference(await entity.lastModified()) >= grace) {
+            await entity.delete();
+          }
+        } on FileSystemException {
+          // In use or gone already.
         }
-      } on FileSystemException {
-        // In use or gone already.
       }
+    } on FileSystemException {
+      // The folder cannot be read, or went while it was read. The next
+      // clean-up tries again; nobody awaits this one, so it must not throw.
     }
   }
 }
