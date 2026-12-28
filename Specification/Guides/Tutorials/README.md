@@ -1,8 +1,8 @@
-# Starter tutorial drafts
+# Starter tutorials
 
-These pages are draft authoring material. Screenshot coverage, qualified capture
-environment and second-person clean-machine acceptance are pending. They do not
-replace the released onboarding pages yet.
+The TwinCAT chapters and the shared HMI chapter are released: every picture was
+reviewed and approved. The TIA and Allen-Bradley chapters are drafts; their picture
+review is pending. No second person has repeated a chapter on a clean machine yet.
 
 Use [Quick Start](../QUICK_START.md) as the entry page. The
 chapters below expand it into individual development actions. Capture every
@@ -24,9 +24,10 @@ Capture IDs and HTML anchors stay stable. Text inputs remain copyable even when
 an image is unavailable. Step counts here describe this authoring checkpoint;
 the manifest supplies the exact count to the website gate.
 
-The TwinCAT chapters are pinned to `b3c5d8beecac58bb5460249bcbf8b23f0d153e27`:
-starter-tc3-v0.2.3 on Core 0.28.0.0 and Modules 0.18.5.0, XAE/XAR 4026.24 x64.
-Their frames are being recaptured on the qualified TwinCAT capture host.
+The TwinCAT chapters and the shared HMI chapter are pinned to
+`dbfc467f3aaa0bdf2efae844a655bb7ec415ca75`: starter-tc3-v0.2.4 on Core 0.29.0.0
+and Modules 0.18.6.0, XAE/XAR 4026.24 x64. All 161 frames were retaken on the
+qualified TwinCAT capture host on 2026-12-28 UTC.
 The TIA chapter's checkpoint is `0e6b106b9e84da91dcd7d4c87dd1c3e475c0c929`:
 starter-tia-v0.1.0-rc1 over the runtime source candidate, TIA Portal V20 and
 S7-PLCSIM Advanced.
@@ -44,5 +45,5 @@ and cannot substitute for the shared chapter's native PLC connection.
 
 Prerequisite installation (track A), the first developer modification (track C),
 block-catalog pages, deployment fault entries and the full press/plant tutorials
-are subsequent chapters. The two draft chapters above assume the exact native
+are subsequent chapters. The chapters above assume the exact native
 libraries, IDE, HMI and isolated target are already prepared.

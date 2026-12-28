@@ -54,6 +54,12 @@ class FraktalGatewayConfig {
   final bool allowAllRootMailboxes;
   final bool allowMailboxConfigurationQueries;
   final bool initialPlcReady;
+
+  /// An open connection does not prove that a PLC program runs: a TwinCAT
+  /// router or an OPC UA server accepts it without one. With an interval, the
+  /// gateway starts not ready, reads the PLC itself, and tries again at this
+  /// interval while it is not ready and no browser reads. Zero disables it.
+  final Duration readinessProbeInterval;
   final Duration socketPingInterval;
   final Directory? webRoot;
 
@@ -72,6 +78,7 @@ class FraktalGatewayConfig {
     this.allowAllRootMailboxes = false,
     this.allowMailboxConfigurationQueries = true,
     this.initialPlcReady = false,
+    this.readinessProbeInterval = Duration.zero,
     this.socketPingInterval = const Duration(seconds: 2),
     Directory? webRoot,
     this.controllerClockInterval = const Duration(seconds: 30),
@@ -201,6 +208,8 @@ class FraktalGatewayServer implements ClusterStation {
   /// them is added.
   int _pendingUpgrades = 0;
   bool _plcReady;
+  bool _proving = false;
+  Timer? _readinessTimer;
   DateTime? _lastOpcUaSuccess;
   Object? _lastOpcUaFailure;
   Timer? _controllerClockTimer;
@@ -214,7 +223,8 @@ class FraktalGatewayServer implements ClusterStation {
     this._client, {
     required this.config,
     GatewayLog? log,
-  })  : _plcReady = config.initialPlcReady,
+  })  : _plcReady = config.initialPlcReady &&
+            config.readinessProbeInterval == Duration.zero,
         _log = log ?? _discardLog;
 
   int get port => _server?.port ?? config.port;
@@ -261,6 +271,11 @@ class FraktalGatewayServer implements ClusterStation {
           'address=${config.address.address} port=${server.port} '
           'path=${config.webSocketPath} '
           'webRoot=${config.webRoot?.path ?? '-'}');
+      if (config.readinessProbeInterval > Duration.zero) {
+        unawaited(_proveReady());
+        _readinessTimer = Timer.periodic(
+            config.readinessProbeInterval, (_) => unawaited(_proveReady()));
+      }
       final client = _client;
       if (client is OpcUaControllerClockClient &&
           config.controllerClockInterval > Duration.zero) {
@@ -360,6 +375,32 @@ class FraktalGatewayServer implements ClusterStation {
   /// AB §2.7: observe the controller's wall clock against the host's. Read
   /// only, never sets the clock, and says nothing about PLC readiness, which
   /// the snapshot path owns. A change of a second or more is logged.
+  /// Reads the PLC once when nobody else does, so that /readyz reports what
+  /// was observed. A failure keeps the gateway not ready.
+  Future<void> _proveReady() async {
+    if (_closing || _plcReady || _proving || _sockets.isNotEmpty) return;
+    _proving = true;
+    try {
+      await _tierTail;
+      final snapshot = (await _sharedSnapshot()).document;
+      _rememberDiscovery(snapshot);
+      if (_discoveredPaths.isEmpty) {
+        throw const FormatException('The PLC exposed no discoverable paths.');
+      }
+      _seedMailboxSequences(snapshot);
+      _markOpcUaSuccess();
+      _log('[Fraktal/Gateway] stage=plc-ready');
+    } on Object catch (error) {
+      if (_closing) return;
+      if (_lastOpcUaFailure == null) {
+        _log('[Fraktal/Gateway] stage=plc-not-ready error=$error');
+      }
+      _markOpcUaFailure(error);
+    } finally {
+      _proving = false;
+    }
+  }
+
   Future<void> _sampleControllerClock(OpcUaControllerClockClient client) async {
     if (_closing || _controllerClockSampling) return;
     _controllerClockSampling = true;
@@ -1262,6 +1303,7 @@ class FraktalGatewayServer implements ClusterStation {
   Future<void> close() async {
     if (_closing) return;
     _closing = true;
+    _readinessTimer?.cancel();
     _controllerClockTimer?.cancel();
     _cluster?.close();
     final server = _server;

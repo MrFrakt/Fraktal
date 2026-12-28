@@ -6,7 +6,7 @@ Do [the unmodified starter walkthrough](STARTER.md) first. The IDE applies each 
 
 After the PLC project folder is renamed, close the app and update the 16 `Compile Include` links and six `Folder Include` entries in `StarterTests.plcproj` from `Fraktal_Starter` to `MyMachine_PLC`. Keep the logical `Link` labels. The [hand-authoring exercise](../../../../../FraktalCore/PLC/TwinCAT/Starter/HAND_AUTHORING.md) explains how to verify those paths and rename the application root from Cell to Line.
 
-Every action below has a stable capture ID. This draft has not completed screenshot review or second-person clean-machine acceptance.
+Every action below has a stable capture ID. No second person has repeated this chapter on a clean machine yet.
 
 **Problem?** [TwinCAT troubleshooting by layer](../../../FIRST_PROJECT_GUIDE.md#9-troubleshoot-by-layer).
 

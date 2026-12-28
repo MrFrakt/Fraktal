@@ -535,7 +535,9 @@ Record each checkpoint separately:
 
 `/healthz` is a compatibility summary. `/livez` is for process supervision;
 `/readyz` is for PLC availability and returns 503 after an observed OPC UA
-failure. A successful process or TCP probe is not a successful Fraktal session.
+failure. An open connection is not enough: at start it returns 503 until the
+gateway has read the PLC, and the gateway tries every 10 seconds while no
+browser reads. A successful process or TCP probe is not a successful Fraktal session.
 
 ## 9. Upgrade, rollback, and backup
 

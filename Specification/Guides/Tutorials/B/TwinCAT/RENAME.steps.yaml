@@ -8,19 +8,19 @@
   "guide": "Specification/Guides/Tutorials/B/TwinCAT/RENAME.md",
   "slug": "tutorials/tc3-rename",
   "status": "release",
-  "fraktal_revision": "b3c5d8beecac58bb5460249bcbf8b23f0d153e27",
+  "fraktal_revision": "dbfc467f3aaa0bdf2efae844a655bb7ec415ca75",
   "versions": {
-    "starter": "starter-tc3-v0.2.3",
+    "starter": "starter-tc3-v0.2.4",
     "ide": "TwinCAT XAE Shell 64-bit / TwinCAT XAE 3.1.4026.24",
     "runtime": "3.1.4026.24",
-    "hmi": "Fraktal HMI source checkpoint b3c5d8bee",
+    "hmi": "Fraktal HMI source checkpoint dbfc467f3",
     "target_class": "isolated TwinCAT usermode runtime; simulation; no linked physical I/O",
     "libraries": {
-      "Fraktal_Core": "0.28.0.0",
-      "Fraktal_Modules": "0.18.5.0"
+      "Fraktal_Core": "0.29.0.0",
+      "Fraktal_Modules": "0.18.6.0"
     }
   },
-  "introduction": "Start every machine from a copy of the starter, never from the downloaded folder itself. This chapter copies the folder in File Explorer, opens the copy, and renames the solution, the TwinCAT project and the PLC project to `MyMachine`. Use your own machine name wherever `MyMachine` appears. No code changes here, so the copy must still build at the end.\n\nDo [the unmodified starter walkthrough](STARTER.md) first. The IDE applies each rename to the files on disk: after Save All the folder holds `MyMachine.sln`, `MyMachine.tsproj` and `MyMachine_PLC/MyMachine_PLC.plcproj`. TwinCAT XAE Shell opens the `Starter.sln` wrapper, so `Starter.slnx` keeps its name.\n\nAfter the PLC project folder is renamed, close the app and update the 16 `Compile Include` links and six `Folder Include` entries in `StarterTests.plcproj` from `Fraktal_Starter` to `MyMachine_PLC`. Keep the logical `Link` labels. The [hand-authoring exercise](../../../../../FraktalCore/PLC/TwinCAT/Starter/HAND_AUTHORING.md) explains how to verify those paths and rename the application root from Cell to Line.\n\nEvery action below has a stable capture ID. This draft has not completed screenshot review or second-person clean-machine acceptance.",
+  "introduction": "Start every machine from a copy of the starter, never from the downloaded folder itself. This chapter copies the folder in File Explorer, opens the copy, and renames the solution, the TwinCAT project and the PLC project to `MyMachine`. Use your own machine name wherever `MyMachine` appears. No code changes here, so the copy must still build at the end.\n\nDo [the unmodified starter walkthrough](STARTER.md) first. The IDE applies each rename to the files on disk: after Save All the folder holds `MyMachine.sln`, `MyMachine.tsproj` and `MyMachine_PLC/MyMachine_PLC.plcproj`. TwinCAT XAE Shell opens the `Starter.sln` wrapper, so `Starter.slnx` keeps its name.\n\nAfter the PLC project folder is renamed, close the app and update the 16 `Compile Include` links and six `Folder Include` entries in `StarterTests.plcproj` from `Fraktal_Starter` to `MyMachine_PLC`. Keep the logical `Link` labels. The [hand-authoring exercise](../../../../../FraktalCore/PLC/TwinCAT/Starter/HAND_AUTHORING.md) explains how to verify those paths and rename the application root from Cell to Line.\n\nEvery action below has a stable capture ID. No second person has repeated this chapter on a clean machine yet.",
   "troubleshooting": {
     "label": "TwinCAT troubleshooting by layer",
     "path": "../../../FIRST_PROJECT_GUIDE.md#9-troubleshoot-by-layer"
@@ -29,13 +29,13 @@
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/FB_StarterIoDriver.TcPOU": "1038fa120ed6325026f1276828fb23584c3f7f1c48a824ae994601643c37cbab",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/GVL_StarterCommissioning.TcGVL": "af7d5fb64c9eecb16051b4da2ba1d6be0aee802c06eb3d40312fc7784624d713",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/GVL_StarterIO.TcGVL": "e3725898104a07172af99ca85dfa85ae753b8ddb23ca06b3f95a5ace2d9845df",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/MAIN.TcPOU": "87324cc76d6e0d237ecd94770859dd723422491d741b119aa680aad81e299bd7",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/FB_CellUnit.TcPOU": "19a48fe0ffdb3fb6f2a80c532db2b1ed98bbbab193dc02279e9e1159d031cdea",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Pusher/FB_PusherEM.TcPOU": "e7e68344a69313b0a819024a57fb80b63c235cb20f743a439dec06dfeaa156bd",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_CellAuto.TcPOU": "4a94133467362628ba760b76c300898387e91030f6d49c317e4802634d94765a",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_CellHome.TcPOU": "2596ba7b686a1540e5771ec4ea151902e812202b8d5ce52b1d242f6f2a9b5347",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_LD_CellAuto.TcPOU": "351ab783754f1a497e66fda0765513940dcb80a1be6e32d0df99c98fe71a9b69",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_SFC_CellAuto.TcPOU": "637fcbd2112e914328ef42a951b0787eaa656a794ef5c719e494a723e1b268ac",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/00_System/MAIN.TcPOU": "253f3639c46df0659d304069b0d70e8dc95edca9ed47380325a3f47c3c688e7a",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/FB_CellUnit.TcPOU": "ea2b0dfbf5f138bb92d97894055bc76051338eeb4d75365d40f0b2fc67c496d8",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Pusher/FB_PusherEM.TcPOU": "7f77e6f4e345e933bc891b34e396497e89c426933d525c50294ba91f432a06cd",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_CellAuto.TcPOU": "36b5052998f0ce4b996e505414b67c900364697333b5dfb5bf33b43abaf9b814",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_CellHome.TcPOU": "dd24bfdf956d207760bb04fe9a318564e102273142aaa5bb65b4ffb5d2eb2017",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_LD_CellAuto.TcPOU": "e18cf8eb0e7d2f667bee1c9e0e52987d51e092da44d4b66a9bd812082ca22255",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Sequences/Mode/FB_SFC_CellAuto.TcPOU": "6fd3c738787b8c482f57c894ce7789266207e1ac9e3e3adc887ccf195c6b25bc",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/E_PusherCommand.TcDUT": "536149786181f01298c8aacc167a4adf21ba54ea8ba8428968089936867d9b1c",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/E_RenditionLanguage.TcDUT": "ab636224a2bc6698854694e81f4f078fdaee1b201f01626f635745aefbe93cfd",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_CellOutCmd.TcDUT": "afb539993b640767f1883daaf49a2721e65b59333257963aafa243083d53cfa8",
@@ -46,16 +46,16 @@
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherOutImm.TcDUT": "571cb8764000459addeb3b5b8f08b03eae1f57356e2c1f0d780c0c29739eb8fd",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherParCfg.TcDUT": "6cbb9d618620d0fe52bb379d1821f737471fd613c46f00334f806ef2328ff8a4",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/01_Cell/Types/ST_PusherParCmd.TcDUT": "f4c056072a01ead54e18ec8a5e0180c15339192d61128da304ab659bc8b9da1e",
-    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/Fraktal_Starter.plcproj": "657c5718899036097bdc8cd361dc9f5ac13bf588f5507ee4a5e99eac0a1e01ab",
+    "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/Fraktal_Starter.plcproj": "21ff1baf663a2646624502e1d927912f4b75fbde54a1c92f3f1cf180d9dfa75a",
     "FraktalCore/PLC/TwinCAT/Starter/Fraktal_Starter/PlcTask.TcTTO": "1e962ce094a2525ff109fa617db0326ba27937c8e6c21bb5fe849f0ea3fcf45e",
     "FraktalCore/PLC/TwinCAT/Starter/Starter.sln": "4d205edfae138ef9b8d61bb6ee4cd746a917094a793b0d972498ef8ba9125657",
     "FraktalCore/PLC/TwinCAT/Starter/Starter.slnx": "b327018971ae3b05ea9df833c9e4156777949832bdd0a4967e182e868caf5e14",
     "FraktalCore/PLC/TwinCAT/Starter/Starter.tsproj": "398a80d169354c17c276d4a0ea55233fb100884cd60e8473e074719bae8b7b22",
-    "FraktalCore/PLC/TwinCAT/Starter/StarterTests.plcproj": "d6f1c67735456de3d1f74943f37e5ea083480887943018df5413db0e7ef1eadc",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests.plcproj": "e6c43fc43dd8ac1e7b80d3aacfe4e81a4f80f3374bf4a45982db70422cb2783d",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests.slnx": "e7cf781169dc0c7a4899b1fa07632a7217446341029a2a3c0b8789e6c8e81e33",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests.tsproj": "706e3f4a531562d3579270332b9bd414337ce84aab438cb30b3bd0797d7333d5",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests/FB_CellRenditionProbe.TcPOU": "b8e7da5ff0de3dc0e0575ac3f544c220ca53ef5fb8d87eb453cb49d47fca4448",
-    "FraktalCore/PLC/TwinCAT/Starter/StarterTests/FB_StarterRendition_Tests.TcPOU": "4c552cedef9a3ce6d88b0b09866b973632d33ef3911da2287c93d5bc12cfeb8e",
+    "FraktalCore/PLC/TwinCAT/Starter/StarterTests/FB_StarterRendition_Tests.TcPOU": "f7ebf50e50d2352bdff943280d5fb95a25a7c258d857d51a9083dc4a82af7e09",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests/FB_Starter_Tests.TcPOU": "285e938c4b92c3e97f62412f5659aceeca4006c0a3fd4812fe9e8cd1ecdb37f3",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests/PRG_StarterTestRunner.TcPOU": "ac704c1c5ead3ff882934276dd91fc1381022fc83b43e1e0ecc69360b955a666",
     "FraktalCore/PLC/TwinCAT/Starter/StarterTests/PlcTask.TcTTO": "0e20247b4d7972f40f437d1c37e470246e4d3ab0fe83d8e458b5ab7ce9d55c7a"
@@ -90,7 +90,7 @@
       "input_values": {},
       "expected_result": "The IDE closes the solution, or first asks whether to save.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "In the IDE open File and click Close Solution."
@@ -125,7 +125,7 @@
       "input_values": {},
       "expected_result": "The solution closes and Solution Explorer is empty.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "If Save changes to the following items? appears, click Save."
@@ -153,7 +153,7 @@
       },
       "expected_result": "The address bar holds the path. Press Enter to go there.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "In File Explorer click the address bar and type the folder that contains the downloaded Starter folder."
@@ -200,7 +200,7 @@
       "input_values": {},
       "expected_result": "Starter is selected and copied.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Click the Starter folder once, then click Copy in the toolbar (or press Ctrl+C)."
@@ -257,7 +257,7 @@
       },
       "expected_result": "The folder opens. Here it is still empty.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Click the address bar, type the folder where you keep machine projects and press Enter."
@@ -304,7 +304,7 @@
       "input_values": {},
       "expected_result": "A Starter folder appears.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Press Ctrl+V."
@@ -353,7 +353,7 @@
       },
       "expected_result": "The name box holds MyMachine.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Click the pasted Starter folder, press F2 and type the name."
@@ -400,7 +400,7 @@
       "input_values": {},
       "expected_result": "The folder is named MyMachine.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Press Enter."
@@ -448,7 +448,7 @@
       "input_values": {},
       "expected_result": "Starter.slnx, Starter.tsproj and the Fraktal_Starter folder are still named after the starter.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click MyMachine."
@@ -473,7 +473,7 @@
             377,
             165,
             598,
-            220
+            200
           ]
         },
         {
@@ -495,7 +495,7 @@
       "input_values": {},
       "expected_result": "The Open Project/Solution dialog appears.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Click File, point at Open and click Project/Solution."
@@ -532,7 +532,7 @@
       },
       "expected_result": "The copied solution starts loading.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Type the path of Starter.sln inside your copy in File name, then click Open."
@@ -551,10 +551,10 @@
       "annotations": [
         {
           "box": [
-            740,
-            549,
-            88,
-            26
+            746,
+            547,
+            92,
+            28
           ]
         },
         {
@@ -584,7 +584,7 @@
       "input_values": {},
       "expected_result": "Solution 'Starter' shows one TwinCAT project named Starter.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Wait for Solution Explorer to fill."
@@ -606,7 +606,7 @@
             8,
             168,
             398,
-            212
+            196
           ]
         }
       ],
@@ -620,7 +620,7 @@
       "input_values": {},
       "expected_result": "Rename is highlighted in the context menu.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Right-click Solution 'Starter' and point at Rename."
@@ -657,7 +657,7 @@
       },
       "expected_result": "The name box holds MyMachine.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Click Rename and type the name."
@@ -692,7 +692,7 @@
       "input_values": {},
       "expected_result": "The top node reads Solution 'MyMachine'.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Press Enter."
@@ -727,7 +727,7 @@
       "input_values": {},
       "expected_result": "Rename is highlighted in the context menu.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Right-click the TwinCAT project Starter beneath the solution and point at Rename."
@@ -764,7 +764,7 @@
       },
       "expected_result": "The name box holds MyMachine.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Click Rename and type the name."
@@ -799,7 +799,7 @@
       "input_values": {},
       "expected_result": "The project node and the title bar read MyMachine.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Press Enter."
@@ -834,7 +834,7 @@
       "input_values": {},
       "expected_result": "The PLC project Fraktal_Starter appears.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Click the arrow beside PLC."
@@ -869,7 +869,7 @@
       "input_values": {},
       "expected_result": "Rename is highlighted in the context menu.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Right-click Fraktal_Starter beneath PLC and point at Rename."
@@ -887,9 +887,9 @@
       "annotations": [
         {
           "box": [
-            136,
-            437,
-            325,
+            155,
+            440,
+            334,
             24
           ]
         }
@@ -906,7 +906,7 @@
       },
       "expected_result": "The name box holds MyMachine_PLC.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Click Rename and type the name."
@@ -941,7 +941,7 @@
       "input_values": {},
       "expected_result": "The warning says a renamed application needs an online change. Nothing is online yet, so Yes is correct.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Press Enter, read the TwinCAT PLC Control warning, then click Yes."
@@ -959,10 +959,10 @@
       "annotations": [
         {
           "box": [
-            983,
-            661,
-            75,
-            23
+            966,
+            650,
+            80,
+            26
           ]
         }
       ],
@@ -976,7 +976,7 @@
       "input_values": {},
       "expected_result": "The PLC project, its Project node and its Instance node read MyMachine_PLC.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Wait for Solution Explorer to refresh."
@@ -1011,7 +1011,7 @@
       "input_values": {},
       "expected_result": "The IDE writes the renamed solution and projects to disk.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Open File and click Save All."
@@ -1046,7 +1046,7 @@
       "input_values": {},
       "expected_result": "Solution, TwinCAT project and PLC project all carry the new names.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Look at Solution Explorer after saving."
@@ -1067,7 +1067,7 @@
             8,
             168,
             398,
-            330
+            246
           ]
         }
       ],
@@ -1081,7 +1081,7 @@
       "input_values": {},
       "expected_result": "The build starts.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Open Build and click Build Solution."
@@ -1116,7 +1116,7 @@
       "input_values": {},
       "expected_result": "The Build pane ends with 2 succeeded or up-to-date, 0 failed.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Open Output and select Build in Show output from."
@@ -1159,7 +1159,7 @@
       "input_values": {},
       "expected_result": "The folder holds MyMachine.sln, MyMachine.tsproj and MyMachine_PLC; Starter.slnx and the StarterTests files keep their names.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tc3-v0.2.3",
+      "project_checkpoint": "starter-tc3-v0.2.4",
       "driver": "manual",
       "selector": {
         "instruction": "Return to File Explorer and press F5."

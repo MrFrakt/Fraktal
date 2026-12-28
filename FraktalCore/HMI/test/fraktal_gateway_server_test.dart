@@ -953,6 +953,48 @@ void main() {
     expect(body['lastOpcUaFailure'], contains('CIP read pool closed.'));
   });
 
+  // A TwinCAT router accepts a connection when no PLC program runs.
+  test('an open connection is not ready until the PLC answered a read',
+      () async {
+    final log = <String>[];
+    client
+      ..document = {
+        'protocol': 'fraktal.opcua.snapshot.v1',
+        'values': <String, Object?>{'Press/Status/Name': 'Press'},
+      }
+      ..snapshotError = StateError('no PLC program');
+    server = FraktalGatewayServer(client,
+        config: FraktalGatewayConfig(
+            port: 0,
+            initialPlcReady: true,
+            readinessProbeInterval: const Duration(milliseconds: 30)),
+        log: log.add);
+    await server!.start();
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    Future<int> readiness() async {
+      final response = await (await http
+              .getUrl(Uri.parse('http://127.0.0.1:${server!.port}/readyz')))
+          .close();
+      await response.drain<void>();
+      return response.statusCode;
+    }
+
+    expect(await readiness(), HttpStatus.serviceUnavailable);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(await readiness(), HttpStatus.serviceUnavailable);
+    expect(client.snapshotCalls, greaterThan(1), reason: 'it tries again');
+    expect(log.where((l) => l.contains('stage=plc-not-ready')), hasLength(1));
+
+    client.snapshotError = null;
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(await readiness(), HttpStatus.ok);
+    final calls = client.snapshotCalls;
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(client.snapshotCalls, calls, reason: 'ready: nothing to prove');
+    await server!.close();
+  });
+
   // Review 2026-12-04 T2.1: close() during the first tier qualification found
   // no server to close; start() then bound one and sampled a closed client.
   test('a gateway closed while its first read tiers qualify never listens',
