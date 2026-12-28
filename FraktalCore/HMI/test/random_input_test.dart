@@ -28,18 +28,20 @@ Object? _odd(Random random) => switch (random.nextInt(16)) {
       _ => 255,
     };
 
-/// Recorded publications: a small Siemens one and full Allen-Bradley ones.
+/// Recorded publications: a small Siemens one and, where the repository carries
+/// them, full Allen-Bradley ones (the public repository does not).
 Map<String, Map<String, Object?>> _publications() {
   Map<Object?, Object?> read(List<int> bytes) =>
       jsonDecode(utf8.decode(bytes)) as Map;
   final siemens =
       File('test/fixtures/tia_webapi_spike_snapshot.json').readAsBytesSync();
-  final rockwell =
-      File('test/fixtures/cip_publication_goldens.json.gz').readAsBytesSync();
+  final rockwell = File('test/fixtures/cip_publication_goldens.json.gz');
   return {
     'Siemens': read(siemens).cast(),
-    for (final vector in read(gzip.decode(rockwell))['vectors'] as List)
-      (vector as Map)['name'] as String: (vector['expected'] as Map).cast(),
+    if (rockwell.existsSync())
+      for (final vector
+          in read(gzip.decode(rockwell.readAsBytesSync()))['vectors'] as List)
+        (vector as Map)['name'] as String: (vector['expected'] as Map).cast(),
   };
 }
 
@@ -62,8 +64,7 @@ void main() {
               ? values.remove(path)
               : values[path] = _odd(random);
         }
-        expect(
-            () => OpcUaSnapshotMapper().map({...document, 'values': values}),
+        expect(() => OpcUaSnapshotMapper().map({...document, 'values': values}),
             returnsNormally,
             reason: '$name, round $round');
       }
@@ -92,21 +93,17 @@ void main() {
             CurvePoint(number(), number())
         ];
     for (var round = 0; round < 500; round++) {
-      final curve = CurveFacet(
-          loaded: true,
-          samples: points(),
-          windows: [
-            for (var i = random.nextInt(4); i > 0; i--)
-              CurveWindow(number(), number(), number(), number(),
-                  passed: random.nextBool())
-          ],
-          envelopes: [
-            for (var i = random.nextInt(3); i > 0; i--)
-              CurveEnvelope(
-                  upper: random.nextBool(),
-                  points: points(),
-                  cutIndex: random.nextInt(20) - 4)
-          ]);
+      final curve = CurveFacet(loaded: true, samples: points(), windows: [
+        for (var i = random.nextInt(4); i > 0; i--)
+          CurveWindow(number(), number(), number(), number(),
+              passed: random.nextBool())
+      ], envelopes: [
+        for (var i = random.nextInt(3); i > 0; i--)
+          CurveEnvelope(
+              upper: random.nextBool(),
+              points: points(),
+              cutIndex: random.nextInt(20) - 4)
+      ]);
       for (final size in const [Size.zero, Size(1, 1), Size(640, 360)]) {
         final recorder = PictureRecorder();
         expect(
