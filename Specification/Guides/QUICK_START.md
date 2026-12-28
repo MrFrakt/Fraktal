@@ -40,13 +40,13 @@ Three steps follow the topics, for every brand:
 |---|---|---|---|
 | Add a module and rename the root | [Hand-authoring](../../FraktalCore/PLC/TwinCAT/Starter/HAND_AUTHORING.md) | [Hand-authoring](../../FraktalCore/PLC/Siemens/Starter/HAND_AUTHORING.md) | [Hand-authoring](../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md) |
 | Deploy to real hardware | [First project and deployment](FIRST_PROJECT_GUIDE.md) | [Deploy to a real CPU](TIA_FIRST_DEPLOYMENT.md) (draft) | [Deploy to a real controller](AB_FIRST_DEPLOYMENT.md) (draft) |
-| See every step illustrated | [Starter chapter](Tutorials/B/TwinCAT/STARTER.md) | [TIA chapter](Tutorials/B/Siemens/STARTER.md) (draft) | [Allen-Bradley chapter](Tutorials/B/AllenBradley/STARTER.md) (draft) |
+| See every step illustrated | [Starter chapter](Tutorials/B/TwinCAT/STARTER.md) | [TIA chapter](Tutorials/B/Siemens/STARTER.md) (draft) | [Allen-Bradley chapter](Tutorials/B/AllenBradley/STARTER.md) |
 
 The HMI is the same for every brand; only the connection differs. Install it with the [Windows installer quick start](HMI/WINDOWS_QUICKSTART.md), or follow its illustrated [shared HMI chapter](Tutorials/B/Shared/STARTER_HMI.md), which connects to TwinCAT so far. [What the HMI does](HMI/WHAT_THE_HMI_DOES.md) introduces the HMI manual.
 
 The [browser demo](https://fraktalautomation.com/demo) is a simulation of a richer plant. Use it to explore the HMI; use a native starter to prove PLC behavior.
 
-> **Tutorial status:** the TwinCAT chapters and the shared HMI chapter are released, with every picture approved. The TIA and Allen-Bradley chapters are drafts, and their picture review is pending. No second person has repeated a chapter on a clean machine yet. The Allen-Bradley chapters were captured on a development host; the three TIA chapters were retaken on the qualified capture machine and await review. Until those are released, for these two brands the text procedure in each starter's README is the reference. Neither deployment guide has been walked on physical hardware: the TIA guide is checked on TIA Portal V20 and S7-PLCSIM Advanced only, the Allen-Bradley guide on FactoryTalk Logix Echo only. Each says so at its top.
+> **Tutorial status:** the TwinCAT chapters, the shared HMI chapter and the Allen-Bradley chapters are released, with every picture approved. The Allen-Bradley chapters show starter 0.2.12. The TIA chapters are drafts, and their picture review is pending. No second person has repeated a chapter on a clean machine yet. The Allen-Bradley chapters were captured on a development host; the three TIA chapters were retaken on the qualified capture machine and await review. Until the TIA chapters are released, the text procedure in the TIA starter's README is the reference. Neither deployment guide has been walked on physical hardware: the TIA guide is checked on TIA Portal V20 and S7-PLCSIM Advanced only, the Allen-Bradley guide on FactoryTalk Logix Echo only. Each says so at its top.
 
 ## Siemens TIA Portal
 
@@ -56,7 +56,7 @@ The [illustrated TIA chapter](Tutorials/B/Siemens/STARTER.md) (draft) shows ever
 
 ## Allen-Bradley
 
-The Allen-Bradley starter is distributed as `Starter.L5X` only. You import it in Studio 5000 Logix Designer, and Studio creates your own `.ACD` project from it. The [illustrated Allen-Bradley chapter](Tutorials/B/AllenBradley/STARTER.md) (draft) shows every step from the import to the starter running on an emulated FactoryTalk Logix Echo controller; the [starter README](../../FraktalCore/PLC/Allen-Bradley/Starter/README.md) continues with the generic HMI.
+The Allen-Bradley starter is distributed as `Starter.L5X` only. You import it in Studio 5000 Logix Designer, and Studio creates your own `.ACD` project from it. The [illustrated Allen-Bradley chapter](Tutorials/B/AllenBradley/STARTER.md) shows every step from the import to the starter running on an emulated FactoryTalk Logix Echo controller; the [starter README](../../FraktalCore/PLC/Allen-Bradley/Starter/README.md) continues with the generic HMI.
 
 Every Allen-Bradley project records two decisions before its first download: whether the gateway is read-only or write-enabled, and which controller baseline it targets. The starter's *Install and prerequisites* topic asks both.
 

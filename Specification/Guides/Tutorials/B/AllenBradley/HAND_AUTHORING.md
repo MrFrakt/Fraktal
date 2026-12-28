@@ -12,7 +12,7 @@ python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\Fraktal\
 
 Renaming the root from `Cell` to `Line` is not a Studio procedure: it touches about 127 names and the root's text pool, so it is an edit of the exported L5X. It is written out, without screenshots, in [the starter's hand-authoring notes](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md#rename-the-root-instance).
 
-Every action below has a stable capture ID. The screenshots were taken on a development host, not on the qualified capture machine, and are drafts pending human review. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
+Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. The owner reviewed and approved every one. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
 Code is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.
 

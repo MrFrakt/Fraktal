@@ -31,7 +31,7 @@ Import the L5X in Studio to create the `.ACD` project.
 
 ## Build it in Studio
 
-The same procedure, with a screenshot for every action from the import to a running Echo controller, is the [illustrated Allen-Bradley chapter](../../../../Specification/Guides/Tutorials/B/AllenBradley/STARTER.md) (draft).
+The same procedure, with a screenshot for every action from the import to a running Echo controller, is the [illustrated Allen-Bradley chapter](../../../../Specification/Guides/Tutorials/B/AllenBradley/STARTER.md).
 
 1. In Studio, **File → Open**, choose `Starter.L5X` and open it. In **Save Imported Project As**, type the folder you created with a trailing backslash and press Enter, type a name, then click **Import**. Studio creates the `.ACD` you will work in.
 2. Keep the controller type, 1756-L81E revision 38.
