@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_BusScrewdriverConnector" Id="{4069988c-6e9d-5ca9-bce8-aef247466494}" SpecialFunc="None">
+    <Declaration><![CDATA[// Connector for a controller on the fieldbus. Same interface, other transport: process
+// data instead of text, a life counter as heartbeat, a request number as handshake.
+FUNCTION_BLOCK FB_BusScrewdriverConnector EXTENDS FB_DeviceConnectorBase IMPLEMENTS I_ScrewdriverConnector
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _in         : REFERENCE TO ST_ScrewdriverBusIn;
+    {attribute 'OPC.UA.DA' := '0'}
+    _out        : REFERENCE TO ST_ScrewdriverBusOut;
+    _status     : ST_ScrewdriverStatus;
+    _lastLife   : UINT;
+    _tAnswer    : TON;
+END_VAR
+VAR CONSTANT
+    ANSWER_TIMEOUT : TIME := T#1S;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Cyclic();]]></ST>
+    </Implementation>
+    <Method Name="SetupBus" Id="{eb33a7f8-60db-5497-a808-07e097aa3bfa}">
+      <Declaration><![CDATA[METHOD SetupBus : BOOL
+VAR_INPUT
+    Name   : STRING(80);
+    BusIn  : REFERENCE TO ST_ScrewdriverBusIn;
+    BusOut : REFERENCE TO ST_ScrewdriverBusOut;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_in REF= BusIn;
+_out REF= BusOut;
+HbPeriod := T#50MS;
+SetupBus := Setup(Name := Name) AND __ISVALIDREF(_in) AND __ISVALIDREF(_out);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Cyclic" Id="{b3b8a2b8-d076-50a8-abbf-62864b0b0d79}">
+      <Declaration><![CDATA[METHOD Cyclic : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Cyclic := FALSE;
+IF NOT __ISVALIDREF(_in) OR NOT __ISVALIDREF(_out) THEN
+    RETURN;
+END_IF
+IF _sessionUp AND NOT _in.Online THEN
+    _M_Lost(Reason := E_Reason.LINK_TIMEOUT, Text := 'std.error.deviceNotConnected');
+END_IF
+Cyclic := SUPER^.Cyclic();
+IF NOT Linked THEN
+    _status.Ready := FALSE;
+    _status.Running := FALSE;
+    IF _status.Request = E_ScrewdriverRequest.PENDING THEN
+        _status.Request := E_ScrewdriverRequest.UNANSWERED;
+    END_IF
+    RETURN;
+END_IF
+_M_Read();
+_tAnswer(IN := _status.Request = E_ScrewdriverRequest.PENDING, PT := ANSWER_TIMEOUT);
+IF _tAnswer.Q THEN
+    _status.Request := E_ScrewdriverRequest.UNANSWERED;
+END_IF
+IF NOT _status.Running THEN
+    _out.StopRun := FALSE;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Read" Id="{2336d144-8660-5e3e-a312-c74461931428}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Read]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_status.Ready := _in.Ready;
+_status.Running := _in.Running;
+_status.ProgramNo := UINT_TO_INT(_in.ProgramNo);
+_status.ErrorCode := _in.ErrorCode;
+CASE _in.ErrorCode OF
+    0:   _status.Fault := E_ScrewdriverFault.NONE;
+    101: _status.Fault := E_ScrewdriverFault.MOTOR_HOT;
+    107: _status.Fault := E_ScrewdriverFault.SENSOR;
+ELSE
+    _status.Fault := E_ScrewdriverFault.OTHER;
+END_CASE
+_status.Result.RunNo := UINT_TO_INT(_in.RunNo);
+_status.Result.Verdict := SEL(_in.ResultOk, E_Verdict.NOK, E_Verdict.OK);
+_status.Result.Torque := DINT_TO_LREAL(_in.TorqueMilli) / 1000.0;
+_status.Result.Angle := DINT_TO_LREAL(_in.AngleTenth) / 10.0;
+CASE _in.CauseCode OF
+    0: _status.Result.Cause := E_ScrewdriverCause.NONE;
+    1: _status.Result.Cause := E_ScrewdriverCause.TORQUE_LOW;
+    2: _status.Result.Cause := E_ScrewdriverCause.TORQUE_HIGH;
+    3: _status.Result.Cause := E_ScrewdriverCause.STOPPED;
+ELSE
+    _status.Result.Cause := E_ScrewdriverCause.OTHER;
+END_CASE
+IF (_status.Request = E_ScrewdriverRequest.PENDING) AND (_in.AnswerNo = _out.RequestNo) THEN
+    CASE _in.AnswerCode OF
+        0: _status.Request := E_ScrewdriverRequest.ACCEPTED;
+        3: _status.Request := E_ScrewdriverRequest.PROGRAM_UNKNOWN;
+    ELSE
+        _status.Request := E_ScrewdriverRequest.REFUSED;
+    END_CASE
+    RETURN;                                   // this image answered the request; the next one counts
+END_IF
+_status.Updates := _status.Updates + 1;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Ask" Id="{21d221a8-2578-5ff1-abfa-920971a99874}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Ask : BOOL
+VAR_INPUT
+    JobCode : UINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Ask := Linked AND (_status.Request <> E_ScrewdriverRequest.PENDING);
+IF _M_Ask THEN
+    _out.JobCode := JobCode;
+    _out.RequestNo := _in.AnswerNo + 1;       // never the number already answered
+    _status.Request := E_ScrewdriverRequest.PENDING;
+    _tAnswer(IN := FALSE);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="RequestProgram" Id="{dc0a9fd1-6b66-5879-9900-6022de371ff9}">
+      <Declaration><![CDATA[METHOD RequestProgram : BOOL
+VAR_INPUT
+    ProgramNo : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[RequestProgram := _M_Ask(JobCode := 1);
+IF RequestProgram THEN
+    _out.ProgramNo := INT_TO_UINT(ProgramNo);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="RequestRun" Id="{a7adae85-c6b6-53f7-a3a2-2d2d37ad0f90}">
+      <Declaration><![CDATA[METHOD RequestRun : BOOL
+VAR_INPUT
+    RunNo : INT;
+    Loosen : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[RequestRun := _M_Ask(JobCode := SEL(Loosen, UINT#2, UINT#3));
+IF RequestRun THEN
+    _out.RunNo := INT_TO_UINT(RunNo);
+    _out.StopRun := FALSE;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="RequestReset" Id="{f1cdb92a-5d18-57ff-b452-1749056f77bb}">
+      <Declaration><![CDATA[METHOD RequestReset : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[RequestReset := _M_Ask(JobCode := 4);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="RequestStop" Id="{4bd3737c-05ef-5976-be1f-14e516aabb9c}">
+      <Declaration><![CDATA[METHOD RequestStop : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[RequestStop := Linked;
+IF __ISVALIDREF(_out) THEN
+    _out.StopRun := TRUE;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Open" Id="{98f39b0f-b70f-59e2-a376-bf9ee7e2fea4}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Open : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Open := _in.Online;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Close" Id="{588e66f4-e2be-566e-a6c7-b6fa98d90c89}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Close : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Close := TRUE;                             // the bus master owns the connection]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_HbStart" Id="{ba917c4c-1c9a-5e89-bf77-557b0aca45c4}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_HbStart : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_lastLife := _in.LifeCounter;
+_M_HbStart := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_HbPoll" Id="{6af505d0-b1e5-51ae-bc12-4ebfd3ee04ea}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_HbPoll : E_HbResult]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_HbPoll := SEL(_in.LifeCounter <> _lastLife, E_HbResult.PENDING, E_HbResult.OK);]]></ST>
+      </Implementation>
+    </Method>
+    <Property Name="DeviceStatus" Id="{f61a0bb6-11cb-56a1-a490-bc80ffc4aaa1}">
+      <Declaration><![CDATA[PROPERTY DeviceStatus : ST_ScrewdriverStatus]]></Declaration>
+      <Get Name="Get" Id="{97c2f088-d206-58da-afe6-b2454c889114}">
+        <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DeviceStatus := _status;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+  </POU>
+</TcPlcObject>

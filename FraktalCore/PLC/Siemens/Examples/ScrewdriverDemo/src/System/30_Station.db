@@ -1,0 +1,20 @@
+// Station data of the composition root. Nothing here is published to the HMI.
+DATA_BLOCK "Station"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+VAR
+    // The hardwired signals of the screwdriver, and the data shared with its connector.
+    ScrewdriverHal {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ScrewdriverHal";
+    ScrewdriverLink {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ScrewdriverLink";
+    ScrewdriverChannel {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_TextChannel";
+    // Address of the controller. An example address: set the real one before use.
+    ScrewdriverAddress {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..4] of Byte := [16#C0, 16#00, 16#02, 16#0A];     // 192.0.2.10
+    ScrewdriverPort {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UInt := 4000;
+    // Simulation only: TRUE opens the working area. Set it from a watch table.
+    SimAreaOpen {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    // A functional abort of the station, e.g. from a stop circuit. Not a safety function.
+    Abort {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+BEGIN
+END_DATA_BLOCK

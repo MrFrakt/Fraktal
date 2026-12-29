@@ -1,0 +1,202 @@
+// Connector for a controller with a text protocol. The protocol is a made-up example:
+// replace this file, and nothing else, for a real make.
+//   request   STA | SEL,<program> | RUN,<runNo>,<T|L> | STP | RST
+//   answer    <key>,OK  or  <key>,ERR,<code>    3 = no such program
+//   status    STA,OK,<ready>,<running>,<program>,<error>,<runNo>,<OK|NOK|->,<torque>,<angle>,<cause>
+
+// Translate one status line into the shared words. FALSE = not a valid status.
+FUNCTION "F_TextScrewdriverStatus" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Text : String;
+END_VAR
+VAR_IN_OUT
+    Status : "ST_ScrewdriverStatus";
+END_VAR
+VAR_TEMP
+    Field : Array[1..11] of String[32];
+    Index : Int;
+END_VAR
+BEGIN
+    #F_TextScrewdriverStatus := FALSE;
+    FOR #Index := 1 TO 11 DO
+        #Field[#Index] := "F_TextField"(Text := #Text, No := #Index);
+        IF #Field[#Index] = '' THEN
+            RETURN;
+        END_IF;
+    END_FOR;
+    #F_TextScrewdriverStatus := TRUE;
+    #Status.Ready := #Field[3] = '1';
+    #Status.Running := #Field[4] = '1';
+    #Status.ProgramNo := STRING_TO_DINT(#Field[5]);
+    #Status.ErrorCode := STRING_TO_DINT(#Field[6]);
+    CASE #Status.ErrorCode OF
+        0: #Status.Fault := 0;
+        12: #Status.Fault := 1;
+        20: #Status.Fault := 2;
+        ELSE #Status.Fault := 3;
+    END_CASE;
+    #Status.Result.RunNo := STRING_TO_DINT(#Field[7]);
+    IF #Field[8] = 'OK' THEN
+        #Status.Result.Verdict := 1;
+    ELSIF #Field[8] = 'NOK' THEN
+        #Status.Result.Verdict := 2;
+    ELSE
+        #Status.Result.Verdict := 0;
+    END_IF;
+    // Text that is not a number gives 0, which the limits of the module reject.
+    #Status.Result.Torque := 0.0;
+    #Status.Result.Angle := 0.0;
+    STRG_VAL(IN := #Field[9], FORMAT := W#16#0000, P := 1, OUT => #Status.Result.Torque);
+    STRG_VAL(IN := #Field[10], FORMAT := W#16#0000, P := 1, OUT => #Status.Result.Angle);
+    CASE STRING_TO_DINT(#Field[11]) OF
+        0: #Status.Result.Cause := 0;
+        1: #Status.Result.Cause := 1;
+        2: #Status.Result.Cause := 2;
+        3: #Status.Result.Cause := 3;
+        4: #Status.Result.Cause := 4;
+        9: #Status.Result.Cause := 5;
+        ELSE #Status.Result.Cause := 6;
+    END_CASE;
+    #Status.Updates := #Status.Updates + 1;
+END_FUNCTION
+
+// One request at a time. The status poll is also the heartbeat.
+FUNCTION_BLOCK "FB_TextScrewdriverConnector"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    PollPeriod {ExternalWritable := 'False'} : Time := T#50ms;
+    AnswerTimeout {ExternalWritable := 'False'} : Time := T#500ms;
+    LinkTimeout {ExternalWritable := 'False'} : Time := T#2s;
+END_VAR
+VAR_IN_OUT
+    Link : "ST_ScrewdriverLink";
+    Channel : "ST_TextChannel";
+END_VAR
+VAR
+    Session {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FB_LinkSupervisor";
+    OnWire {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[3];       // key of the unanswered request; '' = none
+    LastMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    AnswerMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    PollMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+END_VAR
+VAR_TEMP
+    Key : String[80];
+    Line : String[80];
+    Good : Bool;
+    Alive : Bool;
+    LostReason : DInt;
+    LostText : WString[80];
+    DeltaMs : UDInt;
+END_VAR
+VAR CONSTANT
+    PROTOCOL_ERROR : DInt := 2012;
+    LIMIT_MS : UDInt := 3600000;
+END_VAR
+BEGIN
+    #DeltaMs := "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #LastMs);
+    #LastMs := "FRK_Clock".NowMs;
+    IF #DeltaMs > #LIMIT_MS THEN
+        #DeltaMs := 0;
+    END_IF;
+    #Alive := FALSE;
+    #LostReason := 0;
+    #LostText := WSTRING#'';
+
+    // 1 ---- Read the answer.
+    IF #Channel.RxNew THEN
+        #Channel.RxNew := FALSE;
+        #Key := "F_TextField"(Text := #Channel.Rx, No := 1);
+        // Another key is the late answer to a request already given up: ignore it.
+        IF #OnWire <> '' AND #Key = #OnWire THEN
+            #OnWire := '';
+            #Good := "F_TextField"(Text := #Channel.Rx, No := 2) = 'OK';
+            IF #Key = 'STA' THEN
+                IF #Good THEN
+                    #Alive := "F_TextScrewdriverStatus"(Text := #Channel.Rx, Status := #Link.Status);
+                END_IF;
+                IF NOT #Alive THEN
+                    #LostReason := #PROTOCOL_ERROR;
+                    #LostText := WSTRING#'std.error.heartbeatBadReply';
+                END_IF;
+            ELSIF #Key = 'STP' THEN
+                ;                           // the status shows whether it stopped
+            ELSIF #Good THEN
+                #Link.Status.Request := 2;
+            ELSIF "F_TextField"(Text := #Channel.Rx, No := 3) = '3' THEN
+                #Link.Status.Request := 3;
+            ELSE
+                #Link.Status.Request := 4;
+            END_IF;
+        END_IF;
+    END_IF;
+    IF #Channel.Fault THEN
+        #LostReason := #PROTOCOL_ERROR;
+        #LostText := WSTRING#'std.error.deviceResponseOverflow';
+    END_IF;
+
+    // 2 ---- Give up an answer that does not come.
+    IF #OnWire <> '' THEN
+        #AnswerMs := #AnswerMs + #DeltaMs;
+        IF #AnswerMs >= DINT_TO_UDINT(TIME_TO_DINT(#AnswerTimeout)) THEN
+            IF #OnWire <> 'STA' AND #OnWire <> 'STP' THEN
+                #Link.Status.Request := 5;
+            END_IF;
+            #OnWire := '';
+        END_IF;
+    END_IF;
+
+    // 3 ---- The session.
+    #Session(IsOpen := #Channel.IsOpen, Alive := #Alive, LostReason := #LostReason, LostText := #LostText,
+        Timeout := #LinkTimeout);
+    #Channel.OpenReq := #Session.OpenReq;
+    #Link.Linked := #Session.Linked;
+    #Link.LastSeen := #Session.LastSeen;
+    #Link.Diagnostic := #Session.Diagnostic;
+    IF NOT #Session.Linked THEN
+        "F_ScrewdriverUnlinked"(Link := #Link);
+    END_IF;
+    IF NOT #Session.OpenReq OR NOT #Channel.IsOpen THEN
+        #OnWire := '';
+        #Channel.TxReq := FALSE;
+        #PollMs := DINT_TO_UDINT(TIME_TO_DINT(#PollPeriod));
+        RETURN;
+    END_IF;
+
+    // 4 ---- Send the next line: a stop first, then the job, then the poll.
+    IF #PollMs < #LIMIT_MS THEN
+        #PollMs := #PollMs + #DeltaMs;
+    END_IF;
+    IF #OnWire = '' AND NOT #Channel.TxReq THEN
+        #Line := '';
+        IF #Link.StopWaiting THEN
+            #Line := 'STP';
+            #Link.StopWaiting := FALSE;
+        ELSIF #Link.Job <> 0 THEN
+            CASE #Link.Job OF
+                1: #Line := CONCAT(IN1 := 'SEL,', IN2 := "F_NumberText"(Value := #Link.JobProgram));
+                2, 3:
+                    #Line := CONCAT(IN1 := 'RUN,', IN2 := "F_NumberText"(Value := #Link.JobRunNo));
+                    IF #Link.Job = 2 THEN
+                        #Line := CONCAT(IN1 := #Line, IN2 := ',T');
+                    ELSE
+                        #Line := CONCAT(IN1 := #Line, IN2 := ',L');
+                    END_IF;
+                4: #Line := 'RST';
+                ELSE #Link.Status.Request := 4;     // not a job this make knows
+            END_CASE;
+            #Link.Job := 0;
+        ELSIF #PollMs >= DINT_TO_UDINT(TIME_TO_DINT(#PollPeriod)) THEN
+            #Line := 'STA';
+            #PollMs := 0;
+        END_IF;
+        IF #Line <> '' THEN
+            #Channel.Tx := #Line;
+            #Channel.TxReq := TRUE;
+            #OnWire := LEFT(IN := #Line, L := 3);
+            #AnswerMs := 0;
+        END_IF;
+    END_IF;
+END_FUNCTION_BLOCK

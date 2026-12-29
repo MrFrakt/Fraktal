@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <DUT Name="E_ScrewdriverCommand" Id="{163f6b3d-f380-58f4-8469-62c3b2959f68}">
+    <Declaration><![CDATA[// Part of the contract with the HMI: append only, never renumber.
+{attribute 'qualified_only'}
+TYPE E_ScrewdriverCommand :
+(
+    NONE           := 0,
+    SELECT_PROGRAM := 1,
+    TIGHTEN        := 2,
+    LOOSEN         := 3,
+    RESET_DEVICE   := 4
+) DINT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <DUT Name="ST_ScrewdriverOutImm" Id="{1b1ed6e0-29ea-5ff4-bf4a-7083cc52dca7}">
+    <Declaration><![CDATA[TYPE ST_ScrewdriverOutImm :
+STRUCT
+    Linked          : BOOL;
+    Ready           : BOOL;
+    Running         : BOOL;
+    StopRequested   : BOOL;             // LinkReaction MODE_STOP: the Unit should stop after this cycle
+    ProgramNo       : INT;
+    DeviceErrorCode : DINT;             // the controller's own number, for its manual
+    LastSeen        : DT;
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

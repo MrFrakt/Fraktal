@@ -1,0 +1,473 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_ScrewdriverCM" Id="{0ac1994c-e335-59fb-9d73-77357cfff552}" SpecialFunc="None">
+    <Declaration><![CDATA[// A networked screwdriver of any make. It selects programs, tightens, loosens and
+// resets the controller. A run that ends NOK is a RESULT: the command completes and
+// the sequence decides. Only what stops the module from working is a fault.
+FUNCTION_BLOCK FB_ScrewdriverCM EXTENDS FB_ControlModuleBase
+VAR_INPUT
+    Command : E_ScrewdriverCommand;
+    ParCfg  : ST_ScrewdriverParCfg;
+    ParCmd  : ST_ScrewdriverParCmd;
+END_VAR
+VAR_OUTPUT
+    OutCmd : ST_ScrewdriverOutCmd;
+    OutImm : ST_ScrewdriverOutImm;
+    Intlk  : FB_PermIntlk;
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _hal : REFERENCE TO ST_ScrewdriverHal;
+    {attribute 'OPC.UA.DA' := '0'}
+    _conn : I_ScrewdriverConnector;
+    {attribute 'OPC.UA.DA' := '0'}
+    _recipe : I_RecipeProvider;
+    _staged : ST_ScrewdriverParCfg;
+    _prepared : BOOL;
+    _areaSafe : BOOL := TRUE;
+    _cmd : E_ScrewdriverCommand;     // latched at the start: a new input waits for the next command
+    _program : INT;
+    _useManualProgram : BOOL;
+    _runNo : INT;
+    _mark : UDINT;                   // report count when the run request was answered
+    _stopSent : BOOL;
+    _tStart, _tRun : TON;
+END_VAR
+VAR PERSISTENT
+    StationCfg : ST_ScrewdriverStationCfg;
+END_VAR
+VAR CONSTANT
+    STATIONCFG_SCHEMA : UINT := 1;
+    HIGHEST_PROGRAM   : INT := 99;
+    HIGHEST_RUN       : INT := 30000;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Cyclic();]]></ST>
+    </Implementation>
+    <Method Name="Setup" Id="{70185aa2-a56b-5910-8990-20498821c675}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name       : STRING(80);
+    HalRef     : REFERENCE TO ST_ScrewdriverHal;
+    Controller : I_ScrewdriverConnector;
+    Recipe     : I_RecipeProvider;
+END_VAR
+VAR
+    noModel : ST_ModelId;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_SetName(Name);
+_M_SetPresentation(DisplayNameKey := 'project.screwdriver.name',
+    DescriptionKey := 'project.screwdriver.description', TypeKey := 'project.moduleType.screwdriver');
+_hal REF= HalRef;
+_conn := Controller;
+_recipe := Recipe;
+IF NOT M_RestoreStationCfg(pVersion := ADR(StationCfg.SchemaVersion), SchemaVersion := STATIONCFG_SCHEMA) THEN
+    StationCfg.ManualProgram := 1;
+END_IF
+_M_PublishCommand(Value := TO_DINT(E_ScrewdriverCommand.TIGHTEN), Label := 'project.command.tighten');
+_M_PublishCommand(Value := TO_DINT(E_ScrewdriverCommand.LOOSEN), Label := 'project.command.loosen');
+_M_PublishCommand(Value := TO_DINT(E_ScrewdriverCommand.RESET_DEVICE), Label := 'project.command.resetScrewdriver');
+Intlk.Define(Index := 1, Description := 'std.interlock.areaSafe', Reason := E_Reason.INTERLOCK_DROPPED,
+    Bypassable := FALSE);
+Setup := __ISVALIDREF(_hal) AND (_conn <> 0);
+Setup := M_RegisterConfigNumber(Key := 'screwdriver.manualProgram', Item := 'StationCfg/ManualProgram',
+    LabelKey := 'project.config.manualProgram', Unit := E_EngUnit.NONE, Kind := E_ConfigKind.STATION_CFG,
+    Storage := E_ConfigStorage.AS_INT, pTarget := ADR(StationCfg.ManualProgram),
+    Minimum := 1, Maximum := INT_TO_LREAL(HIGHEST_PROGRAM), RequiresReady := TRUE) AND Setup;
+IF _recipe = 0 THEN
+    Setup := PrepareRecipe(Model := noModel) AND Setup;
+    CommitRecipe();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="SetAreaSafe" Id="{7bd81a4d-e742-5a24-8378-f02967f28f9f}">
+      <Declaration><![CDATA[METHOD SetAreaSafe
+VAR_INPUT
+    Ok : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_areaSafe := Ok;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="PrepareRecipe" Id="{e2e8ba6c-c0a4-5379-b2ae-61a801a9ec47}">
+      <Declaration><![CDATA[METHOD PrepareRecipe : BOOL
+VAR_INPUT
+    Model : ST_ModelId;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[PrepareRecipe := FALSE;
+_prepared := FALSE;
+IF _recipe = 0 THEN
+    _staged := ParCfg;
+ELSIF NOT _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'ScrewdriverCM',
+        pParCfg := ADR(_staged), Size := SIZEOF(_staged)) THEN
+    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
+    RETURN;
+END_IF
+IF NOT _M_CfgValid(Cfg := _staged) THEN
+    _M_FaultN(Code := PL_ScrewdriverReasons.CFG_INVALID, Text := 'project.reason.screwdriverConfig');
+    RETURN;
+END_IF
+_prepared := TRUE;
+PrepareRecipe := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="CommitRecipe" Id="{71d7d327-aa45-55e9-a8aa-c1d52ecc525e}">
+      <Declaration><![CDATA[METHOD CommitRecipe]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF _prepared THEN
+    ParCfg := _staged;
+END_IF
+_prepared := FALSE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="AbortRecipe" Id="{aab00b27-4309-50d2-8c8e-960ad2cfbb46}">
+      <Declaration><![CDATA[METHOD AbortRecipe]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_prepared := FALSE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_CfgValid" Id="{d9f1f21e-e616-573f-9d00-460098bab8b8}">
+      <Declaration><![CDATA[// Every comparison is written so that a value that is not a number fails it.
+METHOD PRIVATE _M_CfgValid : BOOL
+VAR_IN_OUT
+    Cfg : ST_ScrewdriverParCfg;
+END_VAR
+VAR
+    compiled : ST_ScrewdriverParCfg;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_CfgValid := (Cfg.SchemaVersion = compiled.SchemaVersion)
+    AND (Cfg.StartTimeout > T#0MS) AND (Cfg.RunTimeout > T#0MS)
+    AND (Cfg.ProgramCount >= 1) AND (Cfg.ProgramCount <= HIGHEST_PROGRAM)
+    AND ((Cfg.LinkReaction = E_LinkReaction.HOLD) OR (Cfg.LinkReaction = E_LinkReaction.ABORT)
+        OR (Cfg.LinkReaction = E_LinkReaction.MODE_STOP))
+    AND (Cfg.TorqueMin >= 0.0) AND (Cfg.TorqueMin < Cfg.TorqueMax)
+    AND (Cfg.AngleMin >= 0.0) AND (Cfg.AngleMin < Cfg.AngleMax);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{6dbe1c72-a04d-596f-a6ae-a70314b95554}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+_useManualProgram := FALSE;
+_stopSent := FALSE;
+_tStart(IN := FALSE);
+_tRun(IN := FALSE);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnCyclic" Id="{ccede9bf-3c0d-54cd-936c-f45aae33f2fe}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT
+VAR
+    dev : ST_ScrewdriverStatus;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+IF _conn <> 0 THEN
+    _conn.Cyclic();                          // every scan, also when no command runs
+    dev := _conn.DeviceStatus;
+    OutImm.Linked := _conn.Linked;
+    OutImm.LastSeen := _conn.LastSeen;
+END_IF
+Intlk.Cond[1] := _areaSafe;
+Intlk();
+OutImm.Ready := _M_State(Idx := 1, Key := 'project.state.screwdriverReady', Ok := OutImm.Linked AND dev.Ready);
+OutImm.Running := _M_State(Idx := 2, Key := 'project.state.screwdriverRunning', Ok := OutImm.Linked AND dev.Running);
+OutImm.ProgramNo := dev.ProgramNo;
+OutImm.DeviceErrorCode := dev.ErrorCode;
+OutImm.StopRequested := (ParCfg.LinkReaction = E_LinkReaction.MODE_STOP)
+    AND (_exec = E_ExecState.BUSY) AND NOT OutImm.Linked;
+// One rule for every way a command can end: no command, no enable.
+IF (_exec <> E_ExecState.BUSY) AND __ISVALIDREF(_hal) THEN
+    _hal.EnableOut := FALSE;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnAbort" Id="{2fbd168e-5fad-5134-addb-3dd8514a8005}">
+      <Declaration><![CDATA[METHOD PROTECTED OnAbort : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnAbort := SUPER^.OnAbort();
+WithdrawOutputs();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="WithdrawOutputs" Id="{d0308cf3-3e8a-5188-9b93-627519e9a781}">
+      <Declaration><![CDATA[// Functional stop, not a safety function: enable off first, then tell the controller.
+METHOD WithdrawOutputs]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF __ISVALIDREF(_hal) THEN
+    _hal.EnableOut := FALSE;
+END_IF
+IF (_conn <> 0) AND NOT _stopSent THEN
+    _conn.RequestStop();
+    _stopSent := TRUE;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Stop" Id="{cb42f161-0e01-552a-969c-59ab17bc33fc}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Stop
+VAR_INPUT
+    Code : DINT;
+    Text : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[WithdrawOutputs();
+_M_FaultN(Code := Code, Text := Text);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_DeviceFault" Id="{5e473540-5898-5845-bb4c-66b8d4bc2014}">
+      <Declaration><![CDATA[// The controller's error becomes this module's fault, with a text that says what to do.
+METHOD PRIVATE _M_DeviceFault
+VAR_INPUT
+    Fault : E_ScrewdriverFault;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CASE Fault OF
+    E_ScrewdriverFault.MOTOR_HOT:
+        _M_Stop(Code := PL_ScrewdriverReasons.MOTOR_HOT, Text := 'project.reason.screwdriverMotorHot');
+    E_ScrewdriverFault.SENSOR:
+        _M_Stop(Code := PL_ScrewdriverReasons.SENSOR_FAULT, Text := 'project.reason.screwdriverSensor');
+ELSE
+    _M_Stop(Code := PL_ScrewdriverReasons.DEVICE_FAULT, Text := 'project.reason.screwdriverDevice');
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_LinkDown" Id="{a873b954-ff9a-5f26-8d44-439bede4bbde}">
+      <Declaration><![CDATA[// TRUE while the link is down; the configured reaction has then been applied.
+METHOD PRIVATE _M_LinkDown : BOOL
+VAR
+    d : ST_Diagnostic;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_LinkDown := NOT _conn.Linked;
+IF NOT _M_LinkDown THEN
+    RETURN;
+END_IF
+WithdrawOutputs();                           // a drive nobody can see does not keep turning
+_tStart(IN := FALSE);                        // waiting for the link is not start or run time
+_tRun(IN := FALSE);
+d := _conn.LinkReason;
+IF d.ReasonCode = E_Reason.NONE THEN         // never linked since the start
+    d.ReasonCode := E_Reason.DEVICE_NOT_READY;
+    d.Description := 'std.error.deviceNotConnected';
+END_IF
+d.SourcePath := _name;
+IF ParCfg.LinkReaction = E_LinkReaction.ABORT THEN
+    _M_FaultDiag(Diag := d);
+ELSE
+    _M_HoldDiag(Diag := d);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Interlocked" Id="{fcc460e0-2e42-5f2d-9b38-c973ecbbead4}">
+      <Declaration><![CDATA[// TRUE while the interlock holds the command.
+METHOD PRIVATE _M_Interlocked : BOOL
+VAR
+    d : ST_Diagnostic;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Interlocked := NOT Intlk.AllOk;
+IF _M_Interlocked THEN
+    _tStart(IN := FALSE);
+    _tRun(IN := FALSE);
+    d := Intlk.Diagnostic;
+    d.SourcePath := _name;
+    _M_HoldDiag(Diag := d);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Judge" Id="{6313aa89-7cdd-51e5-a6b5-ed013c9b04eb}">
+      <Declaration><![CDATA[// The controller judged the run by its program; the station judges it by the model.
+// Both have to agree before a part is good.
+METHOD PRIVATE _M_Judge
+VAR_INPUT
+    Result : ST_ScrewdriverResult;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OutCmd.Result := Result;
+IF (_cmd <> E_ScrewdriverCommand.TIGHTEN) OR (Result.Verdict <> E_Verdict.OK) THEN
+    RETURN;
+END_IF
+IF NOT (Result.Torque >= ParCfg.TorqueMin) THEN
+    OutCmd.Result.Cause := E_ScrewdriverCause.TORQUE_LOW;
+ELSIF NOT (Result.Torque <= ParCfg.TorqueMax) THEN
+    OutCmd.Result.Cause := E_ScrewdriverCause.TORQUE_HIGH;
+ELSIF NOT (Result.Angle >= ParCfg.AngleMin) THEN
+    OutCmd.Result.Cause := E_ScrewdriverCause.ANGLE_LOW;
+ELSIF NOT (Result.Angle <= ParCfg.AngleMax) THEN
+    OutCmd.Result.Cause := E_ScrewdriverCause.ANGLE_HIGH;
+ELSE
+    RETURN;
+END_IF
+OutCmd.Result.Verdict := E_Verdict.NOK;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{215d6aab-b72e-5b7e-bf5b-3567a80ac048}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch
+VAR
+    dev : ST_ScrewdriverStatus;
+    noResult : ST_ScrewdriverResult;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF _manualReq THEN
+    _manualReq := FALSE;
+    Command := _manualCmd;
+    _useManualProgram := TRUE;
+END_IF
+IF _step = 10 THEN
+    _cmd := Command;
+    _program := SEL(_useManualProgram, ParCmd.ProgramNo, StationCfg.ManualProgram);
+END_IF
+CASE _cmd OF
+    E_ScrewdriverCommand.SELECT_PROGRAM: _M_TagCommand(Id := TO_DINT(_cmd), Label := 'project.command.selectProgram');
+    E_ScrewdriverCommand.TIGHTEN:        _M_TagCommand(Id := TO_DINT(_cmd), Label := 'project.command.tighten');
+    E_ScrewdriverCommand.LOOSEN:         _M_TagCommand(Id := TO_DINT(_cmd), Label := 'project.command.loosen');
+    E_ScrewdriverCommand.RESET_DEVICE:   _M_TagCommand(Id := TO_DINT(_cmd), Label := 'project.command.resetScrewdriver');
+ELSE
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'project.error.unsupportedScrewdriverCommand');
+    RETURN;
+END_CASE
+IF NOT __ISVALIDREF(_hal) OR (_conn = 0) THEN
+    _M_FaultN(Code := PL_ScrewdriverReasons.CFG_INVALID, Text := 'project.reason.screwdriverConfig');
+    RETURN;
+END_IF
+IF _step > 10 THEN
+    IF _M_LinkDown() THEN
+        RETURN;
+    END_IF
+END_IF
+dev := _conn.DeviceStatus;
+CASE _step OF
+    10:  // Refuse what cannot work before anything is sent.
+        IF NOT _M_CfgValid(Cfg := ParCfg) THEN
+            _M_FaultN(Code := PL_ScrewdriverReasons.CFG_INVALID, Text := 'project.reason.screwdriverConfig');
+        ELSIF ((_cmd = E_ScrewdriverCommand.SELECT_PROGRAM) OR (_cmd = E_ScrewdriverCommand.TIGHTEN))
+                AND ((_program < 1) OR (_program > ParCfg.ProgramCount)) THEN
+            _M_FaultN(Code := PL_ScrewdriverReasons.PARAM_OOR, Text := 'project.reason.screwdriverProgramRange');
+        ELSIF _cmd = E_ScrewdriverCommand.RESET_DEVICE THEN
+            _step := 60;
+        ELSE
+            _step := 20;
+        END_IF
+    20:  // Wait for a controller that is ready and has finished any earlier run.
+        IF dev.Fault <> E_ScrewdriverFault.NONE THEN
+            _M_DeviceFault(Fault := dev.Fault);
+            RETURN;
+        END_IF
+        IF (_cmd <> E_ScrewdriverCommand.SELECT_PROGRAM) AND_THEN _M_Interlocked() THEN
+            RETURN;
+        END_IF
+        IF dev.Ready AND NOT dev.Running THEN
+            IF (_cmd = E_ScrewdriverCommand.LOOSEN)
+                    OR ((_cmd = E_ScrewdriverCommand.TIGHTEN) AND (dev.ProgramNo = _program)) THEN
+                _step := 40;
+            ELSIF _conn.RequestProgram(ProgramNo := _program) THEN
+                _step := 30;
+            END_IF
+        END_IF
+        _M_StartGuard();
+    30:  // Program selection. Asking twice does no harm, so an unanswered request is repeated.
+        CASE dev.Request OF
+            E_ScrewdriverRequest.PROGRAM_UNKNOWN:
+                _M_Stop(Code := PL_ScrewdriverReasons.PROGRAM_UNKNOWN, Text := 'project.reason.screwdriverProgramUnknown');
+                RETURN;
+            E_ScrewdriverRequest.REFUSED:
+                _M_Stop(Code := PL_ScrewdriverReasons.REFUSED, Text := 'project.reason.screwdriverRefused');
+                RETURN;
+            E_ScrewdriverRequest.UNANSWERED, E_ScrewdriverRequest.IDLE:
+                _step := 20;
+            E_ScrewdriverRequest.ACCEPTED:
+                IF dev.ProgramNo = _program THEN
+                    IF _cmd = E_ScrewdriverCommand.SELECT_PROGRAM THEN
+                        _M_Complete();
+                        RETURN;
+                    END_IF
+                    _step := 40;
+                END_IF
+        ELSE
+            ;                                 // still pending
+        END_CASE
+        _M_StartGuard();
+    40:  // Start the run under a new number, never the number of the last result.
+        IF _M_Interlocked() THEN
+            RETURN;
+        END_IF
+        _runNo := _runNo MOD HIGHEST_RUN + 1;
+        IF _runNo = dev.Result.RunNo THEN
+            _runNo := _runNo MOD HIGHEST_RUN + 1;
+        END_IF
+        IF _conn.RequestRun(RunNo := _runNo, Loosen := _cmd = E_ScrewdriverCommand.LOOSEN) THEN
+            OutCmd.Result := noResult;        // the last result does not outlive a new run
+            _mark := dev.Updates;             // the answer may come within one scan
+            _hal.EnableOut := TRUE;
+            _stopSent := FALSE;
+            _tStart(IN := FALSE);
+            _step := 50;
+        END_IF
+    50:  // The run. It is started once; from here only the controller's report counts.
+        IF dev.Fault <> E_ScrewdriverFault.NONE THEN
+            _M_DeviceFault(Fault := dev.Fault);
+            RETURN;
+        END_IF
+        IF NOT Intlk.AllOk THEN
+            WithdrawOutputs();
+        END_IF
+        IF _M_Interlocked() THEN
+            RETURN;
+        END_IF
+        IF dev.Request = E_ScrewdriverRequest.PENDING THEN
+            _mark := dev.Updates;
+        ELSIF dev.Request = E_ScrewdriverRequest.IDLE THEN
+            _step := 20;                      // withdrawn before it was sent: nothing has turned
+            RETURN;
+        ELSIF dev.Request = E_ScrewdriverRequest.REFUSED THEN
+            _M_Stop(Code := PL_ScrewdriverReasons.REFUSED, Text := 'project.reason.screwdriverRefused');
+            RETURN;
+        ELSIF dev.Updates <> _mark THEN        // a report made after the answer to the start
+            IF dev.Result.RunNo = _runNo THEN
+                _hal.EnableOut := FALSE;
+                _M_Judge(Result := dev.Result);
+                _M_Complete();
+                RETURN;
+            ELSIF NOT dev.Running THEN         // neither running nor finished: nobody knows
+                _M_Stop(Code := PL_ScrewdriverReasons.RESULT_LOST, Text := 'project.reason.screwdriverResultLost');
+                RETURN;
+            END_IF
+        END_IF
+        _tRun(IN := TRUE, PT := ParCfg.RunTimeout);
+        IF _tRun.Q THEN
+            _M_Stop(Code := PL_ScrewdriverReasons.RUN_TIMEOUT, Text := 'project.reason.screwdriverRunTimeout');
+        END_IF
+    60:  // Reset the controller's own error.
+        IF _conn.RequestReset() THEN
+            _step := 70;
+        END_IF
+        _M_StartGuard();
+    70:
+        IF dev.Request = E_ScrewdriverRequest.REFUSED THEN
+            _M_Stop(Code := PL_ScrewdriverReasons.REFUSED, Text := 'project.reason.screwdriverRefused');
+            RETURN;
+        ELSIF (dev.Request = E_ScrewdriverRequest.UNANSWERED) OR (dev.Request = E_ScrewdriverRequest.IDLE) THEN
+            _step := 60;
+        ELSIF (dev.Request = E_ScrewdriverRequest.ACCEPTED) AND dev.Ready AND (dev.Fault = E_ScrewdriverFault.NONE) THEN
+            _M_Complete();
+            RETURN;
+        END_IF
+        _M_StartGuard();
+ELSE
+    _M_Fault(E_Reason.STEP_STALLED, 'std.error.undefinedStep');
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_StartGuard" Id="{d8759948-7ee5-5864-afb0-839edb6ef7fe}">
+      <Declaration><![CDATA[// One time limit for everything before the run, however often a request is repeated.
+METHOD PRIVATE _M_StartGuard]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_tStart(IN := TRUE, PT := ParCfg.StartTimeout);
+IF _tStart.Q THEN
+    _M_Stop(Code := PL_ScrewdriverReasons.NOT_READY, Text := 'project.reason.screwdriverNotReady');
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

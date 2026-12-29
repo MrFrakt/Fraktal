@@ -1,0 +1,58 @@
+schemaVersion,scope,locale,key,value
+1,project,en,project.command.loosen,Loosen
+1,project,en,project.command.resetScrewdriver,Reset controller
+1,project,en,project.command.selectProgram,Select program
+1,project,en,project.command.tighten,Tighten
+1,project,en,project.config.manualProgram,Program for manual tightening
+1,project,en,project.error.unsupportedScrewdriverCommand,The screwdriver does not know this command.
+1,project,en,project.moduleType.screwcell,Screw cell
+1,project,en,project.moduleType.screwdriver,Screwdriver
+1,project,en,project.reason.screwNok,The part was rejected: the screw is not OK after the last attempt.
+1,project,en,project.reason.screwNok.action,Take out the part. Check the screw and the thread.
+1,project,en,project.reason.screwNok.consequence,The part counts as not OK. The station goes on.
+1,project,en,project.reason.screwdriverConfig,The screwdriver settings are not valid.
+1,project,en,project.reason.screwdriverConfig.action,"Correct the limits, times and program count of this model, then reset."
+1,project,en,project.reason.screwdriverConfig.consequence,The screwdriver refuses every command.
+1,project,en,project.reason.screwdriverDevice,The screwdriver controller reports an error.
+1,project,en,project.reason.screwdriverDevice.action,Look up the controller error number shown in the module details.
+1,project,en,project.reason.screwdriverDevice.consequence,The screwdriver does not run until the error is cleared.
+1,project,en,project.reason.screwdriverMotorHot,The screwdriver motor is too hot.
+1,project,en,project.reason.screwdriverMotorHot.action,Let the motor cool down. Then start HOME to reset the controller.
+1,project,en,project.reason.screwdriverMotorHot.consequence,The screwdriver does not run until its controller is reset.
+1,project,en,project.reason.screwdriverNotReady,The screwdriver controller did not become ready in time.
+1,project,en,project.reason.screwdriverNotReady.action,"Check the controller display. Clear its message, then reset."
+1,project,en,project.reason.screwdriverNotReady.consequence,The part waits at the station.
+1,project,en,project.reason.screwdriverProgramRange,The requested screwdriver program is outside the range of this station.
+1,project,en,project.reason.screwdriverProgramRange.action,Check the program number in the sequence or in the manual settings.
+1,project,en,project.reason.screwdriverProgramRange.consequence,No screw is tightened.
+1,project,en,project.reason.screwdriverProgramUnknown,The screwdriver controller does not have the requested program.
+1,project,en,project.reason.screwdriverProgramUnknown.action,"Load the program into the controller, or choose another program."
+1,project,en,project.reason.screwdriverProgramUnknown.consequence,No screw is tightened.
+1,project,en,project.reason.screwdriverRefused,The screwdriver controller refused the request.
+1,project,en,project.reason.screwdriverRefused.action,Check that the controller is in automatic mode and that its enable input is on.
+1,project,en,project.reason.screwdriverRefused.consequence,The part waits at the station.
+1,project,en,project.reason.screwdriverResultLost,The result of the last run is lost.
+1,project,en,project.reason.screwdriverResultLost.action,Check the screw by hand before you use the part. Then reset.
+1,project,en,project.reason.screwdriverResultLost.consequence,The part has no valid result and must not be used unchecked.
+1,project,en,project.reason.screwdriverRunTimeout,The screwdriver did not finish in time.
+1,project,en,project.reason.screwdriverRunTimeout.action,"Check that the bit turns freely and sits in the screw, then reset."
+1,project,en,project.reason.screwdriverRunTimeout.consequence,The state of the screw is unknown. Check the part.
+1,project,en,project.reason.screwdriverSensor,The torque or angle sensor of the screwdriver has failed.
+1,project,en,project.reason.screwdriverSensor.action,Check the sensor cable. Replace the tool if the message returns.
+1,project,en,project.reason.screwdriverSensor.consequence,"Results cannot be trusted, so the station stops."
+1,project,en,project.screwcell.description,Tightens one screw per part.
+1,project,en,project.screwcell.name,Screw cell
+1,project,en,project.screwcell.requiresController,The screwdriver controller must be connected and ready.
+1,project,en,project.screwcell.unsupportedMode,This station has no such mode.
+1,project,en,project.screwdriver.description,Tightens and loosens with a controller on the network.
+1,project,en,project.screwdriver.name,Screwdriver
+1,project,en,project.state.screwdriverReady,Controller ready
+1,project,en,project.state.screwdriverRunning,Screwdriver running
+1,project,en,project.step.loosen,Loosen the screw
+1,project,en,project.step.receivePart,Receive part
+1,project,en,project.step.rejectPart,Reject the part
+1,project,en,project.step.releasePart,Release the part
+1,project,en,project.step.resetScrewdriver,Reset the screwdriver controller
+1,project,en,project.step.sequenceComplete,Cycle complete
+1,project,en,project.step.sequenceStart,Start
+1,project,en,project.step.tighten,Tighten the screw

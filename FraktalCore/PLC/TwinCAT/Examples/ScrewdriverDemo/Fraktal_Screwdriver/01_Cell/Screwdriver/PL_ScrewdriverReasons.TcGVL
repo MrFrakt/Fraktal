@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <GVL Name="PL_ScrewdriverReasons" Id="{93b8e406-8589-590f-ad43-49ea0d8e7a46}">
+    <Declaration><![CDATA[// Reason codes of the screwdriver, block 20300-20399.
+{attribute 'qualified_only'}
+VAR_GLOBAL CONSTANT
+    CFG_INVALID     : DINT := 20301;   // configuration this type cannot honour
+    PARAM_OOR       : DINT := 20302;   // program number outside 1..ProgramCount
+    NOT_READY       : DINT := 20303;   // the controller did not become ready in StartTimeout
+    PROGRAM_UNKNOWN : DINT := 20304;   // the controller has no such program
+    REFUSED         : DINT := 20305;   // the controller refused the request
+    RUN_TIMEOUT     : DINT := 20306;   // a run was started and never ended
+    RESULT_LOST     : DINT := 20307;   // the run ended, but its result is gone
+    MOTOR_HOT       : DINT := 20308;   // the controller reports an overheated motor
+    SENSOR_FAULT    : DINT := 20309;   // the controller reports a torque or angle sensor fault
+    DEVICE_FAULT    : DINT := 20310;   // any other controller error; its own number is published
+    SCREW_NOK       : DINT := 20311;   // reject reason of a part, not a module fault
+END_VAR]]></Declaration>
+  </GVL>
+</TcPlcObject>

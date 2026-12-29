@@ -1,0 +1,961 @@
+// 28 scenarios of the screwdriver example: D1-D24 the module and both connectors,
+// U1-U4 the station. A test build adds one call at the end of Main:
+//     "F_ScrewdriverTests"(Startup := #Initial_Call);
+// Results are in "GDB_ScrewdriverTest". Run it on the simulated controller only.
+FUNCTION "F_ScrewdriverCheck" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    No : DInt;
+    Ok : Bool;
+END_VAR
+BEGIN
+    "GDB_ScrewdriverTest".Checks := "GDB_ScrewdriverTest".Checks + 1;
+    IF NOT #Ok THEN
+        "GDB_ScrewdriverTest".Failures := "GDB_ScrewdriverTest".Failures + 1;
+        IF #No >= 1 AND #No <= 92 THEN
+            "GDB_ScrewdriverTest".Failed[#No] := TRUE;
+        END_IF;
+        IF "GDB_ScrewdriverTest".FirstFailure = 0 THEN
+            "GDB_ScrewdriverTest".FirstFailure := #No;
+        END_IF;
+    END_IF;
+END_FUNCTION
+
+FUNCTION "F_ScrewdriverTests" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+END_VAR
+VAR_TEMP
+    DeltaMs : UDInt;
+    Finished : Bool;
+    Index : DInt;
+END_VAR
+VAR CONSTANT
+    SCENARIOS : DInt := 28;
+    LIMIT_MS : UDInt := 30000;
+END_VAR
+BEGIN
+    IF #Startup THEN
+        "GDB_ScrewdriverTest".Done := FALSE;
+        "GDB_ScrewdriverTest".Checks := 0;
+        "GDB_ScrewdriverTest".Failures := 0;
+        "GDB_ScrewdriverTest".FirstFailure := 0;
+        "GDB_ScrewdriverTest".Late := 0;
+        FOR #Index := 1 TO 92 DO
+            "GDB_ScrewdriverTest".Failed[#Index] := FALSE;
+        END_FOR;
+        "GDB_ScrewdriverTest".Scenario := 1;
+        "GDB_ScrewdriverTest".Phase := 0;
+        "GDB_ScrewdriverTest".ScenarioMs := 0;
+        "GDB_ScrewdriverTest".Sequence := 0;
+        "GDB_ScrewdriverTest".MaxScanMs := 0;
+        "GDB_ScrewdriverTest".LastMs := "FRK_Clock".NowMs;
+        "ScrewCell".HmiRequest.Sequence := 0;
+        "ScrewdriverConnector".LinkTimeout := T#1s;
+        "BusToolConnector".LinkTimeout := T#1s;
+    END_IF;
+    #DeltaMs := "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := "GDB_ScrewdriverTest".LastMs);
+    "GDB_ScrewdriverTest".LastMs := "FRK_Clock".NowMs;
+    IF #DeltaMs > "GDB_ScrewdriverTest".MaxScanMs THEN
+        "GDB_ScrewdriverTest".MaxScanMs := #DeltaMs;
+    END_IF;
+
+    // The second tool: the same module, another connector.
+    "GDB_ScrewdriverTest".BusHal.AreaSafe := TRUE;
+    "BusToolSim"(BusIn := "GDB_ScrewdriverTest".BusIn, BusOut := "GDB_ScrewdriverTest".BusOut, Hal := "GDB_ScrewdriverTest".BusHal);
+    "BusToolConnector"(Link := "GDB_ScrewdriverTest".BusLink, BusIn := "GDB_ScrewdriverTest".BusIn, BusOut := "GDB_ScrewdriverTest".BusOut);
+    "BusTool"(ParentIndex := "ScrewCell".Core.RegIndex, Startup := #Startup, Hal := "GDB_ScrewdriverTest".BusHal, Link := "GDB_ScrewdriverTest".BusLink);
+
+    "GDB_ScrewdriverTest".HighAlarm := FALSE;
+    FOR #Index := 1 TO 16 DO
+        IF "ScrewCell".AlarmLog.Active[#Index].ReasonCode = 20309 AND "ScrewCell".AlarmLog.Active[#Index].Severity = 2 THEN
+            "GDB_ScrewdriverTest".HighAlarm := TRUE;
+        END_IF;
+    END_FOR;
+    IF #Startup OR "GDB_ScrewdriverTest".Done THEN
+        RETURN;
+    END_IF;
+
+    #Finished := FALSE;
+    "GDB_ScrewdriverTest".ScenarioMs := "GDB_ScrewdriverTest".ScenarioMs + #DeltaMs;
+    CASE "GDB_ScrewdriverTest".Scenario OF
+            1:  // D1 The link comes up: checks 1 to 5
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.OutImm.Linked THEN
+                            "F_ScrewdriverCheck"(No := 1, Ok := NOT "FRK_Registry".Fault AND "FRK_Registry".Count = 3);   // every module is registered
+                            "F_ScrewdriverCheck"(No := 2, Ok := "ScrewCell".Status.Name = 'ScrewCell' AND "ScrewCell".Screwdriver.Status.Name = 'ScrewCell.Screwdriver');   // names
+                            "F_ScrewdriverCheck"(No := 3, Ok := "ScrewCell".Screwdriver.OutImm.Ready);   // controller reports ready
+                            "F_ScrewdriverCheck"(No := 4, Ok := NOT "Station".ScrewdriverHal.EnableOut);   // no enable without a command
+                            "F_ScrewdriverCheck"(No := 5, Ok := "ScrewdriverSim".RunCount = 0);   // nothing runs by itself
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            2:  // D2 TIGHTEN selects the program and returns the result: checks 6 to 13
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewdriverSim".Running THEN
+                            "F_ScrewdriverCheck"(No := 6, Ok := "Station".ScrewdriverHal.EnableOut);   // enable is on during the run
+                            "F_ScrewdriverCheck"(No := 7, Ok := "ScrewdriverSim".ProgramNo = 2);   // program selected before the run
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 8, Ok := "ScrewCell".Screwdriver.Done);   // done
+                            "F_ScrewdriverCheck"(No := 9, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Verdict = 1);   // verdict OK
+                            "F_ScrewdriverCheck"(No := 10, Ok := ABS("ScrewCell".Screwdriver.OutCmd.Result.Torque - 2.0) < 0.001);   // torque
+                            "F_ScrewdriverCheck"(No := 11, Ok := ABS("ScrewCell".Screwdriver.OutCmd.Result.Angle - 360.0) < 0.001);   // angle
+                            "F_ScrewdriverCheck"(No := 12, Ok := NOT "Station".ScrewdriverHal.EnableOut);   // enable is off
+                            "F_ScrewdriverCheck"(No := 13, Ok := "ScrewdriverSim".RunCount = 1);   // exactly one run
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            3:  // D3 NOK is a result, not a fault: checks 14 to 16
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewdriverSim".CauseCode := 1;
+                            "ScrewdriverSim".Torque := '0.400';
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 14, Ok := "ScrewCell".Screwdriver.Done AND NOT "ScrewCell".Screwdriver.Error);   // NOK does not fault the module
+                            "F_ScrewdriverCheck"(No := 15, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Verdict = 2);   // verdict NOK
+                            "F_ScrewdriverCheck"(No := 16, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Cause = 1);   // cause in shared words
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            4:  // D4 The limits of the station overrule an OK of the controller: checks 17 to 18
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewdriverSim".Angle := '900.0';
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 17, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Verdict = 2);   // OK of the controller is not enough
+                            "F_ScrewdriverCheck"(No := 18, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Cause = 4);   // cause names the limit
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            5:  // D5 LOOSEN uses no limits: checks 19 to 20
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.Command := 3;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 19, Ok := "ScrewCell".Screwdriver.Done);   // done
+                            "F_ScrewdriverCheck"(No := 20, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Verdict = 1);   // loosening is judged by the controller only
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            6:  // D6 A program outside the range is refused: checks 21 to 22
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "GDB_ScrewdriverTest".Runs := "ScrewdriverSim".RunCount;
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 9;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 21, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#20302);   // own reason
+                            "F_ScrewdriverCheck"(No := 22, Ok := "ScrewdriverSim".RunCount = "GDB_ScrewdriverTest".Runs + 0);   // the run is not started a second time
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            7:  // D7 A program the controller does not have: checks 23 to 23
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 7;
+                            "ScrewCell".Screwdriver.Command := 1;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 23, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#20304);   // refusal becomes a named reason
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            8:  // D8 An unsupported command: checks 24 to 24
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.Command := 0;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 24, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#2008);   // rejected
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            9:  // D9 A controller error in a run: checks 25 to 29
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewdriverSim".Running THEN
+                            "ScrewdriverSim".ErrorCode := 12;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 25, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#20308);   // error number becomes a reason
+                            "F_ScrewdriverCheck"(No := 26, Ok := NOT "Station".ScrewdriverHal.EnableOut);   // enable is off
+                            "F_ScrewdriverCheck"(No := 27, Ok := "ScrewCell".Screwdriver.OutImm.DeviceErrorCode = 12);   // original number stays visible
+                            "F_ScrewdriverCheck"(No := 28, Ok := "ScrewCell".Screwdriver.Status.Diagnostic.SourcePath = WSTRING#'ScrewCell.Screwdriver');   // source path
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 THEN
+                            "ScrewCell".Screwdriver.Command := 4;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    4:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 29, Ok := "ScrewCell".Screwdriver.Done AND "ScrewdriverSim".ErrorCode = 0);   // controller error is reset
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 5;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            10:  // D10 A controller error that is not listed: checks 30 to 30
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewdriverSim".ErrorCode := 77;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Screwdriver.OutImm.DeviceErrorCode = 77 THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 30, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#20310);   // unlisted errors share one reason
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            11:  // D11 The controller is not ready: checks 31 to 31
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewdriverSim".NotReady := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF NOT "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 31, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#20303);   // start timeout
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            12:  // D12 Cable out in a run: hold: checks 32 to 37
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "GDB_ScrewdriverTest".Runs := "ScrewdriverSim".RunCount;
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewdriverSim".Running THEN
+                            "ScrewdriverSim".Cut := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Held THEN
+                            "F_ScrewdriverCheck"(No := 32, Ok := NOT "ScrewCell".Screwdriver.Error);   // a hold is no fault
+                            "F_ScrewdriverCheck"(No := 33, Ok := NOT "Station".ScrewdriverHal.EnableOut);   // enable is off
+                            "F_ScrewdriverCheck"(No := 34, Ok := "ScrewCell".Screwdriver.Status.Diagnostic.ReasonCode = 2010);   // held on the reason of the link
+                            "ScrewdriverSim".Cut := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 35, Ok := "ScrewCell".Screwdriver.Done);   // command ends by itself after the reconnection
+                            "F_ScrewdriverCheck"(No := 36, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Cause = 5);   // the stopped run is reported as such
+                            "F_ScrewdriverCheck"(No := 37, Ok := "ScrewdriverSim".RunCount = "GDB_ScrewdriverTest".Runs + 1);   // the run is not started a second time
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            13:  // D13 Silence keeps a finished result: checks 38 to 40
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "GDB_ScrewdriverTest".Runs := "ScrewdriverSim".RunCount;
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewdriverSim".Running THEN
+                            "ScrewdriverSim".Silent := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Held THEN
+                            "F_ScrewdriverCheck"(No := 38, Ok := NOT "ScrewCell".Screwdriver.OutImm.Linked);   // silence is a lost link
+                            "ScrewdriverSim".Silent := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 39, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Verdict = 1);   // the result made during the silence is collected
+                            "F_ScrewdriverCheck"(No := 40, Ok := "ScrewdriverSim".RunCount = "GDB_ScrewdriverTest".Runs + 1);   // the run is not started a second time
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            14:  // D14 LinkReaction 1: abort: checks 41 to 44
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.ParCfg.LinkReaction := 1;
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewdriverSim".Running THEN
+                            "ScrewdriverSim".Cut := TRUE;
+                            "GDB_ScrewdriverTest".Runs := "ScrewdriverSim".RunCount;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 41, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#2010);   // reason of the link
+                            "F_ScrewdriverCheck"(No := 42, Ok := NOT "Station".ScrewdriverHal.EnableOut);   // enable is off
+                            "ScrewdriverSim".Cut := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "F_ScrewdriverCheck"(No := 43, Ok := "ScrewCell".Screwdriver.Error);   // the fault stays after the reconnection
+                            "F_ScrewdriverCheck"(No := 44, Ok := "ScrewdriverSim".RunCount = "GDB_ScrewdriverTest".Runs + 0);   // the run is not started a second time
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            15:  // D15 LinkReaction 2: hold and ask the Unit to stop: checks 45 to 46
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.ParCfg.LinkReaction := 2;
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewdriverSim".Running THEN
+                            "ScrewdriverSim".Cut := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Held THEN
+                            "F_ScrewdriverCheck"(No := 45, Ok := "ScrewCell".Screwdriver.OutImm.StopRequested);   // the request to stop
+                            "ScrewdriverSim".Cut := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 46, Ok := "ScrewCell".Screwdriver.Done AND NOT "ScrewCell".Screwdriver.OutImm.StopRequested);   // the request ends with the link loss
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            16:  // D16 A garbled answer drops the link: checks 47 to 48
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewdriverSim".Garbled := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF NOT "ScrewCell".Screwdriver.OutImm.Linked THEN
+                            "F_ScrewdriverCheck"(No := 47, Ok := "Station".ScrewdriverLink.Diagnostic.ReasonCode = 2012);   // protocol error named
+                            "ScrewdriverSim".Garbled := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "F_ScrewdriverCheck"(No := 48, Ok := "ScrewCell".Screwdriver.Status.State = 0);   // an idle module does not fault
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            17:  // D17 A lost result is never guessed: checks 49 to 50
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewdriverSim".Running THEN
+                            "ScrewdriverSim".ForgetRun := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 49, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#20307);   // no result is a fault, not an OK
+                            "F_ScrewdriverCheck"(No := 50, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Verdict = 0);   // no old result left
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            18:  // D18 Run timeout: checks 51 to 52
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewdriverSim".Never := TRUE;
+                            "ScrewCell".Screwdriver.ParCfg.RunTimeout := T#1s;
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 51, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#20306);   // run timeout
+                            "F_ScrewdriverCheck"(No := 52, Ok := NOT "Station".ScrewdriverHal.EnableOut);   // enable is off
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            19:  // D19 The working area opens in a run: checks 53 to 57
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "GDB_ScrewdriverTest".Runs := "ScrewdriverSim".RunCount;
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewdriverSim".Running THEN
+                            "Station".SimAreaOpen := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Held THEN
+                            "F_ScrewdriverCheck"(No := 53, Ok := NOT "Station".ScrewdriverHal.EnableOut);   // enable is off
+                            "F_ScrewdriverCheck"(No := 54, Ok := "ScrewCell".Screwdriver.Status.Diagnostic.ReasonCode = 2003);   // reason
+                            "Station".SimAreaOpen := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 55, Ok := "ScrewCell".Screwdriver.Done);   // done
+                            "F_ScrewdriverCheck"(No := 56, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Cause = 5);   // half a screw is NOK, not resumed
+                            "F_ScrewdriverCheck"(No := 57, Ok := "ScrewdriverSim".RunCount = "GDB_ScrewdriverTest".Runs + 1);   // the run is not started a second time
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            20:  // D20 The working area is open before a run: checks 58 to 59
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "Station".SimAreaOpen := TRUE;
+                            "GDB_ScrewdriverTest".Runs := "ScrewdriverSim".RunCount;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF NOT "Station".ScrewdriverHal.AreaSafe THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Held THEN
+                            "F_ScrewdriverCheck"(No := 58, Ok := "ScrewdriverSim".RunCount = "GDB_ScrewdriverTest".Runs + 0);   // the run is not started a second time
+                            "Station".SimAreaOpen := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 59, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Verdict = 1);   // starts when the area is safe
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            21:  // D21 Abort, then a new run ignores the old result: checks 60 to 62
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewdriverSim".Running THEN
+                            "ScrewCell".Screwdriver.SequenceAbort := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".Screwdriver.Aborted THEN
+                            "F_ScrewdriverCheck"(No := 60, Ok := NOT "Station".ScrewdriverHal.EnableOut);   // enable is off
+                            "ScrewCell".Screwdriver.SequenceAbort := FALSE;
+                            "GDB_ScrewdriverTest".Runs := "ScrewdriverSim".RunCount;
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    4:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 61, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Verdict = 1);   // the result belongs to the new run
+                            "F_ScrewdriverCheck"(No := 62, Ok := "ScrewdriverSim".RunCount = "GDB_ScrewdriverTest".Runs + 1);   // the run is not started a second time
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 5;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            22:  // D22 A manual command uses the program of the settings: checks 63 to 66
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".HmiRequest.Kind := 9;
+                            "ScrewCell".HmiRequest.IntValue := 0;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence THEN
+                            "ScrewCell".HmiRequest.Kind := 3;
+                            "ScrewCell".HmiRequest.IntValue := 1;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence AND "ScrewCell".ModeActivePublished = 1 THEN
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 1;
+                            "ScrewCell".Screwdriver.ParCfg.ManualProgram := 3;
+                            "ScrewCell".HmiRequest.Kind := 11;
+                            "ScrewCell".HmiRequest.IntValue := 2;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell.Screwdriver';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewdriverSim".Running THEN
+                            "F_ScrewdriverCheck"(No := 63, Ok := "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence AND "ScrewCell".HmiResponse.Accepted);   // request accepted
+                            "F_ScrewdriverCheck"(No := 64, Ok := "ScrewdriverSim".ProgramNo = 3);   // program from the settings
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    4:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 THEN
+                            "F_ScrewdriverCheck"(No := 65, Ok := "ScrewCell".Screwdriver.OutCmd.Result.Verdict = 1);   // the manual run finishes
+                            "ScrewCell".HmiRequest.Kind := 11;
+                            "ScrewCell".HmiRequest.IntValue := 99;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell.Screwdriver';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 5;
+                        END_IF;
+                    5:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence THEN
+                            "F_ScrewdriverCheck"(No := 66, Ok := NOT "ScrewCell".HmiResponse.Accepted);   // a command that is not offered is refused
+                            "GDB_ScrewdriverTest".Phase := 6;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            23:  // D23 A bad configuration is refused: checks 67 to 69
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".Screwdriver.ParCfg.TorqueMin := 5000;
+                            "GDB_ScrewdriverTest".Runs := "ScrewdriverSim".RunCount;
+                            "ScrewCell".Screwdriver.ParCmd.ProgramNo := 2;
+                            "ScrewCell".Screwdriver.Command := 2;
+                            "ScrewCell".Screwdriver.Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Screwdriver.Done OR "ScrewCell".Screwdriver.Error THEN
+                            "F_ScrewdriverCheck"(No := 67, Ok := "ScrewCell".Screwdriver.Error AND "ScrewCell".Screwdriver.ErrorID = DWORD#20301);   // refused before anything is sent
+                            "F_ScrewdriverCheck"(No := 68, Ok := "ScrewCell".Screwdriver.Status.Diagnostic.Severity = 2);   // priority of the project
+                            "F_ScrewdriverCheck"(No := 69, Ok := "ScrewdriverSim".RunCount = "GDB_ScrewdriverTest".Runs + 0);   // the run is not started a second time
+                            "ScrewCell".Screwdriver.Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            24:  // D24 Another make, the same module: checks 70 to 75
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "BusTool".OutImm.Ready THEN
+                            "BusTool".ParCmd.ProgramNo := 2;
+                            "BusTool".Command := 2;
+                            "BusTool".Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "BusTool".Done OR "BusTool".Error THEN
+                            "F_ScrewdriverCheck"(No := 70, Ok := "BusTool".Done AND "BusTool".OutCmd.Result.Verdict = 1);   // same command, other transport
+                            "F_ScrewdriverCheck"(No := 71, Ok := ABS("BusTool".OutCmd.Result.Torque - 2.0) < 0.001);   // torque in N m
+                            "BusTool".Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "BusTool".Status.State = 0 THEN
+                            "BusTool".ParCmd.ProgramNo := 2;
+                            "BusTool".Command := 2;
+                            "BusTool".Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "BusTool".OutImm.Running THEN
+                            "BusToolSim".Online := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    4:
+                        IF "BusTool".Held THEN
+                            "F_ScrewdriverCheck"(No := 72, Ok := NOT "GDB_ScrewdriverTest".BusHal.EnableOut);   // enable off on link loss
+                            "BusToolSim".Online := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 5;
+                        END_IF;
+                    5:
+                        IF "BusTool".Done OR "BusTool".Error THEN
+                            "F_ScrewdriverCheck"(No := 73, Ok := "BusTool".OutCmd.Result.Cause = 5);   // same reaction to a lost link
+                            "F_ScrewdriverCheck"(No := 74, Ok := "BusToolSim".RunCount = 2);   // no second run
+                            "BusTool".Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 6;
+                        END_IF;
+                    6:
+                        IF "BusTool".Status.State = 0 THEN
+                            "BusTool".ParCmd.ProgramNo := 7;
+                            "BusTool".Command := 2;
+                            "BusTool".Execute := TRUE;
+                            "GDB_ScrewdriverTest".Phase := 7;
+                        END_IF;
+                    7:
+                        IF "BusTool".Done OR "BusTool".Error THEN
+                            "F_ScrewdriverCheck"(No := 75, Ok := "BusTool".ErrorID = DWORD#20304);   // same reason for another make
+                            "BusTool".Execute := FALSE;
+                            "GDB_ScrewdriverTest".Phase := 8;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            25:  // U1 Good parts: checks 76 to 80
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewCell".Screwdriver.Status.State = 0 AND NOT "ScrewCell".Screwdriver.Execute AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".HmiRequest.Kind := 9;
+                            "ScrewCell".HmiRequest.IntValue := 0;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence THEN
+                            "ScrewCell".HmiRequest.Kind := 3;
+                            "ScrewCell".HmiRequest.IntValue := 0;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence AND "ScrewCell".ModeActivePublished = 0 AND "ScrewCell".Status.State = 0 AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "GDB_ScrewdriverTest".Good := "ScrewCell".GoodCount;
+                            "GDB_ScrewdriverTest".Nok := "ScrewCell".NokCount;
+                            "ScrewCell".HmiRequest.Kind := 5;
+                            "ScrewCell".HmiRequest.IntValue := 0;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence THEN
+                            "F_ScrewdriverCheck"(No := 76, Ok := "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence AND "ScrewCell".HmiResponse.Accepted);   // request accepted
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    4:
+                        IF "ScrewCell".GoodCount >= "GDB_ScrewdriverTest".Good + 3 THEN
+                            "F_ScrewdriverCheck"(No := 77, Ok := "ScrewCell".NokCount = "GDB_ScrewdriverTest".Nok);   // no reject
+                            "F_ScrewdriverCheck"(No := 78, Ok := "ScrewCell".Part.Result.Verdict = 1);   // verdict on the part
+                            "F_ScrewdriverCheck"(No := 79, Ok := "ScrewCell".Part.Result.Records[1].Name = 'Torque');   // torque is recorded
+                            "F_ScrewdriverCheck"(No := 80, Ok := "ScrewCell".Part.Result.Records[2].Name = 'Angle');   // angle is recorded
+                            "GDB_ScrewdriverTest".Phase := 5;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            26:  // U2 One retry saves the part: checks 81 to 82
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewdriverSim".Running THEN
+                            "GDB_ScrewdriverTest".Good := "ScrewCell".GoodCount;
+                            "GDB_ScrewdriverTest".Nok := "ScrewCell".NokCount;
+                            "ScrewdriverSim".CauseCode := 2;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".CurrentStep.StepNo = 210 THEN
+                            "ScrewdriverSim".CauseCode := 0;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".GoodCount > "GDB_ScrewdriverTest".Good THEN
+                            "F_ScrewdriverCheck"(No := 81, Ok := "ScrewCell".NokCount = "GDB_ScrewdriverTest".Nok);   // second attempt is good
+                            "F_ScrewdriverCheck"(No := 82, Ok := NOT "ScrewCell".Error);   // no fault
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            27:  // U3 Reject after the last attempt: checks 83 to 85
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF TRUE THEN
+                            "GDB_ScrewdriverTest".Nok := "ScrewCell".NokCount;
+                            "ScrewdriverSim".CauseCode := 2;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".NokCount > "GDB_ScrewdriverTest".Nok THEN
+                            "F_ScrewdriverCheck"(No := 83, Ok := NOT "ScrewCell".Error);   // a reject is not a fault
+                            "F_ScrewdriverCheck"(No := 84, Ok := "ScrewCell".NokReason = 20311);   // the reject has a reason
+                            "ScrewdriverSim".CauseCode := 0;
+                            "GDB_ScrewdriverTest".Good := "ScrewCell".GoodCount;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".GoodCount > "GDB_ScrewdriverTest".Good THEN
+                            "F_ScrewdriverCheck"(No := 85, Ok := NOT "ScrewCell".AlarmLog.Blocking);   // the machine carried on by itself
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+            28:  // U4 Fault text, priority and recovery: checks 86 to 92
+                CASE "GDB_ScrewdriverTest".Phase OF
+                    0:
+                        IF "ScrewdriverSim".Running THEN
+                            "ScrewdriverSim".ErrorCode := 20;
+                            "GDB_ScrewdriverTest".Phase := 1;
+                        END_IF;
+                    1:
+                        IF "ScrewCell".Error AND "ScrewCell".AlarmLog.Blocking THEN
+                            "F_ScrewdriverCheck"(No := 86, Ok := "ScrewCell".Status.Diagnostic.ReasonCode = 20309);   // the Unit shows the reason of the screwdriver
+                            "F_ScrewdriverCheck"(No := 87, Ok := "ScrewCell".Status.Diagnostic.SourcePath = WSTRING#'ScrewCell.Screwdriver');   // and where it comes from
+                            "F_ScrewdriverCheck"(No := 88, Ok := "GDB_ScrewdriverTest".HighAlarm);   // the alarm list uses the priority of the project
+                            "ScrewCell".HmiRequest.Kind := 9;
+                            "ScrewCell".HmiRequest.IntValue := 0;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 2;
+                        END_IF;
+                    2:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence AND "ScrewCell".Status.State = 0 THEN
+                            "F_ScrewdriverCheck"(No := 89, Ok := "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence AND "ScrewCell".HmiResponse.Accepted);   // request accepted
+                            "ScrewCell".HmiRequest.Kind := 3;
+                            "ScrewCell".HmiRequest.IntValue := 2;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 3;
+                        END_IF;
+                    3:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence AND "ScrewCell".ModeActivePublished = 2 AND "ScrewCell".Status.State = 0 THEN
+                            "ScrewCell".HmiRequest.Kind := 5;
+                            "ScrewCell".HmiRequest.IntValue := 0;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 4;
+                        END_IF;
+                    4:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence AND "ScrewCell".OutCmd.HomeCompleted THEN
+                            "F_ScrewdriverCheck"(No := 90, Ok := "ScrewdriverSim".ErrorCode = 0);   // HOME resets the controller
+                            "ScrewCell".HmiRequest.Kind := 3;
+                            "ScrewCell".HmiRequest.IntValue := 0;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Good := "ScrewCell".GoodCount;
+                            "GDB_ScrewdriverTest".Phase := 5;
+                        END_IF;
+                    5:
+                        IF "ScrewCell".HmiResponse.AckSequence = "GDB_ScrewdriverTest".Sequence AND "ScrewCell".ModeActivePublished = 0 AND "ScrewCell".Screwdriver.OutImm.Ready THEN
+                            "ScrewCell".HmiRequest.Kind := 5;
+                            "ScrewCell".HmiRequest.IntValue := 0;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 6;
+                        END_IF;
+                    6:
+                        IF "ScrewCell".GoodCount > "GDB_ScrewdriverTest".Good THEN
+                            "F_ScrewdriverCheck"(No := 91, Ok := NOT "ScrewCell".Error);   // AUTO runs again
+                            "ScrewCell".HmiRequest.Kind := 6;
+                            "ScrewCell".HmiRequest.IntValue := 0;
+                            "ScrewCell".HmiRequest.TargetPath := WSTRING#'ScrewCell';
+                            "GDB_ScrewdriverTest".Sequence := "GDB_ScrewdriverTest".Sequence + 1;
+                            "ScrewCell".HmiRequest.Sequence := "GDB_ScrewdriverTest".Sequence;
+                            "GDB_ScrewdriverTest".Phase := 7;
+                        END_IF;
+                    7:
+                        IF NOT "ScrewCell".RunningPublished THEN
+                            "F_ScrewdriverCheck"(No := 92, Ok := "ScrewCell".CurrentStep.StepNo = 999 OR "ScrewCell".Status.State <> 1);   // a stop waits for the end of the cycle
+                            "GDB_ScrewdriverTest".Phase := 8;
+                        END_IF;
+                    ELSE
+                        #Finished := TRUE;
+                END_CASE;
+        ELSE
+            "GDB_ScrewdriverTest".Done := TRUE;
+            RETURN;
+    END_CASE;
+    IF NOT #Finished AND "GDB_ScrewdriverTest".ScenarioMs >= #LIMIT_MS THEN
+        "GDB_ScrewdriverTest".Failures := "GDB_ScrewdriverTest".Failures + 1;
+        IF "GDB_ScrewdriverTest".Late = 0 THEN
+            "GDB_ScrewdriverTest".Late := "GDB_ScrewdriverTest".Scenario;
+        END_IF;
+        #Finished := TRUE;
+    END_IF;
+    IF #Finished THEN
+        // Back to a healthy controller and the settings of the station.
+        "ScrewCell".Screwdriver.Execute := FALSE;
+        "ScrewCell".Screwdriver.SequenceAbort := FALSE;
+        "ScrewCell".Screwdriver.ParCfg := "ScrewCell".Screwdriver.ConfigDefault;
+        "BusTool".Execute := FALSE;
+        "BusToolSim".Online := TRUE;
+        "Station".SimAreaOpen := FALSE;
+        "ScrewdriverSim".Cut := FALSE;
+        "ScrewdriverSim".Silent := FALSE;
+        "ScrewdriverSim".Garbled := FALSE;
+        "ScrewdriverSim".Never := FALSE;
+        "ScrewdriverSim".ForgetRun := FALSE;
+        "ScrewdriverSim".NotReady := FALSE;
+        "ScrewdriverSim".ErrorCode := 0;
+        "ScrewdriverSim".CauseCode := 0;
+        "ScrewdriverSim".Torque := '2.000';
+        "ScrewdriverSim".Angle := '360.0';
+        "GDB_ScrewdriverTest".Scenario := "GDB_ScrewdriverTest".Scenario + 1;
+        "GDB_ScrewdriverTest".Phase := 0;
+        "GDB_ScrewdriverTest".ScenarioMs := 0;
+        "GDB_ScrewdriverTest".Done := "GDB_ScrewdriverTest".Scenario > #SCENARIOS;
+    END_IF;
+END_FUNCTION

@@ -28,9 +28,7 @@ Before writing code, claim a free block of type reason codes (10000 and up) and 
 | T8/T9 | tier rows | per composite/Unit type. N/A for a leaf CM. |
 
 ## The path from RED to GREEN
-1. **Declare** your `E_<Type>Command`, `ST_<Type>Hal`, `ST_<Type>ParCfg` (keep `SchemaVersion` as the first `UINT`, §3.8). Rename the three DUTs.
-2. **Write `_M_Dispatch` only** (~15 lines): `CASE _step` → drive output → await sensor → `_M_Complete()` / `_M_Fault(<band code>, …)`. Interlocks via `FB_PermIntlk`. Lifecycle is inherited.
-3. **Turn the RED suite GREEN**: fill the `T2`/`T3`/`T5` expected values; run TcUnit against the sim HAL (§2.6) — no rig.
-4. **Wire once** in the parent's `Setup` (§3.11); the tile renders itself (§3.13).
 
-*Total: one `CASE` body + three expected values + a reserved reason band. Everything else is Fraktal.*
+Follow [Develop a control module](../../../../../Specification/Guides/Station/CONTROL_MODULES.md). It covers every step from the design to the release, including the fault texts and the HMI texts.
+
+The template is a small start. Add these parts from the guide when your type needs them: `ParCmd`, `OutCmd` and `OutImm`; the presentation keys and the published commands; manual commands; and a hold instead of a fault when an interlock drops.

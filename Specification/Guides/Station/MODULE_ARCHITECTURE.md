@@ -206,8 +206,9 @@ the active one. See [Write sequences](SEQUENCES.md).
 
 ## Next
 
-- [Author a module](../../../FraktalCore/PLC/TwinCAT/scaffold/FB_TemplateCM/SKELETON.md):
-  start a new reusable type from the template, tests first.
+- [Develop a control module](CONTROL_MODULES.md),
+  [an equipment module](EQUIPMENT_MODULES.md) or [a Unit](UNITS.md): the complete
+  way to a new type, with its fault texts, tests and release.
 - [Reusable module catalog](../../../FraktalCore/PLC/TwinCAT/Framework/MODULE_CATALOG.md):
   the types the library already ships.
 

@@ -1,0 +1,10 @@
+TYPE "ST_ScrewdriverBusOut"
+VERSION : 0.1
+   STRUCT
+      "RequestNo" {ExternalWritable := 'False'} : UInt;   // a new number is a new request
+      "JobCode" {ExternalWritable := 'False'} : UInt;   // 1 select, 2 tighten, 3 loosen, 4 reset
+      "ProgramNo" {ExternalWritable := 'False'} : UInt;
+      "RunNo" {ExternalWritable := 'False'} : UInt;
+      "StopRun" {ExternalWritable := 'False'} : Bool;
+   END_STRUCT;
+END_TYPE

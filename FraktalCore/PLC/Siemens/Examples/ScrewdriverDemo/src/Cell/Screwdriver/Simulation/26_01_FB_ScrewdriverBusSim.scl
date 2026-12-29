@@ -1,0 +1,76 @@
+// A simulated controller behind the process data of FB_BusScrewdriverConnector.
+FUNCTION_BLOCK "FB_ScrewdriverBusSim"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    BusIn : "ST_ScrewdriverBusIn";
+    BusOut : "ST_ScrewdriverBusOut";
+    Hal : "ST_ScrewdriverHal";
+END_VAR
+VAR
+    Online {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool := TRUE;
+    TorqueMilli {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt := 2000;
+    AngleTenth {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt := 3600;
+    RunCount {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    StartNext {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;                 // Running follows the answer one update later
+    RunMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    LastMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+END_VAR
+VAR_TEMP
+    DeltaMs : UDInt;
+    Finished : Bool;
+END_VAR
+VAR CONSTANT
+    RUN_MS : UDInt := 200;
+END_VAR
+BEGIN
+    #DeltaMs := "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #LastMs);
+    #LastMs := "FRK_Clock".NowMs;
+    #BusIn.Online := #Online;
+    IF #StartNext THEN
+        #BusIn.Running := TRUE;
+        #RunMs := 0;
+        #StartNext := FALSE;
+    END_IF;
+    IF #Online THEN
+        IF #BusIn.LifeCounter >= 65535 THEN
+            #BusIn.LifeCounter := 0;
+        ELSE
+            #BusIn.LifeCounter := #BusIn.LifeCounter + 1;
+        END_IF;
+    END_IF;
+    #BusIn.Ready := #BusIn.ErrorCode = 0;
+    IF #Online AND #BusOut.RequestNo <> #BusIn.AnswerNo THEN
+        #BusIn.AnswerNo := #BusOut.RequestNo;
+        #BusIn.AnswerCode := 0;
+        CASE UINT_TO_DINT(#BusOut.JobCode) OF
+            1:
+                IF #BusOut.ProgramNo <= 4 THEN
+                    #BusIn.ProgramNo := #BusOut.ProgramNo;
+                ELSE
+                    #BusIn.AnswerCode := 3;
+                END_IF;
+            2, 3:
+                #StartNext := TRUE;
+                #RunCount := #RunCount + 1;
+            4: #BusIn.ErrorCode := 0;
+            ELSE #BusIn.AnswerCode := 1;
+        END_CASE;
+    END_IF;
+    IF #BusIn.Running THEN
+        #RunMs := #RunMs + #DeltaMs;
+        #Finished := #RunMs >= #RUN_MS;
+        IF #Finished OR #BusOut.StopRun OR NOT #Hal.EnableOut THEN
+            #BusIn.Running := FALSE;
+            #BusIn.RunNo := #BusOut.RunNo;
+            #BusIn.ResultOk := #Finished;
+            IF #Finished THEN
+                #BusIn.CauseCode := 0;
+            ELSE
+                #BusIn.CauseCode := 3;
+            END_IF;
+            #BusIn.TorqueMilli := #TorqueMilli;
+            #BusIn.AngleTenth := #AngleTenth;
+        END_IF;
+    END_IF;
+END_FUNCTION_BLOCK

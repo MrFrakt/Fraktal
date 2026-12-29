@@ -1,0 +1,13 @@
+TYPE "ST_ScrewdriverLink"
+VERSION : 0.1
+   STRUCT
+      "Linked" {ExternalWritable := 'False'} : Bool;   // connector: the controller is connected and answers
+      "Diagnostic" {ExternalWritable := 'False'} : "ST_Diagnostic";   // connector: why it is not linked
+      "LastSeen" {ExternalWritable := 'False'} : LDT;   // connector: time of the last valid report
+      "Status" {ExternalWritable := 'False'} : "ST_ScrewdriverStatus";   // connector: everything known about the controller
+      "Job" {ExternalWritable := 'False'} : DInt;   // module: 0 none, 1 select, 2 tighten, 3 loosen, 4 reset
+      "JobProgram" {ExternalWritable := 'False'} : DInt;   // module: program of a select job
+      "JobRunNo" {ExternalWritable := 'False'} : DInt;   // module: number of a tighten or loosen job
+      "StopWaiting" {ExternalWritable := 'False'} : Bool;   // module: tell the controller to stop
+   END_STRUCT;
+END_TYPE

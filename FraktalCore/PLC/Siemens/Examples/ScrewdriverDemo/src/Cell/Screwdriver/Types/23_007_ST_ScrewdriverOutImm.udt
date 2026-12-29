@@ -1,0 +1,12 @@
+TYPE "ST_ScrewdriverOutImm"
+VERSION : 0.1
+   STRUCT
+      "Linked" {ExternalWritable := 'False'} : Bool;
+      "Ready" {ExternalWritable := 'False'} : Bool;
+      "Running" {ExternalWritable := 'False'} : Bool;
+      "StopRequested" {ExternalWritable := 'False'} : Bool;   // LinkReaction 2: the Unit should stop after this cycle
+      "ProgramNo" {ExternalWritable := 'False'} : DInt;
+      "DeviceErrorCode" {ExternalWritable := 'False'} : DInt;   // the controller's own number, for its manual
+      "LastSeen" {ExternalWritable := 'False'} : LDT;
+   END_STRUCT;
+END_TYPE

@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_ScrewCellUnit" Id="{3c488b1d-69d7-5fde-aa07-c19201f4b1e0}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_ScrewCellUnit EXTENDS FB_UnitBase
+VAR_INPUT
+    ParCfg : ST_ScrewCellParCfg;
+    ParCmd : ST_ScrewCellParCmd;
+END_VAR
+VAR_OUTPUT
+    Screwdriver : FB_ScrewdriverCM;
+    OutCmd : ST_ScrewCellOutCmd;
+    OutImm : ST_ScrewCellOutImm;
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _autoSequence : FB_ScrewCellAuto;
+    {attribute 'OPC.UA.DA' := '0'}
+    _homeSequence : FB_ScrewCellHome;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Cyclic();]]></ST>
+    </Implementation>
+    <Method Name="Setup" Id="{0c078c9d-2e50-5f52-ac4e-d6a58d325bb5}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name : STRING(80);
+    HalRef : REFERENCE TO ST_ScrewdriverHal;
+    Controller : I_ScrewdriverConnector;
+    Recipe : I_RecipeProvider;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_SetName(Name);
+_M_SetPresentation(DisplayNameKey := 'project.screwcell.name',
+    DescriptionKey := 'project.screwcell.description', TypeKey := 'project.moduleType.screwcell');
+Setup := Screwdriver.Setup(Name := CONCAT(Name, '.Screwdriver'), HalRef := HalRef,
+    Controller := Controller, Recipe := Recipe);
+Setup := _M_Register(Child := Screwdriver) AND Setup;
+Setup := _autoSequence.Setup(Host := THIS^, Screwdriver := Screwdriver, ParCfg := ParCfg) AND Setup;
+Setup := _homeSequence.Setup(Host := THIS^, Screwdriver := Screwdriver, OutCmd := OutCmd) AND Setup;
+Setup := _M_RegisterReasons() AND Setup;
+Setup := SetMode(Mode := E_Mode.MANUAL) AND Setup;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_RegisterReasons" Id="{74099e4e-fd4a-5fc6-b099-1221ba7a4e44}">
+      <Declaration><![CDATA[// One complete record per reason: what to do, what happens otherwise, how urgent.
+METHOD PRIVATE _M_RegisterReasons : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_RegisterReasons := TRUE;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.CFG_INVALID,
+    OperatorAction := 'project.reason.screwdriverConfig.action', Consequence := 'project.reason.screwdriverConfig.consequence',
+    Priority := E_Severity.HIGH, Category := E_Category.SYSTEM, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.PARAM_OOR,
+    OperatorAction := 'project.reason.screwdriverProgramRange.action', Consequence := 'project.reason.screwdriverProgramRange.consequence',
+    Priority := E_Severity.MED, Category := E_Category.PROCESS, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.NOT_READY,
+    OperatorAction := 'project.reason.screwdriverNotReady.action', Consequence := 'project.reason.screwdriverNotReady.consequence',
+    Priority := E_Severity.MED, Category := E_Category.SYSTEM, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.PROGRAM_UNKNOWN,
+    OperatorAction := 'project.reason.screwdriverProgramUnknown.action', Consequence := 'project.reason.screwdriverProgramUnknown.consequence',
+    Priority := E_Severity.MED, Category := E_Category.PROCESS, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.REFUSED,
+    OperatorAction := 'project.reason.screwdriverRefused.action', Consequence := 'project.reason.screwdriverRefused.consequence',
+    Priority := E_Severity.MED, Category := E_Category.SYSTEM, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.RUN_TIMEOUT,
+    OperatorAction := 'project.reason.screwdriverRunTimeout.action', Consequence := 'project.reason.screwdriverRunTimeout.consequence',
+    Priority := E_Severity.MED, Category := E_Category.PROCESS, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.RESULT_LOST,
+    OperatorAction := 'project.reason.screwdriverResultLost.action', Consequence := 'project.reason.screwdriverResultLost.consequence',
+    Priority := E_Severity.HIGH, Category := E_Category.PROCESS, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.MOTOR_HOT,
+    OperatorAction := 'project.reason.screwdriverMotorHot.action', Consequence := 'project.reason.screwdriverMotorHot.consequence',
+    Priority := E_Severity.MED, Category := E_Category.SYSTEM, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.SENSOR_FAULT,
+    OperatorAction := 'project.reason.screwdriverSensor.action', Consequence := 'project.reason.screwdriverSensor.consequence',
+    Priority := E_Severity.HIGH, Category := E_Category.SYSTEM, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.DEVICE_FAULT,
+    OperatorAction := 'project.reason.screwdriverDevice.action', Consequence := 'project.reason.screwdriverDevice.consequence',
+    Priority := E_Severity.MED, Category := E_Category.SYSTEM, Shelvable := FALSE) AND _M_RegisterReasons;
+_M_RegisterReasons := AlarmLog.RegisterMetaFull(Reason := PL_ScrewdriverReasons.SCREW_NOK,
+    OperatorAction := 'project.reason.screwNok.action', Consequence := 'project.reason.screwNok.consequence',
+    Priority := E_Severity.LOW, Category := E_Category.PROCESS, Shelvable := FALSE) AND _M_RegisterReasons;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Supports" Id="{8a78f0f2-7021-5907-b804-599e0044a12e}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Supports : BOOL
+VAR_INPUT
+    Mode : E_Mode;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Supports := (Mode = E_Mode.MANUAL) OR (Mode = E_Mode.HOME) OR (Mode = E_Mode.AUTO);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnCyclic" Id="{af9cfcfe-5f4a-511f-b0fa-2ff997fd5c0e}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+OutImm.ControllerReady := _M_State(Idx := 1, Key := 'project.state.screwdriverReady', Ok := Screwdriver.OutImm.Ready);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{68a840e2-681f-5edb-9acf-674bcf42786e}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+OutCmd.HomeCompleted := FALSE;
+_M_RestartSequences();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnOperatorReset" Id="{2bd3d200-b113-54fa-afeb-3179eadec02a}">
+      <Declaration><![CDATA[METHOD PROTECTED OnOperatorReset : DINT]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[OnOperatorReset := SUPER^.OnOperatorReset();
+_M_RestartSequences();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_AppendInterlocks" Id="{c890ed56-bca7-540d-bb0c-c18fac0f0d10}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_AppendInterlocks
+VAR_IN_OUT
+    Report : ST_ReleaseReport;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[SUPER^._M_AppendInterlocks(Report := Report);
+IF (ModeActive = E_Mode.AUTO) AND NOT Screwdriver.OutImm.Ready THEN
+    _M_AddReason(Report := Report, Text := 'project.screwcell.requiresController',
+        Reason := E_Reason.DEVICE_NOT_READY, Kind := E_ReleaseKind.INTERLOCK);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{d543b662-a950-58ae-9ca1-dac33ebbf173}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CASE ModeActive OF
+    E_Mode.AUTO: _autoSequence.M_Run();
+    E_Mode.HOME: _homeSequence.M_Run();
+ELSE
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'project.screwcell.unsupportedMode');
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

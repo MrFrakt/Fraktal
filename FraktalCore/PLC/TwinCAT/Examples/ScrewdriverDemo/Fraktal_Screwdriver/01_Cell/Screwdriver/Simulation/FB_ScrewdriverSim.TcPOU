@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_ScrewdriverSim" Id="{290588a3-c9d7-5ec1-be05-8be4106b2f60}" SpecialFunc="None">
+    <Declaration><![CDATA[// A simulated screwdriver controller behind the byte channel: it speaks the protocol of
+// FB_AsciiScrewdriverConnector, so the real connector is tested, not a stand-in for it.
+FUNCTION_BLOCK FB_ScrewdriverSim IMPLEMENTS I_ByteChannel
+VAR_INPUT
+    Cut          : BOOL;                 // the cable is unplugged
+    Silent       : BOOL;                 // connected, but no answer
+    Garbled      : BOOL;                 // answers that make no sense
+    Never        : BOOL;                 // a run that never ends
+    ForgetRun    : BOOL;                 // loses the run, as after a power failure
+    NotReady     : BOOL;
+    RunTime      : TIME := T#300MS;
+    Torque       : LREAL := 2.0;
+    Angle        : LREAL := 360.0;
+    CauseCode    : INT;                  // 0 = the controller judges the run OK
+    ErrorCode    : DINT;
+    Programs     : INT := 4;             // programs the controller really has
+END_VAR
+VAR_OUTPUT
+    RunCount     : UDINT;                // runs really started
+    StopCount    : UDINT;
+    Running      : BOOL;
+    ProgramNo    : INT := 1;
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _hal    : REFERENCE TO ST_ScrewdriverHal;
+    _open   : BOOL;
+    _reply  : STRING(255);
+    _runNo  : INT;
+    _doneNo : INT;
+    _verdict: STRING(3) := '-';
+    _torque : LREAL;
+    _angle  : LREAL;
+    _cause  : INT;
+    _loosen : BOOL;
+    _tRun   : TON;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[;  // driven by its owner through I_ByteChannel]]></ST>
+    </Implementation>
+    <Method Name="Setup" Id="{308fc9f7-7f35-55b3-9e98-6adb3979cf4d}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    HalRef : REFERENCE TO ST_ScrewdriverHal;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_hal REF= HalRef;
+Setup := __ISVALIDREF(_hal);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Open" Id="{b2e016da-7fb9-547f-9f20-c48a380a3e68}">
+      <Declaration><![CDATA[METHOD Open : BOOL
+VAR_INPUT
+    Host : STRING(80);
+    Port : UINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_open := NOT Cut;
+_reply := '';
+Open := _open;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Close" Id="{80dafbe7-81c4-5e3c-ae5c-c5a7dfe9ea0e}">
+      <Declaration><![CDATA[METHOD Close : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_open := FALSE;
+Close := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="State" Id="{18f4bb3d-f99f-5bde-8fc3-f15ce262bee9}">
+      <Declaration><![CDATA[METHOD State : E_ByteChannelState]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[State := SEL(_open AND NOT Cut, E_ByteChannelState.CLOSED, E_ByteChannelState.OPEN);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Poll" Id="{7c258fb4-40c2-5edf-9b72-9ae8d71bc9b1}">
+      <Declaration><![CDATA[METHOD Poll : INT
+VAR_IN_OUT
+    Buffer : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Poll := LEN(_reply);
+IF Poll > 0 THEN
+    Buffer := CONCAT(Buffer, _reply);
+    _reply := '';
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Tick" Id="{70fff45e-1570-5887-b5f0-e97c7c14a66e}">
+      <Declaration><![CDATA[METHOD Tick : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Tick := TRUE;
+IF Cut THEN
+    _open := FALSE;
+END_IF
+IF Running AND ForgetRun THEN
+    Running := FALSE;
+ELSIF Running AND (ErrorCode <> 0) THEN
+    Running := FALSE;
+ELSIF Running AND NOT _hal.EnableOut THEN    // the hardwired enable stops the drive
+    _M_End(Cause := 9);
+END_IF
+_tRun(IN := Running AND NOT Never, PT := RunTime);
+IF _tRun.Q THEN
+    _M_End(Cause := CauseCode);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_End" Id="{cd5897ba-d32b-5d30-a02c-30b8811eee7c}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_End
+VAR_INPUT
+    Cause : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Running := FALSE;
+_doneNo := _runNo;
+_cause := Cause;
+_verdict := SEL(Cause = 0, 'NOK', 'OK');
+_torque := SEL(_loosen, Torque, 0.0);
+_angle := SEL(_loosen, Angle, 0.0);
+_tRun(IN := FALSE);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Send" Id="{7c022095-2359-51cf-ad5f-b49caa372202}">
+      <Declaration><![CDATA[METHOD Send : BOOL
+VAR_INPUT
+    Text : STRING(255);
+END_VAR
+VAR
+    line, key : STRING(80);
+    p : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Send := _open AND NOT Cut;
+IF NOT Send OR Silent THEN
+    RETURN;
+END_IF
+line := LEFT(Text, LEN(Text) - 1);           // without the terminator
+key := F_TextField(Text := line, No := 1);
+IF Garbled THEN
+    _reply := CONCAT(key, ',OK,?$R');
+ELSIF key = 'STA' THEN
+    _reply := _M_Report();
+ELSIF key = 'SEL' THEN
+    p := STRING_TO_INT(F_TextField(Text := line, No := 2));
+    IF (p >= 1) AND (p <= Programs) THEN
+        ProgramNo := p;
+        _reply := 'SEL,OK$R';
+    ELSE
+        _reply := 'SEL,ERR,3$R';
+    END_IF
+ELSIF key = 'RUN' THEN
+    IF Running OR (ErrorCode <> 0) OR NOT _hal.EnableOut THEN
+        _reply := 'RUN,ERR,4$R';
+    ELSE
+        _runNo := STRING_TO_INT(F_TextField(Text := line, No := 2));
+        _loosen := F_TextField(Text := line, No := 3) = 'L';
+        Running := TRUE;
+        RunCount := RunCount + 1;
+        _reply := 'RUN,OK$R';
+    END_IF
+ELSIF key = 'STP' THEN
+    StopCount := StopCount + 1;
+    IF Running THEN
+        _M_End(Cause := 9);
+    END_IF
+    _reply := 'STP,OK$R';
+ELSIF key = 'RST' THEN
+    ErrorCode := 0;
+    _reply := 'RST,OK$R';
+ELSE
+    _reply := CONCAT(key, ',ERR,1$R');
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Report" Id="{bb55bccd-00ae-5901-9a82-84a1ae2bdac2}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Report : STRING(255)]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Report := CONCAT('STA,OK,', SEL((ErrorCode = 0) AND NOT NotReady, '0', '1'));
+_M_Report := CONCAT(CONCAT(_M_Report, ','), SEL(Running, '0', '1'));
+_M_Report := CONCAT(CONCAT(_M_Report, ','), INT_TO_STRING(ProgramNo));
+_M_Report := CONCAT(CONCAT(_M_Report, ','), DINT_TO_STRING(ErrorCode));
+_M_Report := CONCAT(CONCAT(_M_Report, ','), INT_TO_STRING(_doneNo));
+_M_Report := CONCAT(CONCAT(_M_Report, ','), _verdict);
+_M_Report := CONCAT(CONCAT(_M_Report, ','), LREAL_TO_STRING(_torque));
+_M_Report := CONCAT(CONCAT(_M_Report, ','), LREAL_TO_STRING(_angle));
+_M_Report := CONCAT(CONCAT(CONCAT(_M_Report, ','), INT_TO_STRING(_cause)), '$R');]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

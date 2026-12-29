@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="F_TextField" Id="{5fcf5920-04af-5d3b-8378-67c0a2c462d2}" SpecialFunc="None">
+    <Declaration><![CDATA[// Field No (from 1) of a comma-separated line; '' when the line has fewer fields.
+FUNCTION F_TextField : STRING(80)
+VAR_INPUT
+    Text : STRING(255);
+    No   : INT;
+END_VAR
+VAR
+    rest : STRING(255);
+    i, p : INT;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[rest := CONCAT(Text, ',');
+FOR i := 1 TO No DO
+    p := FIND(rest, ',');
+    IF p = 0 THEN
+        F_TextField := '';
+        RETURN;
+    END_IF
+    F_TextField := LEFT(rest, p - 1);
+    rest := DELETE(rest, p, 1);
+END_FOR]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

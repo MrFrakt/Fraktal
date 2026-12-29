@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="PRG_ScrewdriverTestRunner" Id="{7ca6f1e2-7a33-51a0-b4e6-b42fa5d2f577}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM PRG_ScrewdriverTestRunner
+VAR
+    ScrewdriverTests : FB_Screwdriver_Tests;
+    ScrewCellTests : FB_ScrewCell_Tests;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[TcUnit.RUN();]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

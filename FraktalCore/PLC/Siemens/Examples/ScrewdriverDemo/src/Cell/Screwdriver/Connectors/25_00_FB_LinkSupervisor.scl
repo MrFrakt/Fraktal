@@ -1,0 +1,99 @@
+// Session of any networked device: open it, watch that the device is alive, close a
+// lost session and open it again. It knows no protocol. Reuse it in every connector.
+FUNCTION_BLOCK "FB_LinkSupervisor"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    IsOpen {ExternalWritable := 'False'} : Bool;
+    Alive {ExternalWritable := 'False'} : Bool;             // a valid report arrived in this scan
+    LostReason {ExternalWritable := 'False'} : DInt;        // not 0: the connector gives the session up
+    LostText {ExternalWritable := 'False'} : WString[80];
+    Timeout {ExternalWritable := 'False'} : Time := T#2s;   // silence that counts as a lost link
+    RetryDelay {ExternalWritable := 'False'} : Time := T#500ms;
+END_VAR
+VAR_OUTPUT
+    OpenReq {ExternalWritable := 'False'} : Bool;
+    Linked {ExternalWritable := 'False'} : Bool;
+    LastSeen {ExternalWritable := 'False'} : LDT;
+    Diagnostic {ExternalWritable := 'False'} : "ST_Diagnostic";
+END_VAR
+VAR
+    State {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Int;
+    Up {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Shown {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;             // the reason on display, 0 while the link is up
+    LastMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    WaitMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+END_VAR
+VAR_TEMP
+    DeltaMs : UDInt;
+    Reason : DInt;
+    Text : WString[80];
+END_VAR
+VAR CONSTANT
+    CLOSED : Int := 0;
+    OPENING : Int := 1;
+    OPEN : Int := 2;
+    LIMIT_MS : UDInt := 3600000;
+    LINK_TIMEOUT : DInt := 2010;
+    NOT_READY : DInt := 2011;
+END_VAR
+BEGIN
+    #DeltaMs := "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #LastMs);
+    #LastMs := "FRK_Clock".NowMs;
+    IF #DeltaMs < #LIMIT_MS AND #WaitMs < #LIMIT_MS THEN
+        #WaitMs := #WaitMs + #DeltaMs;
+    END_IF;
+    #Reason := 0;
+    #Text := WSTRING#'';
+    CASE #State OF
+        #CLOSED:
+            #OpenReq := FALSE;
+            IF #WaitMs >= DINT_TO_UDINT(TIME_TO_DINT(#RetryDelay)) THEN
+                #OpenReq := TRUE;
+                #WaitMs := 0;
+                #State := #OPENING;
+            END_IF;
+        #OPENING:
+            IF #IsOpen THEN
+                #WaitMs := 0;
+                #State := #OPEN;
+            ELSIF #WaitMs >= DINT_TO_UDINT(TIME_TO_DINT(#Timeout)) THEN
+                #Reason := #NOT_READY;
+                #Text := WSTRING#'std.error.deviceNotConnected';
+            END_IF;
+        #OPEN:
+            IF NOT #IsOpen THEN
+                #Reason := #LINK_TIMEOUT;
+                #Text := WSTRING#'std.error.deviceNotConnected';
+            ELSIF #LostReason <> 0 THEN
+                #Reason := #LostReason;
+                #Text := #LostText;
+            ELSIF #Alive THEN
+                #WaitMs := 0;
+                #Up := TRUE;
+                #Shown := 0;
+                #LastSeen := "FRK_Now"();
+                #Diagnostic.ReasonCode := 0;
+                #Diagnostic.Description := WSTRING#'';
+            ELSIF #WaitMs >= DINT_TO_UDINT(TIME_TO_DINT(#Timeout)) THEN
+                #Reason := #LINK_TIMEOUT;
+                #Text := WSTRING#'std.error.heartbeatLapsed';
+            END_IF;
+        ELSE
+            #State := #CLOSED;
+    END_CASE;
+    IF #Reason <> 0 THEN
+        // The first reason stays until the link is back; a failed retry does not replace it.
+        IF #Shown = 0 THEN
+            #Shown := #Reason;
+            #Diagnostic.ReasonCode := #Reason;
+            #Diagnostic.Description := #Text;
+            #Diagnostic.Since := "FRK_Now"();
+        END_IF;
+        #Up := FALSE;
+        #OpenReq := FALSE;
+        #WaitMs := 0;
+        #State := #CLOSED;
+    END_IF;
+    #Linked := #Up;
+END_FUNCTION_BLOCK

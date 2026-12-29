@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <FileVersion>1.0.0.0</FileVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{0af8d34b-cdf1-5d86-ac0c-c4581ccde571}</ProjectGuid>
+    <SubObjectsSortedByName>True</SubObjectsSortedByName>
+    <Name>Fraktal_Screwdriver</Name>
+    <ProgramVersion>3.1.4026.24</ProgramVersion>
+    <Application>{a497d7d9-6743-54b0-b767-6e22816881c8}</Application>
+    <TypeSystem>{5e234d9a-964d-51a1-bfa4-09b5c5c53275}</TypeSystem>
+    <Implicit_Task_Info>{2a7eb346-bb11-531f-81ba-b6b2292f978c}</Implicit_Task_Info>
+    <Implicit_KindOfTask>{b2d8f849-7a45-5c6a-8ef6-60c2db490988}</Implicit_KindOfTask>
+    <Implicit_Jitter_Distribution>{09b257d1-b4ef-5d38-9199-cbe12b8cedd4}</Implicit_Jitter_Distribution>
+    <LibraryReferences>{53d03b8f-c23d-557c-aba0-7bf01387c50c}</LibraryReferences>
+    <DefaultNamespace>Fraktal_Screwdriver</DefaultNamespace>
+    <Company>fraktal-automation</Company>
+    <Title>Fraktal_Screwdriver</Title>
+    <ProjectVersion>0.1.0.0</ProjectVersion>
+    <Released>false</Released>
+    <Author>fraktal-automation</Author>
+    <Description>Worked example: a networked screwdriver of any make.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="00_System\FB_ScrewdriverIoDriver.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="00_System\GVL_ScrewdriverIO.TcGVL">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="00_System\GVL_ScrewdriverSite.TcGVL">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="00_System\MAIN.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\FB_ScrewCellUnit.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Connectors\FB_AsciiScrewdriverConnector.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Connectors\FB_BusScrewdriverConnector.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Connectors\F_TextField.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Connectors\I_ScrewdriverConnector.TcIO">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Connectors\ST_AsciiScrewdriverCfg.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Connectors\ST_ScrewdriverBusIn.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Connectors\ST_ScrewdriverBusOut.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\FB_ScrewdriverCM.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\PL_ScrewdriverReasons.TcGVL">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Simulation\FB_ScrewdriverBusSim.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Simulation\FB_ScrewdriverSim.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\E_ScrewdriverCause.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\E_ScrewdriverCommand.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\E_ScrewdriverFault.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\E_ScrewdriverRequest.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\ST_ScrewdriverHal.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\ST_ScrewdriverOutCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\ST_ScrewdriverOutImm.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\ST_ScrewdriverParCfg.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\ST_ScrewdriverParCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\ST_ScrewdriverResult.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\ST_ScrewdriverStationCfg.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Screwdriver\Types\ST_ScrewdriverStatus.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Sequences\Mode\FB_ScrewCellAuto.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Sequences\Mode\FB_ScrewCellHome.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_ScrewCellOutCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_ScrewCellOutImm.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_ScrewCellParCfg.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="01_Cell\Types\ST_ScrewCellParCmd.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="PlcTask.TcTTO">
+      <SubType>Code</SubType>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="00_System" />
+    <Folder Include="01_Cell" />
+    <Folder Include="01_Cell\Screwdriver" />
+    <Folder Include="01_Cell\Screwdriver\Connectors" />
+    <Folder Include="01_Cell\Screwdriver\Simulation" />
+    <Folder Include="01_Cell\Screwdriver\Types" />
+    <Folder Include="01_Cell\Sequences" />
+    <Folder Include="01_Cell\Sequences\Mode" />
+    <Folder Include="01_Cell\Types" />
+  </ItemGroup>
+  <ItemGroup>
+    <PlaceholderReference Include="Tc2_Standard">
+      <DefaultResolution>Tc2_Standard, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_Standard</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc2_System">
+      <DefaultResolution>Tc2_System, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_System</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc3_Module">
+      <DefaultResolution>Tc3_Module, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc3_Module</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Fraktal_Core">
+      <DefaultResolution>Fraktal_Core, 0.29.0.0 (fraktal-automation)</DefaultResolution>
+      <Namespace>Fraktal_Core</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Fraktal_Modules">
+      <DefaultResolution>Fraktal_Modules, 0.18.6.0 (fraktal-automation)</DefaultResolution>
+      <Namespace>Fraktal_Modules</Namespace>
+    </PlaceholderReference>
+  </ItemGroup>
+  <ProjectExtensions />
+</Project>

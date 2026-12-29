@@ -8,6 +8,8 @@ param(
         'FraktalCore\PLC\TwinCAT\Framework\FraktalModules.slnx',
         'FraktalCore\PLC\TwinCAT\Starter\Starter.slnx',
         'FraktalCore\PLC\TwinCAT\Starter\StarterTests.slnx',
+        'FraktalCore\PLC\TwinCAT\Examples\ScrewdriverDemo\ScrewdriverDemo.slnx',
+        'FraktalCore\PLC\TwinCAT\Examples\ScrewdriverDemo\ScrewdriverTests.slnx',
         'FraktalCore\PLC\TwinCAT\Tests\FraktalTests.slnx'
     ),
     [string] $Configuration = 'Debug',

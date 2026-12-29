@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <DUT Name="ST_ScrewdriverBusIn" Id="{4c9eab95-9d67-515a-8309-d602ded2e811}">
+    <Declaration><![CDATA[// Process data from the controller, as its fieldbus manual lists it (made-up example).
+TYPE ST_ScrewdriverBusIn :
+STRUCT
+    Online      : BOOL;    // the bus master's own state of this device
+    LifeCounter : UINT;    // changes while the controller is alive
+    Ready       : BOOL;
+    Running     : BOOL;
+    ProgramNo   : UINT;
+    ErrorCode   : UINT;
+    AnswerNo    : UINT;    // the RequestNo this answer belongs to
+    AnswerCode  : UINT;    // 0 = accepted, 3 = no such program
+    RunNo       : UINT;
+    ResultOk    : BOOL;
+    CauseCode   : UINT;
+    TorqueMilli : DINT;    // mN·m
+    AngleTenth  : DINT;    // 0.1 degree
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

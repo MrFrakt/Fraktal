@@ -1,0 +1,12 @@
+TYPE "ST_TextChannel"
+VERSION : 0.1
+   STRUCT
+      "OpenReq" {ExternalWritable := 'False'} : Bool;   // connector: keep a connection open
+      "IsOpen" {ExternalWritable := 'False'} : Bool;   // channel: the connection is open
+      "Fault" {ExternalWritable := 'False'} : Bool;   // channel: a line was too long; cleared by closing
+      "TxReq" {ExternalWritable := 'False'} : Bool;   // connector sets it with Tx, the channel clears it when the line is taken
+      "Tx" {ExternalWritable := 'False'} : String[80];   // one line without its end character
+      "RxNew" {ExternalWritable := 'False'} : Bool;   // channel sets it with Rx, the connector clears it when the line is read
+      "Rx" {ExternalWritable := 'False'} : String[254];
+   END_STRUCT;
+END_TYPE

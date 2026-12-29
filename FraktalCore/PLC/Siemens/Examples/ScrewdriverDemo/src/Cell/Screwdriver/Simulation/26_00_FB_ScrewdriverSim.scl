@@ -1,0 +1,155 @@
+// A simulated controller behind the text channel. It speaks the protocol of
+// FB_TextScrewdriverConnector, so the real connector is tested, not a stand-in for it.
+FUNCTION_BLOCK "FB_ScrewdriverSim"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Channel : "ST_TextChannel";
+    Hal : "ST_ScrewdriverHal";
+END_VAR
+VAR
+    // Set these from a watch table or a test.
+    Cut {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;                       // the cable is unplugged
+    Silent {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;                    // connected, but no answer
+    Garbled {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;                   // answers that make no sense
+    Never {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;                     // a run that never ends
+    ForgetRun {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;                 // loses the run, as after a power failure
+    NotReady {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    RunTime {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Time := T#300ms;
+    Torque {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[16] := '2.000';
+    Angle {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[16] := '360.0';
+    CauseCode {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;                 // 0 = the controller judges the run OK
+    ErrorCode {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Programs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt := 4;             // programs the controller really has
+    // Read these.
+    RunCount {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;                 // runs really started
+    StopCount {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    Running {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    ProgramNo {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt := 1;
+    RunNo {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    DoneNo {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Loosen {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    LastVerdict {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[3] := '-';
+    LastTorque {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[16] := '0.000';
+    LastAngle {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[16] := '0.0';
+    LastCause {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    RunMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    LastMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+END_VAR
+VAR_TEMP
+    Key : String[80];
+    Reply : String;
+    Number : DInt;
+    DeltaMs : UDInt;
+    Cause : DInt;
+    Ended : Bool;
+END_VAR
+VAR CONSTANT
+    STOPPED : DInt := 9;
+END_VAR
+BEGIN
+    #DeltaMs := "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #LastMs);
+    #LastMs := "FRK_Clock".NowMs;
+    #Channel.IsOpen := #Channel.OpenReq AND NOT #Cut;
+    #Channel.Fault := FALSE;
+    #Ended := FALSE;
+    #Cause := 0;
+    #Reply := '';
+    IF #Running THEN
+        IF #ForgetRun OR #ErrorCode <> 0 THEN
+            #Running := FALSE;
+        ELSIF NOT #Hal.EnableOut THEN       // the hardwired enable stops the drive
+            #Ended := TRUE;
+            #Cause := #STOPPED;
+        ELSIF NOT #Never THEN
+            #RunMs := #RunMs + #DeltaMs;
+            #Ended := #RunMs >= DINT_TO_UDINT(TIME_TO_DINT(#RunTime));
+            #Cause := #CauseCode;
+        END_IF;
+    END_IF;
+
+    IF #Channel.TxReq THEN
+        #Channel.TxReq := FALSE;
+        #Key := "F_TextField"(Text := #Channel.Tx, No := 1);
+        IF NOT #Channel.IsOpen OR #Silent THEN
+            ;                               // nobody answers
+        ELSIF #Garbled THEN
+            #Reply := CONCAT(IN1 := #Key, IN2 := ',OK,?');
+        ELSIF #Key = 'STA' THEN
+            #Reply := 'STA';                // written below, after a run has ended
+        ELSIF #Key = 'SEL' THEN
+            #Number := STRING_TO_DINT("F_TextField"(Text := #Channel.Tx, No := 2));
+            IF #Number >= 1 AND #Number <= #Programs THEN
+                #ProgramNo := #Number;
+                #Reply := 'SEL,OK';
+            ELSE
+                #Reply := 'SEL,ERR,3';
+            END_IF;
+        ELSIF #Key = 'RUN' THEN
+            IF #Running OR #ErrorCode <> 0 OR NOT #Hal.EnableOut THEN
+                #Reply := 'RUN,ERR,4';
+            ELSE
+                #RunNo := STRING_TO_DINT("F_TextField"(Text := #Channel.Tx, No := 2));
+                #Loosen := "F_TextField"(Text := #Channel.Tx, No := 3) = 'L';
+                #Running := TRUE;
+                #RunMs := 0;
+                #RunCount := #RunCount + 1;
+                #Reply := 'RUN,OK';
+            END_IF;
+        ELSIF #Key = 'STP' THEN
+            #StopCount := #StopCount + 1;
+            IF #Running THEN
+                #Ended := TRUE;
+                #Cause := #STOPPED;
+            END_IF;
+            #Reply := 'STP,OK';
+        ELSIF #Key = 'RST' THEN
+            #ErrorCode := 0;
+            #Reply := 'RST,OK';
+        ELSE
+            #Reply := CONCAT(IN1 := #Key, IN2 := ',ERR,1');
+        END_IF;
+    END_IF;
+
+    IF #Ended THEN
+        #Running := FALSE;
+        #DoneNo := #RunNo;
+        #LastCause := #Cause;
+        IF #Cause = 0 THEN
+            #LastVerdict := 'OK';
+        ELSE
+            #LastVerdict := 'NOK';
+        END_IF;
+        IF #Loosen THEN
+            #LastTorque := '0.000';
+            #LastAngle := '0.0';
+        ELSE
+            #LastTorque := #Torque;
+            #LastAngle := #Angle;
+        END_IF;
+    END_IF;
+
+    IF #Reply = 'STA' THEN
+        IF #ErrorCode = 0 AND NOT #NotReady THEN
+            #Reply := 'STA,OK,1,';
+        ELSE
+            #Reply := 'STA,OK,0,';
+        END_IF;
+        IF #Running THEN
+            #Reply := CONCAT(IN1 := #Reply, IN2 := '1,');
+        ELSE
+            #Reply := CONCAT(IN1 := #Reply, IN2 := '0,');
+        END_IF;
+        #Reply := CONCAT(IN1 := #Reply, IN2 := "F_NumberText"(Value := #ProgramNo), IN3 := ',');
+        #Reply := CONCAT(IN1 := #Reply, IN2 := "F_NumberText"(Value := #ErrorCode), IN3 := ',');
+        #Reply := CONCAT(IN1 := #Reply, IN2 := "F_NumberText"(Value := #DoneNo), IN3 := ',');
+        #Reply := CONCAT(IN1 := #Reply, IN2 := #LastVerdict, IN3 := ',');
+        #Reply := CONCAT(IN1 := #Reply, IN2 := #LastTorque, IN3 := ',');
+        #Reply := CONCAT(IN1 := #Reply, IN2 := #LastAngle, IN3 := ',');
+        #Reply := CONCAT(IN1 := #Reply, IN2 := "F_NumberText"(Value := #LastCause));
+    END_IF;
+    IF #Reply <> '' THEN
+        #Channel.Rx := #Reply;
+        #Channel.RxNew := TRUE;
+    END_IF;
+END_FUNCTION_BLOCK

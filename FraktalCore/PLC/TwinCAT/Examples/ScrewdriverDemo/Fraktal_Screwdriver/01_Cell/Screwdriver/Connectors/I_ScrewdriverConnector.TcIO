@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <Itf Name="I_ScrewdriverConnector" Id="{a11ae9a5-18a4-54e8-a1b2-46196f0f82b7}">
+    <Declaration><![CDATA[// One screwdriver controller, whatever its make. A connector translates between
+// this interface and its make's protocol; FB_ScrewdriverCM knows only this side.
+// A Request... method returns FALSE when an earlier request is still pending.
+INTERFACE I_ScrewdriverConnector EXTENDS I_DeviceConnector]]></Declaration>
+    <Method Name="RequestProgram" Id="{f3ee278f-3625-5027-b53a-1c292db65f44}">
+      <Declaration><![CDATA[METHOD RequestProgram : BOOL
+VAR_INPUT
+    ProgramNo : INT;
+END_VAR]]></Declaration>
+    </Method>
+    <Method Name="RequestRun" Id="{8015f073-9658-503d-a87b-edbfd55b0d6d}">
+      <Declaration><![CDATA[// RunNo comes back in the result, so an old result is never taken for a new one.
+METHOD RequestRun : BOOL
+VAR_INPUT
+    RunNo : INT;
+    Loosen : BOOL;
+END_VAR]]></Declaration>
+    </Method>
+    <Method Name="RequestReset" Id="{f3b59e6d-507c-56c8-8762-ac7c024d8914}">
+      <Declaration><![CDATA[METHOD RequestReset : BOOL]]></Declaration>
+    </Method>
+    <Method Name="RequestStop" Id="{ec4821ee-4c99-58d4-9f5f-7f6145c63c16}">
+      <Declaration><![CDATA[// Overtakes a waiting request. The hardwired enable is what stops the drive;
+// this tells the controller why.
+METHOD RequestStop : BOOL]]></Declaration>
+    </Method>
+    <Property Name="DeviceStatus" Id="{80f752d5-e79d-5273-a6a8-3bf6170db332}">
+      <Declaration><![CDATA[PROPERTY DeviceStatus : ST_ScrewdriverStatus]]></Declaration>
+      <Get Name="Get" Id="{e807489c-ded4-5675-8df7-5082bdbaa6ae}">
+        <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+      </Get>
+    </Property>
+  </Itf>
+</TcPlcObject>

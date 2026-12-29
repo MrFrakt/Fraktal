@@ -1,0 +1,467 @@
+// A networked screwdriver of any make. It selects programs, tightens, loosens and
+// resets the controller. A run that ends NOK is a RESULT: the command completes and
+// the sequence decides. Only what stops the module from working is a fault.
+
+// One place for every fault of the module: its text and how urgent it is.
+// Reason codes of the screwdriver: block 20300-20399 of the project range.
+FUNCTION "F_ScrewdriverFault" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    ReasonCode : DInt;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Text : WString[80];
+    Severity : DInt;
+    Category : DInt;
+END_VAR
+VAR CONSTANT
+    LOW : DInt := 0;
+    MED : DInt := 1;
+    HIGH : DInt := 2;
+    PROCESS : DInt := 0;
+    EQUIPMENT : DInt := 2;
+END_VAR
+BEGIN
+    IF #Core.Exec <> 1 THEN
+        RETURN;                             // the first fault stays
+    END_IF;
+    #Severity := #MED;
+    #Category := #EQUIPMENT;
+    CASE #ReasonCode OF
+        20301:  // configuration this type cannot honour
+            #Text := WSTRING#'project.reason.screwdriverConfig';
+            #Severity := #HIGH;
+        20302:  // program number outside 1..ProgramCount
+            #Text := WSTRING#'project.reason.screwdriverProgramRange';
+            #Category := #PROCESS;
+        20303:  // the controller did not become ready in StartTimeout
+            #Text := WSTRING#'project.reason.screwdriverNotReady';
+        20304:  // the controller has no such program
+            #Text := WSTRING#'project.reason.screwdriverProgramUnknown';
+            #Category := #PROCESS;
+        20305:  // the controller refused the request
+            #Text := WSTRING#'project.reason.screwdriverRefused';
+        20306:  // a run was started and never ended
+            #Text := WSTRING#'project.reason.screwdriverRunTimeout';
+            #Category := #PROCESS;
+        20307:  // the run ended, but its result is gone
+            #Text := WSTRING#'project.reason.screwdriverResultLost';
+            #Severity := #HIGH;
+            #Category := #PROCESS;
+        20308:  // the controller reports an overheated motor
+            #Text := WSTRING#'project.reason.screwdriverMotorHot';
+        20309:  // the controller reports a torque or angle sensor fault
+            #Text := WSTRING#'project.reason.screwdriverSensor';
+            #Severity := #HIGH;
+        20310:  // any other controller error; its own number is published
+            #Text := WSTRING#'project.reason.screwdriverDevice';
+        ELSE
+            "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := #ReasonCode, Description := WSTRING#'std.error.undefinedStep');
+            RETURN;
+    END_CASE;
+    "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := #ReasonCode, Description := #Text);
+    // The library does not know project codes, so the priority is set after the fault.
+    #Status.Diagnostic.Severity := #Severity;
+    #Status.Diagnostic.Category := #Category;
+END_FUNCTION
+
+// TRUE when the configuration can be honoured.
+FUNCTION "F_ScrewdriverCfgValid" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Cfg : "ST_ScrewdriverParCfg";
+END_VAR
+VAR CONSTANT
+    HIGHEST_PROGRAM : DInt := 99;
+END_VAR
+BEGIN
+    #F_ScrewdriverCfgValid := #Cfg.SchemaVersion = 1
+        AND #Cfg.StartTimeout > T#0ms AND #Cfg.RunTimeout > T#0ms
+        AND #Cfg.ProgramCount >= 1 AND #Cfg.ProgramCount <= #HIGHEST_PROGRAM
+        AND #Cfg.LinkReaction >= 0 AND #Cfg.LinkReaction <= 2
+        AND #Cfg.TorqueMin >= 0 AND #Cfg.TorqueMin < #Cfg.TorqueMax
+        AND #Cfg.AngleMin >= 0 AND #Cfg.AngleMin < #Cfg.AngleMax;
+END_FUNCTION
+
+// The controller judged the run by its program; the station judges it by the model.
+// Both have to agree before a part is good.
+FUNCTION "F_ScrewdriverJudge" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Cfg : "ST_ScrewdriverParCfg";
+    Result : "ST_ScrewdriverResult";
+END_VAR
+BEGIN
+    IF #Result.Verdict <> 1 THEN
+        RETURN;
+    END_IF;
+    // Written with NOT, so that a value which is not a number also counts as bad.
+    IF NOT (#Result.Torque * 1000.0 >= DINT_TO_LREAL(#Cfg.TorqueMin)) THEN
+        #Result.Cause := 1;
+    ELSIF NOT (#Result.Torque * 1000.0 <= DINT_TO_LREAL(#Cfg.TorqueMax)) THEN
+        #Result.Cause := 2;
+    ELSIF NOT (#Result.Angle >= DINT_TO_LREAL(#Cfg.AngleMin)) THEN
+        #Result.Cause := 3;
+    ELSIF NOT (#Result.Angle <= DINT_TO_LREAL(#Cfg.AngleMax)) THEN
+        #Result.Cause := 4;
+    ELSE
+        RETURN;
+    END_IF;
+    #Result.Verdict := 2;
+END_FUNCTION
+
+FUNCTION_BLOCK "FB_ScrewdriverCM"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Execute {ExternalWritable := 'False'} : Bool;
+    Abort {ExternalWritable := 'False'} : Bool;
+    Command {ExternalWritable := 'False'} : DInt;
+    ParCmd {ExternalWritable := 'False'} : "ST_ScrewdriverParCmd";
+    ParentIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Startup {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_OUTPUT
+    Busy {ExternalWritable := 'False'} : Bool;
+    Done {ExternalWritable := 'False'} : Bool;
+    Error {ExternalWritable := 'False'} : Bool;
+    Aborted {ExternalWritable := 'False'} : Bool;
+    Held {ExternalWritable := 'False'} : Bool;
+    ErrorID {ExternalWritable := 'False'} : DWord;
+    Timing {ExternalWritable := 'False'} : "ST_ModuleTiming";
+    OutCmd {ExternalWritable := 'False'} : "ST_ScrewdriverOutCmd";
+    OutImm {ExternalWritable := 'False'} : "ST_ScrewdriverOutImm";
+END_VAR
+VAR_IN_OUT
+    Hal : "ST_ScrewdriverHal";
+    Link : "ST_ScrewdriverLink";
+END_VAR
+VAR
+    // ---- Module contract: the same in every module.
+    Status {ExternalWritable := 'False'} : "ST_ModuleStatus";
+    Core {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_Core";
+    ParCfg {ExternalWritable := 'False'} : "ST_ScrewdriverParCfg";
+    ConfigStage {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ScrewdriverParCfg";
+    ConfigDefault {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ScrewdriverParCfg";
+    StateFlags {ExternalWritable := 'False'} : Array[1..12] of "ST_StateFlag";
+    StateFlagCount {ExternalWritable := 'False'} : Int;
+    StateTouched {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..12] of Bool;
+    Catalog {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..12] of "ST_CommandInfo";
+    CatalogCount {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Int;
+    ManConditions {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..16] of "FRK_ManualConditionRow";
+    // A sequence owns the command through the lease; SequenceAbort is its way to abort.
+    Lease {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_SequenceCommandLease";
+    SequenceAbort {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    // ---- This device.
+    ProgramNo {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;             // latched at the start: a new input waits for the next command
+    RunNo {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Mark {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;                 // report count when the run request was answered
+    StopSent {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    StartMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    RunMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    AreaDiagnostic {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_Diagnostic";
+    LinkDiagnostic {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_Diagnostic";
+    Result {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ScrewdriverResult";
+    NoResult {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ScrewdriverResult";
+END_VAR
+VAR_TEMP
+    InstancePath : WString[254];
+    ModuleExecute : Bool;
+    ModuleCommand : DInt;
+    ConfigApplied : Int;
+    FaultCode : DInt;                 // set by a step, turned into a fault after the steps
+    Starting : Bool;                  // this scan counts as start time
+    Withdraw : Bool;                  // enable off, and tell the controller
+END_VAR
+VAR CONSTANT
+    SELECT_PROGRAM : DInt := 1;
+    TIGHTEN : DInt := 2;
+    LOOSEN : DInt := 3;
+    RESET_DEVICE : DInt := 4;
+    // States of a request.
+    IDLE : DInt := 0;
+    PENDING : DInt := 1;
+    ACCEPTED : DInt := 2;
+    PROGRAM_UNKNOWN : DInt := 3;
+    REFUSED : DInt := 4;
+    UNANSWERED : DInt := 5;
+    HIGHEST_RUN : DInt := 30000;
+END_VAR
+BEGIN
+    // 1 ---- Identity and manual commands, once.
+    IF #Startup OR NOT #Core.Named THEN
+        #InstancePath := GetInstancePath(SIZE := 0);
+        "FRK_SetIdentity"(Core := #Core, Status := #Status, InstancePath := #InstancePath,
+            ModuleType := 3, TypeId := 3, Capabilities := DWORD#16#00000000,
+            ParentIndex := #ParentIndex, TypeKey := 'project.moduleType.screwdriver');
+        #Status.DisplayNameKey := 'project.screwdriver.name';
+        #Status.DescriptionKey := 'project.screwdriver.description';
+        #CatalogCount := 3;
+        #Catalog[1].Value := #TIGHTEN;
+        #Catalog[1].Label := 'project.command.tighten';
+        #Catalog[1].Style := 0;
+        #Catalog[2].Value := #LOOSEN;
+        #Catalog[2].Label := 'project.command.loosen';
+        #Catalog[2].Style := 0;
+        #Catalog[3].Value := #RESET_DEVICE;
+        #Catalog[3].Label := 'project.command.resetScrewdriver';
+        #Catalog[3].Style := 0;
+        "FRK_ModulePublish"(Core := #Core, Status := #Status, Catalog := #Catalog, Count := #CatalogCount);
+        #AreaDiagnostic.ReasonCode := 2003;
+        #AreaDiagnostic.SourcePath := STRING_TO_WSTRING(#Status.Name);
+        #AreaDiagnostic.Description := WSTRING#'std.interlock.areaSafe';
+    END_IF;
+
+    // 2 ---- Settings the HMI may change. The limits belong to the model.
+    "FRK_CfgTime"(Startup := #Startup, Key := 'screwdriver.startTimeout', Item := 'ParCfg/StartTimeout', Label := 'project.config.startTimeout',
+        Revision := 1, Schema := 1, MinimumMs := 100, MaximumMs := 60000, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.StartTimeout, Stage := #ConfigStage.StartTimeout, Default := #ConfigDefault.StartTimeout);
+    "FRK_CfgTime"(Startup := #Startup, Key := 'screwdriver.runTimeout', Item := 'ParCfg/RunTimeout', Label := 'project.config.runTimeout',
+        Revision := 1, Schema := 1, MinimumMs := 100, MaximumMs := 120000, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.RunTimeout, Stage := #ConfigStage.RunTimeout, Default := #ConfigDefault.RunTimeout);
+    "FRK_CfgDInt"(Startup := #Startup, Key := 'screwdriver.programCount', Item := 'ParCfg/ProgramCount', Label := 'project.config.programCount',
+        Revision := 1, Schema := 1, Minimum := 1, Maximum := 99, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.ProgramCount, Stage := #ConfigStage.ProgramCount, Default := #ConfigDefault.ProgramCount);
+    "FRK_CfgDInt"(Startup := #Startup, Key := 'screwdriver.linkReaction', Item := 'ParCfg/LinkReaction', Label := 'project.config.linkReaction',
+        Revision := 1, Schema := 1, Minimum := 0, Maximum := 2, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.LinkReaction, Stage := #ConfigStage.LinkReaction, Default := #ConfigDefault.LinkReaction);
+    "FRK_CfgDInt"(Startup := #Startup, Key := 'screwdriver.manualProgram', Item := 'ParCfg/ManualProgram', Label := 'project.config.manualProgram',
+        Revision := 1, Schema := 1, Minimum := 1, Maximum := 99, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.ManualProgram, Stage := #ConfigStage.ManualProgram, Default := #ConfigDefault.ManualProgram);
+    "FRK_CfgDInt"(Startup := #Startup, Key := 'screwdriver.torqueMin', Item := 'ParCfg/TorqueMin', Label := 'project.config.torqueMin',
+        Revision := 1, Schema := 1, Minimum := 0, Maximum := 100000, RequiresReady := TRUE, ModelScoped := TRUE, Core := #Core, Status := #Status,
+        Value := #ParCfg.TorqueMin, Stage := #ConfigStage.TorqueMin, Default := #ConfigDefault.TorqueMin);
+    "FRK_CfgDInt"(Startup := #Startup, Key := 'screwdriver.torqueMax', Item := 'ParCfg/TorqueMax', Label := 'project.config.torqueMax',
+        Revision := 1, Schema := 1, Minimum := 0, Maximum := 100000, RequiresReady := TRUE, ModelScoped := TRUE, Core := #Core, Status := #Status,
+        Value := #ParCfg.TorqueMax, Stage := #ConfigStage.TorqueMax, Default := #ConfigDefault.TorqueMax);
+    "FRK_CfgDInt"(Startup := #Startup, Key := 'screwdriver.angleMin', Item := 'ParCfg/AngleMin', Label := 'project.config.angleMin',
+        Revision := 1, Schema := 1, Minimum := 0, Maximum := 36000, RequiresReady := TRUE, ModelScoped := TRUE, Core := #Core, Status := #Status,
+        Value := #ParCfg.AngleMin, Stage := #ConfigStage.AngleMin, Default := #ConfigDefault.AngleMin);
+    "FRK_CfgDInt"(Startup := #Startup, Key := 'screwdriver.angleMax', Item := 'ParCfg/AngleMax', Label := 'project.config.angleMax',
+        Revision := 1, Schema := 1, Minimum := 0, Maximum := 36000, RequiresReady := TRUE, ModelScoped := TRUE, Core := #Core, Status := #Status,
+        Value := #ParCfg.AngleMax, Stage := #ConfigStage.AngleMax, Default := #ConfigDefault.AngleMax);
+    #ConfigApplied := "FRK_CfgApply"(Core := #Core, Status := #Status);
+    IF #ConfigApplied = 1 THEN
+        #ParCfg := #ConfigStage;
+    ELSIF #ConfigApplied = 2 THEN
+        #ParCfg := #ConfigDefault;
+    END_IF;
+
+    // 3 ---- Take a command from the sequence or from the HMI.
+    "FRK_StateSweep"(Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched, Startup := #Startup);
+    IF "FRK_ManualFor"(Core := #Core, Conditions := #ManConditions) THEN
+        "FRK_ManualCondition"(Conditions := #ManConditions, Slot := 1, Value := #TIGHTEN, Ok := #Hal.AreaSafe, Diag := #AreaDiagnostic, Bypassable := FALSE);
+        "FRK_ManualCondition"(Conditions := #ManConditions, Slot := 2, Value := #LOOSEN, Ok := #Hal.AreaSafe, Diag := #AreaDiagnostic, Bypassable := FALSE);
+    END_IF;
+    #ModuleExecute := "FRK_ModuleTake"(Execute := #Execute, Command := #Command, Core := #Core, Status := #Status,
+        Catalog := #Catalog, Count := #CatalogCount, Conditions := #ManConditions, ActiveCommand => #ModuleCommand);
+    "FRK_Begin"(Core := #Core, Status := #Status, Execute := #ModuleExecute, Abort := #Abort, Command := #ModuleCommand);
+    IF #Core.EvCommandStart THEN
+        // The time limit of the library is the backstop. The two limits below act first.
+        CASE #Core.Command OF
+            1: "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE, Timeout := #ParCfg.StartTimeout + #ParCfg.RunTimeout + T#1s, Label := 'project.command.selectProgram');
+            2: "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE, Timeout := #ParCfg.StartTimeout + #ParCfg.RunTimeout + T#1s, Label := 'project.command.tighten');
+            3: "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE, Timeout := #ParCfg.StartTimeout + #ParCfg.RunTimeout + T#1s, Label := 'project.command.loosen');
+            4: "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE, Timeout := #ParCfg.StartTimeout + #ParCfg.RunTimeout + T#1s, Label := 'project.command.resetScrewdriver');
+            ELSE "FRK_Start"(Core := #Core, Status := #Status, Supported := FALSE, Timeout := T#0ms, Label := '');
+        END_CASE;
+        #ProgramNo := #ParCmd.ProgramNo;
+        IF #Core.RegIndex > 0 THEN
+            IF "FRK_Modules".Rows[#Core.RegIndex].ManualActive THEN
+                #ProgramNo := #ParCfg.ManualProgram;
+            END_IF;
+        END_IF;
+        #StartMs := 0;
+        #RunMs := 0;
+        #StopSent := FALSE;
+        IF NOT #Lease.Raised THEN
+            #Lease.OwnerIndex := 0;
+            #Lease.ChainIndex := 0;
+            #Lease.BranchIndex := 0;
+        END_IF;
+    END_IF;
+    "FRK_RouteAbort"(Core := #Core, Abort := #Abort);
+
+    // 4 ---- The steps. #Core.Step is 10 when a command starts.
+    #FaultCode := 0;
+    #Starting := FALSE;
+    #Withdraw := FALSE;
+    IF #Core.Dispatch AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault THEN
+        IF #Core.Step > 10 AND NOT #Link.Linked THEN
+            // A drive nobody can see does not keep turning. The wait is not start or run time.
+            #Withdraw := TRUE;
+            #LinkDiagnostic := #Link.Diagnostic;
+            #LinkDiagnostic.SourcePath := STRING_TO_WSTRING(#Status.Name);
+            IF #LinkDiagnostic.ReasonCode = 0 THEN      // never linked since the start
+                #LinkDiagnostic.ReasonCode := 2011;
+                #LinkDiagnostic.Description := WSTRING#'std.error.deviceNotConnected';
+            END_IF;
+            IF #ParCfg.LinkReaction = 1 THEN
+                "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := #LinkDiagnostic.ReasonCode, Description := #LinkDiagnostic.Description);
+            ELSE
+                "FRK_HoldDiag"(Core := #Core, Status := #Status, Diag := #LinkDiagnostic);
+            END_IF;
+        ELSE
+            CASE #Core.Step OF
+                10: // Refuse what cannot work before anything is sent.
+                    IF NOT "F_ScrewdriverCfgValid"(Cfg := #ParCfg) THEN
+                        #FaultCode := 20301;
+                    ELSIF (#Core.Command = #SELECT_PROGRAM OR #Core.Command = #TIGHTEN)
+                        AND (#ProgramNo < 1 OR #ProgramNo > #ParCfg.ProgramCount) THEN
+                        #FaultCode := 20302;
+                    ELSIF #Core.Command = #RESET_DEVICE THEN
+                        #Core.Step := 60;
+                    ELSE
+                        #Core.Step := 20;
+                    END_IF;
+                20: // Wait for a controller that is ready and has finished any earlier run.
+                    IF #Link.Status.Fault <> 0 THEN
+                        #FaultCode := 20310;
+                    ELSIF #Core.Command <> #SELECT_PROGRAM AND NOT #Hal.AreaSafe THEN
+                        "FRK_HoldDiag"(Core := #Core, Status := #Status, Diag := #AreaDiagnostic);
+                    ELSE
+                        #Starting := TRUE;
+                        IF #Link.Status.Ready AND NOT #Link.Status.Running THEN
+                            IF #Core.Command = #LOOSEN OR (#Core.Command = #TIGHTEN AND #Link.Status.ProgramNo = #ProgramNo) THEN
+                                #Core.Step := 40;
+                            ELSIF "F_ScrewdriverRequest"(Job := 1, ProgramNo := #ProgramNo, RunNo := 0, Link := #Link) THEN
+                                #Core.Step := 30;
+                            END_IF;
+                        END_IF;
+                    END_IF;
+                30: // Program selection. Asking twice does no harm, so an unanswered request is repeated.
+                    #Starting := TRUE;
+                    IF #Link.Status.Request = #PROGRAM_UNKNOWN THEN
+                        #FaultCode := 20304;
+                    ELSIF #Link.Status.Request = #REFUSED THEN
+                        #FaultCode := 20305;
+                    ELSIF #Link.Status.Request = #UNANSWERED OR #Link.Status.Request = #IDLE THEN
+                        #Core.Step := 20;
+                    ELSIF #Link.Status.Request = #ACCEPTED AND #Link.Status.ProgramNo = #ProgramNo THEN
+                        IF #Core.Command = #SELECT_PROGRAM THEN
+                            "FRK_Complete"(Core := #Core, Status := #Status);
+                        ELSE
+                            #Core.Step := 40;
+                        END_IF;
+                    END_IF;
+                40: // Start the run under a new number, never the number of the last result.
+                    IF NOT #Hal.AreaSafe THEN
+                        "FRK_HoldDiag"(Core := #Core, Status := #Status, Diag := #AreaDiagnostic);
+                    ELSE
+                        #RunNo := #RunNo MOD #HIGHEST_RUN + 1;
+                        IF #RunNo = #Link.Status.Result.RunNo THEN
+                            #RunNo := #RunNo MOD #HIGHEST_RUN + 1;
+                        END_IF;
+                        // Job 2 tightens, job 3 loosens: the same numbers as the commands.
+                        IF "F_ScrewdriverRequest"(Job := #Core.Command, ProgramNo := #ProgramNo, RunNo := #RunNo, Link := #Link) THEN
+                            #Result := #NoResult;               // the last result does not outlive a new run
+                            #Mark := #Link.Status.Updates;
+                            #Hal.EnableOut := TRUE;
+                            #StopSent := FALSE;
+                            #StartMs := 0;
+                            #RunMs := 0;
+                            #Core.Step := 50;
+                        END_IF;
+                    END_IF;
+                50: // The run. It is started once; from here only the controller's report counts.
+                    IF #Link.Status.Fault <> 0 THEN
+                        #FaultCode := 20310;
+                    ELSIF NOT #Hal.AreaSafe THEN
+                        #Withdraw := TRUE;
+                        "FRK_HoldDiag"(Core := #Core, Status := #Status, Diag := #AreaDiagnostic);
+                    ELSIF #Link.Status.Request = #IDLE THEN
+                        #Core.Step := 20;                       // withdrawn before it was sent: nothing has turned
+                    ELSIF #Link.Status.Request = #REFUSED THEN
+                        #FaultCode := 20305;
+                    ELSE
+                        #RunMs := #RunMs + #Core.DeltaMs;
+                        IF #Link.Status.Request = #PENDING THEN
+                            #Mark := #Link.Status.Updates;
+                        ELSIF #Link.Status.Updates <> #Mark THEN    // a report made after the answer to the start
+                            IF #Link.Status.Result.RunNo = #RunNo THEN
+                                #Result := #Link.Status.Result;
+                                IF #Core.Command = #TIGHTEN THEN
+                                    "F_ScrewdriverJudge"(Cfg := #ParCfg, Result := #Result);
+                                END_IF;
+                                "FRK_Complete"(Core := #Core, Status := #Status);
+                            ELSIF NOT #Link.Status.Running THEN     // neither running nor finished: nobody knows
+                                #FaultCode := 20307;
+                            END_IF;
+                        END_IF;
+                        IF #Core.Exec = 1 AND #FaultCode = 0 AND #RunMs >= DINT_TO_UDINT(TIME_TO_DINT(#ParCfg.RunTimeout)) THEN
+                            #FaultCode := 20306;
+                        END_IF;
+                    END_IF;
+                60: // Reset the controller's own error.
+                    #Starting := TRUE;
+                    IF "F_ScrewdriverRequest"(Job := 4, ProgramNo := 0, RunNo := 0, Link := #Link) THEN
+                        #Core.Step := 70;
+                    END_IF;
+                70:
+                    #Starting := TRUE;
+                    IF #Link.Status.Request = #REFUSED THEN
+                        #FaultCode := 20305;
+                    ELSIF #Link.Status.Request = #UNANSWERED OR #Link.Status.Request = #IDLE THEN
+                        #Core.Step := 60;
+                    ELSIF #Link.Status.Request = #ACCEPTED AND #Link.Status.Ready AND #Link.Status.Fault = 0 THEN
+                        "FRK_Complete"(Core := #Core, Status := #Status);
+                    END_IF;
+                ELSE
+                    #FaultCode := 2005;
+            END_CASE;
+        END_IF;
+        // One time limit for everything before the run, however often a request is repeated.
+        IF #Starting AND #Core.Exec = 1 AND #FaultCode = 0 THEN
+            #StartMs := #StartMs + #Core.DeltaMs;
+            IF #StartMs >= DINT_TO_UDINT(TIME_TO_DINT(#ParCfg.StartTimeout)) THEN
+                #FaultCode := 20303;
+            END_IF;
+        END_IF;
+        // The controller's error becomes this module's fault, with a text that says what to do.
+        IF #FaultCode = 20310 AND #Link.Status.Fault = 1 THEN
+            #FaultCode := 20308;
+        ELSIF #FaultCode = 20310 AND #Link.Status.Fault = 2 THEN
+            #FaultCode := 20309;
+        END_IF;
+        IF #FaultCode <> 0 THEN
+            "F_ScrewdriverFault"(ReasonCode := #FaultCode, Core := #Core, Status := #Status);
+        END_IF;
+    END_IF;
+    "FRK_End"(Core := #Core, Status := #Status,
+        Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing);
+    "FRK_ModuleEnd"(Core := #Core);
+
+    // 5 ---- One rule for every way a command can end: no command, no enable.
+    // Functional stop, not a safety function: enable off first, then tell the controller.
+    IF #Core.Exec = 3 OR #Core.Exec = 4 THEN
+        #Withdraw := TRUE;
+    END_IF;
+    IF #Withdraw OR #Core.Exec <> 1 THEN
+        #Hal.EnableOut := FALSE;
+    END_IF;
+    IF #Withdraw AND NOT #StopSent THEN
+        "F_ScrewdriverStop"(Link := #Link);
+        #StopSent := TRUE;
+    END_IF;
+
+    // 6 ---- The last result, and what is true right now.
+    #OutCmd.Result := #Result;
+    #OutImm.Linked := #Link.Linked;
+    #OutImm.LastSeen := #Link.LastSeen;
+    #OutImm.Ready := "FRK_State"(Idx := 1, Key := 'project.state.screwdriverReady', Ok := #Link.Linked AND #Link.Status.Ready,
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched);
+    #OutImm.Running := "FRK_State"(Idx := 2, Key := 'project.state.screwdriverRunning', Ok := #Link.Linked AND #Link.Status.Running,
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched);
+    #OutImm.ProgramNo := #Link.Status.ProgramNo;
+    #OutImm.DeviceErrorCode := #Link.Status.ErrorCode;
+    #OutImm.StopRequested := #ParCfg.LinkReaction = 2 AND #Core.Exec = 1 AND NOT #Link.Linked;
+    "FRK_DiagSync"(Index := #Core.RegIndex, Withdraw := FALSE, Status := #Status, Held := #Core.Held,
+        Timeout := #ParCfg.RunTimeout, ActiveTimeoutMs := #Core.TimeoutMs);
+END_FUNCTION_BLOCK

@@ -1,0 +1,8 @@
+TYPE "ST_ScrewCellParCfg"
+VERSION : 0.1
+   STRUCT
+      "SchemaVersion" {ExternalWritable := 'False'} : UInt := 1;
+      "Timeout" {ExternalWritable := 'False'} : Time := T#60s;
+      "MaxAttempts" {ExternalWritable := 'False'} : DInt := 2;   // tightenings per part before it is rejected
+   END_STRUCT;
+END_TYPE

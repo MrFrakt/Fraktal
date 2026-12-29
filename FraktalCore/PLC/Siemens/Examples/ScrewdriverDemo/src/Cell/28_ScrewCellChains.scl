@@ -1,0 +1,207 @@
+// HOME: reset the controller. It clears the controller's own error.
+FUNCTION_BLOCK "FB_ScrewCellHome"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Run {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Reset {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    OwnerIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Delta {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Time;
+END_VAR
+VAR_IN_OUT
+    Screwdriver : "FB_ScrewdriverCM";
+END_VAR
+VAR
+    Seq {ExternalWritable := 'False'} : "FRK_SequenceCtx";
+    Row1 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row2 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row3 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Finished {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR CONSTANT
+    CHAIN : DInt := 2;
+    RESET_DEVICE : DInt := 4;
+END_VAR
+BEGIN
+    "FRK_SeqBegin"(Run := #Run, Reset := #Reset, OwnerIndex := #OwnerIndex, ChainIndex := #CHAIN, BranchIndex := 0,
+        ViewOffset := 0, ViewDepth := 0, Delta := #Delta, Seq := #Seq);
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Screwdriver.Lease, Execute := #Screwdriver.Execute, Abort := #Screwdriver.SequenceAbort,
+        TargetIndex := #Screwdriver.Core.RegIndex);
+    CASE #Seq.ScanStep OF
+        0:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 0, StepName := 'project.step.sequenceStart', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row1);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 100, OnJump1 := -1);
+            END_IF;
+        100:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 100, StepName := 'project.step.resetScrewdriver', AwaitingLabel := 'Screwdriver.RESET_DEVICE',
+                    AwaitsPath := #Screwdriver.Status.Name, TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row2);
+                #Finished := "FRK_SeqCommand"(Seq := #Seq, Lease := #Screwdriver.Lease, Execute := #Screwdriver.Execute, Command := #Screwdriver.Command,
+                    Value := #RESET_DEVICE, Label := 'RESET_DEVICE', TargetIndex := #Screwdriver.Core.RegIndex, OwnFailure := FALSE);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := #Finished, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 999, OnJump1 := -1);
+            END_IF;
+        999:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 999, StepName := 'project.step.sequenceComplete', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row3);
+                "FRK_SeqComplete"(Seq := #Seq);
+            END_IF;
+        ELSE
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                #Seq.Error := TRUE;
+                #Seq.ErrorDiagnostic.ReasonCode := 2005;
+                #Seq.ErrorDiagnostic.Description := WSTRING#'std.error.undefinedStep';
+            END_IF;
+    END_CASE;
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Screwdriver.Lease, Execute := #Screwdriver.Execute, Abort := #Screwdriver.SequenceAbort,
+        TargetIndex := #Screwdriver.Core.RegIndex);
+END_FUNCTION_BLOCK
+
+// AUTO: tighten one screw per part. A NOK result is loosened and tried again, up to
+// MaxAttempts; then the part is rejected and the machine carries on. The chain only says
+// what happened to the part (PartEvent). The Unit owns the part record and writes it.
+FUNCTION_BLOCK "FB_ScrewCellAuto"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Run {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Reset {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    OwnerIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Delta {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Time;
+    StopRequested {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    MaxAttempts {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+END_VAR
+VAR_OUTPUT
+    PartEvent {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;             // for one scan: 1 received, 2 rejected, 3 released
+END_VAR
+VAR_IN_OUT
+    Screwdriver : "FB_ScrewdriverCM";
+END_VAR
+VAR
+    Seq {ExternalWritable := 'False'} : "FRK_SequenceCtx";
+    Row1 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row2 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row3 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row4 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row5 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row6 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row7 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Cycles {ExternalWritable := 'False'} : UDInt;
+    Attempts {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Finished {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Good {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    AfterNok {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+END_VAR
+VAR CONSTANT
+    CHAIN : DInt := 1;
+    TIGHTEN : DInt := 2;
+    LOOSEN : DInt := 3;
+    PROGRAM_HOUSING : DInt := 2;      // the program for this joint in the controller
+    RECEIVED : DInt := 1;
+    REJECTED : DInt := 2;
+    RELEASED : DInt := 3;
+END_VAR
+BEGIN
+    "FRK_SeqBegin"(Run := #Run, Reset := #Reset, OwnerIndex := #OwnerIndex, ChainIndex := #CHAIN, BranchIndex := 0,
+        ViewOffset := 0, ViewDepth := 0, Delta := #Delta, Seq := #Seq);
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Screwdriver.Lease, Execute := #Screwdriver.Execute, Abort := #Screwdriver.SequenceAbort,
+        TargetIndex := #Screwdriver.Core.RegIndex);
+    #PartEvent := 0;
+    CASE #Seq.ScanStep OF
+        0:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 0, StepName := 'project.step.sequenceStart', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row1);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 100, OnJump1 := -1);
+            END_IF;
+        100:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 100, StepName := 'project.step.receivePart', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row2);
+                IF "FRK_SeqOnce"(Seq := #Seq, Enable := TRUE, Token := #Seq.Step) THEN
+                    #PartEvent := #RECEIVED;
+                END_IF;
+                #Attempts := 0;
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 200, OnJump1 := -1);
+            END_IF;
+        200:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 200, StepName := 'project.step.tighten', AwaitingLabel := 'Screwdriver.TIGHTEN',
+                    AwaitsPath := #Screwdriver.Status.Name, TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row3);
+                #Screwdriver.ParCmd.ProgramNo := #PROGRAM_HOUSING;
+                #Finished := "FRK_SeqCommand"(Seq := #Seq, Lease := #Screwdriver.Lease, Execute := #Screwdriver.Execute, Command := #Screwdriver.Command,
+                    Value := #TIGHTEN, Label := 'TIGHTEN', TargetIndex := #Screwdriver.Core.RegIndex, OwnFailure := FALSE);
+                IF #Seq.CommandIssued THEN
+                    #Attempts := #Attempts + 1;
+                END_IF;
+                #Good := #Screwdriver.OutCmd.Result.Verdict = 1;
+                // A step has one jump, so the way after a bad screw is chosen before it.
+                IF #Attempts < #MaxAttempts THEN
+                    #AfterNok := 210;
+                ELSE
+                    #AfterNok := 800;
+                END_IF;
+                "FRK_SeqSelect"(Seq := #Seq, AdvanceOk := #Finished AND #Good, Jump1Ok := #Finished AND NOT #Good);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 900, OnJump1 := #AfterNok);
+            END_IF;
+        210:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 210, StepName := 'project.step.loosen', AwaitingLabel := 'Screwdriver.LOOSEN',
+                    AwaitsPath := #Screwdriver.Status.Name, TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row4);
+                #Finished := "FRK_SeqCommand"(Seq := #Seq, Lease := #Screwdriver.Lease, Execute := #Screwdriver.Execute, Command := #Screwdriver.Command,
+                    Value := #LOOSEN, Label := 'LOOSEN', TargetIndex := #Screwdriver.Core.RegIndex, OwnFailure := FALSE);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := #Finished, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 200, OnJump1 := -1);
+            END_IF;
+        800:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 800, StepName := 'project.step.rejectPart', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row5);
+                IF "FRK_SeqOnce"(Seq := #Seq, Enable := TRUE, Token := #Seq.Step) THEN
+                    #PartEvent := #REJECTED;
+                END_IF;
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 999, OnJump1 := -1);
+            END_IF;
+        900:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 900, StepName := 'project.step.releasePart', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row6);
+                IF "FRK_SeqOnce"(Seq := #Seq, Enable := TRUE, Token := #Seq.Step) THEN
+                    #PartEvent := #RELEASED;
+                END_IF;
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 999, OnJump1 := -1);
+            END_IF;
+        999:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 999, StepName := 'project.step.sequenceComplete', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row7);
+                IF "FRK_SeqOnce"(Seq := #Seq, Enable := TRUE, Token := #Seq.Step) THEN
+                    #Cycles := #Cycles + 1;
+                    "FRK_SeqCycleEnd"(Seq := #Seq);
+                END_IF;
+                // A Stop is honoured only here, at the cycle boundary.
+                IF #StopRequested THEN
+                    "FRK_SeqComplete"(Seq := #Seq);
+                ELSE
+                    "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                END_IF;
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 100, OnJump1 := -1);
+            END_IF;
+        ELSE
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                #Seq.Error := TRUE;
+                #Seq.ErrorDiagnostic.ReasonCode := 2005;
+                #Seq.ErrorDiagnostic.Description := WSTRING#'std.error.undefinedStep';
+            END_IF;
+    END_CASE;
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Screwdriver.Lease, Execute := #Screwdriver.Execute, Abort := #Screwdriver.SequenceAbort,
+        TargetIndex := #Screwdriver.Core.RegIndex);
+END_FUNCTION_BLOCK

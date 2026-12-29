@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_ScrewdriverIoDriver" Id="{4aaf3d67-861d-5a05-b9b0-b6c0bd40adf4}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_ScrewdriverIoDriver]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[;]]></ST>
+    </Implementation>
+    <Method Name="M_WriteOutputs" Id="{d0066ae1-3c0b-5fb0-9276-7d7fd4937348}">
+      <Declaration><![CDATA[METHOD M_WriteOutputs
+VAR_INPUT
+    Enabled : BOOL;
+END_VAR
+VAR_IN_OUT
+    Hal : ST_ScrewdriverHal;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[GVL_ScrewdriverIO._ScrewdriverEnable := Enabled AND Hal.EnableOut;]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

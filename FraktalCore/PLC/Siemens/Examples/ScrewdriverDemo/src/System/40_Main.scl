@@ -1,0 +1,45 @@
+// Composition root: boot services, the simulation build constant, simulation or real
+// I/O, and the scan order. No application logic lives here. It is the only block that
+// names a make of controller.
+ORGANIZATION_BLOCK "Main"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Initial_Call : Bool;
+    Remanence : Bool;
+END_VAR
+VAR CONSTANT
+    // A build constant: switching to real I/O is a source edit and a download, never an online write.
+    USE_SIMULATION : Bool := TRUE;
+END_VAR
+BEGIN
+    IF #Initial_Call THEN
+        "FRK_Registry".Count := 0;
+        "FRK_Registry".Fault := FALSE;
+    END_IF;
+    "FRK_ClockTick"();
+    "FRK_AccessStoreBoot"(Startup := #Initial_Call);
+    // Users: type a PIN into "Commissioning" in TIA Portal's online view (README). None is in the program.
+    "Commissioning"();
+    "ScrewCell".Access.ProviderEnabled := TRUE;
+    "FRK_ConfigModelRegister"(Startup := #Initial_Call, RootIndex := 1, ModelIndex := 1,
+        Code := 'DEFAULT', Initial := TRUE);
+    "FRK_ConfigBoot"(Startup := #Initial_Call);
+    // Every Unit announces an active gate as a LOW event; the HMI shows the simulation strip.
+    "FRK_EngineeringGate"(Gate := 'USE_SIMULATION', DescriptionKey := 'std.engineering.simulation', Active := #USE_SIMULATION);
+
+    // The controller, or its simulator, then the connector: every scan, also when no command runs.
+    "F_ScrewCellIo"(WriteOutputs := FALSE, RealIo := NOT #USE_SIMULATION, Hal := "Station".ScrewdriverHal);
+    IF #USE_SIMULATION THEN
+        "Station".ScrewdriverHal.AreaSafe := NOT "Station".SimAreaOpen;
+        "ScrewdriverSim"(Channel := "Station".ScrewdriverChannel, Hal := "Station".ScrewdriverHal);
+    ELSE
+        "ScrewdriverTcp"(Address := "Station".ScrewdriverAddress, Port := "Station".ScrewdriverPort,
+            Channel := "Station".ScrewdriverChannel);
+    END_IF;
+    "ScrewdriverConnector"(Link := "Station".ScrewdriverLink, Channel := "Station".ScrewdriverChannel);
+
+    "ScrewCell"(ParentIndex := 0, Startup := #Initial_Call, Abort := "Station".Abort,
+        Hal := "Station".ScrewdriverHal, Link := "Station".ScrewdriverLink);
+    "F_ScrewCellIo"(WriteOutputs := TRUE, RealIo := NOT #USE_SIMULATION, Hal := "Station".ScrewdriverHal);
+END_ORGANIZATION_BLOCK
