@@ -1,0 +1,117 @@
+// Connector for a controller on the fieldbus. The process data are a made-up example.
+// The module above it is the same as for the text protocol.
+FUNCTION_BLOCK "FB_BusScrewdriverConnector"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    AnswerTimeout {ExternalWritable := 'False'} : Time := T#500ms;
+    LinkTimeout {ExternalWritable := 'False'} : Time := T#2s;
+END_VAR
+VAR_IN_OUT
+    Link : "ST_ScrewdriverLink";
+    BusIn : "ST_ScrewdriverBusIn";
+    BusOut : "ST_ScrewdriverBusOut";
+END_VAR
+VAR
+    Session {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FB_LinkSupervisor";
+    LastLife {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UInt;
+    LastMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    AnswerMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    Asked {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;             // a request is written and not answered
+END_VAR
+VAR_TEMP
+    Alive : Bool;
+    Answered : Bool;
+    DeltaMs : UDInt;
+END_VAR
+VAR CONSTANT
+    LIMIT_MS : UDInt := 3600000;
+END_VAR
+BEGIN
+    #DeltaMs := "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #LastMs);
+    #LastMs := "FRK_Clock".NowMs;
+    IF #DeltaMs > #LIMIT_MS THEN
+        #DeltaMs := 0;
+    END_IF;
+    #Alive := #BusIn.Online AND #BusIn.LifeCounter <> #LastLife;
+    #LastLife := #BusIn.LifeCounter;
+    #Session(IsOpen := #BusIn.Online, Alive := #Alive, LostReason := 0, LostText := WSTRING#'', Timeout := #LinkTimeout);
+    #Link.Linked := #Session.Linked;
+    #Link.LastSeen := #Session.LastSeen;
+    #Link.Diagnostic := #Session.Diagnostic;
+    IF NOT #Session.Linked THEN
+        "F_ScrewdriverUnlinked"(Link := #Link);
+        #Asked := FALSE;
+        RETURN;
+    END_IF;
+
+    IF #Alive THEN
+        // Translate the make's numbers into the shared words.
+        #Link.Status.Ready := #BusIn.Ready;
+        #Link.Status.Running := #BusIn.Running;
+        #Link.Status.ProgramNo := UINT_TO_DINT(#BusIn.ProgramNo);
+        #Link.Status.ErrorCode := UINT_TO_DINT(#BusIn.ErrorCode);
+        CASE #Link.Status.ErrorCode OF
+            0: #Link.Status.Fault := 0;
+            101: #Link.Status.Fault := 1;
+            107: #Link.Status.Fault := 2;
+            ELSE #Link.Status.Fault := 3;
+        END_CASE;
+        #Link.Status.Result.RunNo := UINT_TO_DINT(#BusIn.RunNo);
+        IF #BusIn.ResultOk THEN
+            #Link.Status.Result.Verdict := 1;
+        ELSE
+            #Link.Status.Result.Verdict := 2;
+        END_IF;
+        #Link.Status.Result.Torque := DINT_TO_LREAL(#BusIn.TorqueMilli) / 1000.0;
+        #Link.Status.Result.Angle := DINT_TO_LREAL(#BusIn.AngleTenth) / 10.0;
+        CASE UINT_TO_DINT(#BusIn.CauseCode) OF
+            0: #Link.Status.Result.Cause := 0;
+            1: #Link.Status.Result.Cause := 1;
+            2: #Link.Status.Result.Cause := 2;
+            3: #Link.Status.Result.Cause := 5;
+            ELSE #Link.Status.Result.Cause := 6;
+        END_CASE;
+        #Answered := #Asked AND #BusIn.AnswerNo = #BusOut.RequestNo;
+        IF #Answered THEN
+            #Asked := FALSE;
+            CASE UINT_TO_DINT(#BusIn.AnswerCode) OF
+                0: #Link.Status.Request := 2;
+                3: #Link.Status.Request := 3;
+                ELSE #Link.Status.Request := 4;
+            END_CASE;
+        ELSE
+            // The image that answers a request is not counted; the next one is newer than it.
+            #Link.Status.Updates := #Link.Status.Updates + 1;
+        END_IF;
+    END_IF;
+    IF #Asked THEN
+        #AnswerMs := #AnswerMs + #DeltaMs;
+        IF #AnswerMs >= DINT_TO_UDINT(TIME_TO_DINT(#AnswerTimeout)) THEN
+            #Link.Status.Request := 5;
+            #Asked := FALSE;
+        END_IF;
+    END_IF;
+
+    IF #Link.StopWaiting THEN
+        #BusOut.StopRun := TRUE;
+        #Link.StopWaiting := FALSE;
+    END_IF;
+    IF #Link.Job <> 0 AND NOT #Asked THEN
+        #BusOut.JobCode := DINT_TO_UINT(#Link.Job);
+        #BusOut.ProgramNo := DINT_TO_UINT(#Link.JobProgram);
+        #BusOut.RunNo := DINT_TO_UINT(#Link.JobRunNo);
+        IF #Link.Job = 2 OR #Link.Job = 3 THEN
+            #BusOut.StopRun := FALSE;
+        END_IF;
+        // Never the number already answered.
+        IF #BusIn.AnswerNo >= 65535 THEN
+            #BusOut.RequestNo := 1;
+        ELSE
+            #BusOut.RequestNo := #BusIn.AnswerNo + 1;
+        END_IF;
+        #Link.Job := 0;
+        #Asked := TRUE;
+        #AnswerMs := 0;
+    END_IF;
+END_FUNCTION_BLOCK

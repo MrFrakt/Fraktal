@@ -1,0 +1,251 @@
+// Project-owned root Unit. The eight FRK_UnitFrame calls carry the shared Unit
+// lifecycle; everything between them is this station's own logic.
+FUNCTION_BLOCK "FB_ScrewCellUnit"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Abort {ExternalWritable := 'False'} : Bool;
+    ParCmd {ExternalWritable := 'False'} : "ST_ScrewCellParCmd";
+    ParentIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Startup {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_OUTPUT
+    Busy {ExternalWritable := 'False'} : Bool;
+    Done {ExternalWritable := 'False'} : Bool;
+    Error {ExternalWritable := 'False'} : Bool;
+    Aborted {ExternalWritable := 'False'} : Bool;
+    Held {ExternalWritable := 'False'} : Bool;
+    ErrorID {ExternalWritable := 'False'} : DWord;
+    Timing {ExternalWritable := 'False'} : "ST_ModuleTiming";
+    OutCmd {ExternalWritable := 'False'} : "ST_ScrewCellOutCmd";
+    OutImm {ExternalWritable := 'False'} : "ST_ScrewCellOutImm";
+END_VAR
+VAR_IN_OUT
+    Hal : "ST_ScrewdriverHal";
+    Link : "ST_ScrewdriverLink";
+END_VAR
+VAR
+    // ---- Unit contract: copy this block unchanged into a new Unit.
+    Status {ExternalWritable := 'False'} : "ST_ModuleStatus";
+    Core {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_Core";
+    Nameplate {ExternalWritable := 'False'} : "ST_Nameplate";
+    RunStyle {ExternalWritable := 'False'} : DInt;
+    SupportedRunStylesPublished {ExternalWritable := 'False'} : Array[0..2] of Bool;
+    HostEvents {ExternalWritable := 'False'} : "FRK_HostEvents";
+    HostSeenSequence {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    HostDoneSeen {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Unit {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_Unit";
+    HmiRequest : "ST_HmiRequest";
+    ModePolicy {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[0..6] of "ST_ModePolicy";
+    Access {ExternalWritable := 'False'} : "FRK_Access";
+    HmiResponse {ExternalWritable := 'False'} : "ST_HmiResponse";
+    ConfigRev {ExternalWritable := 'False'} : UDInt;
+    ConfigCursor {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_ConfigCursor";
+    Part {ExternalWritable := 'False'} : "ST_PartContext";
+    Decision {ExternalWritable := 'False'} : "ST_DecisionRequest";
+    DecisionAnswer {ExternalWritable := 'False'} : Int;
+    History {ExternalWritable := 'False'} : Array[1..16] of "ST_Diagnostic";
+    HistoryHead {ExternalWritable := 'False'} : Int;
+    AlarmLog {ExternalWritable := 'False'} : "FRK_AlarmLog";
+    ModeActivePublished {ExternalWritable := 'False'} : DInt;
+    RunningPublished {ExternalWritable := 'False'} : Bool;
+    StopPendingPublished {ExternalWritable := 'False'} : Bool;
+    SupportedModesPublished {ExternalWritable := 'False'} : Array[0..6] of Bool;
+    GoodCount {ExternalWritable := 'False'} : UDInt;
+    NokCount {ExternalWritable := 'False'} : UDInt;
+    ReworkCount {ExternalWritable := 'False'} : UDInt;
+    NokReason {ExternalWritable := 'False'} : DInt;
+    StateFlags {ExternalWritable := 'False'} : Array[1..12] of "ST_StateFlag";
+    StateFlagCount {ExternalWritable := 'False'} : Int;
+    StateTouched {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..12] of Bool;
+    EngineeringSlots {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[0..8] of Int;
+    // ---- Configuration: copy this block into a Unit with configuration fields.
+    ConfigPersist {ExternalWritable := 'False'} : "ST_ConfigPersistStatus";
+    Model {ExternalWritable := 'False'} : "ST_ModelId";
+    AvailableModelCount {ExternalWritable := 'False'} : Int;
+    AvailableModels {ExternalWritable := 'False'} : Array[1..4] of "ST_ModelId";
+    // ---- Step chart and cycle profile: copy this block unchanged into a Unit with chains.
+    SequenceViewEnabled {ExternalWritable := 'False'} : Bool;
+    SequenceStepCount {ExternalWritable := 'False'} : Int;
+    SequenceAnnotationCount {ExternalWritable := 'False'} : Int;
+    Pending {ExternalWritable := 'False'} : "ST_Diagnostic";
+    CurrentStep {ExternalWritable := 'False'} : "ST_StepRecord";
+    CurrentStepElapsed {ExternalWritable := 'False'} : Time;
+    CurrentStepTimedOut {ExternalWritable := 'False'} : Bool;
+    SequenceSteps {ExternalWritable := 'False'} : Array[1..8] of "ST_SequenceStep";
+    ActiveSteps {ExternalWritable := 'False'} : Array[0..1] of "ST_SequenceCursor";
+    SequenceAnnotations {ExternalWritable := 'False'} : Array[1..4] of "ST_SequenceAnnotation";
+    SequenceStepDef {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..8] of "ST_SequenceStepDef";
+    Profiler {ExternalWritable := 'False'} : "FRK_Profiler";
+    Starved {ExternalWritable := 'False'} : Bool;
+    Blocked {ExternalWritable := 'False'} : Bool;
+    // ---- This station.
+    ParCfg {ExternalWritable := 'False'} : "ST_ScrewCellParCfg";
+    ConfigStage {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ScrewCellParCfg";
+    ConfigDefault {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ScrewCellParCfg";
+    Screwdriver {ExternalWritable := 'False'} : "FB_ScrewdriverCM";
+    Home {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FB_ScrewCellHome";
+    Auto {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FB_ScrewCellAuto";
+    RequiresController {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_Diagnostic";
+    Rejected {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_Diagnostic";
+END_VAR
+VAR_TEMP
+    InstancePath : WString[254];
+    Active : Bool;
+    Restart : Bool;
+    Delta : Time;
+    ConfigApplied : Int;
+    Handled : Bool;
+END_VAR
+VAR CONSTANT
+    MODE_AUTO : DInt := 0;
+    MODE_MANUAL : DInt := 1;
+    MODE_HOME : DInt := 2;
+    SCREW_NOK : DInt := 20311;        // reject reason of a part, not a module fault
+END_VAR
+BEGIN
+    IF #Startup OR NOT #Core.Named THEN
+        #InstancePath := GetInstancePath(SIZE := 0);
+        "FRK_SetIdentity"(Core := #Core, Status := #Status, InstancePath := #InstancePath,
+            ModuleType := 1, TypeId := 1, Capabilities := DWORD#16#00000000,
+            ParentIndex := #ParentIndex, TypeKey := 'project.moduleType.screwcell');
+        #Status.DisplayNameKey := 'project.screwcell.name';
+        #Status.DescriptionKey := 'project.screwcell.description';
+        // Synthetic identity of the example machine; replace it with the real nameplate.
+        #Nameplate.ManufacturerName := 'Example Machines';
+        #Nameplate.ProductDesignation := 'Screwdriver Example';
+        #Nameplate.SerialNumber := 'SN-0001';
+        #Nameplate.SoftwareVersion := 'screwdriver-tia-v0.1.0';
+        #Nameplate.ProductUri := WSTRING#'urn:example-machines:screwdriver:SN-0001';
+        #SupportedModesPublished[#MODE_AUTO] := TRUE;
+        #SupportedModesPublished[#MODE_MANUAL] := TRUE;
+        #SupportedModesPublished[#MODE_HOME] := TRUE;
+        #RequiresController.ReasonCode := 2011;
+        #RequiresController.SourcePath := STRING_TO_WSTRING(#Status.Name);
+        #RequiresController.Description := WSTRING#'project.screwcell.requiresController';
+        #Rejected.ReasonCode := #SCREW_NOK;
+        #Rejected.SourcePath := STRING_TO_WSTRING(#Status.Name);
+        #Rejected.Description := WSTRING#'project.reason.screwNok';
+        // Parts without their own identity: the library numbers them.
+        "FRK_UnitSetLocalCarrier"(Index := 1, Unit := #Unit);
+    END_IF;
+    "FRK_StateSweep"(Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched, Startup := #Startup);
+
+    // 1 ---- Mailbox, access, run command edge.
+    "FRK_UnitFrameBegin"(Startup := #Startup, Abort := #Abort, InitialMode := #MODE_MANUAL, Timeout := #ParCfg.Timeout,
+        Core := #Core, Status := #Status, Unit := #Unit, ModePolicy := #ModePolicy, HmiRequest := #HmiRequest,
+        HmiResponse := #HmiResponse, Access := #Access, AlarmLog := #AlarmLog, ConfigRev := #ConfigRev,
+        SupportedModes := #SupportedModesPublished, ConfigPersist := #ConfigPersist, Model := #Model,
+        AvailableModelCount := #AvailableModelCount, AvailableModels := #AvailableModels);
+    // Project policy: each accepted Start restarts the chains.
+    #Restart := #Core.EvCommandStart;
+    IF #Core.EvCommandStart THEN
+        #OutCmd.HomeCompleted := FALSE;
+    END_IF;
+    // Start release: AUTO needs a controller that is connected and ready.
+    "FRK_UnitSetPermit"(Unit := #Unit, Ok := #Unit.Mode <> #MODE_AUTO OR #Screwdriver.OutImm.Ready, Diag := #RequiresController);
+
+    // 2 ---- Start, Stop, mode and reset requests.
+    "FRK_UnitFrameOperate"(Startup := #Startup, Core := #Core, Status := #Status, Unit := #Unit, ModePolicy := #ModePolicy,
+        Access := #Access, HmiResponse := #HmiResponse, AlarmLog := #AlarmLog,
+        SupportedModes := #SupportedModesPublished, SupportedRunStyles := #SupportedRunStylesPublished);
+
+    // 3 ---- Mode change; a manual command goes to the module it names, a
+    // configuration request to every field call of this Unit and its modules.
+    "FRK_UnitFrameResolve"(Startup := #Startup, Timeout := #ParCfg.Timeout, Core := #Core, Status := #Status, Unit := #Unit,
+        ModePolicy := #ModePolicy, Access := #Access, HmiResponse := #HmiResponse, AlarmLog := #AlarmLog,
+        SupportedModes := #SupportedModesPublished, SequenceViewEnabled := #SequenceViewEnabled, ConfigRev := #ConfigRev, Model := #Model);
+    // The Unit's own configuration field, after the request is staged.
+    "FRK_CfgTime"(Startup := #Startup, Key := 'timeout', Item := 'ParCfg/Timeout', Label := 'project.config.cellTimeout',
+        Revision := 1, Schema := 1, MinimumMs := 100, MaximumMs := 600000, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.Timeout, Stage := #ConfigStage.Timeout, Default := #ConfigDefault.Timeout);
+    "FRK_CfgDInt"(Startup := #Startup, Key := 'maxAttempts', Item := 'ParCfg/MaxAttempts', Label := 'project.config.maxAttempts',
+        Revision := 1, Schema := 1, Minimum := 1, Maximum := 5, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.MaxAttempts, Stage := #ConfigStage.MaxAttempts, Default := #ConfigDefault.MaxAttempts);
+    #ConfigApplied := "FRK_CfgApply"(Core := #Core, Status := #Status);
+    IF #ConfigApplied = 1 THEN
+        #ParCfg := #ConfigStage;
+    ELSIF #ConfigApplied = 2 THEN
+        #ParCfg := #ConfigDefault;
+    END_IF;
+
+    // 4 ---- Release on reset, then the children: apply the release, run every scan.
+    "FRK_UnitFrameRelease"(Core := #Core, Unit := #Unit, AlarmLog := #AlarmLog);
+    #Restart := #Restart OR #Unit.EvReset;
+    "FRK_ChildRelease"(Core := #Screwdriver.Core, Execute := #Screwdriver.Execute);
+    #Screwdriver(ParentIndex := #Core.RegIndex, Startup := #Startup,
+        Abort := #Abort OR #Unit.AbortReq OR #Screwdriver.SequenceAbort, Hal := #Hal, Link := #Link);
+
+    // 5 ---- Answer a manifest page, a configuration write or a model change.
+    "FRK_UnitFrameConfig"(ConfigRev := #ConfigRev, Core := #Core, Status := #Status, Unit := #Unit, ModePolicy := #ModePolicy,
+        Access := #Access, HmiResponse := #HmiResponse, ConfigCursor := #ConfigCursor,
+        SequenceStepDef := #SequenceStepDef, SequenceStepCount := #SequenceStepCount,
+        AlarmLog := #AlarmLog, ConfigPersist := #ConfigPersist, Model := #Model);
+
+    // 6 ---- Mode logic. A chain runs only in its own mode; the Unit ends the run.
+    #Active := "FRK_UnitFrameDispatch"(Startup := #Startup, Abort := #Abort, Core := #Core, Status := #Status, Unit := #Unit,
+        HmiResponse := #HmiResponse, Part := #Part, AlarmLog := #AlarmLog);
+    IF #Active AND #Unit.Mode <> #MODE_AUTO AND #Unit.Mode <> #MODE_HOME THEN
+        "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 2008, Description := WSTRING#'project.screwcell.unsupportedMode');
+    END_IF;
+    #Delta := DINT_TO_TIME(UDINT_TO_DINT(#Core.DeltaMs));
+    #Home(Run := #Core.Exec = 1 AND #Unit.Mode = #MODE_HOME AND NOT "FRK_Registry".Fault, Reset := #Restart,
+        OwnerIndex := #Core.RegIndex, Delta := #Delta, Screwdriver := #Screwdriver);
+    "FRK_SeqOwnerStatus"(Seq := #Home.Seq, Core := #Core, Status := #Status);
+    #Auto(Run := #Core.Exec = 1 AND #Unit.Mode = #MODE_AUTO AND NOT "FRK_Registry".Fault, Reset := #Restart,
+        OwnerIndex := #Core.RegIndex, Delta := #Delta, StopRequested := #Unit.StopReq, MaxAttempts := #ParCfg.MaxAttempts, Screwdriver := #Screwdriver);
+    "FRK_SeqOwnerStatus"(Seq := #Auto.Seq, Core := #Core, Status := #Status);
+    #OutCmd.CycleCount := #Auto.Cycles;
+    // The part record: torque and angle with their limits, for good and bad parts.
+    CASE #Auto.PartEvent OF
+        1:
+            #Handled := "FRK_PartReceived"(Core := #Core, Unit := #Unit, Status := #Status, Part := #Part, AlarmLog := #AlarmLog);
+            "FRK_PartStarted"(Unit := #Unit, Status := #Status, Part := #Part, AlarmLog := #AlarmLog);
+        2, 3:
+            #Handled := "FRK_PartRecord"(RecordName := 'Torque', Value := #Screwdriver.OutCmd.Result.Torque,
+                Minimum := DINT_TO_LREAL(#Screwdriver.ParCfg.TorqueMin) / 1000.0, Maximum := DINT_TO_LREAL(#Screwdriver.ParCfg.TorqueMax) / 1000.0,
+                Target := DINT_TO_LREAL(#Screwdriver.ParCfg.TorqueMin + #Screwdriver.ParCfg.TorqueMax) / 2000.0, EngUnit := 'Nm',
+                Core := #Core, Status := #Status, Part := #Part);
+            #Handled := "FRK_PartRecord"(RecordName := 'Angle', Value := #Screwdriver.OutCmd.Result.Angle,
+                Minimum := DINT_TO_LREAL(#Screwdriver.ParCfg.AngleMin), Maximum := DINT_TO_LREAL(#Screwdriver.ParCfg.AngleMax),
+                Target := DINT_TO_LREAL(#Screwdriver.ParCfg.AngleMin + #Screwdriver.ParCfg.AngleMax) / 2.0, EngUnit := 'deg',
+                Core := #Core, Status := #Status, Part := #Part);
+            IF #Auto.PartEvent = 2 THEN
+                // A rejected part gives a message, not a fault, and the station goes on.
+                "FRK_SeqMessage"(Diag := #Rejected, Seq := #Auto.Seq, AlarmLog := #AlarmLog);
+                #Handled := "FRK_PartProcessed"(Verdict := 2, Reason := #SCREW_NOK, Core := #Core, Unit := #Unit, Status := #Status, Part := #Part, AlarmLog := #AlarmLog);
+            ELSE
+                #Handled := "FRK_PartProcessed"(Verdict := 1, Reason := 0, Core := #Core, Unit := #Unit, Status := #Status, Part := #Part, AlarmLog := #AlarmLog);
+            END_IF;
+        ELSE
+            ;                               // nothing happened to the part in this scan
+    END_CASE;
+    IF #Core.Exec = 1 AND #Unit.Mode = #MODE_HOME AND #Home.Seq.Done THEN
+        #OutCmd.HomeCompleted := TRUE;
+        "FRK_Complete"(Core := #Core, Status := #Status);
+    ELSIF #Core.Exec = 1 AND #Unit.Mode = #MODE_AUTO AND #Auto.Seq.Done THEN
+        "FRK_Complete"(Core := #Core, Status := #Status);
+    END_IF;
+
+    // 7 ---- Command lifecycle end; alarm capture of the Unit and every module it serves.
+    // FRK_PartProcessed counts the parts, so no cycle is counted here.
+    "FRK_UnitFrameEnd"(CompletedGoodCycle := FALSE, Startup := #Startup, ConfigRev := #ConfigRev, Timeout := #ParCfg.Timeout, Core := #Core, Status := #Status,
+        Unit := #Unit, AlarmLog := #AlarmLog, Decision := #Decision, DecisionAnswer := #DecisionAnswer, Pending := #Pending,
+        SequenceViewEnabled := #SequenceViewEnabled, SequenceStepDef := #SequenceStepDef, SequenceSteps := #SequenceSteps,
+        ActiveSteps := #ActiveSteps, SequenceAnnotations := #SequenceAnnotations, SequenceStepCount := #SequenceStepCount,
+        SequenceAnnotationCount := #SequenceAnnotationCount, CurrentStep := #CurrentStep, Profiler := #Profiler,
+        Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing,
+        CurrentStepElapsed => #CurrentStepElapsed, CurrentStepTimedOut => #CurrentStepTimedOut, Starved => #Starved, Blocked => #Blocked);
+
+    // 8 ---- Acknowledge the request and publish the Unit state.
+    "FRK_UnitFrameFinish"(Startup := #Startup, ConfigRev := #ConfigRev, Core := #Core, Status := #Status, Unit := #Unit,
+        Access := #Access, HmiResponse := #HmiResponse, AlarmLog := #AlarmLog, Part := #Part, History := #History,
+        HistoryHead := #HistoryHead, HostEvents := #HostEvents, HostSeenSequence := #HostSeenSequence,
+        HostDoneSeen := #HostDoneSeen, RunStyle := #RunStyle, Timeout := #ParCfg.Timeout, EngineeringSlots := #EngineeringSlots,
+        ModeActive => #ModeActivePublished, Running => #RunningPublished, StopPending => #StopPendingPublished,
+        GoodCount => #GoodCount, NokCount => #NokCount, ReworkCount => #ReworkCount, NokReason => #NokReason);
+
+    // Derived every scan, never latched.
+    #OutImm.ControllerReady := "FRK_State"(Idx := 1, Key := 'project.state.screwdriverReady', Ok := #Screwdriver.OutImm.Ready,
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched);
+END_FUNCTION_BLOCK

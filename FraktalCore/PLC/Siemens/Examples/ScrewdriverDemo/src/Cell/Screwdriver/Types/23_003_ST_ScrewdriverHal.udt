@@ -1,0 +1,7 @@
+TYPE "ST_ScrewdriverHal"
+VERSION : 0.1
+   STRUCT
+      "EnableOut" {ExternalWritable := 'False'} : Bool;   // hardwired enable of the drive: stops it without the network
+      "AreaSafe" {ExternalWritable := 'False'} : Bool;   // release of the working area, a copy of the safety system's state
+   END_STRUCT;
+END_TYPE

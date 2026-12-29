@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <DUT Name="E_ScrewdriverRequest" Id="{a24a75b9-e886-5c3e-9d5b-b86ff02c6603}">
+    <Declaration><![CDATA[// What became of the last request handed to the connector.
+{attribute 'qualified_only'}
+TYPE E_ScrewdriverRequest :
+(
+    IDLE            := 0,   // nothing asked, or withdrawn before it was sent
+    PENDING         := 1,   // waiting to be sent, or sent and not answered yet
+    ACCEPTED        := 2,
+    PROGRAM_UNKNOWN := 3,   // refused: no such program
+    REFUSED         := 4,   // refused for any other reason
+    UNANSWERED      := 5    // it may or may not have arrived
+) DINT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

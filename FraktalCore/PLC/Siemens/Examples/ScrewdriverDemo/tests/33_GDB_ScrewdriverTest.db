@@ -1,0 +1,30 @@
+// State and results of F_ScrewdriverTests. Passed: Done, Checks = 92, Failures = 0.
+DATA_BLOCK "GDB_ScrewdriverTest"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+VAR
+    Done {ExternalWritable := 'False'} : Bool;
+    Checks {ExternalWritable := 'False'} : DInt;
+    Failures {ExternalWritable := 'False'} : DInt;
+    FirstFailure {ExternalWritable := 'False'} : DInt;
+    Late {ExternalWritable := 'False'} : DInt;                    // first scenario that did not finish in time
+    Failed {ExternalWritable := 'False'} : Array[1..92] of Bool;
+    Scenario {ExternalWritable := 'False'} : DInt;
+    Phase {ExternalWritable := 'False'} : DInt;
+    ScenarioMs {ExternalWritable := 'False'} : UDInt;
+    Sequence {ExternalWritable := 'False'} : UDInt;
+    Runs {ExternalWritable := 'False'} : UDInt;
+    Good {ExternalWritable := 'False'} : UDInt;
+    Nok {ExternalWritable := 'False'} : UDInt;
+    HighAlarm {ExternalWritable := 'False'} : Bool;
+    MaxScanMs {ExternalWritable := 'False'} : UDInt;
+    LastMs {ExternalWritable := 'False'} : UDInt;
+    // The second tool, behind the other make's connector.
+    BusHal {ExternalWritable := 'False'} : "ST_ScrewdriverHal";
+    BusLink {ExternalWritable := 'False'} : "ST_ScrewdriverLink";
+    BusIn {ExternalWritable := 'False'} : "ST_ScrewdriverBusIn";
+    BusOut {ExternalWritable := 'False'} : "ST_ScrewdriverBusOut";
+END_VAR
+BEGIN
+END_DATA_BLOCK

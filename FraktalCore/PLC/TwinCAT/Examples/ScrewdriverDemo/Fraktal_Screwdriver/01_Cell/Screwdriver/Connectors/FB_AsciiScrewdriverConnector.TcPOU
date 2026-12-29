@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_AsciiScrewdriverConnector" Id="{07becfe8-9981-58a6-8de5-dd16c3508811}" SpecialFunc="None">
+    <Declaration><![CDATA[// Connector for a controller with a text protocol over TCP. The protocol is a made-up
+// example: replace this file, and nothing else, for a real make.
+//   request   STA | SEL,<program> | RUN,<runNo>,<T|L> | STP | RST
+//   answer    <key>,OK  or  <key>,ERR,<code>    3 = no such program
+//   status    STA,OK,<ready>,<running>,<program>,<error>,<runNo>,<OK|NOK|->,<torque>,<angle>,<cause>
+// The status poll is the heartbeat. Session, loss and reconnect come from the base.
+FUNCTION_BLOCK FB_AsciiScrewdriverConnector EXTENDS FB_DeviceConnectorBase IMPLEMENTS I_ScrewdriverConnector
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _link        : FB_AsciiLink;
+    _cfg         : ST_AsciiScrewdriverCfg;
+    _status      : ST_ScrewdriverStatus;
+    _waiting     : STRING(80);          // the request that waits for the line to be free
+    _stopWaiting : BOOL;
+    _onWire      : STRING(3);           // key of the unanswered request; '' = none
+    _beat        : BOOL;                // a valid status arrived since the heartbeat asked
+END_VAR
+VAR CONSTANT
+    STATUS_FIELDS : INT := 11;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Cyclic();]]></ST>
+    </Implementation>
+    <Method Name="SetupLink" Id="{c261ff56-a80d-59d3-9a52-24593f57a70b}">
+      <Declaration><![CDATA[METHOD SetupLink : BOOL
+VAR_INPUT
+    Name : STRING(80);
+    Chan : I_ByteChannel;
+    Cfg  : ST_AsciiScrewdriverCfg;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_cfg := Cfg;
+HbPeriod := Cfg.PollPeriod;
+LinkTimeout := Cfg.LinkTimeout;
+_link.Terminator := Cfg.Terminator;
+_link.RespTimeout := Cfg.RespTimeout;
+SetupLink := Setup(Name := Name) AND _link.M_Bind(Chan := Chan) AND (Cfg.Host <> '')
+    AND (Cfg.PollPeriod > T#0MS) AND (Cfg.RespTimeout > T#0MS) AND (Cfg.LinkTimeout > Cfg.PollPeriod);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Cyclic" Id="{47312ab1-9139-5126-b802-637c98747329}">
+      <Declaration><![CDATA[METHOD Cyclic : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CASE _link.M_Tick() OF
+    E_AsciiLinkEvent.NONE:
+        ;
+    E_AsciiLinkEvent.RESPONSE:
+        _M_Answer(Text := _link.Response);
+    E_AsciiLinkEvent.TIMEOUT:
+        IF (_onWire <> 'STA') AND (_onWire <> 'STP') THEN
+            _status.Request := E_ScrewdriverRequest.UNANSWERED;
+        END_IF
+        _onWire := '';
+    E_AsciiLinkEvent.CHANNEL_FAULT:
+        _M_Lost(Reason := E_Reason.LINK_TIMEOUT, Text := 'std.error.transportChannelFault');
+ELSE
+    _M_Lost(Reason := E_Reason.DEVICE_PROTOCOL_ERROR, Text := 'std.error.deviceResponseOverflow');
+END_CASE
+IF _sessionUp AND (_link.State = E_ByteChannelState.CLOSED) THEN
+    _M_Lost(Reason := E_Reason.LINK_TIMEOUT, Text := 'std.error.deviceNotConnected');
+END_IF
+IF Linked AND NOT _link.Pending THEN
+    IF _stopWaiting THEN
+        _stopWaiting := NOT _M_Send(Text := 'STP');
+    ELSIF _waiting <> '' THEN
+        IF _M_Send(Text := _waiting) THEN
+            _waiting := '';
+        END_IF
+    END_IF
+END_IF
+Cyclic := SUPER^.Cyclic();
+IF NOT Linked THEN
+    // Nothing is known about a controller nobody can hear.
+    _status.Ready := FALSE;
+    _status.Running := FALSE;
+    IF _status.Request = E_ScrewdriverRequest.PENDING THEN
+        _status.Request := SEL(_waiting = '', E_ScrewdriverRequest.IDLE, E_ScrewdriverRequest.UNANSWERED);
+    END_IF
+    _waiting := '';
+    _stopWaiting := FALSE;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Send" Id="{026cabd1-8e6a-5785-9e3a-7c017d353161}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Send : BOOL
+VAR_INPUT
+    Text : STRING(80);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Send := _link.M_Send(Text := Text);
+IF _M_Send THEN
+    _onWire := LEFT(Text, 3);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Answer" Id="{3595ec0f-5764-5050-9d9a-98818081e66a}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Answer
+VAR_INPUT
+    Text : STRING(255);
+END_VAR
+VAR
+    key  : STRING(80);
+    good : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[key := F_TextField(Text := Text, No := 1);
+IF key <> _onWire THEN                       // the late answer to a request already given up
+    IF _onWire <> '' THEN
+        _link.M_Rearm();
+    END_IF
+    RETURN;
+END_IF
+_onWire := '';
+good := F_TextField(Text := Text, No := 2) = 'OK';
+IF key = 'STA' THEN
+    IF good AND_THEN _M_Status(Text := Text) THEN
+        _beat := TRUE;
+    ELSE
+        _M_Lost(Reason := E_Reason.DEVICE_PROTOCOL_ERROR, Text := 'std.error.heartbeatBadReply');
+    END_IF
+ELSIF key = 'STP' THEN
+    ;                                         // the status shows whether it stopped
+ELSIF good THEN
+    _status.Request := E_ScrewdriverRequest.ACCEPTED;
+ELSIF F_TextField(Text := Text, No := 3) = '3' THEN
+    _status.Request := E_ScrewdriverRequest.PROGRAM_UNKNOWN;
+ELSE
+    _status.Request := E_ScrewdriverRequest.REFUSED;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Status" Id="{27c126f1-06ea-5950-af85-4d77ec71b1dc}">
+      <Declaration><![CDATA[// Translate the make's numbers into the shared words. FALSE = not a valid status.
+METHOD PRIVATE _M_Status : BOOL
+VAR_INPUT
+    Text : STRING(255);
+END_VAR
+VAR
+    f : ARRAY[1..STATUS_FIELDS] OF STRING(80);
+    i : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[FOR i := 1 TO STATUS_FIELDS DO
+    f[i] := F_TextField(Text := Text, No := i);
+    IF f[i] = '' THEN
+        _M_Status := FALSE;
+        RETURN;
+    END_IF
+END_FOR
+_M_Status := TRUE;
+_status.Ready := f[3] = '1';
+_status.Running := f[4] = '1';
+_status.ProgramNo := STRING_TO_INT(f[5]);
+_status.ErrorCode := STRING_TO_DINT(f[6]);
+CASE _status.ErrorCode OF
+    0:  _status.Fault := E_ScrewdriverFault.NONE;
+    12: _status.Fault := E_ScrewdriverFault.MOTOR_HOT;
+    20: _status.Fault := E_ScrewdriverFault.SENSOR;
+ELSE
+    _status.Fault := E_ScrewdriverFault.OTHER;
+END_CASE
+_status.Result.RunNo := STRING_TO_INT(f[7]);
+IF f[8] = 'OK' THEN
+    _status.Result.Verdict := E_Verdict.OK;
+ELSIF f[8] = 'NOK' THEN
+    _status.Result.Verdict := E_Verdict.NOK;
+ELSE
+    _status.Result.Verdict := E_Verdict.NONE;
+END_IF
+_status.Result.Torque := STRING_TO_LREAL(f[9]);
+_status.Result.Angle := STRING_TO_LREAL(f[10]);
+CASE STRING_TO_INT(f[11]) OF
+    0: _status.Result.Cause := E_ScrewdriverCause.NONE;
+    1: _status.Result.Cause := E_ScrewdriverCause.TORQUE_LOW;
+    2: _status.Result.Cause := E_ScrewdriverCause.TORQUE_HIGH;
+    3: _status.Result.Cause := E_ScrewdriverCause.ANGLE_LOW;
+    4: _status.Result.Cause := E_ScrewdriverCause.ANGLE_HIGH;
+    9: _status.Result.Cause := E_ScrewdriverCause.STOPPED;
+ELSE
+    _status.Result.Cause := E_ScrewdriverCause.OTHER;
+END_CASE
+_status.Updates := _status.Updates + 1;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Open" Id="{e08f27a3-f2d2-5722-a7aa-ae1b1a5b3d14}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Open : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_onWire := '';
+_M_Open := _link.M_Open(Host := _cfg.Host, Port := _cfg.Port);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Close" Id="{848b8c18-927a-51a7-8c60-6b838734e5be}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Close : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_onWire := '';
+_M_Close := _link.M_Close();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_HbStart" Id="{1de98959-b3d4-5a57-b87a-728b9d35b643}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_HbStart : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_beat := FALSE;
+// While a command waits for its answer the poll waits too; one request at a time.
+_M_HbStart := _link.Pending OR_ELSE _M_Send(Text := 'STA');]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_HbPoll" Id="{731fbe33-e605-5f95-9c52-1ddd7d59ef4a}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_HbPoll : E_HbResult]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF _beat THEN
+    _M_HbPoll := E_HbResult.OK;
+    RETURN;
+END_IF
+IF NOT _link.Pending THEN
+    _M_Send(Text := 'STA');
+END_IF
+_M_HbPoll := E_HbResult.PENDING;             // the base decides when silence is a lost link]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="RequestProgram" Id="{ceb02bdc-d68d-5018-aa11-a4d5399111ec}">
+      <Declaration><![CDATA[METHOD RequestProgram : BOOL
+VAR_INPUT
+    ProgramNo : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[RequestProgram := _M_Queue(Text := CONCAT('SEL,', INT_TO_STRING(ProgramNo)));]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="RequestRun" Id="{e6c59ed2-a1fe-592e-a834-e30e9e9f4dbd}">
+      <Declaration><![CDATA[METHOD RequestRun : BOOL
+VAR_INPUT
+    RunNo : INT;
+    Loosen : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[RequestRun := _M_Queue(Text := CONCAT(CONCAT('RUN,', INT_TO_STRING(RunNo)), SEL(Loosen, ',T', ',L')));]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="RequestReset" Id="{08d4cb12-a0f3-5484-ad09-4cfb684da0b7}">
+      <Declaration><![CDATA[METHOD RequestReset : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[RequestReset := _M_Queue(Text := 'RST');]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="RequestStop" Id="{b47d75d7-4b8c-5231-b98c-7d473b924087}">
+      <Declaration><![CDATA[METHOD RequestStop : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[RequestStop := Linked;
+_stopWaiting := Linked;
+IF _waiting <> '' THEN                       // what was never sent is not sent after a stop
+    _waiting := '';
+    _status.Request := E_ScrewdriverRequest.IDLE;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Queue" Id="{be7cf3d5-ad52-51db-8e09-9b53764960d4}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Queue : BOOL
+VAR_INPUT
+    Text : STRING(80);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_Queue := Linked AND (_status.Request <> E_ScrewdriverRequest.PENDING);
+IF _M_Queue THEN
+    _waiting := Text;
+    _status.Request := E_ScrewdriverRequest.PENDING;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Property Name="DeviceStatus" Id="{8be41262-f166-5ecb-bb51-0e0307e66ff0}">
+      <Declaration><![CDATA[PROPERTY DeviceStatus : ST_ScrewdriverStatus]]></Declaration>
+      <Get Name="Get" Id="{949848d2-aef1-59a7-b217-18520c509be9}">
+        <Declaration><![CDATA[VAR
+END_VAR]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DeviceStatus := _status;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+  </POU>
+</TcPlcObject>

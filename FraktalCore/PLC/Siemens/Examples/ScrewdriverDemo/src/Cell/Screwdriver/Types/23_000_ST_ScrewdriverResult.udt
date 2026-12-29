@@ -1,0 +1,10 @@
+TYPE "ST_ScrewdriverResult"
+VERSION : 0.1
+   STRUCT
+      "RunNo" {ExternalWritable := 'False'} : DInt;   // the run this result belongs to
+      "Verdict" {ExternalWritable := 'False'} : DInt;   // 0 none, 1 OK, 2 NOK
+      "Cause" {ExternalWritable := 'False'} : DInt;   // 0 none, 1 torque low, 2 torque high, 3 angle low, 4 angle high, 5 stopped, 6 other
+      "Torque" {ExternalWritable := 'False'} : LReal;   // N m
+      "Angle" {ExternalWritable := 'False'} : LReal;   // degrees
+   END_STRUCT;
+END_TYPE

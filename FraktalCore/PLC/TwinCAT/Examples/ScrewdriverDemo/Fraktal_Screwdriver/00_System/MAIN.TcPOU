@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="MAIN" Id="{ea8b2110-8de7-5ae2-8f22-3b8cee2aae2f}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR CONSTANT
+    USE_SIMULATION : BOOL := TRUE;
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '1'}
+    ScrewCell : FB_ScrewCellUnit;
+    Link : FB_AsciiScrewdriverConnector;     // the only line that names a make
+    LinkCfg : ST_AsciiScrewdriverCfg;
+    Channel : FB_TcpChannelTc3;
+    Sim : FB_ScrewdriverSim;
+    Hal : ST_ScrewdriverHal;
+    IoDriver : FB_ScrewdriverIoDriver;
+    Recipe : FB_LocalRecipeProvider;
+    ScrewdriverCfg : ST_ScrewdriverParCfg;
+    PartCarrier : FB_LocalPartCarrier;
+    Engineering : FB_EngineeringMode;
+    _model : ST_ModelId;
+    _initialized : BOOL;
+    _setupOk : BOOL;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF NOT _initialized THEN
+    _initialized := TRUE;
+    LinkCfg.Host := SEL(USE_SIMULATION, GVL_ScrewdriverSite.ControllerHost, 'simulation');
+    LinkCfg.Port := GVL_ScrewdriverSite.ControllerPort;
+    _setupOk := Sim.Setup(HalRef := Hal);
+    IF USE_SIMULATION THEN
+        _setupOk := Link.SetupLink(Name := 'ScrewCell.Screwdriver', Chan := Sim, Cfg := LinkCfg) AND _setupOk;
+    ELSE
+        _setupOk := Link.SetupLink(Name := 'ScrewCell.Screwdriver', Chan := Channel, Cfg := LinkCfg) AND _setupOk;
+    END_IF
+    _setupOk := Recipe.Register(ModelCode := 'DEFAULT', RecipeKey := 'ScrewdriverCM',
+        pData := ADR(ScrewdriverCfg), Size := SIZEOF(ScrewdriverCfg)) AND _setupOk;
+    _setupOk := ScrewCell.Setup(Name := 'ScrewCell', HalRef := Hal, Controller := Link, Recipe := Recipe) AND _setupOk;
+    _setupOk := PartCarrier.Setup(UidPrefix := 'SCREW-') AND _setupOk;
+    _setupOk := ScrewCell.SetPartCarrier(Carrier := PartCarrier) AND _setupOk;
+    _model.ModelCode := 'DEFAULT';
+    _setupOk := ScrewCell.SetModel(Id := _model) AND _setupOk;
+    _setupOk := ScrewCell.RegisterAvailableModel(Id := _model) AND _setupOk;
+    Engineering.M_Declare(Name := 'USE_SIMULATION', DescriptionKey := 'std.engineering.simulation',
+        Active := USE_SIMULATION);
+    ScrewCell.SetEngineeringMode(Mode := Engineering);
+END_IF
+ScrewCell();
+IoDriver.M_WriteOutputs(Enabled := NOT USE_SIMULATION AND _setupOk, Hal := Hal);]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

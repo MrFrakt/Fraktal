@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <DUT Name="E_ScrewdriverCause" Id="{704de785-7369-5585-8424-489edf91de22}">
+    <Declaration><![CDATA[// Why a run is not OK, in words every make shares.
+{attribute 'qualified_only'}
+TYPE E_ScrewdriverCause :
+(
+    NONE        := 0,
+    TORQUE_LOW  := 1,
+    TORQUE_HIGH := 2,
+    ANGLE_LOW   := 3,
+    ANGLE_HIGH  := 4,
+    STOPPED     := 5,   // the run was stopped before it finished
+    OTHER       := 6
+) DINT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

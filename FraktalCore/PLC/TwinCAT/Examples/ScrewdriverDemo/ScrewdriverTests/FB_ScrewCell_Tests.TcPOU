@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_ScrewCell_Tests" Id="{b7d7153c-a6e2-5de1-9758-fe87ee811b86}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_ScrewCell_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    Cell : FB_ScrewCellUnit;
+    Link : FB_AsciiScrewdriverConnector;
+    LinkCfg : ST_AsciiScrewdriverCfg;
+    Sim : FB_ScrewdriverSim;
+    Hal : ST_ScrewdriverHal;
+    Recipe : FB_LocalRecipeProvider;
+    ToolCfg : ST_ScrewdriverParCfg;
+    PartCarrier : FB_LocalPartCarrier;
+    _model : ST_ModelId;
+    _diag : ST_Diagnostic;
+    _good, _nok : UDINT;
+    _sawRunning : BOOL;
+    _scenario : INT := 1;
+    _phase : INT;
+    _initialized, _setupOk : BOOL;
+    _deadline : TON;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF NOT _initialized THEN
+    _initialized := TRUE;
+    LinkCfg.Host := 'simulation';
+    _setupOk := Sim.Setup(HalRef := Hal);
+    _setupOk := Link.SetupLink(Name := 'ScrewCell.Screwdriver', Chan := Sim, Cfg := LinkCfg) AND _setupOk;
+    _setupOk := Recipe.Register(ModelCode := 'DEFAULT', RecipeKey := 'ScrewdriverCM', pData := ADR(ToolCfg), Size := SIZEOF(ToolCfg)) AND _setupOk;
+    _setupOk := Cell.Setup(Name := 'ScrewCell', HalRef := Hal, Controller := Link, Recipe := Recipe) AND _setupOk;
+    _setupOk := PartCarrier.Setup(UidPrefix := 'TEST-') AND _setupOk;
+    _setupOk := Cell.SetPartCarrier(Carrier := PartCarrier) AND _setupOk;
+    _model.ModelCode := 'DEFAULT';
+    _setupOk := Cell.SetModel(Id := _model) AND _setupOk;
+END_IF
+Cell();
+_deadline(IN := _scenario <= 4, PT := T#30S);
+U1_Good_parts();
+U2_One_retry_saves_the_part();
+U3_Reject_after_the_last_attempt();
+U4_Fault_text_priority_and_recovery();]]></ST>
+    </Implementation>
+    <Method Name="U1_Good_parts" Id="{e9eb18e5-8dc7-5634-932a-8508703b668d}">
+      <Declaration><![CDATA[METHOD U1_Good_parts]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('U1_Good_parts');
+IF _scenario <> 1 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    AssertTrue(Condition := _setupOk, Message := 'station is wired and its reasons are registered');
+    Cell.SetMode(Mode := E_Mode.AUTO);
+    _phase := 1;
+1:
+    IF Cell.ModeActive = E_Mode.AUTO AND Cell.State = E_ExecState.READY AND Cell.Screwdriver.OutImm.Ready THEN
+        AssertTrue(Condition := Cell.Start(), Message := 'start accepted');
+        _phase := 2;
+    END_IF
+2:
+    IF Cell.GoodCount >= 3 THEN
+        AssertTrue(Condition := Cell.NokCount = 0, Message := 'no reject');
+        AssertTrue(Condition := Cell.Part.Result.Verdict = E_Verdict.OK, Message := 'verdict on the part');
+        AssertEquals_STRING(Expected := 'Torque', Actual := Cell.Part.Result.Records[1].Name, Message := 'torque is recorded');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="U2_One_retry_saves_the_part" Id="{ea0bfb07-acc2-5063-829d-78b36952c394}">
+      <Declaration><![CDATA[METHOD U2_One_retry_saves_the_part]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('U2_One_retry_saves_the_part');
+IF _scenario <> 2 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Sim.Running AND NOT _sawRunning THEN
+        _good := Cell.GoodCount; _nok := Cell.NokCount; Sim.CauseCode := 2;
+        _phase := 1;
+    END_IF
+1:
+    IF Cell.CurrentStep.StepNo = 210 THEN
+        Sim.CauseCode := 0;
+        _phase := 2;
+    END_IF
+2:
+    IF Cell.GoodCount > _good THEN
+        AssertTrue(Condition := Cell.NokCount = _nok, Message := 'second attempt is good');
+        AssertFalse(Condition := Cell.Error, Message := 'no fault');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="U3_Reject_after_the_last_attempt" Id="{be05a710-d962-5a30-9da5-9bec2786bc82}">
+      <Declaration><![CDATA[METHOD U3_Reject_after_the_last_attempt]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('U3_Reject_after_the_last_attempt');
+IF _scenario <> 3 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    _nok := Cell.NokCount; Sim.CauseCode := 2;
+    _phase := 1;
+1:
+    IF Cell.NokCount > _nok THEN
+        Sim.CauseCode := 0; _good := Cell.GoodCount;
+        AssertFalse(Condition := Cell.Error, Message := 'a reject is not a fault');
+        AssertTrue(Condition := Cell.NokReason = PL_ScrewdriverReasons.SCREW_NOK, Message := 'reject has a reason');
+        _phase := 2;
+    END_IF
+2:
+    IF Cell.GoodCount > _good THEN
+        AssertFalse(Condition := Cell.AlarmLog.Blocking, Message := 'the machine carried on by itself');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="U4_Fault_text_priority_and_recovery" Id="{69ab5d42-bd0d-5616-ba66-59b2cae4468b}">
+      <Declaration><![CDATA[METHOD U4_Fault_text_priority_and_recovery]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('U4_Fault_text_priority_and_recovery');
+IF _scenario <> 4 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Sim.Running THEN
+        Sim.ErrorCode := 20;
+        _phase := 1;
+    END_IF
+1:
+    IF Cell.Error AND Cell.AlarmLog.Blocking THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.SENSOR_FAULT), Actual := Cell.ErrorID, Message := 'Unit shows the reason of the screwdriver');
+        _diag := Cell.GetFaultSummary();
+        AssertEquals_STRING(Expected := 'ScrewCell.Screwdriver', Actual := _diag.SourcePath, Message := 'and where it comes from');
+        AssertTrue(Condition := _M_AlarmIsHigh(), Message := 'alarm list uses the registered priority');
+        AssertTrue(Condition := Cell.OperatorReset(), Message := 'one reset');
+        _phase := 2;
+    END_IF
+2:
+    IF Cell.State = E_ExecState.READY THEN
+        Cell.SetMode(Mode := E_Mode.HOME);
+        _phase := 3;
+    END_IF
+3:
+    IF Cell.ModeActive = E_Mode.HOME AND Cell.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Cell.Start(), Message := 'start accepted');
+        _phase := 4;
+    END_IF
+4:
+    IF Cell.Done THEN
+        AssertTrue(Condition := Sim.ErrorCode = 0, Message := 'HOME resets the controller');
+        Cell.SetMode(Mode := E_Mode.AUTO);
+        _good := Cell.GoodCount;
+        _phase := 5;
+    END_IF
+5:
+    IF Cell.ModeActive = E_Mode.AUTO AND Cell.State = E_ExecState.READY AND Cell.Screwdriver.OutImm.Ready THEN
+        AssertTrue(Condition := Cell.Start(), Message := 'start accepted');
+        _phase := 6;
+    END_IF
+6:
+    IF Cell.GoodCount > _good THEN
+        AssertFalse(Condition := Cell.Error, Message := 'AUTO runs again');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Next" Id="{10fdb985-6c42-5f96-8145-3013603b4356}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Next]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_scenario := _scenario + 1;
+_phase := 0;
+_deadline(IN := FALSE);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_AlarmIsHigh" Id="{b26db2ff-9602-59e6-ab53-264250a59ae0}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_AlarmIsHigh : BOOL
+VAR
+    i : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[FOR i := 1 TO PL_Fraktal.MAX_ALARM_ACTIVE DO
+    IF (Cell.AlarmLog.Active[i].ReasonCode = PL_ScrewdriverReasons.SENSOR_FAULT)
+            AND (Cell.AlarmLog.Active[i].Severity = E_Severity.HIGH) THEN
+        _M_AlarmIsHigh := TRUE;
+    END_IF
+END_FOR]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

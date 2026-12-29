@@ -64,7 +64,7 @@ A catalog type already carries the command handshake, its diagnostics and its
 published data, so the project adds only sequences and wiring. The catalog's
 brand columns say whether the same type exists on Siemens TIA Portal and
 Allen-Bradley. A device with no type there needs a new module type, which is
-written once and tested on its own ([Author a module](../../../FraktalCore/PLC/TwinCAT/scaffold/FB_TemplateCM/SKELETON.md)):
+written once and tested on its own ([Develop a control module](../Station/CONTROL_MODULES.md)):
 plan the time for it.
 
 ## Project checklist

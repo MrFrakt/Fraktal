@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <DUT Name="ST_ScrewdriverStatus" Id="{1fe56ca3-eba9-593b-b1e8-b669da741772}">
+    <Declaration><![CDATA[// Everything a connector knows about its controller, free of any make.
+TYPE ST_ScrewdriverStatus :
+STRUCT
+    Updates   : UDINT;                  // counts fresh reports from the controller
+    Ready     : BOOL;
+    Running   : BOOL;
+    ProgramNo : INT;                    // the program the controller has selected
+    Fault     : E_ScrewdriverFault;
+    ErrorCode : DINT;                   // the controller's own number, unchanged
+    Result    : ST_ScrewdriverResult;   // of the last run that ended
+    Request   : E_ScrewdriverRequest;
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

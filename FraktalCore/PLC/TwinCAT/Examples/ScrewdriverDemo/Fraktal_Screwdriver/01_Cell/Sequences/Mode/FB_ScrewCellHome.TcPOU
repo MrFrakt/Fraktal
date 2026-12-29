@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_ScrewCellHome" Id="{f5d8786e-4e54-544b-ae5c-d0852737c0bc}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_ScrewCellHome EXTENDS FB_SequenceBase
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _screwdriver : REFERENCE TO FB_ScrewdriverCM;
+    {attribute 'OPC.UA.DA' := '0'}
+    _result : REFERENCE TO ST_ScrewCellOutCmd;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[;]]></ST>
+    </Implementation>
+    <Method Name="Setup" Id="{4899aee2-134b-5d25-9371-8af7aa0df5f1}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Host : I_SequenceHost;
+END_VAR
+VAR_IN_OUT
+    Screwdriver : FB_ScrewdriverCM;
+    OutCmd : ST_ScrewCellOutCmd;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_screwdriver REF= Screwdriver;
+_result REF= OutCmd;
+Setup := M_Attach(Host := Host) AND __ISVALIDREF(_screwdriver) AND __ISVALIDREF(_result);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="M_Run" Id="{11a9488b-7d7b-5d6d-a681-fe628b3e1553}">
+      <Declaration><![CDATA[METHOD M_Run]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CASE _step OF
+    0:
+        M_Step(StepNo := 0, StepName := 'project.step.sequenceStart', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        _retVal := E_StepResult.ADVANCE;
+        M_Advance(OnAdvance := 100, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+    100:
+        M_Step(StepNo := 100, StepName := 'project.step.resetScrewdriver', Awaits := _screwdriver,
+            AwaitingLabel := 'Screwdriver.RESET_DEVICE', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        IF M_TryIssue(Steppable := TRUE) THEN
+            _screwdriver.Abort := FALSE;
+            _screwdriver.Command := E_ScrewdriverCommand.RESET_DEVICE;
+            _screwdriver.Execute := TRUE;
+        END_IF
+        IF _screwdriver.Done THEN
+            _screwdriver.Execute := FALSE;
+            _retVal := E_StepResult.ADVANCE;
+        END_IF
+        M_Advance(OnAdvance := 999, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+    999:
+        M_Step(StepNo := 999, StepName := 'project.step.sequenceComplete', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        _result.HomeCompleted := TRUE;
+        M_Complete();
+        M_Advance(OnAdvance := 100, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+ELSE
+    M_Fault(Reason := E_Reason.STEP_STALLED, DescriptionKey := 'std.error.undefinedStep');
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

@@ -74,6 +74,8 @@ Use these wrappers independently:
 | 6 | Official three-module starter | `FraktalCore/PLC/TwinCAT/Starter/Starter.slnx` |
 | 7 | Starter integration gate | `FraktalCore/PLC/TwinCAT/Starter/StarterTests.slnx` |
 | 8 | Two-root Core demo | `FraktalCore/PLC/TwinCAT/Examples/CoreDemo/CoreDemo.slnx` |
+| 9 | Networked screwdriver example | `FraktalCore/PLC/TwinCAT/Examples/ScrewdriverDemo/ScrewdriverDemo.slnx` |
+| 10 | Screwdriver example gate | `FraktalCore/PLC/TwinCAT/Examples/ScrewdriverDemo/ScrewdriverTests.slnx` |
 
 Close one wrapper before opening the next when source-library and consuming
 projects would otherwise coexist. In particular:
@@ -84,6 +86,8 @@ projects would otherwise coexist. In particular:
   test project links the same physical Press Unit/sequence/release objects;
 - never load `Fraktal_Starter.plcproj` beside `StarterTests.plcproj`; the starter
   tests link the shipping Cell objects and require their separate solution;
+- never load `Fraktal_Screwdriver.plcproj` beside `ScrewdriverTests.plcproj`, for
+  the same reason;
 - after installing a changed library or editing a `.plcproj` reference, close and
   reopen the consumer solution so XAE discards its in-memory resolution.
 
@@ -465,6 +469,7 @@ Expect these counts for the next run:
 |---|---|---:|
 | Core/Modules | `PRG_TcUnitRunner` | 418 tests / 55 suites (current inventory) |
 | Starter | `PRG_StarterTestRunner` | 15 tests / 2 suites (current inventory) |
+| Screwdriver example | `PRG_ScrewdriverTestRunner` | 28 tests / 2 suites (current inventory) |
 | Internal Press integration | `PRG_PressTestRunner` | 9 tests / 2 suites / 0 failed |
 
 Derive them from source rather than trusting this table — the suite count is the

@@ -60,6 +60,7 @@ Exit status: 0 clean, 1 findings, 2 bad invocation.
 """
 from __future__ import annotations
 
+import csv
 import argparse
 import contextlib
 import importlib
@@ -240,6 +241,17 @@ def _ab_station_source() -> str:
     return f"{ab_station.module_name()}.py"
 
 
+def _project_csv_keys(root: Path) -> set[str]:
+    """English project keys in the import files beside a PLC project."""
+    keys: set[str] = set()
+    for path in sorted(root.rglob("texts/*.csv")):
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            for row in csv.DictReader(handle):
+                if (row.get("scope"), row.get("locale")) == ("project", "en") and row.get("value"):
+                    keys.add(row["key"])
+    return keys
+
+
 def check_localization(root: Path, profile: str = "full"
                        ) -> tuple[list[Finding], dict[str, set[str]]]:
     """Every key shipping PLC source emits resolves in a shipped catalogue."""
@@ -273,7 +285,8 @@ def check_localization(root: Path, profile: str = "full"
         findings.append(Finding("localization", "error", str(HMI_L10N),
                                 "no catalogue sources found"))
         return findings, {}
-    known: set[str] = set()
+    # A project ships its own texts as the CSV the HMI imports.
+    known: set[str] = _project_csv_keys(root)
     for catalogue in catalogues:
         text = _read(catalogue)
         known |= set(CATALOGUE_ENTRY.findall(text))

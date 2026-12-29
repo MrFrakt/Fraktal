@@ -1,0 +1,63 @@
+// What the module may ask of any controller. SCL has no interfaces, so the structure
+// ST_ScrewdriverLink is the boundary: the module and these functions know no make.
+
+// Hand over one request. FALSE while the link is down or another request is pending.
+FUNCTION "F_ScrewdriverRequest" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Job : DInt;
+    ProgramNo : DInt;
+    RunNo : DInt;
+END_VAR
+VAR_IN_OUT
+    Link : "ST_ScrewdriverLink";
+END_VAR
+VAR CONSTANT
+    PENDING : DInt := 1;
+END_VAR
+BEGIN
+    #F_ScrewdriverRequest := #Link.Linked AND #Link.Status.Request <> #PENDING;
+    IF #F_ScrewdriverRequest THEN
+        #Link.Job := #Job;
+        #Link.JobProgram := #ProgramNo;
+        #Link.JobRunNo := #RunNo;
+        #Link.Status.Request := #PENDING;
+    END_IF;
+END_FUNCTION
+
+// Tell the controller to stop. What was never sent is not sent after a stop.
+FUNCTION "F_ScrewdriverStop" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Link : "ST_ScrewdriverLink";
+END_VAR
+BEGIN
+    #Link.StopWaiting := #Link.Linked;
+    IF #Link.Job <> 0 THEN
+        #Link.Job := 0;
+        #Link.Status.Request := 0;
+    END_IF;
+END_FUNCTION
+
+// For every connector: nothing is known about a controller nobody can hear.
+FUNCTION "F_ScrewdriverUnlinked" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Link : "ST_ScrewdriverLink";
+END_VAR
+BEGIN
+    #Link.Status.Ready := FALSE;
+    #Link.Status.Running := FALSE;
+    IF #Link.Status.Request = 1 THEN
+        IF #Link.Job <> 0 THEN
+            #Link.Status.Request := 0;      // never sent
+        ELSE
+            #Link.Status.Request := 5;      // sent: it may or may not have arrived
+        END_IF;
+    END_IF;
+    #Link.Job := 0;
+    #Link.StopWaiting := FALSE;
+END_FUNCTION

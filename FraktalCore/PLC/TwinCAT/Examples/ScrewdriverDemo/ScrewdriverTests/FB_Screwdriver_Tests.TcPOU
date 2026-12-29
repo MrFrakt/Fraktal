@@ -1,0 +1,928 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_Screwdriver_Tests" Id="{9cc75dea-5874-55d8-9b08-3da9322b9c4c}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Screwdriver_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    Tool : FB_ScrewdriverCM;
+    Link : FB_AsciiScrewdriverConnector;
+    LinkCfg : ST_AsciiScrewdriverCfg;
+    Sim : FB_ScrewdriverSim;
+    Hal : ST_ScrewdriverHal;
+    BusTool : FB_ScrewdriverCM;
+    BusLink : FB_BusScrewdriverConnector;
+    BusSim : FB_ScrewdriverBusSim;
+    BusOut : ST_ScrewdriverBusOut;
+    BusHal : ST_ScrewdriverHal;
+    _areaSafe : BOOL := TRUE;
+    _diag : ST_Diagnostic;
+    _runs : UDINT;
+    _scenario : INT := 1;
+    _phase : INT;
+    _initialized, _setupOk : BOOL;
+    _deadline : TON;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF NOT _initialized THEN
+    _initialized := TRUE;
+    LinkCfg.Host := 'simulation';
+    LinkCfg.LinkTimeout := T#1S;
+    _setupOk := Sim.Setup(HalRef := Hal);
+    _setupOk := Link.SetupLink(Name := 'Bench.Tool', Chan := Sim, Cfg := LinkCfg) AND _setupOk;
+    _setupOk := Tool.Setup(Name := 'Bench.Tool', HalRef := Hal, Controller := Link, Recipe := 0) AND _setupOk;
+    _setupOk := BusLink.SetupBus(Name := 'Bench.BusTool', BusIn := BusSim.BusIn, BusOut := BusOut) AND _setupOk;
+    _setupOk := BusTool.Setup(Name := 'Bench.BusTool', HalRef := BusHal, Controller := BusLink, Recipe := 0) AND _setupOk;
+END_IF
+BusSim(BusOut := BusOut, Hal := BusHal);
+Tool.SetAreaSafe(Ok := _areaSafe);
+Tool();
+BusTool();
+_deadline(IN := _scenario <= 24, PT := T#20S);
+D1_Link_comes_up();
+D2_Tighten_selects_program_and_returns_result();
+D3_Nok_is_a_result_not_a_fault();
+D4_Station_limits_overrule_controller_OK();
+D5_Loosen_uses_no_limits();
+D6_Program_out_of_range_is_refused();
+D7_Program_unknown_to_controller();
+D8_Unsupported_command();
+D9_Controller_error_in_a_run();
+D10_Unlisted_controller_error();
+D11_Controller_not_ready();
+D12_Cable_out_in_a_run_holds();
+D13_Silence_keeps_a_finished_result();
+D14_Link_reaction_abort();
+D15_Link_reaction_mode_stop();
+D16_Garbled_answer_drops_the_link();
+D17_Lost_result_is_never_guessed();
+D18_Run_timeout();
+D19_Interlock_in_a_run();
+D20_Interlock_before_a_run();
+D21_Abort_then_new_run_ignores_old_result();
+D22_Manual_command_uses_retained_program();
+D23_Bad_configuration_is_refused();
+D24_Other_make_same_module();]]></ST>
+    </Implementation>
+    <Method Name="D1_Link_comes_up" Id="{48ab514a-b75d-5d39-9a28-9ed227f54d55}">
+      <Declaration><![CDATA[METHOD D1_Link_comes_up]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D1_Link_comes_up');
+IF _scenario <> 1 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.OutImm.Linked THEN
+        AssertTrue(Condition := _setupOk, Message := 'every part is wired');
+        AssertTrue(Condition := Tool.OutImm.Ready, Message := 'controller reports ready');
+        AssertFalse(Condition := Hal.EnableOut, Message := 'no enable without a command');
+        AssertTrue(Condition := Sim.RunCount = 0, Message := 'nothing runs by itself');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D2_Tighten_selects_program_and_returns_result" Id="{01aa37d3-8cf9-5d50-8173-758da7fd70a0}">
+      <Declaration><![CDATA[METHOD D2_Tighten_selects_program_and_returns_result]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D2_Tighten_selects_program_and_returns_result');
+IF _scenario <> 2 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        AssertTrue(Condition := Hal.EnableOut, Message := 'enable is on during the run');
+        AssertTrue(Condition := Sim.ProgramNo = 2, Message := 'program selected before the run');
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Done THEN
+        AssertTrue(Condition := Tool.OutCmd.Result.Verdict = E_Verdict.OK, Message := 'verdict OK');
+        AssertEquals_LREAL(Expected := 2.0, Actual := Tool.OutCmd.Result.Torque, Delta := 0.001, Message := 'torque');
+        AssertEquals_LREAL(Expected := 360.0, Actual := Tool.OutCmd.Result.Angle, Delta := 0.001, Message := 'angle');
+        AssertFalse(Condition := Hal.EnableOut, Message := 'enable is off with Done');
+        AssertTrue(Condition := Sim.RunCount = 1, Message := 'exactly one run');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D3_Nok_is_a_result_not_a_fault" Id="{de067be2-f811-5acf-bd5a-47eddda44b4f}">
+      <Declaration><![CDATA[METHOD D3_Nok_is_a_result_not_a_fault]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D3_Nok_is_a_result_not_a_fault');
+IF _scenario <> 3 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Sim.CauseCode := 1; Sim.Torque := 0.4;
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Tool.Done OR Tool.Error THEN
+        AssertFalse(Condition := Tool.Error, Message := 'NOK does not fault the module');
+        AssertTrue(Condition := Tool.OutCmd.Result.Verdict = E_Verdict.NOK, Message := 'verdict NOK');
+        AssertTrue(Condition := Tool.OutCmd.Result.Cause = E_ScrewdriverCause.TORQUE_LOW, Message := 'cause in shared words');
+        Sim.CauseCode := 0; Sim.Torque := 2.0;
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D4_Station_limits_overrule_controller_OK" Id="{39feeeb6-94b8-51f8-b5ed-33518ec72689}">
+      <Declaration><![CDATA[METHOD D4_Station_limits_overrule_controller_OK]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D4_Station_limits_overrule_controller_OK');
+IF _scenario <> 4 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Sim.Angle := 900.0;
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Tool.Done THEN
+        AssertTrue(Condition := Tool.OutCmd.Result.Verdict = E_Verdict.NOK, Message := 'OK of the controller is not enough');
+        AssertTrue(Condition := Tool.OutCmd.Result.Cause = E_ScrewdriverCause.ANGLE_HIGH, Message := 'cause names the limit');
+        Sim.Angle := 360.0;
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D5_Loosen_uses_no_limits" Id="{7c4a4afa-546d-537b-84ce-46759af6584b}">
+      <Declaration><![CDATA[METHOD D5_Loosen_uses_no_limits]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D5_Loosen_uses_no_limits');
+IF _scenario <> 5 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.Command := E_ScrewdriverCommand.LOOSEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Tool.Done THEN
+        AssertTrue(Condition := Tool.OutCmd.Result.Verdict = E_Verdict.OK, Message := 'loosening is judged by the controller only');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D6_Program_out_of_range_is_refused" Id="{bb7b84c0-2de1-5e13-80ea-e7248fae9d08}">
+      <Declaration><![CDATA[METHOD D6_Program_out_of_range_is_refused]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D6_Program_out_of_range_is_refused');
+IF _scenario <> 6 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        _runs := Sim.RunCount;
+        Tool.ParCmd.ProgramNo := 9;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Tool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.PARAM_OOR), Actual := Tool.ErrorID, Message := 'own reason');
+        AssertTrue(Condition := Sim.RunCount = _runs, Message := 'nothing ran');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D7_Program_unknown_to_controller" Id="{22d58653-7849-50b9-9a85-6e1e79b93320}">
+      <Declaration><![CDATA[METHOD D7_Program_unknown_to_controller]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D7_Program_unknown_to_controller');
+IF _scenario <> 7 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.ParCmd.ProgramNo := 7;
+        Tool.Command := E_ScrewdriverCommand.SELECT_PROGRAM;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Tool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.PROGRAM_UNKNOWN), Actual := Tool.ErrorID, Message := 'refusal becomes a named reason');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D8_Unsupported_command" Id="{851e84ef-78d4-58b4-8411-67d4fa9cc82b}">
+      <Declaration><![CDATA[METHOD D8_Unsupported_command]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D8_Unsupported_command');
+IF _scenario <> 8 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.Command := E_ScrewdriverCommand.NONE;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Tool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.UNSUPPORTED_COMMAND), Actual := Tool.ErrorID, Message := 'rejected');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D9_Controller_error_in_a_run" Id="{f8121cdc-755d-51f8-9c73-4b15a8596f5f}">
+      <Declaration><![CDATA[METHOD D9_Controller_error_in_a_run]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D9_Controller_error_in_a_run');
+IF _scenario <> 9 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        Sim.ErrorCode := 12;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.MOTOR_HOT), Actual := Tool.ErrorID, Message := 'error number becomes a reason');
+        AssertFalse(Condition := Hal.EnableOut, Message := 'enable drops in the same scan');
+        AssertTrue(Condition := Tool.OutImm.DeviceErrorCode = 12, Message := 'original number stays visible');
+        _diag := Tool.Status.Diagnostic;
+        AssertEquals_STRING(Expected := 'Bench.Tool', Actual := _diag.SourcePath, Message := 'source path');
+        Tool.Execute := FALSE;
+        _phase := 3;
+    END_IF
+3:
+    IF Tool.State = E_ExecState.READY THEN
+        Tool.Command := E_ScrewdriverCommand.RESET_DEVICE;
+        Tool.Execute := TRUE;
+        _phase := 4;
+    END_IF
+4:
+    IF Tool.Done THEN
+        AssertTrue(Condition := Sim.ErrorCode = 0, Message := 'controller error is reset');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D10_Unlisted_controller_error" Id="{9ea41614-6b5f-568c-9176-2691867e9747}">
+      <Declaration><![CDATA[METHOD D10_Unlisted_controller_error]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D10_Unlisted_controller_error');
+IF _scenario <> 10 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Sim.ErrorCode := 77;
+        _phase := 1;
+    END_IF
+1:
+    IF Tool.OutImm.DeviceErrorCode = 77 THEN
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.DEVICE_FAULT), Actual := Tool.ErrorID, Message := 'unlisted errors share one reason');
+        Sim.ErrorCode := 0;
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D11_Controller_not_ready" Id="{caff0fd0-f7bd-56ac-b2a7-a9684b1a54a5}">
+      <Declaration><![CDATA[METHOD D11_Controller_not_ready]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D11_Controller_not_ready');
+IF _scenario <> 11 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Sim.NotReady := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF NOT Tool.OutImm.Ready THEN
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.NOT_READY), Actual := Tool.ErrorID, Message := 'start timeout');
+        Sim.NotReady := FALSE;
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D12_Cable_out_in_a_run_holds" Id="{85459000-f30e-5bd3-a771-da13886487a3}">
+      <Declaration><![CDATA[METHOD D12_Cable_out_in_a_run_holds]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D12_Cable_out_in_a_run_holds');
+IF _scenario <> 12 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        _runs := Sim.RunCount;
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        Sim.Cut := TRUE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Held THEN
+        AssertFalse(Condition := Tool.Error, Message := 'HOLD is no fault');
+        AssertFalse(Condition := Hal.EnableOut, Message := 'drive stops without the network');
+        AssertTrue(Condition := Tool.Status.Diagnostic.ReasonCode = E_Reason.LINK_TIMEOUT, Message := 'held on the link reason');
+        Sim.Cut := FALSE;
+        _phase := 3;
+    END_IF
+3:
+    IF Tool.Done OR Tool.Error THEN
+        AssertFalse(Condition := Tool.Error, Message := 'command ends by itself after reconnect');
+        AssertTrue(Condition := Tool.OutCmd.Result.Cause = E_ScrewdriverCause.STOPPED, Message := 'the stopped run is reported as such');
+        AssertTrue(Condition := Sim.RunCount = _runs + 1, Message := 'the run is not started a second time');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D13_Silence_keeps_a_finished_result" Id="{8efdc2e3-f0e9-5beb-81dc-c6bc0af832dc}">
+      <Declaration><![CDATA[METHOD D13_Silence_keeps_a_finished_result]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D13_Silence_keeps_a_finished_result');
+IF _scenario <> 13 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        _runs := Sim.RunCount;
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        Sim.Silent := TRUE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Held THEN
+        AssertFalse(Condition := Tool.OutImm.Linked, Message := 'silence is a lost link');
+        Sim.Silent := FALSE;
+        _phase := 3;
+    END_IF
+3:
+    IF Tool.Done OR Tool.Error THEN
+        AssertTrue(Condition := Tool.OutCmd.Result.Verdict = E_Verdict.OK, Message := 'result made during the silence is collected');
+        AssertTrue(Condition := Sim.RunCount = _runs + 1, Message := 'one run only');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D14_Link_reaction_abort" Id="{01e540f3-9bee-5ea5-ba76-f5c686f1499a}">
+      <Declaration><![CDATA[METHOD D14_Link_reaction_abort]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D14_Link_reaction_abort');
+IF _scenario <> 14 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.ParCfg.LinkReaction := E_LinkReaction.ABORT;
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        Sim.Cut := TRUE; _runs := Sim.RunCount;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.LINK_TIMEOUT), Actual := Tool.ErrorID, Message := 'link reason adopted');
+        AssertFalse(Condition := Hal.EnableOut, Message := 'enable off');
+        Sim.Cut := FALSE;
+        _phase := 3;
+    END_IF
+3:
+    IF Tool.OutImm.Ready THEN
+        AssertTrue(Condition := Tool.Error, Message := 'fault stays after reconnect');
+        AssertTrue(Condition := Sim.RunCount = _runs, Message := 'no self-resume');
+        Tool.ParCfg.LinkReaction := E_LinkReaction.HOLD;
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D15_Link_reaction_mode_stop" Id="{32a8b0a0-ce46-516f-99e6-857b99f4cb3b}">
+      <Declaration><![CDATA[METHOD D15_Link_reaction_mode_stop]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D15_Link_reaction_mode_stop');
+IF _scenario <> 15 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.ParCfg.LinkReaction := E_LinkReaction.MODE_STOP;
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        Sim.Cut := TRUE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Held AND Tool.OutImm.StopRequested THEN
+        Sim.Cut := FALSE;
+        _phase := 3;
+    END_IF
+3:
+    IF Tool.Done THEN
+        AssertFalse(Condition := Tool.OutImm.StopRequested, Message := 'request ends with the link loss');
+        Tool.ParCfg.LinkReaction := E_LinkReaction.HOLD;
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D16_Garbled_answer_drops_the_link" Id="{463999ea-e651-5a5a-af52-4d5a63862cda}">
+      <Declaration><![CDATA[METHOD D16_Garbled_answer_drops_the_link]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D16_Garbled_answer_drops_the_link');
+IF _scenario <> 16 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Sim.Garbled := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF NOT Tool.OutImm.Linked THEN
+        _diag := Link.LinkReason;
+        AssertTrue(Condition := _diag.ReasonCode = E_Reason.DEVICE_PROTOCOL_ERROR, Message := 'protocol error named');
+        Sim.Garbled := FALSE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.OutImm.Ready THEN
+        AssertTrue(Condition := Tool.State = E_ExecState.READY, Message := 'an idle module does not fault');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D17_Lost_result_is_never_guessed" Id="{cce49ad3-673c-5156-8163-9b0940b52f71}">
+      <Declaration><![CDATA[METHOD D17_Lost_result_is_never_guessed]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D17_Lost_result_is_never_guessed');
+IF _scenario <> 17 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        Sim.ForgetRun := TRUE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Error OR Tool.Done THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.RESULT_LOST), Actual := Tool.ErrorID, Message := 'no result is a fault, not an OK');
+        AssertTrue(Condition := Tool.OutCmd.Result.Verdict = E_Verdict.NONE, Message := 'no old result left');
+        Sim.ForgetRun := FALSE;
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D18_Run_timeout" Id="{d06ad511-85b8-52b9-a9a1-d8246c45caba}">
+      <Declaration><![CDATA[METHOD D18_Run_timeout]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D18_Run_timeout');
+IF _scenario <> 18 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Sim.Never := TRUE; Tool.ParCfg.RunTimeout := T#1S;
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Tool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.RUN_TIMEOUT), Actual := Tool.ErrorID, Message := 'run timeout');
+        AssertFalse(Condition := Hal.EnableOut, Message := 'enable off');
+        Sim.Never := FALSE; Tool.ParCfg.RunTimeout := T#10S;
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D19_Interlock_in_a_run" Id="{3f024f14-c24d-5b45-af6f-991cbfd78462}">
+      <Declaration><![CDATA[METHOD D19_Interlock_in_a_run]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D19_Interlock_in_a_run');
+IF _scenario <> 19 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        _runs := Sim.RunCount;
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        _areaSafe := FALSE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Held THEN
+        AssertFalse(Condition := Hal.EnableOut, Message := 'interlock withdraws the enable');
+        AssertTrue(Condition := Tool.Status.Diagnostic.ReasonCode = E_Reason.INTERLOCK_DROPPED, Message := 'reason');
+        _areaSafe := TRUE;
+        _phase := 3;
+    END_IF
+3:
+    IF Tool.Done OR Tool.Error THEN
+        AssertTrue(Condition := Tool.OutCmd.Result.Cause = E_ScrewdriverCause.STOPPED, Message := 'half a screw is NOK, not resumed');
+        AssertTrue(Condition := Sim.RunCount = _runs + 1, Message := 'no second run');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D20_Interlock_before_a_run" Id="{f6740bf4-52f7-5e99-8173-6412420fe5c2}">
+      <Declaration><![CDATA[METHOD D20_Interlock_before_a_run]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D20_Interlock_before_a_run');
+IF _scenario <> 20 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        _areaSafe := FALSE; _runs := Sim.RunCount;
+        _phase := 1;
+    END_IF
+1:
+    IF NOT Tool.Intlk.AllOk THEN
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Held THEN
+        AssertTrue(Condition := Sim.RunCount = _runs, Message := 'nothing started');
+        _areaSafe := TRUE;
+        _phase := 3;
+    END_IF
+3:
+    IF Tool.Done THEN
+        AssertTrue(Condition := Tool.OutCmd.Result.Verdict = E_Verdict.OK, Message := 'starts when the area is safe');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D21_Abort_then_new_run_ignores_old_result" Id="{0a2fd4a2-f3b5-5b92-a29a-7fe82fb90d57}">
+      <Declaration><![CDATA[METHOD D21_Abort_then_new_run_ignores_old_result]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D21_Abort_then_new_run_ignores_old_result');
+IF _scenario <> 21 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        Tool.Abort := TRUE;
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.Aborted THEN
+        AssertFalse(Condition := Hal.EnableOut, Message := 'abort drops the enable');
+        Tool.Abort := FALSE;
+        Tool.Execute := FALSE;
+        _runs := Sim.RunCount;
+        _phase := 3;
+    END_IF
+3:
+    IF Tool.State = E_ExecState.READY THEN
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 4;
+    END_IF
+4:
+    IF Tool.Done OR Tool.Error THEN
+        AssertTrue(Condition := Tool.OutCmd.Result.Verdict = E_Verdict.OK, Message := 'result belongs to the new run');
+        AssertTrue(Condition := Sim.RunCount = _runs + 1, Message := 'the new run really ran');
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D22_Manual_command_uses_retained_program" Id="{c3165cb2-9ade-5d44-a9fd-4dc5336dde9d}">
+      <Declaration><![CDATA[METHOD D22_Manual_command_uses_retained_program]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D22_Manual_command_uses_retained_program');
+IF _scenario <> 22 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.ParCmd.ProgramNo := 1;
+        AssertFalse(Condition := Tool.M_ApplyConfigWrite(Scope := 'Bench.Tool', WriteKey := 'screwdriver.manualProgram', Revision := 1, TextValue := '0', RootReady := TRUE), Message := 'a program below 1 is refused');
+        AssertTrue(Condition := Tool.M_ApplyConfigWrite(Scope := 'Bench.Tool', WriteKey := 'screwdriver.manualProgram', Revision := 1, TextValue := '3', RootReady := TRUE), Message := 'operator setting accepted');
+        AssertTrue(Condition := Tool.ManualCommand(Value := TO_DINT(E_ScrewdriverCommand.TIGHTEN)), Message := 'manual TIGHTEN accepted');
+        _phase := 1;
+    END_IF
+1:
+    IF Sim.Running THEN
+        AssertTrue(Condition := Sim.ProgramNo = 3, Message := 'program from the station settings');
+        _phase := 2;
+    END_IF
+2:
+    IF Tool.State = E_ExecState.READY THEN
+        AssertTrue(Condition := Tool.OutCmd.Result.Verdict = E_Verdict.OK, Message := 'manual run finishes');
+        AssertFalse(Condition := Tool.ManualCommand(Value := 99), Message := 'a value that is not offered is refused');
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D23_Bad_configuration_is_refused" Id="{e20638ea-47e0-5bdd-9fb9-f1856d2901b0}">
+      <Declaration><![CDATA[METHOD D23_Bad_configuration_is_refused]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D23_Bad_configuration_is_refused');
+IF _scenario <> 23 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF Tool.State = E_ExecState.READY AND NOT Tool.Execute AND Tool.OutImm.Ready THEN
+        Tool.ParCfg.TorqueMin := 5.0;
+        Tool.ParCmd.ProgramNo := 2;
+        Tool.Command := E_ScrewdriverCommand.TIGHTEN;
+        Tool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF Tool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.CFG_INVALID), Actual := Tool.ErrorID, Message := 'refused before anything is sent');
+        Tool.ParCfg.TorqueMin := 1.0;
+        Tool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="D24_Other_make_same_module" Id="{5c1271df-9073-5797-ae07-fb6843e2cbbf}">
+      <Declaration><![CDATA[METHOD D24_Other_make_same_module]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('D24_Other_make_same_module');
+IF _scenario <> 24 THEN RETURN; END_IF
+CASE _phase OF
+0:
+    IF BusTool.OutImm.Ready THEN
+        BusTool.ParCmd.ProgramNo := 2;
+        BusTool.Command := E_ScrewdriverCommand.TIGHTEN;
+        BusTool.Execute := TRUE;
+        _phase := 1;
+    END_IF
+1:
+    IF BusTool.Done OR BusTool.Error THEN
+        AssertTrue(Condition := BusTool.OutCmd.Result.Verdict = E_Verdict.OK, Message := 'same command, other transport');
+        AssertEquals_LREAL(Expected := 2.0, Actual := BusTool.OutCmd.Result.Torque, Delta := 0.001, Message := 'torque in N m');
+        BusTool.Execute := FALSE;
+        _phase := 2;
+    END_IF
+2:
+    IF BusTool.State = E_ExecState.READY THEN
+        BusTool.ParCmd.ProgramNo := 2;
+        BusTool.Execute := TRUE;
+        _phase := 3;
+    END_IF
+3:
+    IF BusTool.OutImm.Running THEN
+        BusSim.Online := FALSE;
+        _phase := 4;
+    END_IF
+4:
+    IF BusTool.Held THEN
+        AssertFalse(Condition := BusHal.EnableOut, Message := 'enable off on link loss');
+        BusSim.Online := TRUE;
+        _phase := 5;
+    END_IF
+5:
+    IF BusTool.Done OR BusTool.Error THEN
+        AssertTrue(Condition := BusTool.OutCmd.Result.Cause = E_ScrewdriverCause.STOPPED, Message := 'same reaction to a lost link');
+        AssertTrue(Condition := BusSim.RunCount = 2, Message := 'no second run');
+        BusTool.Execute := FALSE;
+        _phase := 6;
+    END_IF
+6:
+    IF BusTool.State = E_ExecState.READY THEN
+        BusTool.ParCmd.ProgramNo := 7;
+        BusTool.Execute := TRUE;
+        _phase := 7;
+    END_IF
+7:
+    IF BusTool.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_ScrewdriverReasons.PROGRAM_UNKNOWN), Actual := BusTool.ErrorID, Message := 'same reason for another make');
+        BusTool.Execute := FALSE;
+        _M_Next(); TEST_FINISHED();
+    END_IF
+END_CASE
+IF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'scenario deadline exceeded');
+    _M_Next();
+    TEST_FINISHED();
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Next" Id="{27822962-c6b1-57b6-817f-d9227fef3b53}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Next]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_scenario := _scenario + 1;
+_phase := 0;
+_deadline(IN := FALSE);]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

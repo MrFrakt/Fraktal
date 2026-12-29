@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_ScrewCellAuto" Id="{80b0ad22-1e6e-54fa-915d-6054fcb3225f}" SpecialFunc="None">
+    <Declaration><![CDATA[// Tighten one screw per part. A NOK result is loosened and tried again, up to
+// MaxAttempts; then the part is rejected and the machine carries on.
+FUNCTION_BLOCK FB_ScrewCellAuto EXTENDS FB_SequenceBase
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _screwdriver : REFERENCE TO FB_ScrewdriverCM;
+    {attribute 'OPC.UA.DA' := '0'}
+    _parCfg : REFERENCE TO ST_ScrewCellParCfg;
+    _attempts : INT;
+END_VAR
+VAR CONSTANT
+    PROGRAM_HOUSING : INT := 2;      // the program for this joint in the controller
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[;]]></ST>
+    </Implementation>
+    <Method Name="Setup" Id="{8620cea2-b858-5067-a7e4-cdd66d57116c}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Host : I_SequenceHost;
+END_VAR
+VAR_IN_OUT
+    Screwdriver : FB_ScrewdriverCM;
+    ParCfg : ST_ScrewCellParCfg;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_screwdriver REF= Screwdriver;
+_parCfg REF= ParCfg;
+Setup := M_Attach(Host := Host) AND __ISVALIDREF(_screwdriver) AND __ISVALIDREF(_parCfg);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnChainReset" Id="{5f8d2327-4189-5940-bb7a-36ab4489647a}">
+      <Declaration><![CDATA[METHOD PROTECTED OnChainReset]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[SUPER^.OnChainReset();
+_attempts := 0;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="M_Run" Id="{550d1abe-2e4a-583f-971b-98dff9bf43d5}">
+      <Declaration><![CDATA[METHOD M_Run]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CASE _step OF
+    0:
+        M_Step(StepNo := 0, StepName := 'project.step.sequenceStart', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        _retVal := E_StepResult.ADVANCE;
+        M_Advance(OnAdvance := 100, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+    100:
+        M_Step(StepNo := 100, StepName := 'project.step.receivePart', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        IF M_TryIssue(Steppable := TRUE) THEN
+            M_PartReceived();
+            M_PartStarted();
+            _attempts := 0;
+            _retVal := E_StepResult.ADVANCE;
+        END_IF
+        M_Advance(OnAdvance := 200, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+    200:
+        M_Step(StepNo := 200, StepName := 'project.step.tighten', Awaits := _screwdriver,
+            AwaitingLabel := 'Screwdriver.TIGHTEN', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        IF M_TryIssue(Steppable := TRUE) THEN
+            _attempts := _attempts + 1;
+            _screwdriver.ParCmd.ProgramNo := PROGRAM_HOUSING;
+            _screwdriver.Abort := FALSE;
+            _screwdriver.Command := E_ScrewdriverCommand.TIGHTEN;
+            _screwdriver.Execute := TRUE;
+        END_IF
+        IF _screwdriver.Done THEN
+            _screwdriver.Execute := FALSE;
+            IF _screwdriver.OutCmd.Result.Verdict = E_Verdict.OK THEN
+                _retVal := E_StepResult.ADVANCE;
+            ELSIF _attempts < _parCfg.MaxAttempts THEN
+                _retVal := E_StepResult.JUMP1;
+            ELSE
+                _retVal := E_StepResult.JUMP2;
+            END_IF
+        END_IF
+        M_Advance(OnAdvance := 900, OnJump1 := 210, OnJump2 := 800, OnJump3 := -1);
+    210:
+        M_Step(StepNo := 210, StepName := 'project.step.loosen', Awaits := _screwdriver,
+            AwaitingLabel := 'Screwdriver.LOOSEN', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        IF M_TryIssue(Steppable := TRUE) THEN
+            _screwdriver.Abort := FALSE;
+            _screwdriver.Command := E_ScrewdriverCommand.LOOSEN;
+            _screwdriver.Execute := TRUE;
+        END_IF
+        IF _screwdriver.Done THEN
+            _screwdriver.Execute := FALSE;
+            _retVal := E_StepResult.ADVANCE;
+        END_IF
+        M_Advance(OnAdvance := 200, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+    800:
+        M_Step(StepNo := 800, StepName := 'project.step.rejectPart', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        M_RaiseWarning(Reason := PL_ScrewdriverReasons.SCREW_NOK, DescriptionKey := 'project.reason.screwNok',
+            Severity := E_Severity.LOW, Category := E_Category.PROCESS);
+        IF M_TryIssue(Steppable := TRUE) THEN
+            _M_Record();
+            M_PartProcessed(Verdict := E_Verdict.NOK, Reason := PL_ScrewdriverReasons.SCREW_NOK);
+            _retVal := E_StepResult.ADVANCE;
+        END_IF
+        M_Advance(OnAdvance := 999, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+    900:
+        M_Step(StepNo := 900, StepName := 'project.step.releasePart', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        IF M_TryIssue(Steppable := TRUE) THEN
+            _M_Record();
+            M_PartProcessed(Verdict := E_Verdict.OK, Reason := E_Reason.NONE);
+            _retVal := E_StepResult.ADVANCE;
+        END_IF
+        M_Advance(OnAdvance := 999, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+    999:
+        M_Step(StepNo := 999, StepName := 'project.step.sequenceComplete', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        IF M_EndOfCycle() THEN
+            _retVal := E_StepResult.ADVANCE;
+        END_IF
+        M_Advance(OnAdvance := 100, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+ELSE
+    M_Fault(Reason := E_Reason.STEP_STALLED, DescriptionKey := 'std.error.undefinedStep');
+END_CASE]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Record" Id="{2cd52a6c-081c-5064-b71c-01fa3f201412}">
+      <Declaration><![CDATA[// The measured values go into the part record, good or bad.
+METHOD PRIVATE _M_Record]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[M_PartRecord(RecordName := 'Torque', Value := _screwdriver.OutCmd.Result.Torque,
+    Minimum := _screwdriver.ParCfg.TorqueMin, Maximum := _screwdriver.ParCfg.TorqueMax,
+    Target := (_screwdriver.ParCfg.TorqueMin + _screwdriver.ParCfg.TorqueMax) / 2.0, EngUnit := 'Nm');
+M_PartRecord(RecordName := 'Angle', Value := _screwdriver.OutCmd.Result.Angle,
+    Minimum := _screwdriver.ParCfg.AngleMin, Maximum := _screwdriver.ParCfg.AngleMax,
+    Target := (_screwdriver.ParCfg.AngleMin + _screwdriver.ParCfg.AngleMax) / 2.0, EngUnit := 'deg');]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

@@ -420,6 +420,19 @@ class AbLocalizationTests(unittest.TestCase):
         unresolved = [f for f in findings if 'fraktal_ab' in f.where]
         self.assertEqual([str(f) for f in unresolved], [])
 
+    def test_a_projects_own_text_file_resolves_only_its_english_project_keys(self):
+        import tempfile
+        import tools.check_consistency as cc
+        with tempfile.TemporaryDirectory() as folder:
+            texts = Path(folder) / "Demo" / "texts"
+            texts.mkdir(parents=True)
+            (texts / "demo.csv").write_text(
+                "schemaVersion,scope,locale,key,value\n"
+                "1,project,en,project.demo.known,Known\n"
+                "1,project,en,project.demo.empty,\n"
+                "1,project,de,project.demo.german,Nur deutsch\n", encoding="utf-8")
+            self.assertEqual(cc._project_csv_keys(Path(folder)), {"project.demo.known"})
+
     def test_an_unresolved_ab_key_is_reported(self):
         import tools.check_consistency as cc
         original = cc._ab_localization_keys

@@ -1,0 +1,13 @@
+TYPE "ST_ScrewdriverStatus"
+VERSION : 0.1
+   STRUCT
+      "Updates" {ExternalWritable := 'False'} : UDInt;   // counts fresh reports from the controller
+      "Ready" {ExternalWritable := 'False'} : Bool;
+      "Running" {ExternalWritable := 'False'} : Bool;
+      "ProgramNo" {ExternalWritable := 'False'} : DInt;   // the program the controller has selected
+      "Fault" {ExternalWritable := 'False'} : DInt;   // 0 none, 1 motor too hot, 2 sensor, 3 other
+      "ErrorCode" {ExternalWritable := 'False'} : DInt;   // the controller's own number, unchanged
+      "Result" {ExternalWritable := 'False'} : "ST_ScrewdriverResult";   // of the last run that ended
+      "Request" {ExternalWritable := 'False'} : DInt;   // 0 idle, 1 pending, 2 accepted, 3 program unknown, 4 refused, 5 unanswered
+   END_STRUCT;
+END_TYPE

@@ -16,8 +16,10 @@ inherited; what you write is device logic, sequences, conditions and wiring.
    ([TwinCAT 3](../../../FraktalCore/PLC/TwinCAT/Starter/HAND_AUTHORING.md),
    [Siemens TIA Portal](../../../FraktalCore/PLC/Siemens/Starter/HAND_AUTHORING.md),
    [Allen-Bradley](../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md)).
-2. **Write each new module type** from the template, reason band first and
-   tests first ([Author a module](../../../FraktalCore/PLC/TwinCAT/scaffold/FB_TemplateCM/SKELETON.md)).
+2. **Write each new module type**, reason band first and tests first:
+   [control module](../Station/CONTROL_MODULES.md),
+   [equipment module](../Station/EQUIPMENT_MODULES.md) or
+   [Unit](../Station/UNITS.md). Include its fault texts and names.
    A type overrides only its device logic; never re-implement the lifecycle.
 3. **Write the sequences** in ST, SFC or ladder. Every chain records its steps
    the same way, so the operator sees the same flow chart and stall message in

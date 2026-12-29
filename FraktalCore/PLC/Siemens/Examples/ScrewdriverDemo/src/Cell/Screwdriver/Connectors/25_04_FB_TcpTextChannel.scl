@@ -1,0 +1,123 @@
+// A real TCP connection behind ST_TextChannel. It carries whole lines and knows no make.
+// The connection needs no configuration in the network view: TCON takes it from Connection.
+FUNCTION_BLOCK "FB_TcpTextChannel"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Address {ExternalWritable := 'False'} : Array[1..4] of Byte;
+    Port {ExternalWritable := 'False'} : UInt := 4000;
+    ConnectionId {ExternalWritable := 'False'} : Word := W#16#0001;       // unique in the CPU
+    InterfaceId {ExternalWritable := 'False'} : HW_ANY := 64;             // hardware identifier of the PROFINET interface
+END_VAR
+VAR_IN_OUT
+    Channel : "ST_TextChannel";
+END_VAR
+VAR
+    Connect {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : TCON;
+    Disconnect {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : TDISCON;
+    Send {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : TSEND;
+    Receive {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : TRCV;
+    Connection {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : TCON_IP_v4;
+    State {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Int;
+    TxData {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[0..80] of Char;
+    RxData {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[0..255] of Char;
+    TxLength {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UInt;
+    Sending {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Partial {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[254];
+END_VAR
+VAR_TEMP
+    Count : UInt;
+    Length : DInt;
+    Index : DInt;
+    Letter : Char;
+END_VAR
+VAR CONSTANT
+    CLOSED : Int := 0;
+    CONNECTING : Int := 1;
+    OPEN : Int := 2;
+    CLOSING : Int := 3;
+    WAITING : Int := 4;
+    LINE_END : Char := '$R';
+    LINE_FEED : Char := '$L';
+END_VAR
+BEGIN
+    #Connection.InterfaceId := #InterfaceId;
+    #Connection.ID := #ConnectionId;
+    #Connection.ConnectionType := 16#0B;        // TCP
+    #Connection.ActiveEstablished := TRUE;
+    FOR #Index := 1 TO 4 DO
+        #Connection.RemoteAddress.ADDR[#Index] := #Address[#Index];
+    END_FOR;
+    #Connection.RemotePort := #Port;
+    #Connection.LocalPort := 0;
+
+    #Connect(REQ := #State = #CONNECTING, ID := #ConnectionId, CONNECT := #Connection);
+    #Disconnect(REQ := #State = #CLOSING, ID := #ConnectionId);
+    #Send(REQ := #Sending, ID := #ConnectionId, LEN := #TxLength, DATA := #TxData);
+    #Receive(EN_R := #State = #OPEN, ID := #ConnectionId, LEN := 0, ADHOC := TRUE, DATA := #RxData);
+
+    CASE #State OF
+        #CLOSED:
+            #Partial := '';
+            #Sending := FALSE;
+            #Channel.Fault := FALSE;
+            IF #Channel.OpenReq THEN
+                #State := #CONNECTING;
+            END_IF;
+        #CONNECTING:
+            IF #Connect.DONE THEN
+                #State := #OPEN;
+            ELSIF #Connect.ERROR OR NOT #Channel.OpenReq THEN
+                #State := #CLOSING;
+            END_IF;
+        #OPEN:
+            IF NOT #Channel.OpenReq OR #Receive.ERROR OR #Send.ERROR THEN
+                #State := #CLOSING;
+            END_IF;
+        #CLOSING:
+            // An error here means that there is no connection left to close.
+            IF #Disconnect.DONE OR #Disconnect.ERROR THEN
+                #State := #WAITING;
+            END_IF;
+        #WAITING:
+            // The next attempt starts with a new request, so a dead address is not hammered.
+            IF NOT #Channel.OpenReq THEN
+                #State := #CLOSED;
+            END_IF;
+        ELSE
+            #State := #CLOSING;
+    END_CASE;
+    #Channel.IsOpen := #State = #OPEN;
+
+    IF #Send.DONE OR #Send.ERROR THEN
+        #Sending := FALSE;
+    ELSIF #State = #OPEN AND #Channel.TxReq AND NOT #Sending AND NOT #Send.BUSY THEN
+        Strg_TO_Chars(Strg := #Channel.Tx, pChars := 0, Cnt => #Count, Chars := #TxData);
+        #TxData[UINT_TO_INT(#Count)] := #LINE_END;
+        #TxLength := #Count + 1;
+        #Channel.TxReq := FALSE;
+        #Sending := TRUE;
+    END_IF;
+
+    // Cut the received characters into lines. The connector asks for one answer at a time.
+    IF #Receive.NDR AND #Receive.RCVD_LEN > 0 THEN
+        // The received length is a UDInt, so it is converted as one: no digit gets lost.
+        #Length := UDINT_TO_DINT(#Receive.RCVD_LEN);
+        FOR #Index := 0 TO #Length - 1 DO
+            IF #Index <= 255 THEN
+                #Letter := #RxData[#Index];
+                IF #Letter = #LINE_END THEN
+                    #Channel.Rx := #Partial;
+                    #Channel.RxNew := TRUE;
+                    #Partial := '';
+                ELSIF #Letter = #LINE_FEED THEN
+                    ;                               // some devices send both characters
+                ELSIF LEN(#Partial) >= 254 THEN
+                    #Channel.Fault := TRUE;
+                ELSE
+                    #Partial := CONCAT(IN1 := #Partial, IN2 := CHAR_TO_STRING(#Letter));
+                END_IF;
+            END_IF;
+        END_FOR;
+    END_IF;
+END_FUNCTION_BLOCK

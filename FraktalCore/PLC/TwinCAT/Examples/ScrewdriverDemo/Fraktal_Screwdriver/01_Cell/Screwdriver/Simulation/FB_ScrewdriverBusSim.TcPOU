@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_ScrewdriverBusSim" Id="{52babbeb-b14a-5a87-a0af-6393e738d536}" SpecialFunc="None">
+    <Declaration><![CDATA[// A simulated controller behind the process data of FB_BusScrewdriverConnector.
+FUNCTION_BLOCK FB_ScrewdriverBusSim
+VAR_INPUT
+    Online  : BOOL := TRUE;
+    Torque  : LREAL := 2.0;
+    Angle   : LREAL := 360.0;
+END_VAR
+VAR_IN_OUT
+    BusOut : ST_ScrewdriverBusOut;
+    Hal    : ST_ScrewdriverHal;
+END_VAR
+VAR_OUTPUT
+    BusIn    : ST_ScrewdriverBusIn;
+    RunCount : UDINT;
+END_VAR
+VAR
+    _tRun : TON;
+    _start : BOOL;                   // Running follows the answer one update later
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[BusIn.Online := Online;
+IF _start THEN
+    BusIn.Running := TRUE;
+    _start := FALSE;
+END_IF
+IF Online THEN
+    BusIn.LifeCounter := BusIn.LifeCounter + 1;
+END_IF
+BusIn.Ready := BusIn.ErrorCode = 0;
+IF Online AND (BusOut.RequestNo <> BusIn.AnswerNo) THEN
+    BusIn.AnswerNo := BusOut.RequestNo;
+    BusIn.AnswerCode := 0;
+    CASE BusOut.JobCode OF
+        1: IF BusOut.ProgramNo <= 4 THEN
+               BusIn.ProgramNo := BusOut.ProgramNo;
+           ELSE
+               BusIn.AnswerCode := 3;
+           END_IF
+        2, 3: _start := TRUE;
+           RunCount := RunCount + 1;
+        4: BusIn.ErrorCode := 0;
+    ELSE
+        BusIn.AnswerCode := 1;
+    END_CASE
+END_IF
+_tRun(IN := BusIn.Running, PT := T#200MS);
+IF BusIn.Running AND (_tRun.Q OR BusOut.StopRun OR NOT Hal.EnableOut) THEN
+    BusIn.Running := FALSE;
+    BusIn.RunNo := BusOut.RunNo;
+    BusIn.ResultOk := _tRun.Q;
+    BusIn.CauseCode := SEL(_tRun.Q, UINT#3, UINT#0);
+    BusIn.TorqueMilli := LREAL_TO_DINT(Torque * 1000.0);
+    BusIn.AngleTenth := LREAL_TO_DINT(Angle * 10.0);
+END_IF]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

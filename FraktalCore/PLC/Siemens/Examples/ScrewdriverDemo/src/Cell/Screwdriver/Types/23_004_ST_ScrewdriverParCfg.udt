@@ -1,0 +1,15 @@
+TYPE "ST_ScrewdriverParCfg"
+VERSION : 0.1
+   STRUCT
+      "SchemaVersion" {ExternalWritable := 'False'} : UInt := 1;
+      "StartTimeout" {ExternalWritable := 'False'} : Time := T#2s;   // to become ready, or to select a program
+      "RunTimeout" {ExternalWritable := 'False'} : Time := T#10s;   // from the start of a run to its result
+      "ProgramCount" {ExternalWritable := 'False'} : DInt := 8;   // programs this station uses: 1..ProgramCount
+      "LinkReaction" {ExternalWritable := 'False'} : DInt := 0;   // 0 hold, 1 abort, 2 hold and ask the Unit to stop
+      "ManualProgram" {ExternalWritable := 'False'} : DInt := 1;   // program of a manual command
+      "TorqueMin" {ExternalWritable := 'False'} : DInt := 1000;   // mN m, whole numbers can be edited in the HMI
+      "TorqueMax" {ExternalWritable := 'False'} : DInt := 3000;
+      "AngleMin" {ExternalWritable := 'False'} : DInt := 90;   // degrees
+      "AngleMax" {ExternalWritable := 'False'} : DInt := 720;
+   END_STRUCT;
+END_TYPE

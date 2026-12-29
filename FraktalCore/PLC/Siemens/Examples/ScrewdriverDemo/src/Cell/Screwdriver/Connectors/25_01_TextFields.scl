@@ -1,0 +1,46 @@
+// Small text helpers of the connector and its simulator.
+
+// Field No (from 1) of a comma-separated line; '' when the line has fewer fields.
+FUNCTION "F_TextField" : String
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Text : String;
+    No : Int;
+END_VAR
+VAR_TEMP
+    Rest : String;
+    Index : Int;
+    Position : Int;
+END_VAR
+BEGIN
+    #F_TextField := '';
+    #Rest := CONCAT(IN1 := #Text, IN2 := ',');
+    FOR #Index := 1 TO #No DO
+        #Position := FIND(IN1 := #Rest, IN2 := ',');
+        IF #Position = 0 THEN
+            #F_TextField := '';
+            RETURN;
+        END_IF;
+        #F_TextField := LEFT(IN := #Rest, L := #Position - 1);
+        #Rest := DELETE(IN := #Rest, L := #Position, P := 1);
+    END_FOR;
+END_FUNCTION
+
+// A number as a device expects it. DINT_TO_STRING puts a sign in front of it.
+FUNCTION "F_NumberText" : String
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Value : DInt;
+END_VAR
+VAR_TEMP
+    Text : String;
+END_VAR
+BEGIN
+    #Text := DINT_TO_STRING(#Value);
+    IF LEFT(IN := #Text, L := 1) = '+' OR LEFT(IN := #Text, L := 1) = ' ' THEN
+        #Text := DELETE(IN := #Text, L := 1, P := 1);
+    END_IF;
+    #F_NumberText := #Text;
+END_FUNCTION

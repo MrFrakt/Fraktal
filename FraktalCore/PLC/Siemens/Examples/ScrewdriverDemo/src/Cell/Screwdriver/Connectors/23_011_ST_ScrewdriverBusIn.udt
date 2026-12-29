@@ -1,0 +1,18 @@
+TYPE "ST_ScrewdriverBusIn"
+VERSION : 0.1
+   STRUCT
+      "Online" {ExternalWritable := 'False'} : Bool;   // the bus system's own state of this device
+      "LifeCounter" {ExternalWritable := 'False'} : UInt;   // changes while the controller is alive
+      "Ready" {ExternalWritable := 'False'} : Bool;
+      "Running" {ExternalWritable := 'False'} : Bool;
+      "ProgramNo" {ExternalWritable := 'False'} : UInt;
+      "ErrorCode" {ExternalWritable := 'False'} : UInt;
+      "AnswerNo" {ExternalWritable := 'False'} : UInt;   // the RequestNo this answer belongs to
+      "AnswerCode" {ExternalWritable := 'False'} : UInt;   // 0 accepted, 3 no such program
+      "RunNo" {ExternalWritable := 'False'} : UInt;
+      "ResultOk" {ExternalWritable := 'False'} : Bool;
+      "CauseCode" {ExternalWritable := 'False'} : UInt;
+      "TorqueMilli" {ExternalWritable := 'False'} : DInt;   // mN m
+      "AngleTenth" {ExternalWritable := 'False'} : DInt;   // 0.1 degree
+   END_STRUCT;
+END_TYPE
