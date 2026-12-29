@@ -86,7 +86,7 @@ harness, whose provider keeps its default instance-path storage:
 
 - Windows Time **running** on the test host: the owner agreed to start it but it stayed
   stopped; the running-service PLC read is not executed today.
-- Uncontrolled power loss; the Press target NEXEED-O650RLB3 (`5.132.128.188.1.1`, Windows
+- Uncontrolled power loss; the Press target (`5.132.128.188.1.1`, Windows
   10 Embedded, unreachable over ADS today); observer installation there; positive IPC
   metrics and limits; real EtherCAT counters, DC and their loss/recovery; the
   TwinCAT-versus-Windows clock comparison on that target.
