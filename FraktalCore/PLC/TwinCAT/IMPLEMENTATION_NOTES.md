@@ -856,11 +856,10 @@ links the changed application sequence interface and charts.
 
 Section 60 made every press SFC action own its real step logic, but each generated chart still carried
 its own host-interface copy, eleven per-step transition Booleans, per-step exit actions, and one
-`I_PressDemoSequenceHost` that existed only because the framework had no sequence base. The reference
-reference does this once in `OpconSfcChain` (`_retVal := OK` + `ExecuteUnit(...)`), and Part I §6.8(a)
+`I_PressDemoSequenceHost` that existed only because the framework had no sequence base. Part I §6.8(a)
 already PROMISED a provided shared step-chain base. This section delivers it.
 
-Core additions: `E_StepResult` (NONE/ADVANCE/JUMP1..3 — the Fraktal spelling of the reference's OK/JUMPx,
+Core additions: `E_StepResult` (NONE/ADVANCE/JUMP1..3 — the shared transition result,
 integrated with §6.10 branch rules), `I_SequenceHost` (the once-per-framework bridge to protected Unit
 services; `FB_UnitBase` implements it, replacing the press-private interface verbatim, plus
 `M_SequenceStopPending`/`M_SequenceStopNow`), and `FB_SequenceBase`: `M_Attach`, `M_Step` (step record +
@@ -884,10 +883,10 @@ aggregate tests, and the Unit's Setup passes `THIS^` as `I_SequenceHost`. Genera
 keep their §6.5 spacing; step-name keys unchanged except the merged drive steps
 (`pressRamUp`/`pressDoorOpen`/`pressSlideInside`/`pressDoorClose`/`pressRamDown`).
 
-Declined from the reference, deliberately: raw `BinIo` access inside sequence actions (violates §10.2.1 —
-Fraktal actions still drive children only through the §6.1 handshake), `OpconSetTimeout/CheckTimeout`
-step pairs (Fraktal timeouts live in the module's ParCfg per §6.1, and stall detection is the §6.9
-walk), and per-step `IndexInfoLine` enum juggling (the step record + condition records already name the
+Left out deliberately: raw I/O access inside sequence actions (violates §10.2.1 —
+Fraktal actions still drive children only through the §6.1 handshake), set/check timeout
+calls in each step (Fraktal timeouts live in the module's ParCfg per §6.1, and stall detection is the §6.9
+walk), and a per-step message number (the step record + condition records already name the
 wait for the HMI, localized).
 
 Fraktal_Core advances to 0.1.0.2 (new public base + interface + enum; UnitBase implements

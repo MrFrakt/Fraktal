@@ -27,5 +27,6 @@ Two consequences:
 ## Rules for these files
 
 - **Append-only.** A record is never edited to match today. A correction is a new, dated record that says what it corrects.
+- **Names removed.** On 2026-12-28 third-party names were taken out of the published copies of four files: `2026-10-06_TC3_MissingFeatures.md` and its `.json`, `2026-10-06_TC3_PersistMedium.md` and `2026-11-21_TC3_Starter_020_Runtime.md`. No result, version or hash was changed, and the archived originals are unchanged.
 - **Bench identities.** AMS Net IDs, host names and paths that appear in records are those of the maintainers' isolated development and test benches at the time, not of any production machine.
 - **Scope.** A compile result, a runtime test on a usermode runtime, and a run on physical I/O are different claims. Each record says which one it makes.

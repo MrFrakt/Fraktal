@@ -120,7 +120,7 @@ Offline: `flutter analyze` clean; HMI suite 907 passed, 14 opt-in skips; gateway
 44 passed; `check_consistency.py --strict` 0/0; lockfiles unchanged.
 
 **Not run:** the press bench over ADS. `PressDemo.tsproj` carries the physical EtherCAT
-master `=000+S-A610-A1` with `USE_SIMULATION := FALSE`. Its target is the NEXEED press,
+master `=000+S-A610-A1` with `USE_SIMULATION := FALSE`. Its target is the physical press,
 not this runtime. The bridge change also applies there, so `live_ads_repository_test`
 (forest, modes, fieldbus tree, mode latency) remains owed on the press bench.
 

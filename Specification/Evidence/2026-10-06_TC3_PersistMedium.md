@@ -88,7 +88,7 @@ medium) shared by a probe root's live documents, its set store and the user tabl
 
 - The Press demo application itself was not run on any runtime; its wiring is covered by
   the compile, the full x86/x64 builds and the harness that mirrors it.
-- The Press target NEXEED-O650RLB3, its write filter exclusion for the data folder, and
+- The Press target, its write filter exclusion for the data folder, and
   uncontrolled power loss; the retentive medium's persistent write was exercised only in
   TcUnit.
 - A medium that cannot answer was reasoned from the measured file-service behaviour and
