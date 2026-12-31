@@ -2,6 +2,8 @@
 
 Start with the [TIA starter](README.md) and its 0.2.0 runtime source candidate. Work in a copy of the station project.
 
+A project built from starter 0.2.2 or earlier has the longer list of framework calls. That list still works, also in one program with blocks of the new form, so such a project needs no change. In an old Unit, `FRK_UnitFrameSetsBegin` goes after `FRK_UnitFrameResolve` and `FRK_UnitFrameSetsEnd` after `FRK_UnitFrameConfig`.
+
 ## Add the digital input
 
 The sensor belongs to the Pusher, so it becomes `Cell.Pusher.PartPresent`.
@@ -31,7 +33,7 @@ The sensor belongs to the Pusher, so it becomes `Cell.Pusher.PartPresent`.
 
 ## Add an optional service
 
-The runtime library also carries five Unit services the starter does not use. Each is one or two calls in `FB_CellUnit` between the eight `FRK_UnitFrame...` calls it already makes. TIA Portal lists each call's parameters and their types when you insert it; declare a member of the same name and type in `VAR` for each in-out parameter. Members whose type starts with `ST_` are what the HMI reads: give them `ExternalWritable := 'False'`. Hide the `FRK_...Book` members and the settings like `Core`.
+The runtime library also carries five Unit services the starter does not use. Each is one or two calls in `FB_CellUnit` between the four `FRK_UnitFrame...` calls it already makes. TIA Portal lists each call's parameters and their types when you insert it; declare a member of the same name and type in `VAR` for each in-out parameter. Members whose type starts with `ST_` are what the HMI reads: give them `ExternalWritable := 'False'`. Hide the `FRK_...Book` members and the settings like `Core`.
 
 | Service | Call, and where it goes | Also needed |
 |---|---|---|
@@ -40,7 +42,7 @@ The runtime library also carries five Unit services the starter does not use. Ea
 | Production figures: machine state and OEE | `FRK_UnitFrameProduction`, after the health call | `IdealCycleMs` of the station; `0` leaves performance unknown. |
 | Shifts of a line | `FRK_UnitFrameShift`, right after the production call | Production figures. `LineId` names the line, up to 40 characters; Units with the same name share its calendar. |
 | HMI panel list, for the [HMI cluster](../../../../Specification/Guides/HMI/CLUSTER.md) | `FRK_UnitFramePanels`, after the signal tower and before `FRK_UnitFrameFinish` | `Panels` of type `ST_HmiPanels` in the Unit, readable and not writable from the HMI. One list per CPU, up to eight panels; the first root Unit that calls it owns the list. |
-| Named parameter sets | `FRK_UnitFrameSetsBegin` after `FRK_UnitFrameResolve`, and `FRK_UnitFrameSetsEnd` after `FRK_UnitFrameConfig` | `ConfigSetStore : Array[1..4] of "FRK_SetPayload"` in a `VAR RETAIN` section. |
+| Named parameter sets | `FRK_UnitFrameSetsBegin` right after `FRK_UnitFrameOpen`, with `ModePolicy := #Frame.ModePolicy`, and `FRK_UnitFrameSetsEnd` right after `FRK_UnitFrameAfterChildren` | `ConfigSetStore : Array[1..4] of "FRK_SetPayload"` in a `VAR RETAIN` section. |
 
 A limit on reject parts is not a call in the frame. Call `FRK_SetNokPolicy` once at startup with the number of consecutive rejects, or of rejects within a window of parts, that stops the Unit with reason 2028.
 

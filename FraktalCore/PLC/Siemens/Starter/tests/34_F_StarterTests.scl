@@ -63,7 +63,7 @@ BEGIN
     "GDB_StarterTest".SawExtended := "GDB_StarterTest".SawExtended OR ("GDB_StarterTest".Phase = 2 AND "Cell".Pusher.Cylinder.OutImm.Extended AND "Station".CylinderHal.CoilExtend);
     "GDB_StarterTest".RowPush := 0;
     FOR #CheckIndex := 1 TO 8 DO
-        IF #CheckIndex <= "Cell".SequenceStepCount AND "Cell".SequenceStepDef[#CheckIndex].StepNo = 100 THEN "GDB_StarterTest".RowPush := DINT_TO_INT(#CheckIndex); END_IF;
+        IF #CheckIndex <= "Cell".SequenceStepCount AND "Cell".Frame.SequenceStepDef[#CheckIndex].StepNo = 100 THEN "GDB_StarterTest".RowPush := DINT_TO_INT(#CheckIndex); END_IF;
     END_FOR;
     IF "GDB_StarterTest".Phase = 13 OR "GDB_StarterTest".Phase = 14 THEN
         IF "GDB_StarterTest".RowPush > 0 THEN "GDB_StarterTest".Marked := "GDB_StarterTest".Marked OR "Cell".SequenceSteps["GDB_StarterTest".RowPush].ErrorActive; END_IF;
@@ -100,7 +100,7 @@ BEGIN
                 END_FOR;
                 "GDB_StarterTest".Failed[35] := NOT (
                     "GDB_StarterTest".Alarms = 1 AND "GDB_StarterTest".GateEvents = 1 AND "FRK_Engineering".Count = 1
-                    AND "Cell".Nameplate.SerialNumber = 'SN-0001' AND "Cell".Nameplate.SoftwareVersion = 'starter-tia-v0.2.2'
+                    AND "Cell".Nameplate.SerialNumber = 'SN-0001' AND "Cell".Nameplate.SoftwareVersion = 'starter-tia-v0.3.0'
                 );
                 "Cell".HmiRequest.Kind := 11;
                 "Cell".HmiRequest.IntValue := 1;

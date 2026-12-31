@@ -379,18 +379,20 @@ The compiler accepts a Unit as a child of an EM; `plc_lint.py` rule A1 reports i
 
 `FB_PusherEM` in the TIA starter does the same job. It has the fixed call order
 of a CM ([Siemens](CONTROL_MODULES.md#per-brand)), with the children
-between the command start and the steps:
+between the command start and the steps, and one more call after them:
 
 ```scl
 "FRK_ChildRelease"(Core := #Cylinder.Core, Execute := #Cylinder.Execute);
-"FRK_RouteAbort"(Core := #Core, Abort := #Abort);
 #Cylinder.Abort := #Abort OR #Core.EvAbort OR #Core.EvAbortInError;
 ...
 #Cylinder(ParentIndex := #Core.RegIndex, Startup := #Startup, Hal := #CylinderHal);
 ...
-"FRK_DiagComposite"(Core := #Core, Status := #Status, AdoptErrors := FALSE);
-IF #Core.Dispatch AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault THEN
-    IF "FRK_AdoptChildFault"(Core := #Core, Status := #Status) THEN
+#Active := "FRK_ModuleAfterChildren"(Core := #Core, Status := #Status, ChildFault => #ChildFault);
+IF #ChildFault THEN
+    // withdraw what must not go on, such as a permit you gave the child
+END_IF;
+IF #Active THEN
+    CASE #Core.Step OF
 ```
 
 What TwinCAT inherits, you write here:
@@ -408,10 +410,10 @@ What TwinCAT inherits, you write here:
   `FRK_SeqLease` and `FRK_SeqCommand` need it. Clear its three index fields at
   the command start when `#Lease.Raised` is FALSE, as `FB_PusherEM` does.
 
-`FRK_DiagComposite` makes the EM held while a child is held. The EM's time limit
+`FRK_ModuleAfterChildren` makes the EM held while a child is held. The EM's time limit
 pauses with it, so a blocked permit does not become a timeout fault.
 
-**A fault in one child does not stop the others.** `FRK_AdoptChildFault` puts the
+**A fault in one child does not stop the others.** The same call puts the
 EM in error, but another child finishes the move it started. If it must stop,
 add the EM's error to its abort. Write one such line for each child:
 
@@ -436,7 +438,7 @@ ELSIF #ConfigApplied = 2 THEN
 END_IF;
 ```
 
-Manual commands are listed in `#Catalog`, and `FRK_ModuleTake` delivers them.
+Manual commands are listed in `#Frame.Catalog`, and `FRK_ModuleOpen` delivers them.
 Project fault texts have the limits described for the
 [Siemens CM](CONTROL_MODULES.md#per-brand).
 [Part IV §3.1](../../Fraktal_TIA_Part_IV.md#tia-31-the-module-type-form),

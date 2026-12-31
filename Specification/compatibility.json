@@ -29,8 +29,8 @@
     },
     "starter-tia": {
       "name": "Siemens TIA Portal base project (Cell, Pusher, Cylinder)",
-      "version": "0.2.2",
-      "status": "Qualified in TIA Portal V20 and on an isolated PLCSIM CPU 1516, including the optional Unit services, two roots and the hand-authoring exercise. The AUTO chain comes in SCL, S7-GRAPH and LAD, selected by FB_CellUnit.AUTO_RENDITION (SCL by default); each rendition passed the S1-S9 harness. The HMI's panel list and the native Windows HMI walkthrough passed over direct s7web:// on 0.2.2. Not run on a physical CPU.",
+      "version": "0.3.0",
+      "status": "Qualified in TIA Portal V20 and on an isolated PLCSIM CPU 1516, including the optional Unit services, two roots and the hand-authoring exercise. The AUTO chain comes in SCL, S7-GRAPH and LAD, selected by FB_CellUnit.AUTO_RENDITION (SCL by default); each rendition passed the S1-S9 harness. 0.3.0 needs four framework calls in the Unit instead of eight and three in the equipment module; the longer list still works. The live HMI test passed over direct s7web:// on 0.3.0, the HMI's panel list and the native Windows HMI walkthrough on 0.2.2. Not run on a physical CPU.",
       "requires": { "TIA Portal": "V20", "Fraktal/TIA runtime": "0.2.0 source candidate (Library/RuntimeCandidate)" }
     },
     "starter-ab": {
@@ -232,6 +232,15 @@
       "gateway": "not used",
       "transport": "S7 Web API (s7web://)",
       "verified": "On 2026-12-27, TIA V20 compiled eight projects with no software errors or warnings; the GRAPH chart and the LAD block read back equal to their SimaticML sources. On an isolated PLCSIM CPU 1516, each AUTO rendition passed the 62 S1-S9 checks, the optional Unit services 93 checks over four starts, the two-root project 8 and the hand-authoring project 4. Over direct s7web://, the HMI's panel list passed: two panels joined and left, and refusals, heartbeat, rename, removal and the full list were checked. The live HMI test passed with HOME, 12 AUTO cycles and a graceful stop, and the Windows HMI ran HOME, AUTO, a blocked-feedback fault, one reset and a graceful stop. Nothing ran on a physical CPU. Evidence: Specification/Siemens/Evidence/TIA_STARTER_0_2_2_NATIVE_2026-12-27.md."
+    },
+    {
+      "base_project": "starter-tia 0.3.0",
+      "libraries": "Fraktal/TIA 0.2.0 source candidate (Library/RuntimeCandidate, 164 sources)",
+      "engineering_tool": "TIA Portal V20; S7-PLCSIM Advanced, CPU 1516-3 PN/DP V3.0",
+      "hmi": "0.1.0 source tree",
+      "gateway": "not used",
+      "transport": "S7 Web API (s7web://)",
+      "verified": "On 2026-12-31, the short frame: FRK_UnitFrameOpen and FRK_UnitFrameAfterChildren replace six calls of the Unit, FRK_ModuleOpen, FRK_ModuleAfterChildren and FRK_ModuleClose the calls of a module. The members the HMI reads are unchanged. TIA V20 compiled ten projects with no software errors or warnings. On an isolated PLCSIM CPU 1516, each AUTO rendition passed the 62 S1-S9 checks, the optional Unit services 93 checks over four starts, the hold timing 7, the two-root project 8 and the hand-authoring project 4. The live HMI test passed over direct s7web:// with HOME, 11 AUTO cycles and a graceful stop. Nothing ran on a physical CPU. Evidence: Specification/Siemens/Evidence/TIA_STARTER_0_3_0_NATIVE_2026-12-31.md."
     },
     {
       "base_project": "starter-ab 0.2.0",

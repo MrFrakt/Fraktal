@@ -1,4 +1,5 @@
 // Project-owned Equipment Module: PUSH = extend, dwell, retract; RETRACT = retract.
+// Its lifecycle is three library calls: FRK_ModuleOpen, FRK_ModuleAfterChildren and FRK_ModuleClose.
 FUNCTION_BLOCK "FB_PusherEM"
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
@@ -33,10 +34,7 @@ VAR
     ConfigDefault {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_PusherParCfg";
     StateFlags {ExternalWritable := 'False'} : Array[1..12] of "ST_StateFlag";
     StateFlagCount {ExternalWritable := 'False'} : Int;
-    StateTouched {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..12] of Bool;
-    Catalog {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..12] of "ST_CommandInfo";
-    CatalogCount {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Int;
-    ManConditions {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..16] of "FRK_ManualConditionRow";
+    Frame {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_ModuleFrame";
     Cylinder {ExternalWritable := 'False'} : "FB_CylinderCM";
     Lease {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_SequenceCommandLease";
     ChildIssued {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
@@ -44,9 +42,9 @@ VAR
 END_VAR
 VAR_TEMP
     InstancePath : WString[254];
-    ModuleExecute : Bool;
-    ModuleCommand : DInt;
     ConfigApplied : Int;
+    Active : Bool;
+    ChildFault : Bool;
 END_VAR
 VAR CONSTANT
     PUSH : DInt := 1;
@@ -63,14 +61,13 @@ BEGIN
         #Status.DisplayNameKey := 'project.starter.pusher';
         #Status.DescriptionKey := 'project.starter.pusherDescription';
         // The commands an operator may issue by hand.
-        #CatalogCount := 2;
-        #Catalog[1].Value := #PUSH;
-        #Catalog[1].Label := 'project.starter.push';
-        #Catalog[1].Style := 0;
-        #Catalog[2].Value := #RETRACT;
-        #Catalog[2].Label := 'std.command.retract';
-        #Catalog[2].Style := 0;
-        "FRK_ModulePublish"(Core := #Core, Status := #Status, Catalog := #Catalog, Count := #CatalogCount);
+        #Frame.CatalogCount := 2;
+        #Frame.Catalog[1].Value := #PUSH;
+        #Frame.Catalog[1].Label := 'project.starter.push';
+        #Frame.Catalog[1].Style := 0;
+        #Frame.Catalog[2].Value := #RETRACT;
+        #Frame.Catalog[2].Label := 'std.command.retract';
+        #Frame.Catalog[2].Style := 0;
     END_IF;
     // Configuration: one call per ParCfg member is its definition and its endpoint.
     // The owning Unit stages a manifest page, a write or a model change; this call
@@ -85,12 +82,10 @@ BEGIN
     ELSIF #ConfigApplied = 2 THEN
         #ParCfg := #ConfigDefault;
     END_IF;
-    "FRK_StateSweep"(Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched, Startup := #Startup);
-    // A release or manual command the owning Unit left for this module.
+    // 1 ---- Take a sequence or manual command, start the scan, route an abort.
     // The Pusher states no manual condition of its own, so FRK_ManualFor is not needed.
-    #ModuleExecute := "FRK_ModuleTake"(Execute := #Execute, Command := #Command, Core := #Core, Status := #Status,
-        Catalog := #Catalog, Count := #CatalogCount, Conditions := #ManConditions, ActiveCommand => #ModuleCommand);
-    "FRK_Begin"(Core := #Core, Status := #Status, Execute := #ModuleExecute, Abort := #Abort, Command := #ModuleCommand);
+    "FRK_ModuleOpen"(Startup := #Startup, Execute := #Execute, Abort := #Abort, Command := #Command, Core := #Core, Status := #Status,
+        Frame := #Frame, StateFlags := #StateFlags, StateFlagCount := #StateFlagCount);
     IF #Core.EvCommandStart THEN
         #OutCmd.Confirmed := FALSE;
         // A command no chain issued (a manual one) owns no lease.
@@ -116,7 +111,6 @@ BEGIN
     // ---- Child: apply a release the Unit left for it, then run it every scan.
     // Manual commands reach it through its row.
     "FRK_ChildRelease"(Core := #Cylinder.Core, Execute := #Cylinder.Execute);
-    "FRK_RouteAbort"(Core := #Core, Abort := #Abort);
     #Cylinder.Abort := #Abort OR #Core.EvAbort OR #Core.EvAbortInError;
     IF #Cylinder.Abort THEN
         "F_CylinderForcePermit"(Target := #Cylinder, Permit := FALSE);
@@ -126,71 +120,68 @@ BEGIN
         #Cylinder.Execute := FALSE;
         #ChildIssued := FALSE;
     END_IF;
-    "FRK_DiagComposite"(Core := #Core, Status := #Status, AdoptErrors := FALSE);
-    IF #Core.Dispatch AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault THEN
-        IF "FRK_AdoptChildFault"(Core := #Core, Status := #Status) THEN
-            // The cylinder's Execute stays high so its first-out survives reset.
-            "F_CylinderForcePermit"(Target := #Cylinder, Permit := FALSE);
-        ELSE
-            CASE #Core.Step OF
-                10:
-                    #Cylinder.Abort := FALSE;
-                    IF #Core.Command = #PUSH THEN
-                        #Cylinder.Command := #CYLINDER_EXTEND;
-                    ELSE
-                        #Cylinder.Command := #CYLINDER_RETRACT;
-                    END_IF;
-                    #Cylinder.Execute := TRUE;
-                    #ChildIssued := TRUE;
-                    #Core.Step := 20;
-                20:
-                    IF #Cylinder.Done THEN
-                        #Cylinder.Execute := FALSE;
-                        #ChildIssued := FALSE;
-                        IF #Core.Command = #PUSH THEN
-                            #DwellElapsedMs := 0;
-                            #Core.Step := 30;
-                        ELSE
-                            #OutCmd.Confirmed := TRUE;
-                            "FRK_Complete"(Core := #Core, Status := #Status);
-                        END_IF;
-                    END_IF;
-                30:
-                    // The cylinder must also have returned to READY before it is commanded again.
-                    IF NOT #CylinderHal.ExtendPermit THEN
-                        "FRK_HoldDiag"(Core := #Core, Status := #Status, Diag := #CylinderHal.PermitDiagnostic);
-                    END_IF;
-                    IF NOT #Core.Held AND NOT #Core.HoldReq THEN
-                        #DwellElapsedMs := #DwellElapsedMs + #Core.DeltaMs;
-                        IF NOT #Cylinder.Done AND #DwellElapsedMs >= DINT_TO_UDINT(TIME_TO_DINT(#ParCfg.Dwell)) THEN
-                            #Core.Step := 40;
-                        END_IF;
-                    END_IF;
-                40:
-                    #Cylinder.Abort := FALSE;
+    // 2 ---- The children ran: pass their wait up, take their fault.
+    #Active := "FRK_ModuleAfterChildren"(Core := #Core, Status := #Status, ChildFault => #ChildFault);
+    IF #ChildFault THEN
+        // The cylinder's Execute stays high so its first-out survives reset.
+        "F_CylinderForcePermit"(Target := #Cylinder, Permit := FALSE);
+    END_IF;
+    IF #Active THEN
+        CASE #Core.Step OF
+            10:
+                #Cylinder.Abort := FALSE;
+                IF #Core.Command = #PUSH THEN
+                    #Cylinder.Command := #CYLINDER_EXTEND;
+                ELSE
                     #Cylinder.Command := #CYLINDER_RETRACT;
-                    #Cylinder.Execute := TRUE;
-                    #ChildIssued := TRUE;
-                    #Core.Step := 50;
-                50:
-                    IF #Cylinder.Done THEN
-                        #Cylinder.Execute := FALSE;
-                        #ChildIssued := FALSE;
+                END_IF;
+                #Cylinder.Execute := TRUE;
+                #ChildIssued := TRUE;
+                #Core.Step := 20;
+            20:
+                IF #Cylinder.Done THEN
+                    #Cylinder.Execute := FALSE;
+                    #ChildIssued := FALSE;
+                    IF #Core.Command = #PUSH THEN
+                        #DwellElapsedMs := 0;
+                        #Core.Step := 30;
+                    ELSE
                         #OutCmd.Confirmed := TRUE;
                         "FRK_Complete"(Core := #Core, Status := #Status);
                     END_IF;
-                ELSE
-                    "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 2005,
-                        Description := WSTRING#'std.error.undefinedStep');
-            END_CASE;
-        END_IF;
+                END_IF;
+            30:
+                // The cylinder must also have returned to READY before it is commanded again.
+                IF NOT #CylinderHal.ExtendPermit THEN
+                    "FRK_HoldDiag"(Core := #Core, Status := #Status, Diag := #CylinderHal.PermitDiagnostic);
+                END_IF;
+                IF NOT #Core.Held AND NOT #Core.HoldReq THEN
+                    #DwellElapsedMs := #DwellElapsedMs + #Core.DeltaMs;
+                    IF NOT #Cylinder.Done AND #DwellElapsedMs >= DINT_TO_UDINT(TIME_TO_DINT(#ParCfg.Dwell)) THEN
+                        #Core.Step := 40;
+                    END_IF;
+                END_IF;
+            40:
+                #Cylinder.Abort := FALSE;
+                #Cylinder.Command := #CYLINDER_RETRACT;
+                #Cylinder.Execute := TRUE;
+                #ChildIssued := TRUE;
+                #Core.Step := 50;
+            50:
+                IF #Cylinder.Done THEN
+                    #Cylinder.Execute := FALSE;
+                    #ChildIssued := FALSE;
+                    #OutCmd.Confirmed := TRUE;
+                    "FRK_Complete"(Core := #Core, Status := #Status);
+                END_IF;
+            ELSE
+                "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 2005,
+                    Description := WSTRING#'std.error.undefinedStep');
+        END_CASE;
     END_IF;
-    "FRK_End"(Core := #Core, Status := #Status,
+    // 3 ---- End the scan and publish. Timeout is what a whole PUSH may take.
+    "FRK_ModuleClose"(Timeout := #Cylinder.ParCfg.Timeout + #Cylinder.ParCfg.Timeout + #ParCfg.Dwell + T#1s, Core := #Core, Status := #Status,
         Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing);
-    "FRK_ModuleEnd"(Core := #Core);
-    // The sample the owning Unit's step diagnosis reads.
-    "FRK_DiagSync"(Index := #Core.RegIndex, Withdraw := FALSE, Status := #Status, Held := #Core.Held,
-        Timeout := #Cylinder.ParCfg.Timeout + #Cylinder.ParCfg.Timeout + #ParCfg.Dwell + T#1s, ActiveTimeoutMs := #Core.TimeoutMs);
     // One reset also releases the child command this module issued.
     IF #Core.Exec = 0 AND #ChildIssued THEN
         #Cylinder.Execute := FALSE;
@@ -202,6 +193,6 @@ BEGIN
     END_IF;
     #OutImm.Retracted := "FRK_State"(Idx := 1, Key := 'project.starter.retracted',
         Ok := #Cylinder.OutImm.Retracted AND NOT #Cylinder.OutImm.Extended,
-        Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched);
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched);
 END_FUNCTION_BLOCK
 

@@ -356,19 +356,21 @@ in one PLC were tested on a simulated runtime and ran side by side.
 
 ### Siemens TIA Portal
 
-Start from the starter's `FB_CellUnit`. The Unit is a frame of eight calls that
+Start from the starter's `FB_CellUnit`. The Unit is a frame of four calls that
 must all stay, in this order, with your code between them:
 
 | Call | Your code after it |
 |---|---|
-| `FRK_UnitFrameBegin` | Restart policy, then `FRK_UnitSetPermit` for the Start condition |
-| `FRK_UnitFrameOperate` | |
-| `FRK_UnitFrameResolve` | The Unit's own editable values |
-| `FRK_UnitFrameRelease` | For each child: `FRK_ChildRelease`, then its call, once per scan |
-| `FRK_UnitFrameConfig` | |
-| `FRK_UnitFrameDispatch` | Run the sequence of the active mode |
+| `FRK_UnitFrameOpen` (takes the Start condition) | Restart policy, the Unit's own editable values, then for each child: `FRK_ChildRelease` and its call, once per scan |
+| `FRK_UnitFrameAfterChildren` | Run the sequence of the active mode while it returns TRUE |
 | `FRK_UnitFrameEnd` (set `CompletedGoodCycle` for each good part) | |
 | `FRK_UnitFrameFinish` | Derived states |
+
+What the frame keeps between scans is one hidden member, `Frame : "FRK_UnitFrame"`.
+Optional services such as production figures and the signal tower go between the last
+two calls. A Unit from starter 0.2.2 or earlier makes eight calls instead of four
+(`Begin`, `Operate`, `Resolve`, `Release`, `Config`, `Dispatch`, `End`, `Finish`).
+It keeps working. Use one form in a block, never a mix; the lint reports a mix.
 
 The variables marked "copy this block unchanged" in the starter are the contract
 with the HMI. Do not rename or remove them.
@@ -384,11 +386,12 @@ permit:
 #RequiresHome.SourcePath := STRING_TO_WSTRING(#Status.Name);
 #RequiresHome.Description := WSTRING#'project.starter.requiresHome';
 ...
-"FRK_UnitSetPermit"(Unit := #Unit, Ok := #Unit.Mode <> #MODE_AUTO OR #Pusher.OutImm.Retracted, Diag := #RequiresHome);
+// in the call of FRK_UnitFrameOpen:
+StartPermit := #Unit.Mode <> #MODE_AUTO OR #Pusher.OutImm.Retracted, StartDiagnostic := #RequiresHome,
 ```
 
 There is one permit and one diagnostic, not a list. With several conditions,
-combine them in `Ok` and set the diagnostic to the first one that is missing.
+combine them in `StartPermit` and set the diagnostic to the first one that is missing.
 
 **A sequence** is a function block that runs while its mode is active:
 

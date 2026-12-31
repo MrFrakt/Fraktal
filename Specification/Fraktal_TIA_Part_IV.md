@@ -386,6 +386,16 @@ Tier is declared data, not a type relationship. The shared command kernel is
 measured on simulated1516/Advanced7; full Unit facets remain subsequent work
 (`TIA_CORE_LIFECYCLE_2026-10-10.md`).
 
+**A hand-written block uses the short frame** (`19_FrameEntry.scl` of the source
+library). `FRK_ModuleOpen` holds `FRK_StateSweep`, `FRK_ModuleTake`, `FRK_Begin` and
+`FRK_RouteAbort`; `FRK_ModuleAfterChildren` holds the wait and fault rollup of a module
+with children; `FRK_ModuleClose` holds `FRK_End`, `FRK_ModuleEnd` and `FRK_DiagSync`. A
+Unit has `FRK_UnitFrameOpen` and `FRK_UnitFrameAfterChildren` before
+`FRK_UnitFrameEnd` and `FRK_UnitFrameFinish`. Here abort routing precedes
+the authored command start and child work. The private members sit in one
+`FRK_ModuleFrame` or `FRK_UnitFrame`; the published members stay flat. The longer list
+of calls remains valid, and a block uses one form, not both.
+
 **The frame is generated, the device logic is authored.** The generator emits the
 interface, both framework calls, the child calls and the hook skeleton from the
 type declaration; the author writes only the regions marked as device logic and
@@ -987,7 +997,7 @@ derived work are compiled and exercised.
 
 | Rule | Checks |
 |---|---|
-| T-FRAME | every module FB calls `FRK_Begin` and `FRK_End` once each, in that order; CMs without management may use the exact guard of §3.14; management/child work stays active; the measured S2 Unit may use two fences driven by its one exact `LifecycleActive` predicate, with mailbox, children and mirrors outside; other frames remain unconditional pending their generator model |
+| T-FRAME | every module FB calls `FRK_Begin` and `FRK_End`, or the short frame of §3.1, once each, in that order, never a mix; CMs without management may use the exact guard of §3.14; management/child work stays active; the measured S2 Unit may use two fences driven by its one exact `LifecycleActive` predicate, with mailbox, children and mirrors outside; other frames remain unconditional pending their generator model |
 | T-CYCLIC | every child multi-instance called exactly once, unconditionally |
 | T-CORE | no authored region writes `#Core.` lifecycle members |
 | T-EXT | only `HmiRequest` and the alarm-delivery receipt are `ExternalWritable`; every other type and data-block member says `ExternalWritable := 'False'` itself, because STEP 7 reads an omitted flag as `'True'`; private members not `ExternalAccessible` |
