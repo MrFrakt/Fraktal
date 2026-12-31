@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-31",
   "versioning": {
     "rule": "Every deliverable carries its own semantic version and its own tag. A base project (starter) is versioned separately per PLC brand, because each one is a different native project released on its own schedule. The HMI and the gateway are versioned separately from each other and from the PLC side.",
     "tags": {
@@ -19,11 +19,11 @@
   "components": {
     "starter-tc3": {
       "name": "TwinCAT base project (Cell, Pusher, Cylinder)",
-      "version": "0.2.4",
-      "status": "Qualified on an isolated TwinCAT 3.1.4026.24 x64 usermode runtime, including the hand-authoring exercise and the HMI walkthrough over direct ADS and through the gateway. 0.2.1 adds commissioning user provisioning, so an operator can log in and command from the HMI. 0.2.2 carries the AUTO chain in ST, SFC and ladder. 0.2.3 moves to Core 0.28.0.0 and Modules 0.18.5.0, whose FB_CylinderCM drops its coils on a both-sensors fault and on an interlock lost after DONE, and no longer restores a coil after an abort or a fault. 0.2.4 moves to Core 0.29.0.0 and Modules 0.18.6.0: a hold pauses the move timeout, a lost access policy is restored, and the starter's text keys are the ones every binding shares.",
+      "version": "0.2.5",
+      "status": "Qualified on an isolated TwinCAT 3.1.4026.24 x64 usermode runtime, including the hand-authoring exercise and the HMI walkthrough over direct ADS and through the gateway. 0.2.1 adds commissioning user provisioning, so an operator can log in and command from the HMI. 0.2.2 carries the AUTO chain in ST, SFC and ladder. 0.2.3 moves to Core 0.28.0.0 and Modules 0.18.5.0, whose FB_CylinderCM drops its coils on a both-sensors fault and on an interlock lost after DONE, and no longer restores a coil after an abort or a fault. 0.2.4 moves to Core 0.29.0.0 and Modules 0.18.6.0: a hold pauses the move timeout, a lost access policy is restored, and the starter's text keys are the ones every binding shares. 0.2.5 moves to Core 0.29.1.0 and Modules 0.18.7.0, whose base class applies manual commands and stages recipes; the starter's own code is unchanged.",
       "requires": {
-        "Fraktal_Core": "0.29.0.0",
-        "Fraktal_Modules": "0.18.6.0",
+        "Fraktal_Core": "0.29.1.0",
+        "Fraktal_Modules": "0.18.7.0",
         "TwinCAT XAE/XAR": "3.1.4026.24 x64"
       }
     },
@@ -45,13 +45,13 @@
     },
     "hmi": {
       "name": "Generic HMI (Windows and Web)",
-      "version": "0.2.0",
-      "status": "pre-release 0.2.0-alpha, for testing"
+      "version": "0.2.1",
+      "status": "pre-release 0.2.1-alpha, for testing"
     },
     "gateway": {
       "name": "Gateway (serves the Web HMI, one instance per PLC)",
-      "version": "0.2.0",
-      "status": "pre-release 0.2.0-alpha, inside the HMI installer hmi-v0.2.0-alpha",
+      "version": "0.2.1",
+      "status": "pre-release 0.2.1-alpha, inside the HMI installer hmi-v0.2.1-alpha",
       "protocol": "fraktal.opcua.gateway.v1",
       "wire_protocol": "fraktal.opcua.snapshot.v1"
     }
@@ -83,7 +83,7 @@
     ],
     "platforms": [
       { "target": "Native HMI on Windows", "requires": "Windows; installed by FraktalSetup.exe.", "status": "Built; used over ADS against the TwinCAT starter over s7web against the simulated S7 CPU, and read-only over cip:// against the Allen-Bradley starter on Logix Echo." },
-      { "target": "Web HMI in a browser", "requires": "A browser reaching the gateway's origin, and www.gstatic.com and fonts.gstatic.com for the page's engine and fonts.", "status": "Verified in Google Chrome. Other browsers are not yet verified." },
+      { "target": "Web HMI in a browser", "requires": "A browser reaching the gateway's origin; no internet. Chinese, Japanese and Korean texts are the exception: their fonts come from fonts.gstatic.com. The 0.2.0-alpha installer also loads the page's engine and text font from the internet.", "status": "Verified in Google Chrome. Other browsers are not yet verified." },
       { "target": "Gateway on Windows", "requires": "Windows; FraktalSetup.exe runs it from the tray, or it runs headless under Task Scheduler.", "status": "Built." },
       { "target": "Gateway on Linux", "requires": "A Linux IPC with systemd; the unit files are supplied.", "status": "Written; not yet run." },
       { "target": "Gateway in Docker on Linux", "requires": "An x86-64 Linux server with Docker Engine and Compose 2.30 or later; built from source, with an HTTPS login proxy.", "status": "Built and run with the Web HMI in Chromium against a simulated Allen-Bradley controller; not yet run with a PLC." },
@@ -98,31 +98,37 @@
     ]
   },
   "modules": {
-    "note": "Siemens TIA: the type is generated from the binding's Framework/Modules templates and runs in simulated-CPU fixtures. Allen-Bradley: the type is an add-on instruction in Fraktal_AB_Runtime 0.2.9.",
-    "legend": { "yes": "Available", "partial": "Available with a stated limit", "no": "Not available", "unverified": "Not yet checked" },
+    "note": "Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.9. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).",
+    "legend": {
+      "starter": "In the starter: it works in the project you copy",
+      "starter-limited": "In the starter, with the limit the note states",
+      "library": "In the public library: you add it to your project by hand",
+      "library-limited": "In the public library, with the limit the note states",
+      "no": "Not in the public version"
+    },
     "types": {
-      "FB_AirPressureMonitorCM": { "tia": "partial", "ab": "partial" },
+      "FB_AirPressureMonitorCM": { "tia": "no", "ab": "library" },
       "FB_AnalogInputCM": { "tia": "no", "ab": "no" },
       "FB_AnalogOutputCM": { "tia": "no", "ab": "no" },
       "FB_AxisCM": { "tia": "no", "ab": "no" },
-      "FB_ClampEM": { "tia": "partial", "ab": "no" },
-      "FB_ConfigurableCylinderCM": { "tia": "partial", "ab": "no" },
-      "FB_ConfigurableCylinderSim": { "tia": "partial", "ab": "no" },
+      "FB_ClampEM": { "tia": "no", "ab": "no" },
+      "FB_ConfigurableCylinderCM": { "tia": "no", "ab": "no" },
+      "FB_ConfigurableCylinderSim": { "tia": "no", "ab": "no" },
       "FB_CurveMonitor": { "tia": "no", "ab": "no" },
-      "FB_CylinderCM": { "tia": "partial", "ab": "partial" },
-      "FB_CylinderSim": { "tia": "unverified", "ab": "unverified" },
-      "FB_DigitalInputCM": { "tia": "partial", "ab": "partial" },
+      "FB_CylinderCM": { "tia": "starter-limited", "ab": "starter-limited" },
+      "FB_CylinderSim": { "tia": "starter", "ab": "no" },
+      "FB_DigitalInputCM": { "tia": "library-limited", "ab": "library-limited" },
       "FB_Iv3VisionCM": { "tia": "no", "ab": "no" },
       "FB_Matrix220CM": { "tia": "no", "ab": "no" },
       "FB_MoveTimer": { "tia": "no", "ab": "no" },
       "FB_PowerGroupCM": { "tia": "no", "ab": "no" },
       "FB_RobotCM": { "tia": "no", "ab": "no" },
       "FB_RobotRoutePlanner": { "tia": "no", "ab": "no" },
-      "FB_SeparatorCM": { "tia": "partial", "ab": "no" },
+      "FB_SeparatorCM": { "tia": "no", "ab": "no" },
       "FB_SimRobotConnector": { "tia": "no", "ab": "no" },
       "FB_StaubliVal3Connector": { "tia": "no", "ab": "no" },
-      "FB_TwoHandStartCM": { "tia": "partial", "ab": "partial" },
-      "FB_ValveDrive": { "tia": "unverified", "ab": "unverified" },
+      "FB_TwoHandStartCM": { "tia": "no", "ab": "library" },
+      "FB_ValveDrive": { "tia": "no", "ab": "no" },
       "FB_TcpCodeReaderCM": { "tia": "no", "ab": "no" },
       "FB_TcpVisionCM": { "tia": "no", "ab": "no" }
     }
@@ -181,6 +187,15 @@
       "gateway": "0.1.0 source tree",
       "transport": "ADS (ads://)",
       "verified": "0.2.3 on Core 0.29.0.0 and Modules 0.18.6.0, with the shared text keys (IMPLEMENTATION_NOTES §198). On 2026-12-27 all eight TwinCAT solutions compiled, and on the isolated usermode runtime StarterTests passed 15/15, Core/Modules 418/418 and the Press bench 9/9. The HMI walkthrough was not repeated on this version."
+    },
+    {
+      "base_project": "starter-tc3 0.2.5",
+      "libraries": "Fraktal_Core 0.29.1.0, Fraktal_Modules 0.18.7.0",
+      "engineering_tool": "TwinCAT 3.1.4026.24 x64; isolated usermode runtime UmRT_Default",
+      "hmi": "0.2.1 source tree",
+      "gateway": "0.2.1 source tree",
+      "transport": "ADS (ads://)",
+      "verified": "0.2.4 repinned to Core 0.29.1.0 and Modules 0.18.7.0 (IMPLEMENTATION_NOTES §200). On 2026-12-31 all ten TwinCAT solutions compiled with 0 errors and 0 warnings, and on the local usermode runtime StarterTests passed 15/15, Core/Modules 425/425, the Press bench 9/9 and the screwdriver example 28/28. The HMI walkthrough was not repeated on this version."
     },
     {
       "base_project": "starter-tia 0.1.0",
@@ -347,34 +362,35 @@
   ],
   "features": {
     "legend": {
-      "yes": "Available in the current version",
-      "partial": "Available with a stated limit",
-      "no": "Not available",
-      "unverified": "Not yet checked against the binding's evidence"
+      "starter": "In the starter: it works in the project you copy",
+      "starter-limited": "In the starter, with the limit the note states",
+      "library": "In the public library: you add it to your project by hand",
+      "library-limited": "In the public library, with the limit the note states",
+      "no": "Not in the public version"
     },
     "brands": ["tc3", "tia", "ab"],
     "rows": [
-      { "feature": "Hand-authored base project (1 Unit, 1 EM, 1 CM)", "tc3": "yes", "tia": "partial", "ab": "partial", "note": "TIA: starter 0.2.0 passed 51 PLC assertions and the direct HMI walkthrough on an isolated simulated CPU 1516. The two-root and hand-authoring exercises passed on the same runtime library. AB: preview starter emitted in the hand-authoring shape and edited in Studio (Owner=\"Fraktal\"), over the released Fraktal_AB_Runtime 0.2.0; passes 18/18 starter scenarios plus positive shelving and expanded #10 verification on Echo. Adding a sensor by hand and renaming Cell passed on Echo (AB_STARTER_STAGE_2_ECHO_2026-11-20, AB_HAND_AUTHORING_CAPTURE_2026-11-26); an independent cold start is open." },
-      { "feature": "Three module tiers: Unit, Equipment Module, Control Module", "tc3": "yes", "tia": "yes", "ab": "partial", "note": "TIA nested Unit routing and Clamp EM run in native simulated-CPU fixtures; see TIA_P9_MODULES_RUNTIME_2026-11-10. AB: Unit, EM and CM in the native starter on Echo; EMs do not nest yet, and a CM sits under an EM." },
-      { "feature": "PLCopen command handshake with inherited lifecycle", "tc3": "yes", "tia": "partial", "ab": "yes", "note": "TIA shares FRK_Begin/FRK_End but still generates each module frame; hand-authored library composition is open. See Siemens README, Rules that already apply." },
-      { "feature": "Automatic first-out diagnostics for a stalled sequence", "tc3": "yes", "tia": "yes", "ab": "yes", "note": "TIA shared sequence diagnostics passed 71 native simulated-CPU checks; see TIA_SEQUENCE_DIAGNOSTICS_2026-10-14." },
-      { "feature": "Sequences in text, chart and ladder forms", "tc3": "yes", "tia": "yes", "ab": "yes", "note": "TIA: starter-tia 0.2.2 carries AUTO in SCL, S7-GRAPH and LAD, and each rendition passed the S1-S9 harness on PLCSIM." },
-      { "feature": "Generic HMI renders the station with no station-specific screens", "tc3": "yes", "tia": "partial", "ab": "yes", "note": "TIA: licence-free S7 Web API transport on the bench." },
-      { "feature": "Operator commands from the HMI", "tc3": "yes", "tia": "yes", "ab": "partial", "note": "TIA native HMI operated the simulated press over s7web; see Siemens README, Current state (2026-10-15). AB ships read-only." },
-      { "feature": "Licence-free PLC transport for the HMI", "tc3": "yes", "tia": "yes", "ab": "yes", "note": "ADS, S7 Web API and CIP." },
-      { "feature": "Retained station, line and model data on a chosen medium", "tc3": "yes", "tia": "partial", "ab": "partial", "note": "TIA local retention and LOAD_DB model/Line persistence passed simulated-CPU checks; broader media and release qualification remain open. See TIA_LINE_PRESS_2026-10-17. AB uses controller tags." },
-      { "feature": "Local users with durable registration", "tc3": "yes", "tia": "yes", "ab": "partial", "note": "TIA user/policy retention survived STOP/RUN and a simulated power cycle; see TIA_ACCESS_PERSISTENCE_2026-10-12. AB has up to four declared registrations." },
-      { "feature": "Controller and fieldbus health", "tc3": "yes", "tia": "partial", "ab": "partial", "note": "TIA: module-level PROFINET health. AB: faults and time quality; no CPU or memory figures on the older family." },
-      { "feature": "Detection of forced I/O as a maintenance condition", "tc3": "yes", "tia": "yes", "ab": "unverified", "note": "" },
-      { "feature": "Part traceability", "tc3": "yes", "tia": "partial", "ab": "partial", "note": "TIA local carrier and Part lifecycle passed the Unit fixture; starter/press integration is not qualified. See Siemens Tests/Unit. AB: an optional local carrier with bounded genealogy, proven on Echo (AB_PART_GENEALOGY_2026-10-19); no device carrier." },
-      { "feature": "Host (MES) events", "tc3": "yes", "tia": "partial", "ab": "partial", "note": "TIA has bounded host-event rings; durable MES delivery is absent. See TIA_OPERATIONS_GRAPH_2026-10-16. AB: an optional PLC-owned host ring with acknowledged per-sink cursors and SQLite delivery, proven on Echo (AB_HOST_RECOVERY_2026-10-18); live host integration is not claimed." },
-      { "feature": "Signal tower with lamp test", "tc3": "yes", "tia": "yes", "ab": "partial", "note": "TIA Core-derived tower/lamp test passed the Operations fixture; see TIA_OPERATIONS_GRAPH_2026-10-16. AB: an optional profile with LAMP_TEST on both v38 targets and Echo (AB_SIGNAL_TOWER_2026-10-18); no physical lamp or horn." },
-      { "feature": "Line data shared by several Units", "tc3": "yes", "tia": "partial", "ab": "partial", "note": "TIA Line owner/mirror and press admission passed simulated-CPU checks; external transport is separate. See TIA_LINE_PRESS_2026-10-17. AB has owner role only." },
-      { "feature": "Shift calendar and per-shift targets", "tc3": "yes", "tia": "yes", "ab": "partial", "note": "TIA V3 weekly calendar and target latching passed native simulated-CPU checks; see TIA_OPERATIONS_GRAPH_2026-10-16. AB native fit is open." },
-      { "feature": "Analog input and analog output modules", "tc3": "yes", "tia": "no", "ab": "no", "note": "No TIA analog CM types in the current Framework/Modules tree." },
-      { "feature": "Axis module with named positions", "tc3": "yes", "tia": "no", "ab": "no", "note": "TIA press PartFeed axis still awaits S14; see TIA_PRESS_COMPLETE_2026-10-15." },
-      { "feature": "Robot module", "tc3": "yes", "tia": "no", "ab": "no", "note": "No TIA robot CM type in the current Framework/Modules tree." },
-      { "feature": "Process curve monitor", "tc3": "yes", "tia": "no", "ab": "no", "note": "No TIA process curve CM type in the current Framework/Modules tree." }
+      { "feature": "Hand-authored base project (1 Unit, 1 EM, 1 CM)", "tc3": "starter", "tia": "starter", "ab": "starter", "note": "Each starter was run on a simulated or isolated controller: TwinCAT on a usermode runtime, Siemens on PLCSIM Advanced, Allen-Bradley on Logix Echo. None has a recorded run on a physical controller." },
+      { "feature": "Three module tiers: Unit, Equipment Module, Control Module", "tc3": "starter", "tia": "starter", "ab": "starter-limited", "note": "Allen-Bradley: a Control Module sits under an Equipment Module, and Equipment Modules do not nest." },
+      { "feature": "PLCopen command handshake with inherited lifecycle", "tc3": "starter", "tia": "starter-limited", "ab": "starter-limited", "note": "TwinCAT inherits the lifecycle from a base class. A Siemens module calls the shared begin and end functions itself, and an Allen-Bradley module calls the shared add-on instructions itself; the lint reports a call that is missing." },
+      { "feature": "Automatic first-out diagnostics for a stalled sequence", "tc3": "starter", "tia": "starter", "ab": "starter", "note": "The Unit publishes the first unmet condition of the waiting step." },
+      { "feature": "Sequences in text, chart and ladder forms", "tc3": "starter", "tia": "starter", "ab": "starter", "note": "Each starter carries its AUTO chain in all three forms and selects one." },
+      { "feature": "Generic HMI renders the station with no station-specific screens", "tc3": "starter", "tia": "starter", "ab": "starter", "note": "The same HMI build renders all three starters." },
+      { "feature": "Operator commands from the HMI", "tc3": "starter", "tia": "starter", "ab": "starter-limited", "note": "Allen-Bradley: the gateway is read-only unless you give it a write root behind an authenticated proxy, and the native HMI is read-only over CIP." },
+      { "feature": "Licence-free PLC transport for the HMI", "tc3": "starter", "tia": "starter", "ab": "starter", "note": "ADS, S7 Web API and CIP." },
+      { "feature": "Retained station, line and model data on a chosen medium", "tc3": "library", "tia": "starter-limited", "ab": "starter-limited", "note": "TwinCAT: the retained-memory and file stores are in the library, and the starter wires neither. Siemens: the controller's retained memory. Allen-Bradley: controller tags, without exported parameter sets." },
+      { "feature": "Local users with durable registration", "tc3": "starter", "tia": "starter", "ab": "starter-limited", "note": "Allen-Bradley: at most four registered users." },
+      { "feature": "Controller and fieldbus health", "tc3": "library", "tia": "library-limited", "ab": "starter-limited", "note": "TwinCAT: IPC and EtherCAT master health. Siemens: CPU and PROFINET module state. Allen-Bradley: controller faults and time quality, without CPU or memory figures." },
+      { "feature": "Detection of forced I/O as a maintenance condition", "tc3": "library", "tia": "library", "ab": "no", "note": "Forced inputs or outputs raise a maintenance condition on the HMI." },
+      { "feature": "Part traceability", "tc3": "library", "tia": "library-limited", "ab": "no", "note": "Siemens: a local carrier inside the controller; no reader or tag device is connected." },
+      { "feature": "Host (MES) events", "tc3": "library", "tia": "starter-limited", "ab": "no", "note": "TwinCAT: a publisher with an interface for your sink. Siemens: a bounded event ring in the controller, with no delivery to a host system." },
+      { "feature": "Signal tower with lamp test", "tc3": "library", "tia": "library", "ab": "no", "note": "The lamp test runs from the HMI." },
+      { "feature": "Line data shared by several Units", "tc3": "library", "tia": "library-limited", "ab": "no", "note": "Siemens: checked between Units of one controller only." },
+      { "feature": "Shift calendar and per-shift targets", "tc3": "library", "tia": "library", "ab": "no", "note": "Five shifts with their own times and part targets." },
+      { "feature": "Analog input and analog output modules", "tc3": "library", "tia": "no", "ab": "no", "note": "Scaling, two-point adjustment, tare and stable measuring; a bounded output." },
+      { "feature": "Axis module with named positions", "tc3": "library", "tia": "no", "ab": "no", "note": "Homing, absolute and relative moves, jogging and taught positions." },
+      { "feature": "Robot module", "tc3": "library", "tia": "no", "ab": "no", "note": "With a Staubli VAL3 connector and a simulated robot." },
+      { "feature": "Process curve monitor", "tc3": "library", "tia": "no", "ab": "no", "note": "Windows and envelopes judged while the process runs, with the curve shown on the HMI." }
     ]
   }
 }

@@ -470,7 +470,7 @@ if ($EnableRemoteAccess) {
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FraktalGateway'
 New-Item -Path $uninstallKey -Force | Out-Null
 Set-ItemProperty -Path $uninstallKey -Name DisplayName -Value 'Fraktal Gateway'
-Set-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value '0.2.0'
+Set-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value '0.2.1'
 Set-ItemProperty -Path $uninstallKey -Name Publisher -Value 'Fraktal'
 Set-ItemProperty -Path $uninstallKey -Name InstallLocation -Value $installRoot
 Set-ItemProperty -Path $uninstallKey -Name DisplayIcon -Value $trayExe

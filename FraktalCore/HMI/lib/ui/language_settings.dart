@@ -35,8 +35,12 @@ class _FirstLanguageSelectionState extends State<FirstLanguageSelection> {
   @override
   void initState() {
     super.initState();
-    _enabled = Set.of(widget.initialEnabled);
-    if (_enabled.isEmpty) _enabled.add(widget.initialActive);
+    _enabled = widget.initialEnabled.where(widget.controller.hasTexts).toSet();
+    if (_enabled.isEmpty) {
+      _enabled.add(widget.controller.hasTexts(widget.initialActive)
+          ? widget.initialActive
+          : 'en');
+    }
     _active = _enabled.contains(widget.initialActive)
         ? widget.initialActive
         : _enabled.first;
@@ -67,7 +71,8 @@ class _FirstLanguageSelectionState extends State<FirstLanguageSelection> {
                         const LText('std.languages.firstHelp',
                             textAlign: TextAlign.center),
                         const SizedBox(height: 20),
-                        for (final language in availableLanguages.entries)
+                        for (final language in availableLanguages.entries
+                            .where((l) => widget.controller.hasTexts(l.key)))
                           CheckboxListTile(
                             checkboxScaleFactor:
                                 ControlScaleScope.of(context).toggleScale,
@@ -166,8 +171,10 @@ class _LanguageSettingsDialogState extends State<_LanguageSettingsDialog> {
                 labelText: context.tr('std.common.language'),
                 border: const OutlineInputBorder(),
               ),
+              // Every language, not only the enabled ones: importing a file
+              // is how a language without shipped texts becomes available.
               items: [
-                for (final code in widget.controller.enabledLanguages)
+                for (final code in availableLanguages.keys)
                   DropdownMenuItem(
                       value: code,
                       child: LText(availableLanguages[code] ?? code)),

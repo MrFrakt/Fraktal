@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ProbeBoundCM" Id="{fa352128-bb34-4cc4-89de-909552b8afb7}" SpecialFunc="None">
+    <Declaration><![CDATA[// §3.8/§7.6.1 probe: a leaf that hands its Command and its recipe record to the
+// base and writes no staging or manual-request code of its own.
+FUNCTION_BLOCK FB_ProbeBoundCM EXTENDS FB_ControlModuleBase
+VAR_INPUT
+    Command : E_ClampCommand;
+    ParCfg  : ST_ClampParCfg;
+END_VAR
+VAR_OUTPUT
+    LastCommand : DINT;
+    LastManual  : BOOL;
+END_VAR
+VAR
+    _staged : ST_ClampParCfg;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
+    <Method Name="Setup" Id="{bd05534b-7c63-49fd-b7e9-8d2fa8a1d58b}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name     : STRING(80);
+    Provider : I_RecipeProvider;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_SetName(Name);
+Setup := _M_UseCommand(pCommand := ADR(Command), Size := SIZEOF(Command));
+Setup := _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(_staged), Size := SIZEOF(ParCfg),
+    RecipeKey := 'BoundCM', Provider := Provider) AND Setup;
+_M_PublishCommand(Value := TO_DINT(E_ClampCommand.CLAMP), Label := 'std.command.clamp');
+_M_PublishCommand(Value := TO_DINT(E_ClampCommand.UNCLAMP), Label := 'std.command.unclamp');]]></ST></Implementation>
+    </Method>
+    <Method Name="TestBadBindings" Id="{e18143be-24b8-4b48-bbc0-5c480f91e963}">
+      <Declaration><![CDATA[// The base refuses what it could not copy safely.
+METHOD TestBadBindings : BOOL
+VAR
+    tooWide : LINT;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[TestBadBindings := NOT _M_UseCommand(pCommand := ADR(tooWide), Size := SIZEOF(tooWide))
+    AND NOT _M_UseCommand(pCommand := 0, Size := 4)
+    AND NOT _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := 0, Size := SIZEOF(ParCfg),
+        RecipeKey := 'BoundCM', Provider := 0);]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_ValidateRecipe" Id="{be51a51b-3020-4365-9535-60a80e15d43a}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_ValidateRecipe : BOOL]]></Declaration>
+      <Implementation><ST><![CDATA[// Refuses without a reason of its own: the base has to supply one.
+_M_ValidateRecipe := SUPER^._M_ValidateRecipe() AND (_staged.SettleTime <= T#1S);]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{e9ad1043-6aab-48b5-bdc3-c38c84d81e42}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
+      <Implementation><ST><![CDATA[IF (Command <> E_ClampCommand.CLAMP) AND (Command <> E_ClampCommand.UNCLAMP) THEN
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedClampCommand');
+    RETURN;
+END_IF
+LastCommand := TO_DINT(Command);
+LastManual := _manualActive;
+_M_Complete();]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

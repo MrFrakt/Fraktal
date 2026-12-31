@@ -32,13 +32,13 @@ The effort model that follows from this is stated in O1 and made normative by th
 **Objectives** (in priority order):
 
 1. **Low development *and maintenance* effort.** Application logic stays lean — issue a command, wait for `Done` — with no per-step boilerplate. Standardisation is paid once per reusable module *type*, not once per step (§6.9); and a change to a shared contract, diagnostic, or transport is made **once at the owning level** and reused everywhere through the binding's enforced mechanism, so the cost of evolving a fleet stays bounded as it grows rather than scaling with the number of modules or stations.
-2. **Easy to learn from any background.** SFC is the default, but sequences, interlocks, and conditions may also be written in ST or Ladder (§5.5); names follow the widely-known PLCopen convention (§6.1) so the interface feels native to programmers from any platform.
+2. **Easy to learn from any background.** Sequences may be written in SFC, ST or Ladder, and interlocks and conditions in ST or Ladder (§5.5); names follow the widely-known PLCopen convention (§6.1) so the interface feels native to programmers from any platform.
 3. **Diagnosable by construction.** When a sequence stalls, the operator always gets a precise root cause — *"Step N stalled → awaiting Module.Command → reason"* — produced automatically from the module contract, with no hand-coded per-step conditions (§6.9, §8).
 4. **Reusable, recursive, and scalable.** One module model scales structurally from a single device to the whole station; recurring assemblies are packaged as types and dropped in anywhere with a fresh mapping (§3.11). Scalability is also a *runtime and deployment* property: a station's published surface, discovery cost, and connectivity traffic **should** stay proportional to the data actually consumed, so a large forest does not degrade the HMI, MES, or server — data that is static, historical, or view-specific may be served on a lower cadence or on demand rather than continuously, without changing the module contract (§3.10, §11).
 5. **Flexible data & connectivity.** Recipe/type data may be local or fetched over OPC UA, socket (JSON/XML), REST, or another binding-defined provider behind one logical provider contract (§3.8); the HMI and MES consume the Fraktal Self-Description Service generically through the selected binding transport (§3.10, §11).
 6. **Simulatable.** Every module runs unchanged against simulated or real I/O through the HAL, enabling virtual commissioning before hardware exists (§2.6, §10).
 7. **Safe.** Safety lives in the certified safety system; application code consumes safety state read-only and never bypasses it (§9).
-8. **Portable.** The normative model — tiers, contracts, state machines, diagnostics, routing — is platform-neutral; each PLC platform is served by a *binding* that maps the model onto that platform's language extensions and services. TwinCAT 3 is the first binding and Allen-Bradley Logix the draft second binding; platform clauses are tagged **[TC3]** or **[AB]**. The standard is named **Fraktal** — one contract, self-similar at every tier — with the platform-neutral core designated **Fraktal Core** and each binding **Fraktal/⟨platform⟩** (**Fraktal/TC3**, **Fraktal/AB**; future: Fraktal/TIA). Conformance claims compose as *"Fraktal Core + Fraktal/⟨binding⟩ (+ binding-qualified profiles)"* (for example `Fraktal Core + Fraktal/TC3 + Robot` or `Fraktal Core + Fraktal/AB`). Fraktal is published as an **open-source project** in the `MrFrakt/Fraktal` monorepo.
+8. **Portable.** The normative model — tiers, contracts, state machines, diagnostics, routing — is platform-neutral; each PLC platform is served by a *binding* that maps the model onto that platform's language extensions and services. TwinCAT 3 is the first binding, and Allen-Bradley Logix and Siemens TIA Portal are the younger ones, whose documents are still drafts; platform clauses are tagged **[TC3]**, **[AB]** or **[TIA]**. The standard is named **Fraktal** — one contract, self-similar at every tier — with the platform-neutral core designated **Fraktal Core** and each binding **Fraktal/⟨platform⟩** (**Fraktal/TC3**, **Fraktal/AB**, **Fraktal/TIA**). Conformance claims compose as *"Fraktal Core + Fraktal/⟨binding⟩ (+ binding-qualified profiles)"* (for example `Fraktal Core + Fraktal/TC3 + Robot` or `Fraktal Core + Fraktal/AB`). Fraktal is published as an **open-source project** in the `MrFrakt/Fraktal` monorepo.
 9. **Good coding and engineering practice.** The preceding objectives are upheld through disciplined coding and engineering practice, which the standard treats as a first-class goal rather than a matter of individual style. Every fact — a contract member, a reason code, a diagnostic, a piece of configuration — has **one authoritative source** and is derived, never duplicated (§4.8, §8.8, §3.8); behaviour is written **once at the level that owns it** and reused through a binding mechanism that prevents project duplication, so concrete types add device logic only (§2.2, §3.14). Public capability contracts expose the **minimum surface** needed and no more (§3.2, §3.13); changes to a released type are **additive and versioned**, never silently breaking a consumer or a stored recipe (§1.5, §3.8). Machine-verifiable rules — naming, contract usage, lifecycle ordering, step/condition records, per-type tests — are enforced by a **CI/lint gate on every commit** (§1.5, §5.5, §6.8) so conformance is continuous, not a review-time hope. New code **should** follow the idioms and structure of the code around it, keeping the codebase legible to any engineer from any binding. This objective is cross-cutting: it names explicitly the practices the other objectives assume, so that scalability and maintainability survive as the standard and its fleets grow.
 10. **Industrial-grade robustness.** The framework is built to the reliability expected of production equipment software, not of a demonstrator. Every command, recipe payload, and external input is **validated before use**, and every behaviour-selection path has a defined fail-safe fallback — never a silent default or a stall (§5.6); bounded, statically-sized structures (fixed rings, no run-time allocation on the scan) keep timing and memory **deterministic** (§8.3, §8.11); faults **fail closed** and are never masked, and a lost transport or connection **queues nothing** and resumes cleanly rather than replaying stale actions (§7.8, §11, §14). The reference implementations are held to the same bar — warning-clean builds, green per-type tests against the simulated HAL before release (§1.5, §5.7), and honest status reporting that distinguishes proven behaviour from deferred work. Robustness is a **shall** wherever safety, data integrity, or command acceptance is at stake, so a Fraktal station behaves predictably under load, fault, and recovery in a real plant.
 
@@ -1308,7 +1308,7 @@ To stay approachable from any background, the standard separates **framework** f
 
 | Application logic | Languages allowed | Most natural |
 |-------------------|-------------------|--------------|
-| Sequences / step actions (§6) | SFC, ST, LD | SFC |
+| Sequences / step actions (§6) | SFC, ST, LD | any |
 | Permissive / interlock conditions (§7.2) | LD, ST, FBD/CFC | LD |
 | Manual-function release (§7.6) | LD, ST, FBD/CFC | LD |
 | Alarm trigger conditions (§8) | LD, ST, FBD/CFC | LD |
@@ -1320,7 +1320,7 @@ When SFC is selected, it shall be a **genuine SFC implementation**: the operatio
 `Nxxx` (command issue, awaited `Done`, decision/condition evaluation, result handling, and that step's
 transition result) shall be visible in that step's action/transition. A chart whose actions only publish an
 `ActiveStep` number while an external ST `CASE ActiveStep OF` contains the complete sequence is an ST state
-machine with an SFC visualization, not the default SFC form, and shall not be presented as the SFC reference.
+machine with an SFC visualization, not an SFC implementation, and shall not be presented as the SFC reference.
 
 ### 5.6 Defensive coding (input & bounds validation)
 
@@ -1413,7 +1413,7 @@ END_IF
 
 ### 6.2 Unit mode sequence (ModeHandler) — continuous step chain
 
-A `FB_Unit` runs the **active mode's** sequence as a **step chain** that runs continuously from Start to Stop. SFC is the default and recommended implementation; ST or Ladder are permitted (§6.8) and behave identically because they share the same contract:
+A `FB_Unit` runs the **active mode's** sequence as a **step chain** that runs continuously from Start to Stop. It may be written in SFC, ST or Ladder (§6.8); all three behave identically because they share the same contract:
 
 - the chain uses the standard step-chain contract and binding engine, whatever language implements it;
 - steps are numbered in increments — `N000` init, `N100`, `N110`, …, `N999` finish — leaving gaps for insertion;
@@ -1483,13 +1483,13 @@ owner implementation unit. Lifecycle extensions (`OnInit`, `OnCommandStart`, `On
 
 ### 6.8 Sequence implementation languages
 
-A sequence **may** be written in **SFC (default)**, **Ladder**, or **Structured Text** — whichever a team knows best — per the language policy of §5.5. The language is free because the *contract* is fixed, not the syntax. Any sequence, in any of the three languages, **shall**:
+A sequence **may** be written in **SFC**, **Ladder**, or **Structured Text** — whichever a team knows best — per the language policy of §5.5. The three starters carry the same chain in all three and run the ST one until another is selected. The language is free because the *contract* is fixed, not the syntax. Any sequence, in any of the three languages, **shall**:
 
 - drive children only through the §6.1 command handshake;
 - advance only on the standard transition (the awaited command's `Done`);
 - populate the step record of §6.9 (`StepNo`, `StepName`, `Awaiting`, `ExpectedTime`).
 
-Guidance: SFC is preferred for multi-step machine sequences (the step/transition structure is visible and self-documents the chain). ST suits data-heavy or highly conditional logic. Ladder suits simple interlock-style or maintenance-facing sequences. A `CASE StepNo OF` skeleton in ST and a step-coil pattern in LD both satisfy the same contract as native SFC steps, so diagnostics (§6.9) are identical regardless of language.
+Guidance: SFC suits multi-step machine sequences (the step/transition structure is visible and self-documents the chain). ST suits data-heavy or highly conditional logic. Ladder suits simple interlock-style or maintenance-facing sequences. A `CASE StepNo OF` skeleton in ST and a step-coil pattern in LD both satisfy the same contract as native SFC steps, so diagnostics (§6.9) are identical regardless of language.
 
 For an SFC+ST split, the SFC chart **shall be the only progression/token owner** and each non-stored ST
 step action shall contain that step's application behavior: populate the step/condition records, issue or

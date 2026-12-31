@@ -62,6 +62,8 @@ The project license applies to Fraktal's work and current distribution as a
 whole. Separately licensed dependencies and vendor software retain their terms.
 Bundled open62541 remains MPL-2.0 at
 [its existing license](FraktalCore/HMI/native/opcua/third_party/open62541/LICENSE).
+The HMI's symbol font, a subset of Noto Sans CJK, remains under the SIL Open Font License 1.1 at
+[its license](FraktalCore/HMI/assets/fonts/OFL.txt).
 Flutter/Dart dependencies retain their package notices. Historical external
 artifacts, quoted license texts and evidence do not acquire new authorship or
 lose their original notices.

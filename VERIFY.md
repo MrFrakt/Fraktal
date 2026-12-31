@@ -6,7 +6,7 @@ the file we released: delete it and download it again from the release page.
 
 Fraktal is alpha. What each release was qualified on is in
 [Specification/COMPATIBILITY.md](Specification/COMPATIBILITY.md), under the
-release's own tag, for example `starter-tc3-v0.2.4`.
+release's own tag, for example `starter-tc3-v0.2.5`.
 
 ## What a release carries
 
@@ -23,10 +23,12 @@ in `FraktalCore/PLC/TwinCAT/Framework/`, `FraktalCore/PLC/Siemens/Library/` and
 `FraktalCore/PLC/Allen-Bradley/Library/`, and are installed as the starter's README says. (The Allen-Bradley
 `Starter.L5X` also carries copies of the Add-On Instructions it uses.)
 
-The HMI, the gateway and its Windows installer, and the Android app have no
-release yet. Today they are built from source; see
-[COMPATIBILITY.md](Specification/COMPATIBILITY.md). Their hashes will be
-published the same way when they are released.
+The HMI has its own pre-releases, `hmi-vX.Y.Z-alpha`: the Windows installer
+`FraktalSetup-X.Y.Z-alpha.exe` with the native HMI and the gateway, and the
+Android app `fraktal-hmi-android-X.Y.Z-alpha.apk`, each with its `.sha256` file.
+Neither is signed with a release key. They are compiled files, so a rebuild can
+differ in time stamps and in the build path; the release page names the commit
+and the commands.
 
 ## Check the hash
 
@@ -35,7 +37,7 @@ Download the file and its `.sha256` file from the release page into one folder.
 **Windows (PowerShell):**
 
 ```powershell
-(Get-FileHash .\starter-tc3-v0.2.4.zip -Algorithm SHA256).Hash -eq (Get-Content -Raw .\starter-tc3-v0.2.4.zip.sha256).Trim().Split()[0]
+(Get-FileHash .\starter-tc3-v0.2.5.zip -Algorithm SHA256).Hash -eq (Get-Content -Raw .\starter-tc3-v0.2.5.zip.sha256).Trim().Split()[0]
 ```
 
 It must print `True`.
@@ -43,13 +45,13 @@ It must print `True`.
 **Linux:**
 
 ```sh
-sha256sum -c starter-tc3-v0.2.4.zip.sha256
+sha256sum -c starter-tc3-v0.2.5.zip.sha256
 ```
 
 **macOS:**
 
 ```sh
-shasum -a 256 -c starter-tc3-v0.2.4.zip.sha256
+shasum -a 256 -c starter-tc3-v0.2.5.zip.sha256
 ```
 
 Both must print `OK`.
@@ -64,8 +66,8 @@ so you can rebuild it and compare it with the release, file by file:
 
 ```sh
 git clone https://github.com/MrFrakt/Fraktal && cd Fraktal
-git archive --format=zip -9 --mtime=<commit time> --prefix=starter-tc3-v0.2.4/ \
-  -o starter-tc3-v0.2.4.zip <commit>:FraktalCore/PLC/TwinCAT/Starter
+git archive --format=zip -9 --mtime=<commit time> --prefix=starter-tc3-v0.2.5/ \
+  -o starter-tc3-v0.2.5.zip <commit>:FraktalCore/PLC/TwinCAT/Starter
 ```
 
 `<commit>` is the commit the release names, and `<commit time>` is that commit's

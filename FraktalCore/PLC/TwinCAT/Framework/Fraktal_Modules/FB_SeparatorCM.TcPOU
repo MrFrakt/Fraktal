@@ -30,12 +30,9 @@ END_VAR
 VAR
     {attribute 'OPC.UA.DA' := '0'}
     _hal    : REFERENCE TO ST_SeparatorHal;
-    {attribute 'OPC.UA.DA' := '0'}
-    _recipe : I_RecipeProvider;
     _tPhase : TON;                       // per-phase timeout (open / clear / arrive)
     _tClose : TON;                       // close delay
     _parCfgStaged : ST_SeparatorParCfg;
-    _recipePrepared : BOOL;
     // Application-owned conditions (S7.2.1). Declared FALSE so a declared-but-
     // undriven condition holds the module rather than silently permitting it.
     _appCond : ARRAY[1..PL_Fraktal.MAX_PERMINTLK_COND] OF BOOL;
@@ -128,9 +125,11 @@ END_VAR]]></Declaration>
         <ST><![CDATA[_M_SetName(Name);
 _M_SetPresentation(DisplayNameKey := 'std.moduleType.separator.name', DescriptionKey := 'std.moduleType.separator.description', TypeKey := 'std.moduleType.separator');
 _hal REF= HalRef;                        // [TC3] TC3 S3.11
-_recipe := Recipe;
+_M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(_parCfgStaged), Size := SIZEOF(ParCfg),
+    RecipeKey := 'SeparatorCM', Provider := Recipe);
 // No Intlk.Define here: this type publishes no condition it cannot itself
 // derive (S7.2.1). The application declares its own via DeclareCondition.
+_M_UseCommand(pCommand := ADR(Command), Size := SIZEOF(Command));
 _M_PublishCommand(Value := TO_DINT(E_SeparatorCommand.SEPARATE), Label := 'std.command.separate');
 _M_PublishCommand(Value := TO_DINT(E_SeparatorCommand.OPEN_CLOSE), Label := 'std.command.openClose');
 Setup := PrepareRecipe(Model := InitialModel);
@@ -169,55 +168,13 @@ _tPhase(IN := FALSE);
 _tClose(IN := FALSE);]]></ST>
       </Implementation>
     </Method>
-    <Method Name="PrepareRecipe" Id="{d51cba81-43bb-44ab-b8bf-e5b189f4222a}">
-      <Declaration><![CDATA[METHOD PrepareRecipe : BOOL
-VAR_INPUT
-    Model : ST_ModelId;
-END_VAR]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[IF _recipe = 0 THEN
-    _parCfgStaged := ParCfg;
-    _recipePrepared := TRUE;
-    PrepareRecipe := TRUE;
-ELSIF _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'SeparatorCM', pParCfg := ADR(_parCfgStaged), Size := SIZEOF(_parCfgStaged)) THEN
-    _recipePrepared := TRUE;
-    PrepareRecipe := TRUE;
-ELSE
-    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
-    _recipePrepared := FALSE;
-    PrepareRecipe := FALSE;
-END_IF]]></ST>
-      </Implementation>
-    </Method>
-    <Method Name="CommitRecipe" Id="{8af229c1-1e17-45aa-ab91-53075065fa24}">
-      <Declaration><![CDATA[METHOD CommitRecipe]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[IF _recipePrepared THEN ParCfg := _parCfgStaged; END_IF
-_recipePrepared := FALSE;]]></ST>
-      </Implementation>
-    </Method>
-    <Method Name="AbortRecipe" Id="{a950f016-6838-45f0-91e7-93972d9e1f27}">
-      <Declaration><![CDATA[METHOD AbortRecipe]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[_recipePrepared := FALSE;]]></ST>
-      </Implementation>
-    </Method>
     <Method Name="_M_Dispatch" Id="{e8fe0d9d-b5ad-428d-9791-600654748b0f}">
       <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch
 VAR
     dg : ST_Diagnostic;
 END_VAR]]></Declaration>
       <Implementation>
-        <ST><![CDATA[IF _manualReq THEN
-    _manualReq := FALSE;
-    IF (_manualCmd = TO_DINT(E_SeparatorCommand.SEPARATE)) OR (_manualCmd = TO_DINT(E_SeparatorCommand.OPEN_CLOSE)) THEN
-        Command := _manualCmd;
-    ELSE
-        _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedSeparatorCommand');
-        RETURN;
-    END_IF
-END_IF
-IF (Command <> E_SeparatorCommand.SEPARATE) AND (Command <> E_SeparatorCommand.OPEN_CLOSE) THEN
+        <ST><![CDATA[IF (Command <> E_SeparatorCommand.SEPARATE) AND (Command <> E_SeparatorCommand.OPEN_CLOSE) THEN
     _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedSeparatorCommand');
     RETURN;
 END_IF

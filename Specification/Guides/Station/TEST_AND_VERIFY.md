@@ -26,8 +26,12 @@ python tools/check_consistency.py --strict
 
 - **`plc_lint.py`** checks each TwinCAT object on its own: naming and prefixes,
   reserved identifiers, enum and contract rules, the 4024 compatibility
-  profile, and that every sequence records its steps and has an exit from every
-  step.
+  profile, that every sequence records its steps and has an exit from every
+  step, and that a module makes the calls its base class cannot make for it
+  (rule M1). The Siemens lint checks the same (T-CALLS, T-BOOT), and so does the
+  Allen-Bradley lint (G-CALLS); each starter's page has its command. A step that
+  a module may leave out on purpose, such as passing a child's fault up, is not
+  a lint finding: a simulator test shows it.
 - **`check_consistency.py`** checks agreement between artifacts: every
   localization key resolves in a shipped catalogue, every test suite is run by
   a runner, a chain carried in several languages has the same steps in each,

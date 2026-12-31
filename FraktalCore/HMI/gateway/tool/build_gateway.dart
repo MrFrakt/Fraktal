@@ -37,13 +37,14 @@ Future<void> main(List<String> arguments) async {
   final flutter = await _findFlutter();
   await _run(
     flutter,
-    ['build', 'web', '--release', '--no-pub'],
+    ['build', 'web', '--release', '--no-pub', '--no-web-resources-cdn'],
     workingDirectory: hmiRoot.path,
   );
   final builtWeb = Directory('${hmiRoot.path}/build/web');
   if (!File('${builtWeb.path}/index.html').existsSync()) {
     throw StateError('Flutter Web build did not produce index.html.');
   }
+  _requireOfflineWeb(builtWeb);
   final packagedWeb = Directory('${output.path}/web');
   if (packagedWeb.existsSync()) packagedWeb.deleteSync(recursive: true);
   await _copyDirectory(builtWeb, packagedWeb);
@@ -177,6 +178,20 @@ Future<void> main(List<String> arguments) async {
         .copy('${output.path}/fraktal-gateway-s7web-login.conf.example');
   }
   stdout.writeln('Gateway package: ${output.path}');
+}
+
+/// A plant network often has no internet, so the page must bring its drawing
+/// engine and its fonts. Without them it stays blank.
+void _requireOfflineWeb(Directory web) {
+  final bootstrap = File('${web.path}/flutter_bootstrap.js').readAsStringSync();
+  final fonts = File('${web.path}/assets/FontManifest.json').readAsStringSync();
+  if (!bootstrap.contains('"useLocalCanvasKit":true') ||
+      !File('${web.path}/canvaskit/canvaskit.wasm').existsSync() ||
+      !fonts.contains('"family":"Roboto"') ||
+      !fonts.contains('"family":"FraktalSymbols"')) {
+    throw StateError('The Web HMI would load its engine or fonts from the '
+        'internet.');
+  }
 }
 
 Future<String> _findCmake() async {

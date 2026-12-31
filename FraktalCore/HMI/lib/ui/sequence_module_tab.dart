@@ -261,6 +261,7 @@ class _StepRow extends StatelessWidget {
                             'Segoe UI Symbol',
                             'Noto Sans Math',
                             'DejaVu Sans',
+                            'FraktalSymbols',
                           ]),
                     ),
                   ),

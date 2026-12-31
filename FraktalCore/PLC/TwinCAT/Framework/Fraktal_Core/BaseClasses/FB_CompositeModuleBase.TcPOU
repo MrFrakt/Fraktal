@@ -55,10 +55,14 @@ END_VAR
 VAR
     i, j : INT;
 END_VAR]]></Declaration>
-      <Implementation><ST><![CDATA[PrepareRecipe := TRUE;
+      <Implementation><ST><![CDATA[PrepareRecipe := SUPER^.PrepareRecipe(Model := Model);   // this module's own record first
+IF NOT PrepareRecipe THEN
+    RETURN;
+END_IF
 FOR i := 1 TO _nChild DO
     IF (_children[i] <> 0) AND_THEN NOT _children[i].PrepareRecipe(Model := Model) THEN
         PrepareRecipe := FALSE;
+        SUPER^.AbortRecipe();
         FOR j := 1 TO i DO
             IF _children[j] <> 0 THEN _children[j].AbortRecipe(); END_IF
         END_FOR
@@ -73,7 +77,8 @@ VAR
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[FOR i := 1 TO _nChild DO
     IF _children[i] <> 0 THEN _children[i].CommitRecipe(); END_IF
-END_FOR]]></ST></Implementation>
+END_FOR
+SUPER^.CommitRecipe();]]></ST></Implementation>
     </Method>
     <Method Name="AbortRecipe" Id="{80b7b053-1b4b-41c5-a245-9f018f707104}">
       <Declaration><![CDATA[METHOD AbortRecipe
@@ -82,7 +87,8 @@ VAR
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[FOR i := 1 TO _nChild DO
     IF _children[i] <> 0 THEN _children[i].AbortRecipe(); END_IF
-END_FOR]]></ST></Implementation>
+END_FOR
+SUPER^.AbortRecipe();]]></ST></Implementation>
     </Method>
     <Method Name="_M_RollupFault" Id="{9ae3a09a-bf2d-4c4c-8a41-3c1afda50f85}">
       <Declaration><![CDATA[// Core §8.2 — adopt the FIRST faulted child's first-out (reason + child SourcePath)

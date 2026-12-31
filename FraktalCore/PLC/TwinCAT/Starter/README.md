@@ -10,7 +10,7 @@ Cell                         FB_CellUnit : FB_UnitBase
 
 The native application is `Starter.slnx`, with a legacy `Starter.sln` wrapper for the TwinCAT XAE Shell. Its integration gate is the separate `StarterTests.slnx`. The test project links the shipping Cell sources; it carries no duplicate application implementation. Open these solutions separately.
 
-The initial profile is TwinCAT XAE/XAR **3.1.4026.24, x64**, with one **10 ms** cyclic task. The 0.2.4 project pins Core 0.29.0.0 and Modules 0.18.6.0 in `Fraktal_Starter/Fraktal_Starter.plcproj`. Source lint also checks the 4024 compatibility profile; native 4024 qualification is separate.
+The initial profile is TwinCAT XAE/XAR **3.1.4026.24, x64**, with one **10 ms** cyclic task. The 0.2.5 project pins Core 0.29.1.0 and Modules 0.18.7.0 in `Fraktal_Starter/Fraktal_Starter.plcproj`. Source lint also checks the 4024 compatibility profile; native 4024 qualification is separate.
 
 ## Install and prerequisites
 
@@ -26,7 +26,7 @@ The [first-project guide](../../../../Specification/Guides/FIRST_PROJECT_GUIDE.m
 
 1. Copy this `Starter` folder (`FraktalCore/PLC/TwinCAT/Starter` in the Fraktal repository) into your machine project's repository. Copy the source files only: leave out `.vs`, `_Boot`, `_CompileInfo` and `_Libraries`, which XAE generates in a built copy. Keep `Fraktal_Starter` and the `StarterTests.*` files side by side, because the test project links the application sources by relative path.
 2. Open `Starter.slnx` in Visual Studio with the TwinCAT integration, or `Starter.sln` in the TwinCAT XAE Shell, which cannot read `.slnx`. Both wrap the same `Starter.tsproj`. The native PLC project is `Fraktal_Starter/Fraktal_Starter.plcproj`.
-3. Under **Fraktal_Starter Project**, open **References**. In the Library Manager, the **Effective Version** column must show the pinned versions: Fraktal_Core 0.29.0.0 and Fraktal_Modules 0.18.6.0. If you install a library while the solution is open, close and reopen the solution so the references resolve again.
+3. Under **Fraktal_Starter Project**, open **References**. In the Library Manager, the **Effective Version** column must show the pinned versions: Fraktal_Core 0.29.1.0 and Fraktal_Modules 0.18.7.0. If you install a library while the solution is open, close and reopen the solution so the references resolve again.
 4. Inspect where the module tree is built. `MAIN` declares `Cell` and calls `Cell.Setup`. `FB_CellUnit.Setup` sets up and registers `Pusher`, and `FB_PusherEM.Setup` sets up and registers `Cylinder`. Add a new module the same way, at the level that owns it.
 5. On the toolbar, select **Debug** and **TwinCAT OS (x64)**; the solution can open on Release. Right-click **Fraktal_Starter Project** (the PLC project node, not the solution) and choose **Check all objects**. Then choose **Build › Build Solution**. The Error List must show 0 errors and 0 warnings. In **Output**, set **Show output from** to **Build**: the result line must report 0 failed.
 
@@ -45,7 +45,7 @@ Compiler success and runtime execution are separate checks. Illustrated: steps 6
 ## Connect the generic HMI
 
 1. Connect the generic Windows HMI to `ads://<target-AmsNetId>:851`. Confirm the actual target's six-component AMS Net ID; IP reachability alone does not identify an ADS runtime.
-2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, SN-0001, `starter-tc3-v0.2.4`.
+2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, SN-0001, `starter-tc3-v0.2.5`.
 3. Confirm MANUAL, READY, a retracted cylinder and the simulation notice before issuing a command.
 4. Provision a user before you operate. In XAE's online view, write a PIN to `GVL_StarterCommissioning.OperatorPin`. Use `TechnicianPin` or `AdminPin` for the other levels. In the same scan, `MAIN` registers user `operator` (or `tech`, or `admin`), stores only a salted hash of the PIN, and clears the variable. The user table is retained across restarts. Log in on the HMI with that user and PIN. Until a user logs in, the HMI only displays: a module's operations and diagnostics need OPERATOR.
 

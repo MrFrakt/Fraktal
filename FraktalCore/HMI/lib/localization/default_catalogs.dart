@@ -1,6 +1,7 @@
 library;
 
 import 'reason_catalog.g.dart';
+import 'reason_catalog_es.dart';
 
 const availableLanguages = <String, String>{
   'en': 'std.languageName.en',
@@ -13,6 +14,10 @@ const availableLanguages = <String, String>{
   'ja': 'std.languageName.ja',
   'ko': 'std.languageName.ko',
 };
+
+/// The languages this HMI carries texts for. The others in [availableLanguages]
+/// are offered to operators only once a site imports a catalog for them.
+const shippedLanguages = <String>{'en', 'es'};
 
 /// Standard-owned defaults. Project/module defaults live in their own catalog
 /// and never overwrite this map.
@@ -181,7 +186,7 @@ const standardEnglish = <String, String>{
   'std.languages.continue': 'Continue',
   'std.languages.settings': 'Language settings',
   'std.languages.catalogHelp':
-      'Import or export one CSV per language and scope. Standard and project keys remain separate.',
+      'Import or export one CSV per language and scope. Standard and project keys remain separate. A language that Fraktal ships no texts for can be selected once its file is imported: export it, translate it and import it.',
   'std.languages.standardCatalog': 'Standard language file',
   'std.languages.projectCatalog': 'Project language file',
   'std.units.selectTitle': 'Select Unit modules',
@@ -897,7 +902,6 @@ const standardEnglish = <String, String>{
   'std.command.unclamp': 'Unclamp',
   'std.command.trigger': 'Trigger',
   'std.command.triggerRead': 'Trigger read',
-  'std.command.inspect': 'Inspect',
   'std.manual.commandAccepted': 'Manual command accepted and logged.',
   'std.manual.commandRejected':
       'Manual command rejected. Review the release conditions.',
@@ -963,8 +967,6 @@ const standardEnglish = <String, String>{
   'std.error.undefinedPowerStep':
       'The control-power module entered an undefined sequence step.',
   'std.error.unsupportedClampCommand': 'Unsupported clamp command.',
-  'std.error.unsupportedCodeReaderCommand': 'Unsupported code-reader command.',
-  'std.error.unsupportedVisionCommand': 'Unsupported vision command.',
   'std.error.unexpectedVisionReply':
       'The vision device returned an unexpected reply.',
   'std.error.heartbeatBadReply':
@@ -1965,7 +1967,7 @@ const standardSpanish = <String, String>{
   'std.languages.continue': 'Continuar',
   'std.languages.settings': 'Configuración de idiomas',
   'std.languages.catalogHelp':
-      'Importe o exporte un CSV por idioma y ámbito. Las claves estándar y de proyecto permanecen separadas.',
+      'Importe o exporte un CSV por idioma y ámbito. Las claves estándar y de proyecto permanecen separadas. Un idioma sin textos incluidos en Fraktal puede seleccionarse cuando se importa su archivo: expórtelo, tradúzcalo e impórtelo.',
   'std.languages.standardCatalog': 'Archivo de idioma estándar',
   'std.languages.projectCatalog': 'Archivo de idioma del proyecto',
   'std.units.selectTitle': 'Seleccionar módulos Unit',
@@ -3470,6 +3472,163 @@ const standardSpanish = <String, String>{
       'La prueba de frenos o el recorrido de referencia seguro terminó con el controlador aún solicitándolo.',
   'std.error.axisTargetOutOfRange': 'Destino fuera de los límites de software',
   'std.error.axisNotHomed': 'Movimiento solicitado antes de referenciar',
+  ...reasonSpanish,
+  'std.app.title': 'Fraktal HMI',
+  'std.decision.defaultSuffix': ' (por defecto)',
+  'std.connection.loadingLocked':
+      'La interfaz de operador permanece bloqueada hasta que termine el arranque.',
+  'std.connection.connectingLocked':
+      'La operación está deshabilitada hasta que haya una conexión activa con el PLC.',
+  'std.module.sectionAccessHelp':
+      'Acceso mínimo necesario para ver cada sección de este módulo.',
+  'std.module.pdfOnly': 'Seleccione un archivo PDF.',
+  'std.module.pdfTooLarge': 'El PDF supera el tamaño máximo configurado.',
+  'std.moduleType.clamp': 'Sujeción',
+  'std.moduleType.clamp.name': 'Sujeción',
+  'std.moduleType.clamp.description':
+      'Coordina los actuadores de sujeción y verifica el estado sujeto o suelto.',
+  'std.moduleType.powerGroup': 'Grupo de potencia de control',
+  'std.moduleType.powerGroup.name': 'Grupo de potencia de control',
+  'std.moduleType.powerGroup.description':
+      'Controla un grupo de potencia funcional sujeto al permiso de seguridad y del bus de campo.',
+  'std.moduleType.cylinder': 'Cilindro',
+  'std.moduleType.cylinder.name': 'Cilindro',
+  'std.moduleType.cylinder.description':
+      'Controla un cilindro neumático de dos posiciones con señal de posición.',
+  'std.moduleType.configurableCylinder': 'Cilindro configurable',
+  'std.moduleType.configurableCylinder.name': 'Cilindro configurable',
+  'std.moduleType.configurableCylinder.description':
+      'Controla un cilindro neumático configurable con una disposición de sensores validada.',
+  'std.moduleType.twoHand': 'Inicio bimanual',
+  'std.moduleType.twoHand.name': 'Inicio bimanual',
+  'std.moduleType.twoHand.description':
+      'Publica el estado de los botones y una señal funcional de inicio a partir del resultado del mando bimanual certificado.',
+  'std.moduleType.digitalInput': 'Entrada digital',
+  'std.audit.dataAccessDenied': 'Acceso a la configuración denegado.',
+  'std.error.lineDataStale':
+      'La configuración de línea no se ha actualizado desde su propietario dentro del plazo declarado.',
+  'std.audit.shiftClosed': 'Turno cerrado.',
+  'std.error.configSetDeleteRefused':
+      'No se borró el conjunto de parámetros: no existe o se está escribiendo.',
+  'std.release.insufficientStartStop':
+      'Acceso insuficiente para Iniciar/Detener.',
+  'std.release.manualReset':
+      'Hay una alarma activa de restablecimiento manual: debe restablecerla.',
+  'std.release.controlPowerOff': 'La potencia de control está desconectada.',
+  'std.release.notRunnable':
+      'La unidad no está en un modo que pueda ejecutarse.',
+  'std.release.insufficientAction': 'Acceso insuficiente para esta acción.',
+  'std.release.changeoverRunning':
+      'No se permite el cambio de modelo en marcha: detenga primero.',
+  'std.release.noBlockingAlarm':
+      'No hay ninguna alarma bloqueante que restablecer.',
+  'std.release.manualModeRequired': 'La unidad debe estar en modo MANUAL.',
+  'std.release.insufficientManual':
+      'Acceso insuficiente para comandos manuales.',
+  'std.release.outsideAssignment': 'La unidad no está asignada a esta HMI.',
+  'std.release.modeChangePending': 'Hay un cambio de modo pendiente.',
+  'std.release.modeChangeAlreadyPending': 'Ya hay un cambio de modo pendiente.',
+  'std.release.manualHasNoAutoSequence':
+      'El modo MANUAL no tiene secuencia automática.',
+  'std.release.unitNotReady': 'La unidad no está lista (no está en reposo).',
+  'std.release.controlDomainNotReady':
+      'El dominio de control asignado no está listo (seguridad, potencia o rearme).',
+  'std.command.powerOn': 'Conectar potencia',
+  'std.command.powerOff': 'Desconectar potencia',
+  'std.command.extend': 'Extender',
+  'std.command.retract': 'Retraer',
+  'std.command.toHome': 'A inicio',
+  'std.command.toWork': 'A trabajo',
+  'std.command.clamp': 'Sujetar',
+  'std.command.unclamp': 'Soltar',
+  'std.command.trigger': 'Disparar',
+  'std.command.triggerRead': 'Disparar lectura',
+  'std.manual.commandAccepted': 'Comando manual aceptado y registrado.',
+  'std.manual.commandRejected':
+      'Comando manual rechazado. Revise las condiciones de liberación.',
+  'std.error.recipeSchemaInvalid':
+      'Falló la validación del esquema de la receta.',
+  'std.error.unsupportedCylinderCommand': 'Comando de cilindro no admitido.',
+  'std.error.unsupportedManualTarget': 'Destino de comando manual no admitido.',
+  'std.error.cylinderBothSensors':
+      'Los dos sensores de posición del cilindro están activos.',
+  'std.error.cylinderRetractTimeout':
+      'El cilindro no llegó a la posición retraída.',
+  'std.error.cylinderExtendTimeout':
+      'El cilindro no llegó a la posición extendida.',
+  'std.error.cylinderHomeTimeout': 'El cilindro no llegó a inicio a tiempo.',
+  'std.error.cylinderWorkTimeout': 'El cilindro no llegó a trabajo a tiempo.',
+  'std.error.cylinderConfigurationInvalid':
+      'La cantidad de sensores, la carrera o el tiempo límite del cilindro no son válidos.',
+  'std.error.cylinderSensorDiscrepancy':
+      'Los sensores de posición redundantes del cilindro no coinciden.',
+  'std.error.cylinderPositionImplausible':
+      'Las posiciones de inicio y de trabajo del cilindro están confirmadas a la vez.',
+  'std.error.undefinedStep':
+      'El módulo entró en un paso de secuencia no definido.',
+  'std.error.powerEnableWithheld':
+      'El permiso de seguridad o el estado del bus de campo impidió conectar la potencia de control.',
+  'std.error.unsupportedPowerCommand':
+      'Comando de potencia de control no admitido.',
+  'std.error.powerOnFeedbackTimeout':
+      'No llegó a tiempo la confirmación de potencia de control conectada.',
+  'std.error.powerOffFeedbackTimeout':
+      'No llegó a tiempo la confirmación de potencia de control desconectada.',
+  'std.error.undefinedPowerStep':
+      'El módulo de potencia de control entró en un paso de secuencia no definido.',
+  'std.error.unsupportedClampCommand': 'Comando de sujeción no admitido.',
+  'std.error.unexpectedVisionReply':
+      'El dispositivo de visión dio una respuesta inesperada.',
+  'std.error.heartbeatBadReply':
+      'El dispositivo rechazó la señal de vida o dio una respuesta incorrecta.',
+  'std.error.heartbeatResultInvalid':
+      'El resultado de la señal de vida no es válido.',
+  'std.error.heartbeatLapsed':
+      'Se agotó el tiempo de la señal de vida del dispositivo.',
+  'std.error.deviceConnectionNotConfigured':
+      'El canal o la dirección del dispositivo no están configurados.',
+  'std.error.deviceResponseOverflow':
+      'Una respuesta del dispositivo sin terminador superó el búfer de recepción.',
+  'std.error.transportChannelFault':
+      'Falló el canal de comunicación del dispositivo.',
+  'std.error.byteChannelStateInvalid':
+      'El estado del canal de datos no es válido.',
+  'std.error.deviceResponseTimeout':
+      'El dispositivo no respondió dentro de su tiempo de respuesta.',
+  'std.error.deviceNotConnected':
+      'Se hizo una solicitud con el dispositivo desconectado.',
+  'std.error.twoHandHasNoCommand':
+      'El módulo de estado bimanual no acepta comandos.',
+  'std.interlock.directionPermitted':
+      'La dirección ordenada del cilindro está permitida.',
+  'std.diagnostic.stepStalled':
+      'El paso de secuencia activo está esperando una condición.',
+  'std.step.current': 'Paso {number} · {name}',
+  'std.step.awaitingModule': 'Esperando: {module}',
+  'std.step.awaitingCondition': 'Esperando \'{condition}\' = FALSE',
+  'std.step.expectedMaximum': 'Previsto ≤ {seconds} s',
+  'std.audit.loginFailed': 'Inicio de sesión fallido',
+  'std.audit.login': 'Inicio de sesión',
+  'std.audit.logout': 'Cierre de sesión',
+  'std.audit.autoLogout': 'Cierre de sesión automático',
+  'std.audit.accessDenied': 'Acceso denegado',
+  'std.audit.accessPolicyRecordInvalid':
+      'El registro de recuperación de la política de acceso es ilegible; revise los niveles de acceso',
+  'std.audit.accessPolicyRestored':
+      'Política de acceso restaurada desde su registro',
+  'std.audit.manualCommandWrongMode':
+      'Comando manual rechazado porque la unidad no está en MANUAL.',
+  'std.audit.manualCommandAccepted': 'Comando manual aceptado.',
+  'std.audit.manualCommandRejected': 'Comando manual rechazado.',
+  'std.audit.channelForced': 'Canal de salida forzado.',
+  'std.audit.channelForceCleared': 'Forzado del canal de salida retirado.',
+  'std.audit.channelForceRejected': 'Forzado del canal de salida rechazado.',
+  'std.audit.forcesWithdrawn':
+      'Forzados de salida retirados: la unidad salió de MANUAL en reposo.',
+  'std.audit.oeeReset': 'Contadores OEE restablecidos.',
+  'std.audit.configSetApplied': 'Conjunto de parámetros aplicado.',
+  'std.audit.alarmShelved': 'Alarma aplazada.',
+  'std.audit.alarmUnshelved': 'Aplazamiento de alarma retirado.',
 };
 
 const projectEnglish = <String, String>{
@@ -4682,4 +4841,249 @@ const projectSpanish = <String, String>{
   'project.io.conveyorAir': 'Presión de aire del transportador.',
   'project.io.cartonPresent': 'Caja presente en la formadora.',
   'project.io.vacuumOn': 'Vacío de la formadora activado.',
+  'project.decision.changeoverConfirm':
+      '¿Están listos el herramental y el material de este modelo?',
+  'project.decision.repeatPosition': 'Volver a llevar a la posición de carga',
+  'project.decision.scrapPart': 'Desechar la pieza',
+  'project.decision.retryPress': 'Intentar prensar de nuevo',
+  'project.chain.changeover': 'Cambio de modelo',
+  'project.model.m100': 'Pieza estándar, espera de 300 ms',
+  'project.model.m200': 'Pieza pesada, espera de 600 ms',
+  'project.model.m050': 'Pieza ligera, espera de 150 ms',
+  'project.mailbox.refused.model_not_declared':
+      'Esta estación no tiene ningún modelo con ese código',
+  'project.step.changeoverValidateModel': 'Esperando la selección de un modelo',
+  'project.step.changeoverRamUp': 'Subir la prensa a la posición de carga',
+  'project.step.changeoverDoorOpen': 'Abrir la puerta para el cambio de modelo',
+  'project.step.changeoverSlideOutside': 'Sacar la corredera de la prensa',
+  'project.step.changeoverConfirm': 'Confirmar el herramental y el material',
+  'project.step.changeoverComplete':
+      'La prensa está preparada para este modelo',
+  'project.chain.auto': 'Automático',
+  'project.chain.home': 'Ir a inicio',
+  'project.chain.manual': 'Manual',
+  'project.module.door': 'Puerta de acceso',
+  'project.module.partslide': 'Corredera de piezas',
+  'project.module.partpresentsensor': 'Sensor de pieza presente',
+  'project.module.twohand': 'Inicio bimanual',
+  'project.module.airpressuremonitor': 'Monitor de presión de aire',
+  'project.module.press': 'Prensa neumática',
+  'project.module.pressram': 'Pistón de la prensa',
+  'project.io.air_above_working': 'Aire por encima de 4.5 bar',
+  'project.io.air_below_low': 'Aire por debajo de 0.3 bar',
+  'project.io.close_door': 'Cerrar puerta',
+  'project.io.door_closed': 'Puerta cerrada',
+  'project.io.door_opened': 'Puerta abierta',
+  'project.io.embedded': 'E/S discretas integradas',
+  'project.io.estop_not_pressed': 'Paro de emergencia del panel sin presionar',
+  'project.io.feeder_backward': 'Alimentador hacia atrás',
+  'project.io.feeder_extended': 'Alimentador extendido',
+  'project.io.feeder_forward': 'Alimentador hacia adelante',
+  'project.io.feeder_retracted': 'Alimentador retraído',
+  'project.io.lamp_left': 'Lámpara izquierda',
+  'project.io.lamp_right': 'Lámpara derecha',
+  'project.io.open_door': 'Abrir puerta',
+  'project.io.part_present': 'Pieza presente',
+  'project.io.press_down': 'Prensa abajo',
+  'project.io.press_downward': 'Bajar prensa',
+  'project.io.press_up': 'Prensa arriba',
+  'project.io.press_upward': 'Subir prensa',
+  'project.io.two_hand_left': 'Botón bimanual izquierdo',
+  'project.io.two_hand_right': 'Botón bimanual derecho',
+  'project.step.autoComplete': 'Contar el ciclo e iniciar el siguiente',
+  'project.step.autoInitialize': 'Iniciar el ciclo automático',
+  'project.step.awaitTwoHandStart':
+      'Esperando pieza, presión de aire e inicio bimanual',
+  'project.step.doorClose': 'Cerrar la puerta de protección',
+  'project.step.doorOpen': 'Abrir la puerta de protección',
+  'project.step.doorReopen': 'Volver a abrir la puerta de protección',
+  'project.step.slideOutsideAfterAbort':
+      'Volver a sacar la corredera tras la cancelación',
+  'project.step.homeComplete': 'Posición de carga establecida',
+  'project.step.homeDoorOpen': 'Abrir la puerta de protección',
+  'project.step.homeRamUp': 'Subir el pistón de la prensa',
+  'project.step.homeSlideOutside': 'Sacar la corredera',
+  'project.step.manualJogExtend': 'Extender en manual el módulo seleccionado',
+  'project.step.manualJogRetract': 'Retraer en manual el módulo seleccionado',
+  'project.step.notReachedConfirm': 'Confirmar antes de desechar la pieza',
+  'project.step.ramDown': 'Prensar la pieza',
+  'project.step.ramUp': 'Subir el pistón de la prensa',
+  'project.step.recordResult': 'Registrar el tiempo de prensado aplicado',
+  'project.step.safeDoorOpen': 'Abrir la puerta de protección para cargar',
+  'project.step.safeRamUp': 'Subir el pistón a la posición de carga',
+  'project.step.safeSlideOutside': 'Sacar la corredera para cargar',
+  'project.step.scrapPart': 'Desechar la pieza',
+  'project.step.slideInside': 'Meter la corredera',
+  'project.step.transferSettle': 'Dejar que la transferencia se estabilice',
+  'project.mailbox.refused.alarm_blocks_start':
+      'Restablezca la alarma activa antes de iniciar',
+  'project.mailbox.refused.command_not_in_catalog':
+      'Este módulo no acepta ese comando',
+  'project.mailbox.refused.module_busy':
+      'El módulo sigue ejecutando su último comando',
+  'project.mailbox.refused.step_needs_running_single_step':
+      'Avanzar un paso solo funciona con una secuencia paso a paso en marcha',
+  'project.mailbox.refused.hold_needs_running_hold_to_run':
+      'Mantener para mover solo funciona con una secuencia de ese tipo en marcha',
+  'project.mailbox.refused.access_not_enforced':
+      'Esta estación no gestiona cuentas de operador',
+  'project.mailbox.refused.decision_out_of_range':
+      'Esa respuesta no es una de las opciones ofrecidas',
+  'project.mailbox.refused.force_not_permitted':
+      'Solo se puede forzar en Manual y con la unidad detenida',
+  'project.mailbox.refused.force_target_unknown':
+      'Ese canal de salida no existe en esta estación',
+  'project.mailbox.refused.mode_not_declared':
+      'Esta estación no tiene secuencia para ese modo',
+  'project.mailbox.refused.no_config_manifest':
+      'Esta estación no publica configuración',
+  'project.mailbox.refused.no_config_sets':
+      'Esta estación no guarda conjuntos de configuración',
+  'project.mailbox.refused.no_control_power':
+      'Esta estación no tiene dominio de potencia de control',
+  'project.mailbox.refused.no_shelving':
+      'Esta estación no permite aplazar alarmas',
+  'project.mailbox.refused.no_hold_run_control':
+      'Esta estación no tiene mando de mantener para mover en la secuencia',
+  'project.mailbox.refused.no_hold_to_run':
+      'Esta estación no tiene mando de mantener para mover en comandos manuales',
+  'project.mailbox.refused.no_oee': 'Esta estación no acumula OEE',
+  'project.mailbox.refused.no_recipes':
+      'Esta estación no tiene recetas ni cambio de modelo',
+  'project.mailbox.refused.no_release_reports':
+      'Esta estación no publica informe de liberación',
+  'project.mailbox.refused.no_run_style':
+      'Esta estación tiene un único estilo de marcha',
+  'project.mailbox.refused.no_signal_tower':
+      'Esta estación no tiene torre de señales',
+  'project.mailbox.refused.no_step_control':
+      'Esta estación no permite avanzar la secuencia paso a paso',
+  'project.mailbox.refused.rejected': 'El comando fue rechazado',
+  'project.mailbox.refused.target_not_addressable':
+      'Ese destino no se puede alcanzar desde aquí',
+  'project.mailbox.refused.unknown_kind': 'Comando desconocido',
+  'project.mailbox.refused.command_ingress_collision':
+      'Otra solicitud llegó al mismo tiempo; envíela de nuevo',
+  'project.mailbox.refused.command_payload_invalid':
+      'La solicitud está mal formada',
+  'project.mailbox.refused.command_sequence_stale':
+      'La solicitud está fuera de secuencia; envíela de nuevo',
+  'project.reason.part_not_present': 'No hay pieza',
+  'project.reason.two_hand_released': 'Mando bimanual soltado',
+  'project.reason.wait_condition': 'Esperando una condición',
+  'project.reason.wait_decision': 'Esperando una decisión del operador',
+  'project.reason.wait_delay': 'Esperando un tiempo programado',
+  'project.reason.part_not_present.action': 'Cargue una pieza',
+  'project.reason.part_not_present.consequence':
+      'El ciclo espera hasta que se cargue una pieza',
+  'project.reason.two_hand_released.action':
+      'Mantenga presionados los dos botones de inicio',
+  'project.reason.two_hand_released.consequence':
+      'El movimiento queda en espera mientras el mando bimanual está suelto',
+  'project.reason.wait_condition.action':
+      'Cumpla la condición que indica el paso',
+  'project.reason.wait_condition.consequence':
+      'El paso está esperando una condición',
+  'project.reason.wait_decision.action': 'Responda la pregunta',
+  'project.reason.wait_decision.consequence':
+      'El paso está esperando una decisión del operador',
+  'project.reason.wait_delay.action': 'No se requiere ninguna acción',
+  'project.reason.wait_delay.consequence':
+      'El paso está esperando un tiempo programado',
+  'project.reason.clampNotConfirmed': 'Sujeción no confirmada.',
+  'project.step.transport': 'Transporte',
+  'project.config.transferSettleMs':
+      'Tiempo de estabilización de la transferencia',
+  'project.config.pressDwellMs': 'Tiempo de prensado',
+  'project.config.stationNumber': 'Número de estación en la línea',
+  'project.config.ramExtendLimitMs': 'Tiempo límite de bajada del pistón',
+  'project.config.airPressureMinKpa': 'Presión de aire mínima',
+  'project.mailbox.refused.config_key_unknown':
+      'Esta estación no tiene ese ajuste. Es posible que la pantalla muestre una versión anterior de la máquina: vuelva a conectar e inténtelo de nuevo.',
+  'project.mailbox.refused.config_out_of_range':
+      'Ese valor está fuera del rango que permite este ajuste. Introduzca un valor dentro de los límites mostrados.',
+  'project.mailbox.refused.config_requires_ready':
+      'Este ajuste solo puede cambiarse con la estación detenida. Detenga la estación e inténtelo de nuevo.',
+  'project.mailbox.refused.capture_not_registered':
+      'Este ajuste no tiene un valor de máquina que capturar. Introduzca su valor.',
+  'project.mailbox.refused.capture_needs_setup':
+      'La captura requiere preparación manual sin fallas. Detenga y restablezca primero la estación.',
+  'project.mailbox.refused.config_revision_stale':
+      'La configuración disponible cambió. Vuelva a conectar e inténtelo de nuevo.',
+  'project.mailbox.refused.config_set_model_load':
+      'Los conjuntos de parámetros de modelo no pueden cargarse hasta conectar un almacén de recetas. Use la página de configuración del modelo.',
+  'project.moduleType.pneumaticPress': 'Prensa neumática',
+  'project.module.pneumaticPress.name': 'Prensa neumática',
+  'project.module.pneumaticPress.description':
+      'Prensa neumática con puerta de acceso enclavada, corredera de transferencia de piezas, inicio bimanual y potencia neumática controlada.',
+  'project.controlDomain.press.name':
+      'Dominio de seguridad y potencia neumática de la prensa',
+  'project.safety.estopNc':
+      'Circuito de paro de emergencia normalmente cerrado en buen estado.',
+  'project.safety.pressGuard':
+      'Posición del resguardo de acceso a la prensa según el sistema de seguridad.',
+  'project.safety.twoHandControl':
+      'Evaluación certificada del mando bimanual y estado de los botones.',
+  'project.safety.pressSafeValve':
+      'Confirmación de la válvula neumática de descarga con certificación de seguridad.',
+  'project.interlock.doorCloseRequiresSlideInside':
+      'La puerta solo puede cerrarse con la corredera totalmente adentro y detenida.',
+  'project.interlock.doorOpenPermitted':
+      'Se permite abrir la puerta de la prensa.',
+  'project.interlock.slideMoveRequiresDoorOpen':
+      'La corredera solo puede moverse con la puerta totalmente abierta y detenida.',
+  'project.interlock.slideOutsideRequiresDoorOpen':
+      'La corredera solo puede salir con la puerta totalmente abierta y detenida.',
+  'project.interlock.pressRequiresGuardSlideTwoHandPower':
+      'Bajar el pistón requiere la puerta cerrada, la corredera adentro, el mando bimanual activo y la potencia neumática confirmada.',
+  'project.interlock.pressRequiresTwoHandHeld':
+      'Se soltó el mando bimanual. Mantenga los dos botones presionados durante toda la carrera del pistón.',
+  'project.interlock.pressRequiresGuardClosed':
+      'Bajar el pistón requiere la puerta de protección totalmente cerrada.',
+  'project.interlock.pressRequiresSlideInside':
+      'Bajar el pistón requiere la corredera totalmente adentro.',
+  'project.interlock.pressRequiresAirPressure':
+      'Bajar el pistón requiere presión de aire comprimido confirmada.',
+  'project.interlock.pressRequiresControlPower':
+      'Bajar el pistón requiere la potencia de control neumática conectada.',
+  'project.interlock.pressRequiresHealthyGuardSlide':
+      'No se puede bajar el pistón mientras la puerta de protección o la corredera indiquen una falla.',
+  'project.interlock.pressRamExtendPermitted': 'Se permite bajar el pistón.',
+  'project.interlock.pressRetractPermitted': 'Se permite retraer el pistón.',
+  'project.condition.twoHandStart': 'Inicio bimanual aceptado',
+  'project.condition.jogRequested': 'Se solicita un movimiento manual',
+  'project.condition.twoHandHeldDuringPress':
+      'Mando bimanual mantenido durante el prensado',
+  'project.condition.partPresent': 'Pieza presente en la posición de carga',
+  'project.condition.airPressureOk':
+      'Presión de aire comprimido por encima del umbral de operación',
+  'project.error.pressRecipeInvalid':
+      'El tiempo de prensado o de estabilización está fuera del rango validado.',
+  'project.error.pressModeHasNoSequence':
+      'El modo seleccionado de la prensa no tiene secuencia automática.',
+  'project.error.twoHandReleasedDuringPress':
+      'La señal bimanual evaluada se perdió durante el tiempo de prensado.',
+  'project.alarmAction.pressInterlock':
+      'Revise el paro de emergencia, la válvula de seguridad, la puerta, la corredera, el mando bimanual y la presión neumática antes de restablecer.',
+  'project.alarmConsequence.pressInterlock':
+      'La secuencia de la prensa está detenida y las solicitudes neumáticas funcionales se retiraron.',
+  'project.step.pressAwaitTwoHand': 'Esperar el inicio bimanual',
+  'project.step.pressCommandRamUp': 'Ordenar subir el pistón',
+  'project.step.pressAwaitRamUp': 'Esperar pistón arriba',
+  'project.step.pressCommandDoorOpen': 'Ordenar abrir la puerta',
+  'project.step.pressAwaitDoorOpen': 'Esperar puerta abierta',
+  'project.step.pressCommandSlideInside': 'Ordenar meter la corredera',
+  'project.step.pressAwaitSlideInside': 'Esperar corredera adentro',
+  'project.step.pressTransferSettle': 'Estabilizar la pieza transferida',
+  'project.step.pressCommandDoorClose': 'Ordenar cerrar la puerta',
+  'project.step.pressAwaitDoorClosed': 'Esperar puerta cerrada',
+  'project.step.pressCommandRamDown': 'Ordenar bajar el pistón',
+  'project.step.pressAwaitRamDown': 'Esperar pistón abajo',
+  'project.step.pressDwell':
+      'Mantener la fuerza durante el tiempo de la receta',
+  'project.step.pressCommandSlideOutside': 'Ordenar sacar la corredera',
+  'project.step.pressAwaitSlideOutside': 'Esperar corredera afuera',
+  'project.step.pressHomeRam': 'Llevar el pistón arriba',
+  'project.step.pressHomeDoor': 'Llevar la puerta a abierta',
+  'project.step.pressHomeSlide': 'Llevar la corredera afuera',
 };

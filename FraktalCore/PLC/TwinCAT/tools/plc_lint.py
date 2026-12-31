@@ -36,6 +36,13 @@ Rules
   E1  PLC enum ordinals/names match the generic HMI Dart transport enums.
   H1  Concrete module bodies contain only inherited `Cyclic();`; lifecycle-hook
         overrides call `SUPER^` first (except staged `OnModeExit`).
+  M1  A concrete module registers every child module it declares; a module with
+        children calls `SUPER^` in PrepareRecipe/CommitRecipe/AbortRecipe, or
+        the children never see the model change; a module dispatching a
+        `Command` enum refuses a value it does not know
+        (`E_Reason.UNSUPPORTED_COMMAND`) and hands that `Command` to the base
+        for manual commands (`_M_UseCommand`); a module that tags its commands tags
+        every one it publishes. Each of these compiles and runs when forgotten.
   C5  Every authored ST `CASE` has an `ELSE` safe reaction.
   C6  `CASE` labels are integral/enum labels, never string literals.
   C8  No SIM-only `Sim*` test hook ships unguarded in a library type. A force
@@ -1146,6 +1153,48 @@ def _library_pins(roots: list[Path]) -> list[Finding]:
     return findings
 
 
+def _forgotten_calls(path: Path, name: str, declaration: str, text: str,
+                     is_module) -> list[Finding]:
+    """M1: the calls a hand-written module needs that no compiler asks for."""
+    code = _without_comments(text)
+    methods = {m.group(1): (_without_comments(body.group(1)), _line_of(text, m.start()))
+               for m in METHOD_BLOCK.finditer(text)
+               if (body := METHOD_IMPL.search(m.group(2)))}
+    out: list[Finding] = []
+    children = [child for child, kind in re.findall(
+        r"(?<!\w)(\w+)\s*:\s*(FB_\w+)", _without_comments(declaration)) if is_module(kind)]
+    for child in children:
+        if not re.search(r"\b_M_Register\s*\(\s*(?:Child\s*:=\s*)?%s\b" % re.escape(child), code):
+            out.append(Finding(path, 1, "M1",
+                               f"{name} never registers its child {child}: it gets no cyclic call, "
+                               "abort, reset or diagnosis"))
+    for hook in ("PrepareRecipe", "CommitRecipe", "AbortRecipe"):
+        if children and hook in methods and f"SUPER^.{hook}" not in methods[hook][0]:
+            out.append(Finding(path, methods[hook][1], "M1",
+                               f"{name}.{hook} must call SUPER^.{hook}, or its children keep the old model"))
+    if "_M_Dispatch" in methods and re.search(r"\bCommand\s*:\s*E_\w+", declaration) \
+            and "E_Reason.UNSUPPORTED_COMMAND" not in code:
+        out.append(Finding(path, methods["_M_Dispatch"][1], "M1",
+                           f"{name} never refuses an unknown Command with E_Reason.UNSUPPORTED_COMMAND"))
+    if "_M_PublishCommand" in code and re.search(r"\bCommand\s*:\s*E_\w+", declaration) \
+            and not re.search(r"\b(?:_M_UseCommand|_manualReq)\b", code):
+        out.append(Finding(path, 1, "M1",
+                           f"{name} publishes commands but never calls _M_UseCommand; a manual command "
+                           "would run whatever Command last held"))
+    # (identifier, label) of each call; a tag whose label is a variable covers them all
+    calls = lambda call, first: re.findall(
+        r"\b%s\s*\(\s*%s\s*:=\s*([^;,]+?)\s*,\s*Label\s*:=\s*('[^']*'|\w+)" % (call, first), code)
+    tags = calls("_M_TagCommand", "Id")
+    known = {part for tag in tags for part in tag}
+    if tags and all(label.startswith("'") for _, label in tags):
+        for value, label in calls("_M_PublishCommand", "Value"):
+            if label.startswith("'") and value not in known and label not in known:
+                out.append(Finding(path, 1, "M1",
+                                   f"{name} publishes {label} but never tags it with _M_TagCommand; "
+                                   "its timing is booked on another command"))
+    return out
+
+
 def lint_repository(roots: list[Path]) -> list[Finding]:
     """Cross-file conformance checks. Kept separate for deterministic fixtures."""
     source_paths = sorted({path for path in iter_sources(roots)})
@@ -1222,6 +1271,12 @@ def lint_repository(roots: list[Path]) -> list[Finding]:
                 findings.append(Finding(
                     path, 1, "H1",
                     f"concrete module {name} body must be exactly inherited Cyclic();"))
+
+        if (_shipping(path) and not abstract and name not in MODULE_BASES
+                and any(derives(name, module_base) for module_base in MODULE_BASES)):
+            is_module = lambda kind: (kind not in MODULE_BASES and any(
+                derives(kind, module_base) for module_base in MODULE_BASES))
+            findings.extend(_forgotten_calls(path, name, declaration, text, is_module))
 
         if base:
             for method in METHOD_BLOCK.finditer(text):

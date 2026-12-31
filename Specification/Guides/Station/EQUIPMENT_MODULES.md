@@ -110,8 +110,13 @@ _M_PublishCommand(Value := TO_DINT(E_PusherCommand.RETRACT), Label := 'std.comma
 
 ## Write the commands
 
-`_M_Dispatch` has the same opening as in a CM: take a manual command, refuse an
-unknown one. Two checks on the children follow, before any step.
+`_M_Dispatch` has the same opening as in a CM: refuse an unknown command. Two
+checks on the children follow, before any step.
+
+The starter's Pusher was written before `_M_UseCommand` existed and still takes a
+manual command itself, in the first block below. In a new module, leave that
+block out and call `_M_UseCommand` in `Setup`, as shown for a
+[CM](CONTROL_MODULES.md#write-the-commands).
 
 ```iecst
 IF _manualReq THEN
@@ -246,7 +251,7 @@ a manual move.
 
 An EM often holds what changes from product to product. The Pusher's dwell time
 is **model data**. [Configure and parametrize](CONFIGURE.md#models-and-changeover)
-explains the principle; an EM with model data implements three methods.
+explains the principle. The base class runs the changeover:
 
 | Method | Does | May it fail? |
 |---|---|---|
@@ -254,18 +259,30 @@ explains the principle; an EM with model data implements three methods.
 | `CommitRecipe` | Copies the staging copy to `ParCfg` | No |
 | `AbortRecipe` | Discards the staging copy | No |
 
+The EM declares a second variable of its record type, `_staged`, and registers
+both once in `Setup`:
+
 ```iecst
-IF (_staged.SchemaVersion <> 1) OR (TIME_TO_UDINT(_staged.Dwell) > MAX_DWELL_MS) THEN
-    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
-    PrepareRecipe := FALSE;
-    RETURN;
-END_IF
-PrepareRecipe := SUPER^.PrepareRecipe(Model := Model);
+Ok := _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(_staged), Size := SIZEOF(ParCfg),
+    RecipeKey := 'PusherEM', Provider := Recipe) AND Ok;
 ```
 
-Call `SUPER^` in all three. It passes the changeover to the children, so either
-the whole tree changes or nothing does. Do all checks in `PrepareRecipe`; the
-commit must not be able to fail.
+It writes only its own limits, on the staging copy:
+
+```iecst
+METHOD PROTECTED _M_ValidateRecipe : BOOL
+_M_ValidateRecipe := SUPER^._M_ValidateRecipe();
+IF TIME_TO_UDINT(_staged.Dwell) > MAX_DWELL_MS THEN
+    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
+    _M_ValidateRecipe := FALSE;
+END_IF
+```
+
+The base passes the changeover to the children, so either the whole tree changes
+or nothing does. Do all checks in `_M_ValidateRecipe`; the commit must not be able
+to fail. If something else must follow the new values, override `CommitRecipe` and
+call `SUPER^` first. The starter's Pusher still writes the three methods itself,
+which also works.
 
 **A refused record does not block the EM.** It keeps its previous values, and the
 next command clears the fault and runs with them. When the very first record is
@@ -355,7 +372,7 @@ Release a library EM with the list in
 ### TwinCAT 3
 
 Everything above is the TwinCAT form. The type extends `FB_EquipmentModuleBase`.
-The compiler accepts a Unit as a child of an EM, so check this rule in review.
+The compiler accepts a Unit as a child of an EM; `plc_lint.py` rule A1 reports it.
 [Part II §3.14](../../Fraktal_TC3_Part_II.md#tc3-314-lifecycle-extension-binding).
 
 ### Siemens TIA Portal
@@ -526,7 +543,7 @@ The compiler does not stop you from putting a Unit in an EM; the lint checks it.
 | Two chains commanding the same child | They overwrite each other | One owner for each child |
 | A loop that never ends | It is a mode, not a command | Make it a Unit sequence |
 | Storing "is retracted" when the command ends | Wrong after a manual move | Derive it with `_M_State` |
-| Checking values in `CommitRecipe` | Half the station has changed over | Check in `PrepareRecipe` |
+| Checking values in `CommitRecipe` | Half the station has changed over | Check in `_M_ValidateRecipe` |
 
 ## Reference
 

@@ -256,23 +256,18 @@ states without knowing the module.
 
 `_M_Dispatch` runs only while a command is active. Always keep this order.
 
-**First, take a manual command.** The operator's button uses the same steps as
-the sequence.
+The operator's button uses the same steps as the sequence. One line in `Setup`
+is enough: the base then writes a manual command into `Command` before
+`_M_Dispatch` runs.
 
 ```iecst
-IF _manualReq THEN
-    _manualReq := FALSE;
-    IF _manualCmd = TO_DINT(E_AnalogOutputCommand.SET) THEN
-        Command := _manualCmd;
-        _useManualTarget := TRUE;
-    ELSE
-        _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedAnalogOutputCommand');
-        RETURN;
-    END_IF
-END_IF
+_M_UseCommand(pCommand := ADR(Command), Size := SIZEOF(Command));
 ```
 
-**Then refuse what you do not know**, and name the command for the timing
+If a manual command must behave differently, ask `_manualActive`. The analog
+output does: an operator's SET takes the manual set point.
+
+**First refuse what you do not know**, and name the command for the timing
 statistics.
 
 ```iecst
@@ -646,7 +641,10 @@ list.
 2. Lint and consistency checks pass.
 3. The reason catalogue is generated again and has no difference.
 4. Texts exist in every shipped language, and the icon is mapped.
-5. The library version is raised:
+5. The library version is raised. These are the steps of the TwinCAT libraries
+   before their version 1.0
+   ([Part II §2.2](../../Fraktal_TC3_Part_II.md#tc3-22-library-distribution));
+   the other deliverables follow [semantic versioning](../../COMPATIBILITY.md#how-fraktal-is-versioned):
 
    | Raise | When |
    |---|---|
@@ -697,7 +695,9 @@ and the lifecycle is inherited.
 - Mark private references with `{attribute 'OPC.UA.DA' := '0'}`, so the HMI does
   not see them.
 - Check with `python FraktalCore/PLC/TwinCAT/tools/plc_lint.py`, also with
-  `--profile 4024`, then with the object check in the
+  `--profile 4024`. Its rule M1 reports a child that is not registered, a recipe
+  step that does not reach the children, and a command list without its refusal.
+  Then run the object check in the
   [XAE workflow](../TWINCAT_XAE_WORKFLOW.md).
 
 [Part II §3.14](../../Fraktal_TC3_Part_II.md#tc3-314-lifecycle-extension-binding).
@@ -720,8 +720,9 @@ functions in a fixed order. Copy a shipped module and keep the order:
 | 9 | `FRK_End`, `FRK_ModuleEnd`, `FRK_DiagSync` | Outputs, status, diagnostic |
 | 10 | `FRK_State` | Derived states |
 
-Do not leave out `FRK_RouteAbort`. The module compiles and passes the lint without
-it, but never reports `Aborted`: its steps go on during the abort. After
+Do not leave out a call of this list. The module compiles without
+`FRK_RouteAbort`, for example, but never reports `Aborted`: its steps go on during
+the abort. The lint reports a missing call (rule T-CALLS). After
 `FRK_End`, also drop your output on an abort or a fault, as the cylinder does.
 
 The library's cylinder accepts its commands and names its own timeout reason
@@ -779,8 +780,8 @@ steps between.
 
 **A CM cannot have a type key of its own.** The library registers only four:
 `std.moduleType.cylinder`, `digitalInput`, `airPressure` and `twoHand`. With any
-other key the project passes the lint and Studio 5000 Verify, but registration
-fails and the HMI finds **no module at all** on that controller. A CM with
+other key the project passes Studio 5000 Verify, but registration
+fails (the lint reports the key, rule G-CM-KEY) and the HMI finds **no module at all** on that controller. A CM with
 commands therefore uses `std.moduleType.cylinder`, with two commands at most. The
 name, the command labels and the fault codes are your own; only the type is shown
 as a cylinder. An EM can have its own type key and up to eight commands.
@@ -816,7 +817,8 @@ tags where the Pusher commands its cylinder. Inside the steps:
 For a hold, write `Core.HoldReason := <code>` between begin and end, on every scan
 of the wait. It stops the time limit, **not your steps**.
 
-**After the end call, write three things yourself:**
+**After the end call, write three things yourself.** The lint reports a missing
+copy of the first point, but not the other two:
 
 1. Copy `Busy`, `Done`, `Error`, `ErrorID`, `Aborted` and `Held` to the module's
    command record, a tag of type `FRK_T_NativeCommandV1`.

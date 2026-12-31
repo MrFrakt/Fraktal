@@ -1,5 +1,9 @@
 # Fraktal objectives and conformance audit
 
+> **Historical snapshot of 2 August 2026**, kept because other records cite it. It
+> covers TwinCAT at Core 0.4 only. What each brand carries today is in
+> [Versions, compatibility and features](../COMPATIBILITY.md).
+
 Snapshot: **2026-08-02**. Scope: the Fraktal standard implementation against Part I,
 the TwinCAT binding, and the normative HMI/transport contracts: Core/Modules
 libraries, Flutter HMI, Web gateway, aggregate tests, CI, and repository state.

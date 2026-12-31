@@ -7136,3 +7136,57 @@ of the cylinders, the axis and the robot. No published or persistent layout chan
 reads `starter-tc3-v0.2.4`. Its step, type and dwell texts now use the keys every binding
 shares (`project.step.*`, `project.moduleType.*`, `project.config.*`), so an HMI layout or
 translation made for another binding's starter fits this one.
+
+## 199. The base applies manual commands and stages the recipe (2026-12-30)
+
+Every module type repeated two blocks: "take the manual request and put it into `Command`",
+and the three methods that stage, commit and drop its recipe record. A forgotten line
+compiled and showed only on the machine (§1.1 O1).
+
+**`_M_UseCommand(pCommand, Size)`**, once in `Setup`. `FB_ModuleBase` writes the manual value
+into the type's own `Command` immediately before `_M_Dispatch`. `_manualActive` tells dispatch
+that the running command is a manual one. The value was already checked against the published
+catalog by `ManualCommand`, and each type still refuses a `Command` it does not know. The axis
+and the robot keep reading the request themselves, because they put the caller's `Command`
+back after the scan. A type that registers nothing works as before.
+
+**`_M_UseRecipe(pParCfg, pStaged, Size, RecipeKey, Provider)`**, once in `Setup`. The base loads
+into the staging copy, calls `_M_ValidateRecipe` (the type's own limits), publishes on commit
+and drops on abort. A refusal without a reason gets `RECIPE_INVALID`. A composite stages its
+own record first, then its children; a refusal by any of them drops all. Two effects are new:
+the record of a module without a provider is judged too, where the press Unit skipped its
+check, and a composite that refuses its own record no longer asks its children.
+
+**Converted:** both analog modules, the clamp, both cylinders, the separator, the screwdriver
+example and, for the recipe only, the axis and the press Unit. The power group and the code
+reader and vision modules lost a block that could never act: one publishes no command, the
+others have a single one.
+
+**Found on the way.** The analog input never tagged `MEASURE` for the timing statistics, and
+the vision module tagged its trigger under another label than the one it publishes. Both
+use the published label now. Three texts no module raises any more left the catalogues.
+
+**Lint.** M1 reports a module that publishes commands and neither registers its `Command` nor
+reads the manual request.
+
+**Not changed here.** The starter's Pusher and the scaffold still write both blocks, which
+stays valid. Their simplification belongs to the next starter release, because the tutorial
+pictures show that code. The Core and Modules versions are **not** stepped here either; the
+next library release must step both.
+
+**Tests.** `FB_ModuleBinding_Tests`, seven rows. Core/Modules 418 -> 425 tests, 55 -> 56 suites.
+All 10 solutions pass the object check, and the four gates pass on the local usermode
+runtime (3.1.4026, 2026-12-30): Core/Modules 425/425, Press 9/9, Starter 15/15,
+Screwdriver 28/28.
+
+## 200. Core 0.29.1.0, Modules 0.18.7.0 and starter 0.2.5 (2026-12-31)
+
+The version step that §199 left to the next library release.
+
+**Core 0.29.1.0** and **Modules 0.18.7.0** are patches: `_M_UseCommand` and `_M_UseRecipe` are
+additions, a type that registers neither works as before, and no published or persistent layout
+changed. A project has nothing to rewrite.
+
+**Starter 0.2.5.** `Fraktal_Starter` and `StarterTests` pin the new pair, and the nameplate reads
+`starter-tc3-v0.2.5`. Its own code is that of 0.2.4: the Pusher still writes both blocks by hand,
+as the tutorial pictures show it.

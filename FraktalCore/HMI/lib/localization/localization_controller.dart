@@ -13,7 +13,7 @@ class LocalizationController extends ChangeNotifier {
   final Map<String, Map<String, String>> _projectOverrides = {};
   final Map<String, String> _runtimeProjectDefaults = Map.of(projectEnglish);
 
-  Set<String> enabledLanguages;
+  Set<String> _chosenLanguages;
   String activeLanguage;
   final WriteQueue _writes = WriteQueue();
 
@@ -22,14 +22,38 @@ class LocalizationController extends ChangeNotifier {
     Set<String>? enabledLanguages,
     String? activeLanguage,
   })  : store = store ?? MemoryCatalogStore(),
-        enabledLanguages = enabledLanguages ?? {_detectedLanguage()},
+        _chosenLanguages = enabledLanguages ?? {_detectedLanguage()},
         activeLanguage = activeLanguage ?? _detectedLanguage();
 
   Locale get locale => Locale(activeLanguage);
 
   static String _detectedLanguage() {
     final detected = PlatformDispatcher.instance.locale.languageCode;
-    return availableLanguages.containsKey(detected) ? detected : 'en';
+    return shippedLanguages.contains(detected) ? detected : 'en';
+  }
+
+  /// TRUE when [language] has texts of its own: shipped with the HMI or
+  /// imported by the site. Without them a screen would read in English under
+  /// another language's name.
+  bool hasTexts(String language) =>
+      shippedLanguages.contains(language) || _hasCatalog(language);
+
+  bool _hasCatalog(String language) =>
+      (_standardOverrides[language]?.isNotEmpty ?? false) ||
+      (_projectOverrides[language]?.isNotEmpty ?? false);
+
+  /// What an operator may switch to: the languages chosen for this panel that
+  /// have texts, and every language the site imported a catalog for that the
+  /// HMI ships none for.
+  Set<String> get enabledLanguages {
+    final offered = {
+      for (final language in availableLanguages.keys)
+        if (shippedLanguages.contains(language)
+            ? _chosenLanguages.contains(language)
+            : _hasCatalog(language))
+          language,
+    };
+    return offered.isEmpty ? {'en'} : offered;
   }
 
   Future<void> load() => _writes.run(() async {
@@ -48,9 +72,8 @@ class LocalizationController extends ChangeNotifier {
     required Iterable<String> enabled,
     required String active,
   }) {
-    final valid = enabled.where(availableLanguages.containsKey).toSet();
-    if (valid.isEmpty) valid.add('en');
-    enabledLanguages = valid;
+    _chosenLanguages = enabled.toSet();
+    final valid = enabledLanguages;
     activeLanguage = valid.contains(active) ? active : valid.first;
     notifyListeners();
   }
