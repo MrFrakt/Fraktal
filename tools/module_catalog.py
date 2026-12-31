@@ -25,7 +25,9 @@ TARGET = FW / "MODULE_CATALOG.md"
 COMPAT = ROOT / "Specification" / "compatibility.json"
 REASONS = [FW / "Fraktal_Modules" / "Params" / "PL_ModuleReasons.TcGVL",
            FW / "Fraktal_Core" / "Params" / "PL_TcpDevReasons.TcGVL"]
-MARK = {"yes": "✔", "partial": "◐", "no": "✘", "unverified": "?"}
+# Where a feature is, in words a reader needs no legend for; ◐ marks a stated limit.
+MARK = {"starter": "Starter", "starter-limited": "Starter ◐", "library": "Library",
+        "library-limited": "Library ◐", "no": "—"}
 GROUPS = ["Control Modules", "Equipment Modules", "Device connectors and helpers", "Simulation models"]
 CM_BASES = {"FB_ControlModuleBase", "FB_AsciiDeviceCM", "FB_TcpVisionCM", "FB_TcpCodeReaderCM"}
 
@@ -156,8 +158,8 @@ def render(items: list[dict], availability: dict) -> str:
            f"The TwinCAT libraries Fraktal_Core {_version('Fraktal_Core')} and Fraktal_Modules {_version('Fraktal_Modules')} ship "
            "these types. A station composes its machine from them: each type already carries the command handshake, its "
            "diagnostics and its published data, so a project adds only its sequences and wiring. Every type is available "
-           "on TwinCAT 3; the other brands' columns say where the same type exists in their binding. "
-           + "; ".join(f"{MARK[k]} {v}" for k, v in availability["legend"].items()) + ".", "",
+           "on TwinCAT 3; the other brands' columns say where the same type is in their public version.", "",
+           *(f"- **{MARK[k]}**: {v}." for k, v in availability["legend"].items()), "",
            availability["note"], "",
            "| Type | Kind | Extends | Commands | Reason codes | Siemens TIA | Allen-Bradley |",
            "|---|---|---|---|---|:-:|:-:|"]

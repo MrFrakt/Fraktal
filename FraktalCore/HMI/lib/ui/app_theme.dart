@@ -8,6 +8,7 @@
 /// stateColor below — they intentionally ignore the theme.
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'theme_surfaces.dart';
@@ -364,7 +365,13 @@ class FraktalThemeSpec {
         outlineVariant: const Color(0xFFB8BDC0),
       );
     }
-    var theme = ThemeData(useMaterial3: true, colorScheme: scheme);
+    var theme = ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      // A browser build has no system fonts: without this, Flutter downloads a
+      // font for each character that Roboto lacks.
+      fontFamilyFallback: kIsWeb ? const ['FraktalSymbols'] : null,
+    );
     if (skin?.luminous ?? false) {
       theme = theme.copyWith(
         textTheme: theme.textTheme.apply(fontFamily: 'monospace'),

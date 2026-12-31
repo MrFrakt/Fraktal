@@ -467,7 +467,7 @@ Expect these counts for the next run:
 
 | Gate | Required runner in the log | Expected from current source |
 |---|---|---:|
-| Core/Modules | `PRG_TcUnitRunner` | 418 tests / 55 suites (current inventory) |
+| Core/Modules | `PRG_TcUnitRunner` | 425 tests / 56 suites (current inventory) |
 | Starter | `PRG_StarterTestRunner` | 15 tests / 2 suites (current inventory) |
 | Screwdriver example | `PRG_ScrewdriverTestRunner` | 28 tests / 2 suites (current inventory) |
 | Internal Press integration | `PRG_PressTestRunner` | 9 tests / 2 suites / 0 failed |

@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ModuleBinding_Tests" Id="{dee6fb0e-4eb9-4588-a3cc-d6c904399ce7}" SpecialFunc="None">
+    <Declaration><![CDATA[// What FB_ModuleBase does for every module that registers its Command and its
+// recipe record: one manual command path, one staging. A type tests only its limits.
+FUNCTION_BLOCK FB_ModuleBinding_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    _w    : BOOL;
+    _cmOk : BOOL;
+    _cm, _bad : FB_ProbeBoundCM;
+    _em, _em2 : FB_ProbeBoundEM;
+    _pr   : FB_LocalRecipeProvider;
+    _r1, _r2, _r3, _r4, _r5, _r6, _r7, _r8 : ST_ClampParCfg;
+    _good, _other, _badChild, _badParent : ST_ModelId;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[IF NOT _w THEN
+    _r1.SettleTime := T#100MS;
+    _pr.Register(ModelCode := 'G', RecipeKey := 'BoundEM', pData := ADR(_r1), Size := SIZEOF(_r1));
+    _r2.SettleTime := T#110MS;
+    _pr.Register(ModelCode := 'G', RecipeKey := 'BoundCM', pData := ADR(_r2), Size := SIZEOF(_r2));
+    _r3.SettleTime := T#300MS;
+    _pr.Register(ModelCode := 'O', RecipeKey := 'BoundEM', pData := ADR(_r3), Size := SIZEOF(_r3));
+    _r4.SettleTime := T#310MS;
+    _pr.Register(ModelCode := 'O', RecipeKey := 'BoundCM', pData := ADR(_r4), Size := SIZEOF(_r4));
+    _r5.SettleTime := T#400MS;
+    _pr.Register(ModelCode := 'C', RecipeKey := 'BoundEM', pData := ADR(_r5), Size := SIZEOF(_r5));
+    _r6.SettleTime := T#2000MS;
+    _pr.Register(ModelCode := 'C', RecipeKey := 'BoundCM', pData := ADR(_r6), Size := SIZEOF(_r6));
+    _r7.SettleTime := T#2000MS;
+    _pr.Register(ModelCode := 'P', RecipeKey := 'BoundEM', pData := ADR(_r7), Size := SIZEOF(_r7));
+    _r8.SettleTime := T#500MS;
+    _pr.Register(ModelCode := 'P', RecipeKey := 'BoundCM', pData := ADR(_r8), Size := SIZEOF(_r8));
+    _good.ModelCode := 'G';
+    _other.ModelCode := 'O';
+    _badChild.ModelCode := 'C';
+    _badParent.ModelCode := 'P';
+    _cmOk := _cm.Setup(Name := 'BoundCM', Provider := 0);
+    _em.Setup(Name := 'BoundEM', Provider := _pr);
+    _em2.Setup(Name := 'BoundEM2', Provider := _pr);
+    _cm(); _em(); _em2();
+    _w := TRUE;
+END_IF
+A_manual_command_runs_as_the_Command();
+Bad_registrations_are_refused();
+A_changeover_is_live_only_after_commit();
+An_aborted_changeover_changes_nothing();
+A_child_refusal_drops_the_parents_record();
+A_parent_refusal_never_reaches_the_child();
+Without_a_provider_the_set_record_is_judged();]]></ST></Implementation>
+    <Method Name="A_manual_command_runs_as_the_Command" Id="{0df22d9f-808d-41ad-b2b2-708c972f4bfe}">
+      <Declaration><![CDATA[// §7.6.1 - the base writes the value; the next automatic command is not manual.
+METHOD A_manual_command_runs_as_the_Command]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_manual_command_runs_as_the_Command');
+AssertTrue(Condition := _cmOk, Message := 'both registrations are accepted');
+AssertTrue(Condition := _cm.ManualCommand(Value := TO_DINT(E_ClampCommand.UNCLAMP)),
+    Message := 'a published manual command is accepted');
+_cm();
+AssertEquals_DINT(Expected := TO_DINT(E_ClampCommand.UNCLAMP), Actual := _cm.LastCommand,
+    Message := 'dispatch saw the manual value in Command');
+AssertTrue(Condition := _cm.LastManual, Message := 'and could tell it was a manual one');
+_cm.Execute := FALSE;
+_cm(); _cm();
+_cm.Command := E_ClampCommand.CLAMP;
+_cm.Execute := TRUE;
+_cm();
+AssertEquals_DINT(Expected := TO_DINT(E_ClampCommand.CLAMP), Actual := _cm.LastCommand,
+    Message := 'the automatic command that follows keeps its own value');
+AssertFalse(Condition := _cm.LastManual, Message := 'and is not taken for a manual one');
+_cm.Execute := FALSE;
+_cm();
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Bad_registrations_are_refused" Id="{b67fa4c9-1a1b-410d-99f5-633a3b796e67}">
+      <Declaration><![CDATA[METHOD Bad_registrations_are_refused]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Bad_registrations_are_refused');
+AssertTrue(Condition := _bad.TestBadBindings(),
+    Message := 'a null target or a Command wider than a manual value is refused');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_changeover_is_live_only_after_commit" Id="{6c5b59cb-1cb0-459d-8c51-214e02d2858c}">
+      <Declaration><![CDATA[METHOD A_changeover_is_live_only_after_commit]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_changeover_is_live_only_after_commit');
+AssertTrue(Condition := _em.PrepareRecipe(Model := _good), Message := 'both records are accepted');
+AssertTrue(Condition := (_em.ParCfg.SettleTime = T#150MS) AND (_em.Child.ParCfg.SettleTime = T#150MS),
+    Message := 'staging leaves the live records alone');
+_em.CommitRecipe();
+AssertTrue(Condition := (_em.ParCfg.SettleTime = T#100MS) AND (_em.Child.ParCfg.SettleTime = T#110MS),
+    Message := 'the commit publishes the parent and the child');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="An_aborted_changeover_changes_nothing" Id="{f73b4ea8-8e6d-4851-9a8e-30261dea8ce7}">
+      <Declaration><![CDATA[METHOD An_aborted_changeover_changes_nothing]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('An_aborted_changeover_changes_nothing');
+AssertTrue(Condition := _em.PrepareRecipe(Model := _other), Message := 'the next model is accepted');
+_em.AbortRecipe();
+_em.CommitRecipe();
+AssertTrue(Condition := (_em.ParCfg.SettleTime = T#100MS) AND (_em.Child.ParCfg.SettleTime = T#110MS),
+    Message := 'a commit after an abort publishes nothing');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_child_refusal_drops_the_parents_record" Id="{94438343-cb35-4fc4-a7e8-5604df13ca66}">
+      <Declaration><![CDATA[METHOD A_child_refusal_drops_the_parents_record]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_child_refusal_drops_the_parents_record');
+AssertFalse(Condition := _em.PrepareRecipe(Model := _badChild), Message := 'the child refuses its record');
+_em.Child();
+AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.RECIPE_INVALID), Actual := _em.Child.ErrorID,
+    Message := 'a refusal without a reason of its own gets RECIPE_INVALID');
+_em.CommitRecipe();
+AssertTrue(Condition := (_em.ParCfg.SettleTime = T#100MS) AND (_em.Child.ParCfg.SettleTime = T#110MS),
+    Message := 'nothing of the refused model is published');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_parent_refusal_never_reaches_the_child" Id="{2b13fd5a-973b-442b-89a2-cf9a59ae3825}">
+      <Declaration><![CDATA[METHOD A_parent_refusal_never_reaches_the_child]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_parent_refusal_never_reaches_the_child');
+AssertFalse(Condition := _em2.PrepareRecipe(Model := _badParent), Message := 'the parent refuses its record');
+_em2();
+AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.RECIPE_INVALID), Actual := _em2.ErrorID,
+    Message := 'with a reason');
+_em2.CommitRecipe();
+AssertTrue(Condition := (_em2.ParCfg.SettleTime = T#150MS) AND (_em2.Child.ParCfg.SettleTime = T#150MS),
+    Message := 'neither record is published');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="Without_a_provider_the_set_record_is_judged" Id="{b68ea88f-2d52-47e8-82b0-e0edb0c9f626}">
+      <Declaration><![CDATA[METHOD Without_a_provider_the_set_record_is_judged]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Without_a_provider_the_set_record_is_judged');
+_cm.ParCfg.SettleTime := T#200MS;
+AssertTrue(Condition := _cm.PrepareRecipe(Model := _good), Message := 'the composed record is accepted');
+_cm.CommitRecipe();
+AssertTrue(Condition := _cm.ParCfg.SettleTime = T#200MS, Message := 'and kept');
+_cm.ParCfg.SettleTime := T#2S;
+AssertFalse(Condition := _cm.PrepareRecipe(Model := _good), Message := 'an impossible one is refused');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

@@ -59,21 +59,25 @@ schemaVersion,scope,locale,key,value
 ```
 
 `schemaVersion` is currently `1`; `scope` is `standard` or `project`; `locale` is a BCP
-47 language code enabled by the HMI. RFC 4180 quoting is used for commas, quotes, and
+47 language code supported by the HMI. RFC 4180 quoting is used for commas, quotes, and
 newlines. Import **shall** validate schema, scope, locale, key prefix, duplicate keys,
 and row shape before replacing the selected override. A failed import leaves the prior
 catalog intact. Export produces one standard file and one project file per language.
 
 ## 3. First-run and administration
 
-Before connection configuration, first run presents the supported languages. The
-device language is enabled and selected when supported; English is the fallback. The
+Before connection configuration, first run presents the languages that have texts:
+those the HMI ships (English and Spanish) and any the site has imported a catalog for.
+A language without texts **shall not** be offered to operators, because its screens
+would read in English under another language's name. The
+device language is enabled and selected when it has texts; English is the fallback. The
 user may enable several languages and choose the initial language. This choice is
 stored locally with connection settings. Operators can switch among enabled languages
 without reconnecting.
 
 An authenticated administrator can later import/export the two CSV scopes for any
-enabled language. Catalog changes apply immediately. Adding or removing the set of
+supported language. Importing a catalog for a language the HMI ships no texts for makes
+that language selectable. Catalog changes apply immediately. Adding or removing the set of
 enabled languages is an administrative deployment setting; it does not alter PLC data.
 
 ## 4. Module information and documents

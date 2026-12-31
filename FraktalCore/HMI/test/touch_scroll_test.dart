@@ -57,13 +57,13 @@ void main() {
 
   testWidgets('a wizard list actually scrolls under a finger drag',
       (tester) async {
-    tester.view.physicalSize = const Size(800, 600);
+    tester.view.physicalSize = const Size(800, 300);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    // Language selection is the first wizard step and lists every language, so
-    // on a short panel the lower entries sit below the fold.
+    // Language selection is the first wizard step. The window is short enough that
+    // even the shipped languages alone reach below the fold.
     await tester.pumpWidget(_bootstrap(MemoryConnectionSettingsStore()));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));

@@ -22,7 +22,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "Specification" / "compatibility.json"
 TARGET = ROOT / "Specification" / "COMPATIBILITY.md"
-MARK = {"yes": "✔", "partial": "◐", "no": "✘", "unverified": "?"}
+# Where a feature is, in words a reader needs no legend for; ◐ marks a stated limit.
+MARK = {"starter": "Starter", "starter-limited": "Starter ◐", "library": "Library",
+        "library-limited": "Library ◐", "no": "—"}
 BRAND = {"tc3": "TwinCAT 3", "tia": "Siemens TIA", "ab": "Allen-Bradley"}
 
 
@@ -58,7 +60,8 @@ def render(data):
         out.append("| " + " | ".join(r[k] for k in ("base_project", "libraries", "engineering_tool", "hmi", "gateway", "transport", "verified")) + " |")
     f = data["features"]
     out += ["", "## Features by PLC brand", "",
-            "Status of each brand's current version. " + "; ".join(f"{MARK[k]} {v}" for k, v in f["legend"].items()) + ".", "",
+            "Where each feature is in the brand's current public version.", "",
+            *(f"- **{MARK[k]}**: {v}." for k, v in f["legend"].items()), "",
             "| Feature | " + " | ".join(BRAND[b] for b in f["brands"]) + " | Note |",
             "|---|" + ":-:|" * len(f["brands"]) + "---|"]
     for r in f["rows"]:

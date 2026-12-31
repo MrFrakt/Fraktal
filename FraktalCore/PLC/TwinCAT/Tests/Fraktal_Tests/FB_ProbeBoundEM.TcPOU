@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ProbeBoundEM" Id="{dd42d447-5aaa-42ac-b554-0ee288925a71}" SpecialFunc="None">
+    <Declaration><![CDATA[// §3.8 probe: a composite with a recipe record of its own over a child with one.
+FUNCTION_BLOCK FB_ProbeBoundEM EXTENDS FB_EquipmentModuleBase
+VAR_INPUT
+    ParCfg : ST_ClampParCfg;
+END_VAR
+VAR_OUTPUT
+    Child : FB_ProbeBoundCM;
+END_VAR
+VAR
+    _staged : ST_ClampParCfg;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
+    <Method Name="Setup" Id="{06e4b110-f0c6-43f6-9f89-f90d11aafb9e}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name     : STRING(80);
+    Provider : I_RecipeProvider;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_SetName(Name);
+Setup := Child.Setup(Name := CONCAT(Name, '.Child'), Provider := Provider);
+Setup := _M_Register(Child := Child) AND Setup;
+Setup := _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(_staged), Size := SIZEOF(ParCfg),
+    RecipeKey := 'BoundEM', Provider := Provider) AND Setup;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_ValidateRecipe" Id="{c9149080-d3fb-4d58-8ed7-d78ee7fdb6a5}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_ValidateRecipe : BOOL]]></Declaration>
+      <Implementation><ST><![CDATA[// Refuses without a reason of its own: the base has to supply one.
+_M_ValidateRecipe := SUPER^._M_ValidateRecipe() AND (_staged.SettleTime <= T#1S);]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{57faed56-091d-4ee0-8673-3fee249a2015}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
+      <Implementation><ST><![CDATA[_M_Complete();]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

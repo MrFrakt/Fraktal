@@ -87,11 +87,7 @@ ControlPower.RearmRequired := _rearmRequired;]]></ST></Implementation>
     </Method>
     <Method Name="_M_Dispatch" Id="{9045319c-ea3d-4926-9923-c4957212d2fb}">
       <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
-      <Implementation><ST><![CDATA[IF _manualReq THEN
-    Command := _manualCmd;
-    _manualReq := FALSE;
-END_IF
-IF NOT __ISVALIDREF(_hal) THEN
+      <Implementation><ST><![CDATA[IF NOT __ISVALIDREF(_hal) THEN
     _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.deviceConnectionNotConfigured');
     RETURN;
 END_IF

@@ -428,8 +428,7 @@ the network. Ports 443 and 8080 must be free, and the server's firewall applies.
    ```
 
    For a server without the source or without internet, build elsewhere and
-   carry both images over. The browsers still need internet for the page's
-   engine and fonts ([troubleshooting](#10-fast-troubleshooting)):
+   carry both images over. The browsers need no internet either:
 
    ```sh
    docker pull caddy:2.11.4
@@ -656,7 +655,8 @@ protocol versions.
 | Symptom | First check |
 |---|---|
 | Browser cannot load `/` | Gateway/tray process, `--web-root`, `web/index.html`, then reverse-proxy HTTP route |
-| Page stays blank, or shows icons but no text | The browser needs internet: the Web HMI loads its drawing engine from `www.gstatic.com` and its fonts from `fonts.gstatic.com` |
+| Page stays blank, or shows icons but no text | A Web HMI built without `--no-web-resources-cdn`, which includes the 0.2.0-alpha installer, loads its engine and fonts from the internet. Install a newer package, or build it with `tool/build_gateway.dart` |
+| Chinese, Japanese or Korean texts show empty boxes | Their fonts are too large to package: the browser loads them from `fonts.gstatic.com` and needs internet for them |
 | Page loads but stays Connecting | Browser developer console and `/fraktal` upgrade; check exact `--allow-origin` and proxy WebSocket support |
 | Local works, remote fails | HTTPS certificate/authentication, firewall, proxy upgrade headers, public origin |
 | `/livez` works, `/readyz` is 503 | OPC UA endpoint/profile/certificate/user, then TF6100 namespace authorization |

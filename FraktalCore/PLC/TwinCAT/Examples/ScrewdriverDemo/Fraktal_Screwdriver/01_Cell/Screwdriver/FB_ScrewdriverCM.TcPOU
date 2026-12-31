@@ -20,14 +20,10 @@ VAR
     _hal : REFERENCE TO ST_ScrewdriverHal;
     {attribute 'OPC.UA.DA' := '0'}
     _conn : I_ScrewdriverConnector;
-    {attribute 'OPC.UA.DA' := '0'}
-    _recipe : I_RecipeProvider;
     _staged : ST_ScrewdriverParCfg;
-    _prepared : BOOL;
     _areaSafe : BOOL := TRUE;
     _cmd : E_ScrewdriverCommand;     // latched at the start: a new input waits for the next command
     _program : INT;
-    _useManualProgram : BOOL;
     _runNo : INT;
     _mark : UDINT;                   // report count when the run request was answered
     _stopSent : BOOL;
@@ -61,7 +57,6 @@ _M_SetPresentation(DisplayNameKey := 'project.screwdriver.name',
     DescriptionKey := 'project.screwdriver.description', TypeKey := 'project.moduleType.screwdriver');
 _hal REF= HalRef;
 _conn := Controller;
-_recipe := Recipe;
 IF NOT M_RestoreStationCfg(pVersion := ADR(StationCfg.SchemaVersion), SchemaVersion := STATIONCFG_SCHEMA) THEN
     StationCfg.ManualProgram := 1;
 END_IF
@@ -71,11 +66,14 @@ _M_PublishCommand(Value := TO_DINT(E_ScrewdriverCommand.RESET_DEVICE), Label := 
 Intlk.Define(Index := 1, Description := 'std.interlock.areaSafe', Reason := E_Reason.INTERLOCK_DROPPED,
     Bypassable := FALSE);
 Setup := __ISVALIDREF(_hal) AND (_conn <> 0);
+Setup := _M_UseCommand(pCommand := ADR(Command), Size := SIZEOF(Command)) AND Setup;
+Setup := _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(_staged), Size := SIZEOF(ParCfg),
+    RecipeKey := 'ScrewdriverCM', Provider := Recipe) AND Setup;
 Setup := M_RegisterConfigNumber(Key := 'screwdriver.manualProgram', Item := 'StationCfg/ManualProgram',
     LabelKey := 'project.config.manualProgram', Unit := E_EngUnit.NONE, Kind := E_ConfigKind.STATION_CFG,
     Storage := E_ConfigStorage.AS_INT, pTarget := ADR(StationCfg.ManualProgram),
     Minimum := 1, Maximum := INT_TO_LREAL(HIGHEST_PROGRAM), RequiresReady := TRUE) AND Setup;
-IF _recipe = 0 THEN
+IF Recipe = 0 THEN
     Setup := PrepareRecipe(Model := noModel) AND Setup;
     CommitRecipe();
 END_IF]]></ST>
@@ -90,42 +88,14 @@ END_VAR]]></Declaration>
         <ST><![CDATA[_areaSafe := Ok;]]></ST>
       </Implementation>
     </Method>
-    <Method Name="PrepareRecipe" Id="{e2e8ba6c-c0a4-5379-b2ae-61a801a9ec47}">
-      <Declaration><![CDATA[METHOD PrepareRecipe : BOOL
-VAR_INPUT
-    Model : ST_ModelId;
-END_VAR]]></Declaration>
+    <Method Name="_M_ValidateRecipe" Id="{e2e8ba6c-c0a4-5379-b2ae-61a801a9ec47}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_ValidateRecipe : BOOL]]></Declaration>
       <Implementation>
-        <ST><![CDATA[PrepareRecipe := FALSE;
-_prepared := FALSE;
-IF _recipe = 0 THEN
-    _staged := ParCfg;
-ELSIF NOT _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'ScrewdriverCM',
-        pParCfg := ADR(_staged), Size := SIZEOF(_staged)) THEN
-    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
-    RETURN;
-END_IF
+        <ST><![CDATA[_M_ValidateRecipe := SUPER^._M_ValidateRecipe();
 IF NOT _M_CfgValid(Cfg := _staged) THEN
     _M_FaultN(Code := PL_ScrewdriverReasons.CFG_INVALID, Text := 'project.reason.screwdriverConfig');
-    RETURN;
-END_IF
-_prepared := TRUE;
-PrepareRecipe := TRUE;]]></ST>
-      </Implementation>
-    </Method>
-    <Method Name="CommitRecipe" Id="{71d7d327-aa45-55e9-a8aa-c1d52ecc525e}">
-      <Declaration><![CDATA[METHOD CommitRecipe]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[IF _prepared THEN
-    ParCfg := _staged;
-END_IF
-_prepared := FALSE;]]></ST>
-      </Implementation>
-    </Method>
-    <Method Name="AbortRecipe" Id="{aab00b27-4309-50d2-8c8e-960ad2cfbb46}">
-      <Declaration><![CDATA[METHOD AbortRecipe]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[_prepared := FALSE;]]></ST>
+    _M_ValidateRecipe := FALSE;
+END_IF]]></ST>
       </Implementation>
     </Method>
     <Method Name="_M_CfgValid" Id="{d9f1f21e-e616-573f-9d00-460098bab8b8}">
@@ -151,7 +121,6 @@ END_VAR]]></Declaration>
       <Declaration><![CDATA[METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
       <Implementation>
         <ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
-_useManualProgram := FALSE;
 _stopSent := FALSE;
 _tStart(IN := FALSE);
 _tRun(IN := FALSE);]]></ST>
@@ -309,14 +278,9 @@ VAR
     noResult : ST_ScrewdriverResult;
 END_VAR]]></Declaration>
       <Implementation>
-        <ST><![CDATA[IF _manualReq THEN
-    _manualReq := FALSE;
-    Command := _manualCmd;
-    _useManualProgram := TRUE;
-END_IF
-IF _step = 10 THEN
+        <ST><![CDATA[IF _step = 10 THEN
     _cmd := Command;
-    _program := SEL(_useManualProgram, ParCmd.ProgramNo, StationCfg.ManualProgram);
+    _program := SEL(_manualActive, ParCmd.ProgramNo, StationCfg.ManualProgram);
 END_IF
 CASE _cmd OF
     E_ScrewdriverCommand.SELECT_PROGRAM: _M_TagCommand(Id := TO_DINT(_cmd), Label := 'project.command.selectProgram');

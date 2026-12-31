@@ -2746,9 +2746,10 @@ restart. Safety authority remains independent of every cybersecurity control.
 
 ## AB Annex A — What this binding does not claim
 
-- No production binding/runtime has been compiled, downloaded or run.
-  Disposable Phase 0 fixture results are evidence only where their linked
-  records say so; no normative clause is evidence by itself.
+- The released runtime library and starter are compiled in Studio 5000 v38 and
+  run on FactoryTalk Logix Echo; `COMPATIBILITY.md` lists each version and what
+  it passed. No released version has a recorded run on a physical controller,
+  and no normative clause is evidence by itself.
 - Every readiness gate R0–R6 records PASS, and **Phase 4 has begun**: one
   committed declaration emits the contract UDTs, module AOIs, mode owner and
   L5X, and the press demo emitted from it runs on the bench with all fifteen
@@ -2756,8 +2757,10 @@ restart. Safety authority remains independent of every cybersecurity control.
   (evidence).
   That is against the bounds those gates record, not around them: R6 passes for
   the declared read-only claim only, S15 is narrowed, and S5's CI path carries
-  an authorized manual deployment step. The reusable module library (Phase 6)
-  remains unbuilt. The gateway/repository adapter and the generic HMI are built
+  an authorized manual deployment step. The reusable module library (Phase 6) is
+  begun: the released runtime carries four Control Module types (cylinder,
+  digital input, air pressure, two-hand start), and `COMPATIBILITY.md` names the
+  features it does not carry. The gateway/repository adapter and the generic HMI are built
   and proved on the bench: the unmodified HMI renders the live press and, as of
   2026-09-24, commanded it from a browser; the packaged installer path for AB is
   still unexercised.

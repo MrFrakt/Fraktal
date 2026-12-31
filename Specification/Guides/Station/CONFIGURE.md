@@ -44,28 +44,28 @@ A changeover is a transaction across the whole tree:
 3. If everything accepts, **`CommitRecipe()`** swaps staging into the active
    `ParCfg` everywhere at one scan boundary. It cannot fail and does no I/O.
 
-The starter's Pusher shows the pattern:
+The base class does all of this for a module that registers its record, a
+staging copy of the same type and its recipe key once in `Setup`:
 
 ```iecst
-METHOD PrepareRecipe : BOOL
-_prepared := FALSE;
-IF NOT _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'PusherEM',
-        pParCfg := ADR(_staged), Size := SIZEOF(_staged)) THEN
-    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
-    RETURN;                                   // PrepareRecipe stays FALSE
-END_IF
-IF (_staged.SchemaVersion <> 1) OR (TIME_TO_UDINT(_staged.Dwell) > MAX_DWELL_MS) THEN
-    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
-    RETURN;
-END_IF
-PrepareRecipe := SUPER^.PrepareRecipe(Model := Model);
-_prepared := PrepareRecipe;
-
-METHOD CommitRecipe
-SUPER^.CommitRecipe();
-IF _prepared THEN ParCfg := _staged; END_IF
-_prepared := FALSE;
+Ok := _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(_staged), Size := SIZEOF(ParCfg),
+    RecipeKey := 'PusherEM', Provider := Recipe) AND Ok;
 ```
+
+The provider refuses a record with another schema version. The module adds only
+its own limits:
+
+```iecst
+METHOD PROTECTED _M_ValidateRecipe : BOOL
+_M_ValidateRecipe := SUPER^._M_ValidateRecipe();
+IF TIME_TO_UDINT(_staged.Dwell) > MAX_DWELL_MS THEN
+    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
+    _M_ValidateRecipe := FALSE;
+END_IF
+```
+
+The starter's Pusher still writes the three methods itself. That stays valid; it
+must then call `SUPER^` in each, or its children keep the old model.
 
 A Unit with a finite set of models publishes them as a catalog, so the HMI
 offers a choice instead of a text field.

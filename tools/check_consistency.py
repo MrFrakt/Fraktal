@@ -793,8 +793,8 @@ AB_ABSENT = {
     "Nameplate": "the reference declaration has no commissioned asset nameplate",
     "OutImm/Curve": ("no AB module type publishes a curve record: FB_CurveMonitor is "
                      "a recorded gap in AB_MISSING_FEATURES_HANDOVER"),
-    "Panels": ("the HMI panel registry is optional (Core 3.10.3) and TwinCAT "
-               "only so far"),
+    "Panels": ("the HMI panel registry is optional (Core 3.10.3) and the "
+               "AB binding does not carry it yet"),
     "Part": "the reference declaration does not inject the optional local carrier",
     "RunningPublished": ("the projection derives Status/State from the "
                          "context's Running rather than republishing it"),

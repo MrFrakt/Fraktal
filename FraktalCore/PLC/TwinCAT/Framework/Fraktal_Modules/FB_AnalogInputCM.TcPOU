@@ -71,6 +71,7 @@ IF NOT M_RestoreStationCfg(pVersion := ADR(StationCfg.SchemaVersion),
     StationCfg.Meas2 := 0.0;
     StationCfg.Tare := 0.0;
 END_IF
+_M_UseCommand(pCommand := ADR(Command), Size := SIZEOF(Command));
 _M_PublishCommand(Value := TO_DINT(E_AnalogInputCommand.MEASURE), Label := 'std.command.measure');
 engLo := MIN(ParCfg.EngMin, ParCfg.EngMax);
 engHi := MAX(ParCfg.EngMin, ParCfg.EngMax);
@@ -216,22 +217,11 @@ OutImm.IoTag := _identity.Tag;]]></ST></Implementation>
 VAR
     implausible : BOOL;
 END_VAR]]></Declaration>
-      <Implementation><ST><![CDATA[// S7.6.1 - the published MEASURE arrives through the catalog. Unconsumed, the
-// manual request ran on whatever Command held, and a manual MEASURE always
-// faulted UNSUPPORTED_COMMAND.
-IF _manualReq THEN
-    _manualReq := FALSE;
-    IF _manualCmd = TO_DINT(E_AnalogInputCommand.MEASURE) THEN
-        Command := _manualCmd;
-    ELSE
-        _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedAnalogInputCommand');
-        RETURN;
-    END_IF
-END_IF
-IF Command <> E_AnalogInputCommand.MEASURE THEN
+      <Implementation><ST><![CDATA[IF Command <> E_AnalogInputCommand.MEASURE THEN
     _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedAnalogInputCommand');
     RETURN;
 END_IF
+_M_TagCommand(Id := 1, Label := 'std.command.measure');      // S8.11.4(a)
 CASE _step OF
     10:
         // An active but implausible retained pair is a distinct, actionable

@@ -1690,6 +1690,7 @@ ContentType _webContentType(String path) {
     'woff' => ContentType('font', 'woff'),
     'woff2' => ContentType('font', 'woff2'),
     'ttf' => ContentType('font', 'ttf'),
+    'otf' => ContentType('font', 'otf'),
     _ => ContentType.binary,
   };
 }

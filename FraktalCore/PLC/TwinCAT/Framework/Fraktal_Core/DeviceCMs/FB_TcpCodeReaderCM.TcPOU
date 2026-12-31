@@ -41,22 +41,9 @@ Setup := SetupDevice(Chan := Chan, DevHost := DevHost, DevPort := DevPort);]]></
     <Method Name="_M_Dispatch" Id="{58132be9-bce0-4cf2-a954-f0ae56698fab}">
       <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
       <Implementation>
-        <ST><![CDATA[// A manual trigger is the same one request as an automatic one: it only selects
-// the command here, and the send below tags and issues it exactly once (review H4:
-// a busy link made the manual branch and the normal one both try to send, and a
-// manual trigger went out untagged).
-IF _manualReq THEN
-    _manualReq := FALSE;
-    IF _manualCmd <> 1 THEN
-        _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedCodeReaderCommand');
-        RETURN;
-    END_IF
-END_IF
+        <ST><![CDATA[// One command only, so a manual trigger needs no selection (review H4).
 // One request per command: BUSY is the command, whatever Execute does meanwhile
 // (Core §6.1), so a dropped Execute no longer forgets the trigger already sent.
-IF _exec <> E_ExecState.BUSY THEN
-    RETURN;                                        // the manual send above faulted
-END_IF
 IF NOT _sent THEN
     _M_TagCommand(Id := 1, Label := 'std.command.triggerRead');
     _sent := SendRequest(Text := ParCfg.TriggerCmd);

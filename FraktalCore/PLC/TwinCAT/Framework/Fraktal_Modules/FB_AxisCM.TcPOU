@@ -53,8 +53,6 @@ VAR
     {attribute 'OPC.UA.DA' := '0'}
     _axis : REFERENCE TO AXIS_REF;
     {attribute 'OPC.UA.DA' := '0'}
-    _recipe : I_RecipeProvider;
-    {attribute 'OPC.UA.DA' := '0'}
     _power : MC_Power;
     {attribute 'OPC.UA.DA' := '0'}
     _homeFb : MC_Home;
@@ -74,7 +72,6 @@ VAR
     _tMove : FB_MoveTimer;
     _homed : BOOL;
     _parCfgStaged : ST_AxisParCfg;
-    _recipePrepared : BOOL;
     _appCond : ARRAY[1..PL_Fraktal.MAX_PERMINTLK_COND] OF BOOL;
     {attribute 'OPC.UA.DA' := '0'}
     _moveRelFb : MC_MoveRelative;
@@ -312,7 +309,8 @@ END_VAR]]></Declaration>
         <ST><![CDATA[_M_SetName(Name);
 _M_SetPresentation(DisplayNameKey := 'std.moduleType.axis.name', DescriptionKey := 'std.moduleType.axis.description', TypeKey := 'std.moduleType.axis');
 _axis REF= AxisRef;                      // [TC3] TC3 §3.11
-_recipe := Recipe;
+_M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(_parCfgStaged), Size := SIZEOF(ParCfg),
+    RecipeKey := 'AxisCM', Provider := Recipe);
 // No Intlk.Define here: safe-motion status and station policy are the
 // application's to name (§7.2.1).
 _M_PublishCommand(Value := TO_DINT(E_AxisCommand.HOME), Label := 'std.command.home');
@@ -455,20 +453,10 @@ _tMove.M_Pause();]]></ST>
 WithdrawOutputs();]]></ST>
       </Implementation>
     </Method>
-    <Method Name="PrepareRecipe" Id="{06ac63ce-5078-4aaa-8399-955a5acacc2e}">
-      <Declaration><![CDATA[METHOD PrepareRecipe : BOOL
-VAR_INPUT
-    Model : ST_ModelId;
-END_VAR]]></Declaration>
+    <Method Name="_M_ValidateRecipe" Id="{06ac63ce-5078-4aaa-8399-955a5acacc2e}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_ValidateRecipe : BOOL]]></Declaration>
       <Implementation>
-        <ST><![CDATA[_recipePrepared := FALSE;                // a refusal below leaves nothing to commit
-IF _recipe = 0 THEN
-    _parCfgStaged := ParCfg;
-ELSIF NOT _recipe.Load(ModelCode := Model.ModelCode, RecipeKey := 'AxisCM', pParCfg := ADR(_parCfgStaged), Size := SIZEOF(_parCfgStaged)) THEN
-    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
-    PrepareRecipe := FALSE;
-    RETURN;
-END_IF
+        <ST><![CDATA[_M_ValidateRecipe := SUPER^._M_ValidateRecipe();
 // §5.6/§3.8 - the speed-scale band is configuration the type must be able
 // to honour: a non-positive minimum, an inverted band or a maximum beyond 100
 // percent is refused and the recipe is not applied (WP3.3). Judged on the
@@ -478,7 +466,7 @@ END_IF
 IF (_parCfgStaged.SpeedScaleMin <= 0.0) OR (_parCfgStaged.SpeedScaleMin > _parCfgStaged.SpeedScaleMax)
     OR (_parCfgStaged.SpeedScaleMax > 100.0) THEN
     _M_FaultN(Code := PL_ModuleReasons.AXIS_CFG_INVALID, Text := 'std.error.axisConfigurationInvalid');
-    PrepareRecipe := FALSE;
+    _M_ValidateRecipe := FALSE;
     RETURN;
 END_IF
 // Review M2: inverted soft limits make every target "out of range" and a velocity
@@ -486,24 +474,9 @@ END_IF
 // than surfacing as a move fault. Written as NOT (...) so a NaN is refused too.
 IF NOT (_parCfgStaged.SoftMin <= _parCfgStaged.SoftMax) OR NOT (_parCfgStaged.Velocity > 0.0) THEN
     _M_FaultN(Code := PL_ModuleReasons.AXIS_CFG_INVALID, Text := 'std.error.axisConfigurationInvalid');
-    PrepareRecipe := FALSE;
+    _M_ValidateRecipe := FALSE;
     RETURN;
-END_IF
-_recipePrepared := TRUE;
-PrepareRecipe := TRUE;]]></ST>
-      </Implementation>
-    </Method>
-    <Method Name="CommitRecipe" Id="{4c30e8ed-295f-4209-bc77-bb72e178711b}">
-      <Declaration><![CDATA[METHOD CommitRecipe]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[IF _recipePrepared THEN ParCfg := _parCfgStaged; END_IF
-_recipePrepared := FALSE;]]></ST>
-      </Implementation>
-    </Method>
-    <Method Name="AbortRecipe" Id="{8126c3c3-0571-4320-8290-d4bd17d0b684}">
-      <Declaration><![CDATA[METHOD AbortRecipe]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[_recipePrepared := FALSE;]]></ST>
+END_IF]]></ST>
       </Implementation>
     </Method>
     <Method Name="_M_FaultStopped" Id="{64e28450-10e9-4a76-9816-bbd8fc289187}">
@@ -566,16 +539,9 @@ VAR
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[IF _manualReq THEN
+    // Taken here, not by the base: the caller's own Command is put back after the scan.
     _manualReq := FALSE;
-    // The manual path admits exactly what the catalog publishes: MOVE_REL is
-    // deliberately absent (a manual command carries no distance).
-    IF (_manualCmd = TO_DINT(E_AxisCommand.HOME)) OR (_manualCmd = TO_DINT(E_AxisCommand.MOVE_TO))
-        OR (_manualCmd = TO_DINT(E_AxisCommand.STEP_POS)) OR (_manualCmd = TO_DINT(E_AxisCommand.STEP_NEG)) THEN
-        Command := _manualCmd;
-    ELSE
-        _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedAxisCommand');
-        RETURN;
-    END_IF
+    Command := _manualCmd;
 END_IF
 IF (Command <> E_AxisCommand.HOME) AND (Command <> E_AxisCommand.MOVE_TO)
     AND (Command <> E_AxisCommand.MOVE_REL) AND (Command <> E_AxisCommand.STEP_POS)

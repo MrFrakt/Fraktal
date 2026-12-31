@@ -2,36 +2,42 @@
 
 <!-- Generated from the TwinCAT library declarations by tools/module_catalog.py; brand availability comes from Specification/compatibility.json. Edit those sources, never this file. -->
 
-The TwinCAT libraries Fraktal_Core 0.29.0.0 and Fraktal_Modules 0.18.6.0 ship these types. A station composes its machine from them: each type already carries the command handshake, its diagnostics and its published data, so a project adds only its sequences and wiring. Every type is available on TwinCAT 3; the other brands' columns say where the same type exists in their binding. ✔ Available; ◐ Available with a stated limit; ✘ Not available; ? Not yet checked.
+The TwinCAT libraries Fraktal_Core 0.29.1.0 and Fraktal_Modules 0.18.7.0 ship these types. A station composes its machine from them: each type already carries the command handshake, its diagnostics and its published data, so a project adds only its sequences and wiring. Every type is available on TwinCAT 3; the other brands' columns say where the same type is in their public version.
 
-Siemens TIA: the type is generated from the binding's Framework/Modules templates and runs in simulated-CPU fixtures. Allen-Bradley: the type is an add-on instruction in Fraktal_AB_Runtime 0.2.9.
+- **Starter**: In the starter: it works in the project you copy.
+- **Starter ◐**: In the starter, with the limit the note states.
+- **Library**: In the public library: you add it to your project by hand.
+- **Library ◐**: In the public library, with the limit the note states.
+- **—**: Not in the public version.
+
+Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.9. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).
 
 | Type | Kind | Extends | Commands | Reason codes | Siemens TIA | Allen-Bradley |
 |---|---|---|---|---|:-:|:-:|
-| [`FB_AirPressureMonitorCM`](#fb_airpressuremonitorcm) | Control Module | `FB_ControlModuleBase` | — | 10601 | ◐ | ◐ |
-| [`FB_AnalogInputCM`](#fb_analoginputcm) | Control Module | `FB_ControlModuleBase` | MEASURE | 10701, 10702, 10703, 10704, 10705 | ✘ | ✘ |
-| [`FB_AnalogOutputCM`](#fb_analogoutputcm) | Control Module | `FB_ControlModuleBase` | SET | 10801, 10802 | ✘ | ✘ |
-| [`FB_AxisCM`](#fb_axiscm) | Control Module | `FB_ControlModuleBase` | HOME, MOVE_TO, JOG_POS, JOG_NEG, MOVE_REL, STEP_POS, STEP_NEG | 10201, 10202, 10203, 10204, 10205, 10206, 10207, 10208, 10209 | ✘ | ✘ |
-| [`FB_ConfigurableCylinderCM`](#fb_configurablecylindercm) | Control Module | `FB_ControlModuleBase` | TO_HOME, TO_WORK | 10111, 10112, 10113, 10115, 10116 | ◐ | ✘ |
-| [`FB_CylinderCM`](#fb_cylindercm) | Control Module | `FB_ControlModuleBase` | EXTEND, RETRACT | 10101, 10102, 10103, 10115 | ◐ | ◐ |
-| [`FB_DigitalInputCM`](#fb_digitalinputcm) | Control Module | `FB_ControlModuleBase` | — | — | ◐ | ◐ |
-| [`FB_Iv3VisionCM`](#fb_iv3visioncm) | Control Module | `FB_TcpVisionCM` | — | — | ✘ | ✘ |
-| [`FB_Matrix220CM`](#fb_matrix220cm) | Control Module | `FB_TcpCodeReaderCM` | — | — | ✘ | ✘ |
-| [`FB_PowerGroupCM`](#fb_powergroupcm) | Control Module | `FB_ControlModuleBase` | POWER_ON, POWER_OFF | 10501, 10502 | ✘ | ✘ |
-| [`FB_RobotCM`](#fb_robotcm) | Control Module | `FB_ControlModuleBase` | POWER_ON, POWER_OFF, HOME, MOVE_TO, RUN_PATH, RUN_PALLET, MOVE_TEMPLATE, MOVE_FROM_AREA, SET_TOOL, SET_FRAME, RECONNECT, REQUEST_MODE, SET_PAYLOAD, JOG_POS, JOG_NEG, BRAKE_TEST, SAFE_REFERENCE | 10302, 10303, 10304, 10305, 10307, 10311, 10313, 10314, 10315, 10316, 10317 | ✘ | ✘ |
-| [`FB_SeparatorCM`](#fb_separatorcm) | Control Module | `FB_ControlModuleBase` | SEPARATE, OPEN_CLOSE | 10001, 10002, 10003, 10004, 10005 | ◐ | ✘ |
-| [`FB_TwoHandStartCM`](#fb_twohandstartcm) | Control Module | `FB_ControlModuleBase` | — | — | ◐ | ◐ |
-| [`FB_TcpCodeReaderCM`](#fb_tcpcodereadercm) | Control Module | `FB_AsciiDeviceCM` | — | — | ✘ | ✘ |
-| [`FB_TcpVisionCM`](#fb_tcpvisioncm) | Control Module | `FB_AsciiDeviceCM` | — | 10403 | ✘ | ✘ |
-| [`FB_ClampEM`](#fb_clampem) | Equipment Module | `FB_EquipmentModuleBase` | CLAMP, UNCLAMP | 11001 | ◐ | ✘ |
-| [`FB_CurveMonitor`](#fb_curvemonitor) | Device connectors and helper | — | — | 10901, 10902, 10903, 10904 | ✘ | ✘ |
-| [`FB_MoveTimer`](#fb_movetimer) | Device connectors and helper | — | — | — | ✘ | ✘ |
-| [`FB_RobotRoutePlanner`](#fb_robotrouteplanner) | Device connectors and helper | — | — | 10308, 10310 | ✘ | ✘ |
-| [`FB_SimRobotConnector`](#fb_simrobotconnector) | Device connectors and helper | `FB_DeviceConnectorBase` | — | 10301, 10302, 10304, 10308, 10311, 10313, 10314, 10315 | ✘ | ✘ |
-| [`FB_StaubliVal3Connector`](#fb_staublival3connector) | Device connectors and helper | `FB_DeviceConnectorBase` | — | 10302, 10304, 10311, 10314, 10315, 10402, 10405 | ✘ | ✘ |
-| [`FB_ValveDrive`](#fb_valvedrive) | Device connectors and helper | — | — | — | ? | ? |
-| [`FB_ConfigurableCylinderSim`](#fb_configurablecylindersim) | Simulation model | — | — | — | ◐ | ✘ |
-| [`FB_CylinderSim`](#fb_cylindersim) | Simulation model | — | — | — | ? | ? |
+| [`FB_AirPressureMonitorCM`](#fb_airpressuremonitorcm) | Control Module | `FB_ControlModuleBase` | — | 10601 | — | Library |
+| [`FB_AnalogInputCM`](#fb_analoginputcm) | Control Module | `FB_ControlModuleBase` | MEASURE | 10701, 10702, 10703, 10704, 10705 | — | — |
+| [`FB_AnalogOutputCM`](#fb_analogoutputcm) | Control Module | `FB_ControlModuleBase` | SET | 10801, 10802 | — | — |
+| [`FB_AxisCM`](#fb_axiscm) | Control Module | `FB_ControlModuleBase` | HOME, MOVE_TO, JOG_POS, JOG_NEG, MOVE_REL, STEP_POS, STEP_NEG | 10201, 10202, 10203, 10204, 10205, 10206, 10207, 10208, 10209 | — | — |
+| [`FB_ConfigurableCylinderCM`](#fb_configurablecylindercm) | Control Module | `FB_ControlModuleBase` | TO_HOME, TO_WORK | 10111, 10112, 10113, 10115, 10116 | — | — |
+| [`FB_CylinderCM`](#fb_cylindercm) | Control Module | `FB_ControlModuleBase` | EXTEND, RETRACT | 10101, 10102, 10103, 10115 | Starter ◐ | Starter ◐ |
+| [`FB_DigitalInputCM`](#fb_digitalinputcm) | Control Module | `FB_ControlModuleBase` | — | — | Library ◐ | Library ◐ |
+| [`FB_Iv3VisionCM`](#fb_iv3visioncm) | Control Module | `FB_TcpVisionCM` | — | — | — | — |
+| [`FB_Matrix220CM`](#fb_matrix220cm) | Control Module | `FB_TcpCodeReaderCM` | — | — | — | — |
+| [`FB_PowerGroupCM`](#fb_powergroupcm) | Control Module | `FB_ControlModuleBase` | POWER_ON, POWER_OFF | 10501, 10502 | — | — |
+| [`FB_RobotCM`](#fb_robotcm) | Control Module | `FB_ControlModuleBase` | POWER_ON, POWER_OFF, HOME, MOVE_TO, RUN_PATH, RUN_PALLET, MOVE_TEMPLATE, MOVE_FROM_AREA, SET_TOOL, SET_FRAME, RECONNECT, REQUEST_MODE, SET_PAYLOAD, JOG_POS, JOG_NEG, BRAKE_TEST, SAFE_REFERENCE | 10302, 10303, 10304, 10305, 10307, 10311, 10313, 10314, 10315, 10316, 10317 | — | — |
+| [`FB_SeparatorCM`](#fb_separatorcm) | Control Module | `FB_ControlModuleBase` | SEPARATE, OPEN_CLOSE | 10001, 10002, 10003, 10004, 10005 | — | — |
+| [`FB_TwoHandStartCM`](#fb_twohandstartcm) | Control Module | `FB_ControlModuleBase` | — | — | — | Library |
+| [`FB_TcpCodeReaderCM`](#fb_tcpcodereadercm) | Control Module | `FB_AsciiDeviceCM` | — | — | — | — |
+| [`FB_TcpVisionCM`](#fb_tcpvisioncm) | Control Module | `FB_AsciiDeviceCM` | — | 10403 | — | — |
+| [`FB_ClampEM`](#fb_clampem) | Equipment Module | `FB_EquipmentModuleBase` | CLAMP, UNCLAMP | 11001 | — | — |
+| [`FB_CurveMonitor`](#fb_curvemonitor) | Device connectors and helper | — | — | 10901, 10902, 10903, 10904 | — | — |
+| [`FB_MoveTimer`](#fb_movetimer) | Device connectors and helper | — | — | — | — | — |
+| [`FB_RobotRoutePlanner`](#fb_robotrouteplanner) | Device connectors and helper | — | — | 10308, 10310 | — | — |
+| [`FB_SimRobotConnector`](#fb_simrobotconnector) | Device connectors and helper | `FB_DeviceConnectorBase` | — | 10301, 10302, 10304, 10308, 10311, 10313, 10314, 10315 | — | — |
+| [`FB_StaubliVal3Connector`](#fb_staublival3connector) | Device connectors and helper | `FB_DeviceConnectorBase` | — | 10302, 10304, 10311, 10314, 10315, 10402, 10405 | — | — |
+| [`FB_ValveDrive`](#fb_valvedrive) | Device connectors and helper | — | — | — | — | — |
+| [`FB_ConfigurableCylinderSim`](#fb_configurablecylindersim) | Simulation model | — | — | — | — | — |
+| [`FB_CylinderSim`](#fb_cylindersim) | Simulation model | — | — | — | Starter | — |
 
 ## Control Modules
 

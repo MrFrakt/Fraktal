@@ -18,6 +18,12 @@ It reads only the export: no declaration, no generator (Part III §2.5).
   ``Status.TypeKey`` names (``FRK_T_<Segment>Unit``/``Em``): the controller
   derives that name to annotate the type, so a type renamed without its key
   makes the reader refuse the whole manifest.
+* G-CM-KEY: a ControlModule's ``TypeKey`` is one the released registrar can
+  annotate. It refuses any other, and with it the station's whole manifest.
+* G-CALLS: the lines a hand-written module needs that Studio Verify does not
+  ask for: the six outputs of ``FRK_ModuleEndV1`` copied to the commander, a
+  child's abort, hold, adoption and release, the refusal of an unknown command,
+  a manual command's abort, and every registrar's ``Restart``.
 * Identity is read from the tag's initial data: Decorated where the file
   carries it, otherwise its L5K data decoded against the file's own types
   (Studio exports a large tag, such as a whole root, in L5K only). A
@@ -70,6 +76,15 @@ def module_types(root) -> dict[str, dict[str, tuple[str, str]]]:
             if members.get("Status", ("", ""))[0] in status}
 
 
+def registrar_keys(root) -> set[str]:
+    """The leaf type keys in the seed table of this file's FRK_NativeRegisterModuleV1."""
+    import re
+    return {key for aoi in root.iter("AddOnInstructionDefinition")
+            if aoi.get("Name") == "FRK_NativeRegisterModuleV1"
+            for member in aoi.iter("DataValueMember") if member.get("Name") == "DATA"
+            for key in re.findall(r"^\s*'([\w.]*\bmoduleType\.\w+)'\s*$", member.text or "")}
+
+
 class _Decorated:
     """A tag's Decorated initial data, read by dotted path below the tag."""
 
@@ -113,6 +128,7 @@ def check(path: Path) -> tuple[list[tuple[str, int]], list[str]]:
     """(discovered (path, tier) rows, findings) for one exported L5X."""
     root = ET.parse(path).getroot()
     modules = module_types(root)
+    leaf_keys = registrar_keys(root)
     rows, findings = [], []
 
     def walk(data, kind, where, parent_tier):
@@ -141,6 +157,9 @@ def check(path: Path) -> tuple[list[tuple[str, int]], list[str]]:
             if named != kind:
                 findings.append(f"G-TYPE: {where} publishes into {kind}, but its TypeKey {type_key!r} "
                                 f"names {named or 'no type'}; the reader will refuse the manifest")
+        elif tier == CM and leaf_keys and type_key not in leaf_keys:
+            findings.append(f"G-CM-KEY: {where} has TypeKey {type_key!r}; the registrar knows only "
+                            f"{', '.join(sorted(leaf_keys))} and refuses the whole manifest")
         for member, (data_type, dimension) in modules[kind].items():
             if member == "Status" or data_type not in modules:
                 continue
@@ -485,10 +504,76 @@ def restarts(root) -> list[str]:
     return findings
 
 
+def _if_block(text: str, start: int) -> str:
+    """One IF from its keyword to the END_IF that closes it."""
+    import re
+    depth = 0
+    for word in re.finditer(r"\b(?:END_IF|IF)\b", text[start:]):
+        depth += 1 if word[0] == "IF" else -1
+        if not depth:
+            return text[start:start + word.end()]
+    return text[start:]
+
+
+_HANDSHAKE = ("Busy", "Done", "Error", "ErrorID", "Aborted", "Held")
+
+
+def forgotten_calls(root) -> list[str]:
+    """G-CALLS: every line here verifies in Studio when it is missing, and the
+    command, abort, hold or registration it carries is lost."""
+    import re
+    findings, everything = [], []
+    for program in root.iter("Program"):
+        for routine in program.iter("Routine"):
+            text = _code(routine)
+            everything.append(text)
+            where = f"{program.get('Name')}/{routine.get('Name')}"
+            for begin in re.finditer(r"\bFRK_ModuleBeginV1\s*\(\s*\w+\s*,\s*(\w+)\s*,", text):
+                core = begin[1]
+                ends = re.findall(r"\bFRK_ModuleEndV1\s*\(\s*(\w+)\s*,\s*%s\s*," % core, text)
+                if len(ends) != 1:
+                    findings.append(f"G-CALLS: {where}: {core} needs one FRK_ModuleEndV1, not {len(ends)}")
+                    continue
+                at = re.search(r"\bFRK_ModuleEndV1\s*\(\s*%s\b" % ends[0], text).start()
+                during, after = text[:at], text[at:]
+                lost = [out for out in _HANDSHAKE if not re.search(r"\b%s\s*:=\s*%s\.%s\s*;" % (out, ends[0], out), after)]
+                if lost:
+                    findings.append(f"G-CALLS: {where}: {', '.join(lost)} of {ends[0]} never reach the command record")
+                if not re.search(r"\b%s\.FaultReason\s*:=\s*2008\s*;" % core, during):
+                    findings.append(f"G-CALLS: {where}: an unknown command is never refused with reason 2008")
+                children = sorted(set(re.findall(r"\b(\w+)\.Execute\s*:=\s*1\s*;", during)))
+                adopted = len(re.findall(r"\bFRK_AdoptChildV1\s*\(\s*\w+\s*,\s*%s\b" % core, during))
+                if adopted < len(children):
+                    findings.append(f"G-CALLS: {where}: {len(children)} commanded children, {adopted} FRK_AdoptChildV1; "
+                                    "a child's fault is lost")
+                aborts = " ".join(_if_block(text, m.start()) for m in re.finditer(
+                    r"\bIF\b[^;]*?\b%s\.EvAbort\b[^;]*?\bTHEN\b" % core, text))
+                for child in children:
+                    needs = (
+                        (aborts, r"\b%s\.Abort\s*:=\s*1\s*;" % child, "never receives this module's abort"),
+                        (during, r"\b(?:ELS)?IF\b[^;]*\b%s\.(?:OutImm_)?Held\b[^;]*\bTHEN\s+%s\.HoldReason\s*:="
+                         % (child, core), "can hold without this module holding"),
+                        (after, r"\b%s\.Execute\s*:=\s*0\s*;" % child, "is not released after a reset"))
+                    findings += [f"G-CALLS: {where}: child {child} {problem}"
+                                 for part, pattern, problem in needs if not re.search(pattern, part)]
+    text = "\n".join(everything)
+    for record in sorted(set(re.findall(r"\b(\w+)\.ManualCmd\s*:=\s*\w+\.IntValue\s*;", text))):
+        if not re.search(r"\bIF\b[^;]*\b%s\.ManualCmd\s*<>\s*0[^;]*\bTHEN\s+%s\.Abort\s*:=\s*1\s*;"
+                         % (record, record), text):
+            findings.append(f"G-CALLS: a manual command of {record} runs on after an abort")
+    # only a registrar that works across scans has a Restart
+    restartable = {aoi.get("Name") for aoi in root.iter("AddOnInstructionDefinition")
+                   if any(p.get("Name") == "Restart" for p in aoi.iter("Parameter"))}
+    for kind, registrar in sorted(set(re.findall(r"\b(FRK_NativeRegister\w+)\s*\(\s*(\w+)", text))):
+        if kind in restartable and not re.search(r"\b%s\.Restart\s*:=\s*1\s*;" % registrar, text):
+            findings.append(f"G-CALLS: registrar {registrar} is never restarted")
+    return findings
+
+
 def source_rules(path: Path) -> list[str]:
     import xml.etree.ElementTree as ElementTree
     root = ElementTree.parse(path).getroot()
-    return copies(root)[0] + bounds(root) + sfc_access(root) + restarts(root)
+    return copies(root)[0] + bounds(root) + sfc_access(root) + restarts(root) + forgotten_calls(root)
 
 
 if __name__ == "__main__":

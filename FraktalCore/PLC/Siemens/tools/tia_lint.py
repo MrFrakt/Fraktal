@@ -15,6 +15,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 SOURCE_SUFFIXES = {".scl", ".udt", ".db"}
 ASCII_SUFFIXES = SOURCE_SUFFIXES | {".plan"}
@@ -94,6 +95,7 @@ class Block:
     raw_body: str = ""
 
 
+@lru_cache(maxsize=2048)
 def strip_comments(text: str, *, keep_literals: bool = False) -> str:
     """Blanks comments and string literals, keeping offsets and newlines, so
     regexes see code only and line numbers survive."""
@@ -302,7 +304,8 @@ UNIT_FRAME = ("FRK_UnitFrameBegin", "FRK_UnitFrameOperate", "FRK_UnitFrameResolv
 
 
 def is_module_fb(block: Block) -> bool:
-    return '"FRK_Begin"' in block.body or '"FRK_UnitFrameBegin"' in block.body
+    # by any lifecycle call, so that forgetting one does not hide the module
+    return any('"%s' % name in block.body for name in ("FRK_Begin\"", "FRK_UnitFrame", *MODULE_ROWS))
 
 
 def norm(text: str) -> str:
@@ -313,7 +316,7 @@ def check_frame(path: pathlib.Path, block: Block) -> list[Finding]:
     """T-FRAME: FRK_Begin once, FRK_End once after it; on a module that declares
     MODULE_CM / MODULE_EM both sit inside the one quiescent guard (§3.14)."""
     out = []
-    if '"FRK_UnitFrameBegin"' in block.body:
+    if is_entry_unit(block):
         # T-FRAME for an entry-call Unit: each call once, in order, unconditionally.
         last = -1
         for name in UNIT_FRAME:
@@ -443,6 +446,114 @@ def check_cyclic(path: pathlib.Path, block: Block, module_names: set[str]) -> li
             out.append(Finding(path, d.line, "T-CYCLIC", "child %s called %d times; exactly once" % (d.name, len(calls))))
         elif nesting_depth(block.body, calls[0]) != 0:
             out.append(Finding(path, line_of(block, calls[0]), "T-CYCLIC", "child %s called conditionally" % d.name))
+    return out
+
+
+# A module that hands its commands, releases and diagnosis to the registry rows
+# (14_ModuleRows.scl) makes these calls once each, in this order. A module that
+# misses one compiles and runs; the command, abort or cause it carries is lost.
+MODULE_ROWS = ("FRK_ModulePublish", "FRK_ModuleTake", "FRK_ModuleEnd")
+MODULE_CALLS = ("FRK_SetIdentity", "FRK_ModulePublish", "FRK_ModuleTake", "FRK_Begin", "FRK_RouteAbort",
+                "FRK_End", "FRK_ModuleEnd", "FRK_DiagSync")
+
+
+def calls_of(body: str, name: str) -> list[int]:
+    return [m.start() for m in re.finditer(r'"%s"\s*\(' % re.escape(name), body)]
+
+
+def call_text(body: str, start: int) -> str:
+    """One call from its name to the bracket that closes it."""
+    depth = 0
+    for at in range(body.index("(", start), len(body)):
+        depth += {"(": 1, ")": -1}.get(body[at], 0)
+        if not depth:
+            return body[start:at + 1]
+    return body[start:]
+
+
+def is_entry_unit(block: Block) -> bool:
+    return '"FRK_UnitFrame' in block.body
+
+
+def check_calls(path: pathlib.Path, block: Block, module_names: set[str]) -> list[Finding]:
+    """T-CALLS: the lifecycle calls a hand-written module or Unit must not forget
+    (Part IV §3.14). Each one missing is silent on the controller."""
+    body, out = block.body, []
+    rows = any(calls_of(body, name) for name in MODULE_ROWS)
+    unit = is_entry_unit(block)
+    if not rows and not unit:
+        return out                  # a generated expanded frame; its generator owns the calls
+
+    def missing(message: str) -> None:
+        out.append(Finding(path, block.body_line, "T-CALLS", message))
+
+    if rows:
+        last = -1
+        for name in MODULE_CALLS:
+            found = calls_of(body, name)
+            if len(found) != 1:
+                missing("%s x%d: a module calls it exactly once" % (name, len(found)))
+                continue
+            if found[0] < last:
+                out.append(Finding(path, line_of(block, found[0]), "T-CALLS", "%s out of order" % name))
+            last = max(last, found[0])
+    states, sweeps = calls_of(body, "FRK_State"), calls_of(body, "FRK_StateSweep")
+    if states and (len(sweeps) != 1 or sweeps[0] > states[0] or nesting_depth(body, sweeps[0])):
+        missing("FRK_State needs one unconditional FRK_StateSweep before it, or a flag nobody publishes stays true")
+    children = [d for d in block.decls if d.section == "VAR"
+                and d.type_text.strip('"').casefold() in module_names]
+    if rows and children and len(calls_of(body, "FRK_DiagComposite")) != 1:
+        missing("a module with children calls FRK_DiagComposite exactly once, or their cause is not passed up")
+    for child in children:
+        name = re.escape(child.name)
+        call = re.search(r"#%s\s*\(" % name, body)
+        if not call:
+            continue                # T-CYCLIC reports it
+        releases = [at for at in calls_of(body, "FRK_ChildRelease")
+                    if re.search(r"Core\s*:=\s*#%s\.Core\b" % name, call_text(body, at))]
+        if len(releases) != 1 or releases[0] > call.start():
+            missing("child %s needs one FRK_ChildRelease before its call, or a reset leaves its command standing" % child.name)
+        passed = re.search(r"\bAbort\s*:=[^,]*#Abort\b", call_text(body, call.start()))
+        # a composite may also set it in its own abort branch, for the next scan
+        assigned = (re.search(r"#%s\.Abort\s*:=[^;]*#Abort\b" % name, body[:call.start()])
+                    or re.search(r"\bIF\b[^;]*#Abort\b(?:(?!\bEND_IF\b).)*#%s\.Abort\s*:=\s*TRUE" % name, body, re.S))
+        if not passed and not assigned:
+            missing("child %s never receives this module's Abort" % child.name)
+    for chain in re.finditer(r"#(\w+)\s*\(", body):
+        if not re.search(r"\bOwnerIndex\s*:=", call_text(body, chain.start())):
+            continue
+        if not re.search(r'"FRK_SeqOwnerStatus"\s*\(\s*Seq\s*:=\s*#%s\.Seq\b' % re.escape(chain[1]), body):
+            missing("chain %s needs FRK_SeqOwnerStatus, or its fault never reaches the Unit" % chain[1])
+    return out
+
+
+BOOT_CALLS = ("FRK_ClockTick", "FRK_AccessStoreBoot", "FRK_ConfigModelRegister", "FRK_ConfigBoot")
+
+
+def check_boot(path: pathlib.Path, block: Block, unit_instances: set[str]) -> list[Finding]:
+    """T-BOOT: the OB that runs a hand-written Unit starts the library's services
+    first, and declares every build constant to the engineering-gate register."""
+    runs = [m.start() for m in re.finditer(r'"([^"]+)"\s*\(', block.body) if m[1].casefold() in unit_instances]
+    if block.kind != "ORGANIZATION_BLOCK" or not runs:
+        return []
+    out = []
+    for name in BOOT_CALLS:
+        found = calls_of(block.body, name)
+        many = name == "FRK_ConfigModelRegister"        # one call per model code and root
+        if not found or len(found) > 1 and not many:
+            out.append(Finding(path, block.body_line, "T-BOOT", "%s x%d: %s" % (
+                name, len(found), "at least once" if many else "exactly once")))
+        elif any(at > runs[0] or nesting_depth(block.body, at) for at in found):
+            out.append(Finding(path, line_of(block, found[0]), "T-BOOT", "%s runs every scan, before the Unit" % name))
+    registers, boot = (calls_of(block.body, n) for n in ("FRK_ConfigModelRegister", "FRK_ConfigBoot"))
+    if registers and boot and registers[-1] > boot[0]:
+        out.append(Finding(path, line_of(block, registers[-1]), "T-BOOT", "FRK_ConfigModelRegister comes before FRK_ConfigBoot"))
+    gates = [call_text(block.body, at) for at in calls_of(block.body, "FRK_EngineeringGate")]
+    for constant in block.constants:
+        if constant.type_text.split(":=")[0].strip().casefold() == "bool" and not any(
+                re.search(r"\bActive\s*:=\s*#%s\b" % re.escape(constant.name), gate) for gate in gates):
+            out.append(Finding(path, constant.line, "T-BOOT",
+                               "build constant %s is not declared with FRK_EngineeringGate" % constant.name))
     return out
 
 
@@ -691,6 +802,7 @@ def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Findi
     findings: list[Finding] = []
     tags = set().union(*(tag_table_references(p) for p in paths))
     parsed = []
+    sources = []
     for f in files:
         if f.suffix == '.xml':
             continue
@@ -702,6 +814,7 @@ def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Findi
         if f.suffix == ".udt":
             findings += check_typefile(f, text)
         parsed.append((f, parse_blocks(text)))
+        sources.append(text)
     # The released library is known even when only a project folder is linted
     # (--project-only): its module FBs, tiers and block names drive T-CYCLIC,
     # T-TIER and T-LIB exactly as when the library is linted alongside.
@@ -723,6 +836,11 @@ def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Findi
         block.name.casefold() for path, blocks in parsed
         if any(parent.name == "RuntimeCandidate" for parent in path.parents)
         for block in blocks}
+    # An instance DB names its function block on a line of its own.
+    units = {b.name.casefold() for b in known if b.kind == "FUNCTION_BLOCK" and is_entry_unit(b)}
+    unit_instances = {m[1].casefold() for text in sources
+                      for m in re.finditer(r'^DATA_BLOCK\s+"([^"]+)"(?:(?!^BEGIN).)*?^\s*"([^"]+)"\s*$', text, re.M | re.S)
+                      if m[2].casefold() in units}
     for f, blocks in parsed:
         for b in blocks:
             findings += check_keyword_and_collide(f, b)
@@ -739,6 +857,9 @@ def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Findi
                 findings += check_bounds(f, b)
                 findings += check_permit(f, b)
                 findings += check_order(f, b)
+                findings += check_boot(f, b, unit_instances)
+            if b.kind == "FUNCTION_BLOCK":
+                findings += check_calls(f, b, module_names)
             if b.kind == "FUNCTION_BLOCK" and is_module_fb(b):
                 findings += check_frame(f, b)
                 findings += check_fields(f, b)
