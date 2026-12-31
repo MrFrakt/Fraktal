@@ -301,11 +301,22 @@ def check_ext(path: pathlib.Path, block: Block, fb_names: set[str]) -> list[Find
 # A Unit may run its lifecycle through the shared entry calls instead (unit_frame.scl.in).
 UNIT_FRAME = ("FRK_UnitFrameBegin", "FRK_UnitFrameOperate", "FRK_UnitFrameResolve", "FRK_UnitFrameRelease",
               "FRK_UnitFrameConfig", "FRK_UnitFrameDispatch", "FRK_UnitFrameEnd", "FRK_UnitFrameFinish")
+# The short frame of a hand-written block (frame_entry.scl.in): the same calls, folded.
+UNIT_SHORT = ("FRK_UnitFrameOpen", "FRK_UnitFrameAfterChildren", "FRK_UnitFrameEnd", "FRK_UnitFrameFinish")
+MODULE_SHORT = ("FRK_ModuleOpen", "FRK_ModuleAfterChildren", "FRK_ModuleClose")
 
 
 def is_module_fb(block: Block) -> bool:
     # by any lifecycle call, so that forgetting one does not hide the module
-    return any('"%s' % name in block.body for name in ("FRK_Begin\"", "FRK_UnitFrame", *MODULE_ROWS))
+    return any('"%s' % name in block.body for name in ("FRK_Begin\"", "FRK_UnitFrame", *MODULE_ROWS, *MODULE_SHORT))
+
+
+def is_short_unit(block: Block) -> bool:
+    return any('"%s"' % name in block.body for name in UNIT_SHORT[:2])
+
+
+def is_short_module(block: Block) -> bool:
+    return any('"%s"' % name in block.body for name in MODULE_SHORT)
 
 
 def norm(text: str) -> str:
@@ -316,10 +327,17 @@ def check_frame(path: pathlib.Path, block: Block) -> list[Finding]:
     """T-FRAME: FRK_Begin once, FRK_End once after it; on a module that declares
     MODULE_CM / MODULE_EM both sit inside the one quiescent guard (§3.14)."""
     out = []
-    if is_entry_unit(block):
-        # T-FRAME for an entry-call Unit: each call once, in order, unconditionally.
+    if is_entry_unit(block) or is_short_module(block):
+        # T-FRAME for an entry-call block: each call once, in order, unconditionally.
         last = -1
-        for name in UNIT_FRAME:
+        if is_entry_unit(block):
+            frame, other = (UNIT_SHORT, UNIT_FRAME) if is_short_unit(block) else (UNIT_FRAME, ())
+        else:                       # check_calls judges the call after the children
+            frame, other = (MODULE_SHORT[0], MODULE_SHORT[2]), MODULE_CALLS[1:]
+        folded = [n for n in other if n not in frame and re.search(r'"%s"\s*\(' % n, block.body)]
+        if folded:
+            out.append(Finding(path, block.body_line, "T-FRAME", "%s is already inside the short frame" % ", ".join(folded)))
+        for name in frame:
             calls = [m.start() for m in re.finditer(r'"%s"\s*\(' % name, block.body)]
             if len(calls) != 1:
                 out.append(Finding(path, block.body_line, "T-FRAME", "%s x%d: exactly once" % (name, len(calls))))
@@ -383,7 +401,8 @@ def check_fields(path: pathlib.Path, block: Block) -> list[Finding]:
     """T-FRAME for configuration field calls (config_fields.scl.in): every field call
     unconditional, then one unconditional FRK_CfgApply. A module makes them before
     FRK_Begin; an entry-call Unit between FRK_UnitFrameResolve, which stages the
-    request, and FRK_UnitFrameConfig, which answers it."""
+    request, and FRK_UnitFrameConfig, which answers it. In the short frame the pairs are
+    FRK_ModuleOpen, and FRK_UnitFrameOpen with FRK_UnitFrameAfterChildren."""
     out = []
     fields = [m.start() for m in FIELD_CALL_RE.finditer(block.body)]
     applies = [m.start() for m in re.finditer(r'"FRK_CfgApply"\s*\(', block.body)]
@@ -395,15 +414,17 @@ def check_fields(path: pathlib.Path, block: Block) -> list[Finding]:
     if len(applies) != 1 or not fields or applies[0] < fields[-1] or nesting_depth(block.body, applies[0]) != 0:
         out.append(Finding(path, line_of(block, (applies or fields)[0]), "T-FRAME", "field calls need one unconditional FRK_CfgApply after the last of them"))
         return out
-    if '"FRK_UnitFrameBegin"' in block.body:
-        resolve = block.body.find('"FRK_UnitFrameResolve"')
-        answer = block.body.find('"FRK_UnitFrameConfig"')
+    if is_entry_unit(block):
+        stage, reply = UNIT_SHORT[:2] if is_short_unit(block) else ("FRK_UnitFrameResolve", "FRK_UnitFrameConfig")
+        resolve = block.body.find('"%s"' % stage)
+        answer = block.body.find('"%s"' % reply)
         if not (resolve < fields[0] and applies[0] < answer):
-            out.append(Finding(path, line_of(block, fields[0]), "T-FRAME", "a Unit's field calls sit between FRK_UnitFrameResolve and FRK_UnitFrameConfig"))
+            out.append(Finding(path, line_of(block, fields[0]), "T-FRAME", "a Unit's field calls sit between %s and %s" % (stage, reply)))
     else:
-        begin = block.body.find('"FRK_Begin"')
+        opening = MODULE_SHORT[0] if is_short_module(block) else "FRK_Begin"
+        begin = block.body.find('"%s"' % opening)
         if begin < 0 or applies[0] > begin:
-            out.append(Finding(path, line_of(block, fields[0]), "T-FRAME", "a module's field calls and FRK_CfgApply precede FRK_Begin"))
+            out.append(Finding(path, line_of(block, fields[0]), "T-FRAME", "a module's field calls and FRK_CfgApply precede %s" % opening))
     return out
 
 
@@ -452,6 +473,7 @@ def check_cyclic(path: pathlib.Path, block: Block, module_names: set[str]) -> li
 # A module that hands its commands, releases and diagnosis to the registry rows
 # (14_ModuleRows.scl) makes these calls once each, in this order. A module that
 # misses one compiles and runs; the command, abort or cause it carries is lost.
+# The short frame folds them, so only MODULE_SHORT can be missed.
 MODULE_ROWS = ("FRK_ModulePublish", "FRK_ModuleTake", "FRK_ModuleEnd")
 MODULE_CALLS = ("FRK_SetIdentity", "FRK_ModulePublish", "FRK_ModuleTake", "FRK_Begin", "FRK_RouteAbort",
                 "FRK_End", "FRK_ModuleEnd", "FRK_DiagSync")
@@ -481,15 +503,16 @@ def check_calls(path: pathlib.Path, block: Block, module_names: set[str]) -> lis
     body, out = block.body, []
     rows = any(calls_of(body, name) for name in MODULE_ROWS)
     unit = is_entry_unit(block)
-    if not rows and not unit:
+    short = is_short_module(block)
+    if not rows and not unit and not short:
         return out                  # a generated expanded frame; its generator owns the calls
 
     def missing(message: str) -> None:
         out.append(Finding(path, block.body_line, "T-CALLS", message))
 
-    if rows:
+    if rows or short:
         last = -1
-        for name in MODULE_CALLS:
+        for name in ("FRK_SetIdentity", MODULE_SHORT[0], MODULE_SHORT[2]) if short else MODULE_CALLS:
             found = calls_of(body, name)
             if len(found) != 1:
                 missing("%s x%d: a module calls it exactly once" % (name, len(found)))
@@ -497,18 +520,24 @@ def check_calls(path: pathlib.Path, block: Block, module_names: set[str]) -> lis
             if found[0] < last:
                 out.append(Finding(path, line_of(block, found[0]), "T-CALLS", "%s out of order" % name))
             last = max(last, found[0])
-    states, sweeps = calls_of(body, "FRK_State"), calls_of(body, "FRK_StateSweep")
+    states = calls_of(body, "FRK_State")
+    sweeps = [at for name in ("FRK_StateSweep", MODULE_SHORT[0], UNIT_SHORT[0]) for at in calls_of(body, name)]
     if states and (len(sweeps) != 1 or sweeps[0] > states[0] or nesting_depth(body, sweeps[0])):
         missing("FRK_State needs one unconditional FRK_StateSweep before it, or a flag nobody publishes stays true")
     children = [d for d in block.decls if d.section == "VAR"
                 and d.type_text.strip('"').casefold() in module_names]
     if rows and children and len(calls_of(body, "FRK_DiagComposite")) != 1:
         missing("a module with children calls FRK_DiagComposite exactly once, or their cause is not passed up")
+    after = calls_of(body, MODULE_SHORT[1] if short else UNIT_SHORT[1]) if short or is_short_unit(block) else []
+    if short and children and (len(after) != 1 or nesting_depth(body, after[0])):
+        missing("a module with children calls FRK_ModuleAfterChildren exactly once, every scan, or their cause is not passed up")
     for child in children:
         name = re.escape(child.name)
         call = re.search(r"#%s\s*\(" % name, body)
         if not call:
             continue                # T-CYCLIC reports it
+        if after and call.start() > after[0]:
+            missing("child %s is called after the call that reads the children" % child.name)
         releases = [at for at in calls_of(body, "FRK_ChildRelease")
                     if re.search(r"Core\s*:=\s*#%s\.Core\b" % name, call_text(body, at))]
         if len(releases) != 1 or releases[0] > call.start():

@@ -709,21 +709,25 @@ functions in a fixed order. Copy a shipped module and keep the order:
 
 | Order | Call | Purpose |
 |---|---|---|
-| 1 | `FRK_SetIdentity`, `FRK_ModulePublish` | Name, type key, command list; once at startup |
+| 1 | `FRK_SetIdentity`, and the command list in `#Frame.Catalog` | Name, type key, commands; once at startup |
 | 2 | `FRK_CfgTime`, `FRK_CfgDInt`, `FRK_CfgBool`, then `FRK_CfgApply` | Editable values |
-| 3 | `FRK_StateSweep` | Mark a derived state stale when it was not published in the last scan |
-| 4 | `FRK_ManualFor`, `FRK_ManualCondition` | Conditions of a manual command, if any |
-| 5 | `FRK_ModuleTake`, `FRK_Begin` | Take the command, start the scan |
-| 6 | `FRK_Start` | Accept or refuse the command, set its time limit |
-| 7 | `FRK_RouteAbort` | Turn an abort into `Aborted` and stop the steps |
-| 8 | Your `CASE #Core.Step OF`, inside `IF #Core.Dispatch` | Steps, ending in `FRK_Complete` or `FRK_Fault` |
-| 9 | `FRK_End`, `FRK_ModuleEnd`, `FRK_DiagSync` | Outputs, status, diagnostic |
-| 10 | `FRK_State` | Derived states |
+| 3 | `FRK_ManualFor`, `FRK_ManualCondition` | Conditions of a manual command, if any |
+| 4 | **`FRK_ModuleOpen`** | Take the command, start the scan, turn an abort into `Aborted` |
+| 5 | `FRK_Start` | Accept or refuse the command, set its time limit |
+| 6 | Your `CASE #Core.Step OF`, inside `IF #Core.Dispatch` | Steps, ending in `FRK_Complete` or `FRK_Fault` |
+| 7 | **`FRK_ModuleClose`** | Outputs, status, diagnostic |
+| 8 | `FRK_State` | Derived states |
 
-Do not leave out a call of this list. The module compiles without
-`FRK_RouteAbort`, for example, but never reports `Aborted`: its steps go on during
-the abort. The lint reports a missing call (rule T-CALLS). After
-`FRK_End`, also drop your output on an abort or a fault, as the cylinder does.
+`FRK_ModuleOpen` and `FRK_ModuleClose` are the lifecycle. They keep their data in one
+hidden member, `Frame : "FRK_ModuleFrame"`. Do not leave out a call of this list: TIA
+Portal compiles the module without it. The lint reports a missing call (rule T-CALLS).
+After `FRK_ModuleClose`, also drop your output on an abort or a fault, as the
+screwdriver example does.
+
+The library's cylinder and digital input, and a module written before starter 0.3.0,
+make the same calls one by one: `FRK_ModulePublish`, `FRK_StateSweep`,
+`FRK_ModuleTake`, `FRK_Begin`, `FRK_RouteAbort`, then `FRK_End`, `FRK_ModuleEnd` and
+`FRK_DiagSync`. Such a module keeps working. Use one form in a block, never a mix.
 
 The library's cylinder accepts its commands and names its own timeout reason
 like this:
@@ -742,7 +746,7 @@ ELSE "FRK_Start"(Core := #Core, Status := #Status, Supported := FALSE, Timeout :
 - **Faults.** `FRK_Fault` takes the code and the text key. A code the runtime
   knows gets its catalogue priority. A project code gets medium priority and the
   process category. To choose another, set them directly after your `FRK_Fault`
-  call, before `FRK_End`; the alarm takes them over:
+  call, before `FRK_ModuleClose`; the alarm takes them over:
 
   ```scl
   "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 20102, Description := WSTRING#'project.reason.vacuumSensorStuck');
@@ -750,7 +754,7 @@ ELSE "FRK_Start"(Core := #Core, Status := #Status, Supported := FALSE, Timeout :
   #Status.Diagnostic.Category := 2;   // 0 process, 1 safety, 2 system
   ```
 
-  A timeout named with `FRK_TimeoutDiagnostic` is raised inside `FRK_End`, so a
+  A timeout named with `FRK_TimeoutDiagnostic` is raised inside `FRK_ModuleClose`, so a
   project code there stays medium.
 - **Operator action.** There is no call to register an action or a consequence
   for a project code, and the alarm log has no place for them. Put the most

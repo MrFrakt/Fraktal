@@ -85,7 +85,7 @@ void main() {
       expect(modules.every((n) => n.state == ExecState.ready), isTrue);
       expect(cell().modeActive, UnitMode.manual);
       expect(cell().nameplate!.serial, 'SN-0001');
-      expect(cell().nameplate!.swVersion, 'starter-tia-v0.2.2');
+      expect(cell().nameplate!.swVersion, 'starter-tia-v0.3.0');
       expect(cell().modelCode, 'DEFAULT');
       expect(cell().availableModels, ['DEFAULT']);
       expect(cell().supportedModes,

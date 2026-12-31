@@ -1,0 +1,184 @@
+// The short frame (NA-TIA): the calls a hand-written module or Unit makes. A control
+// module makes two, FRK_ModuleOpen and FRK_ModuleClose. An equipment module adds
+// FRK_ModuleAfterChildren between its children and its steps. A Unit makes four:
+// FRK_UnitFrameOpen, FRK_UnitFrameAfterChildren, FRK_UnitFrameEnd, FRK_UnitFrameFinish.
+// Each one only makes the longer list of calls in its fixed order, so none of them can
+// be forgotten on its own. A block uses the short frame or the long one, never both.
+// Rendered from Framework/Core/frame_entry.scl.in.
+
+// Module, after its configuration fields and manual conditions: publish the catalog at
+// registration, take a sequence or manual command, start the scan and route an abort.
+// Then, in the same scan: Core.EvCommandStart is the start of a command, also when an
+// abort arrives with it; Core.EvAbort and Core.EvAbortInError say an abort was taken.
+FUNCTION "FRK_ModuleOpen" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Execute : Bool;
+    Abort : Bool;
+    Command : DInt;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Frame : "FRK_ModuleFrame";
+    StateFlags : Array[1..12] of "ST_StateFlag";
+    StateFlagCount : Int;
+END_VAR
+VAR_TEMP
+    ActiveExecute : Bool;
+    ActiveCommand : DInt;
+END_VAR
+BEGIN
+    IF #Startup OR NOT #Core.Initialized THEN
+        "FRK_ModulePublish"(Core := #Core, Status := #Status, Catalog := #Frame.Catalog, Count := #Frame.CatalogCount);
+    END_IF;
+    "FRK_StateSweep"(Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched, Startup := #Startup);
+    #ActiveExecute := "FRK_ModuleTake"(Execute := #Execute, Command := #Command, Core := #Core, Status := #Status,
+        Catalog := #Frame.Catalog, Count := #Frame.CatalogCount, Conditions := #Frame.ManConditions, ActiveCommand => #ActiveCommand);
+    "FRK_Begin"(Core := #Core, Status := #Status, Execute := #ActiveExecute, Abort := #Abort, Command := #ActiveCommand);
+    "FRK_RouteAbort"(Core := #Core, Abort := #Abort);
+END_FUNCTION
+
+// Module with children, after the last child ran: pass a child's wait up and take its
+// fault. TRUE: the command is active, so the steps may run. ChildFault is TRUE in the
+// scan a child's fault stopped this module; the child's Execute stays as it is, so that
+// its first-out survives the reset.
+FUNCTION "FRK_ModuleAfterChildren" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_OUTPUT
+    ChildFault : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+VAR_TEMP
+    Adopted : Bool;
+END_VAR
+BEGIN
+    #FRK_ModuleAfterChildren := FALSE;
+    #ChildFault := FALSE;
+    "FRK_DiagComposite"(Core := #Core, Status := #Status, AdoptErrors := FALSE);
+    IF #Core.Dispatch AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault THEN
+        #Adopted := "FRK_AdoptChildFault"(Core := #Core, Status := #Status);
+        #ChildFault := #Adopted;
+        #FRK_ModuleAfterChildren := NOT #Adopted;
+    END_IF;
+END_FUNCTION
+
+// Module, after its steps: end the command, publish the result and leave the facts the
+// owning Unit reads for alarm capture and step diagnosis. Timeout is the time a whole
+// command may take, shown while none runs.
+FUNCTION "FRK_ModuleClose" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Timeout : Time;
+END_VAR
+VAR_OUTPUT
+    Busy : Bool;
+    Done : Bool;
+    Error : Bool;
+    Aborted : Bool;
+    Held : Bool;
+    ErrorID : DWord;
+    Timing : "ST_ModuleTiming";
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+BEGIN
+    "FRK_End"(Core := #Core, Status := #Status,
+        Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing);
+    "FRK_ModuleEnd"(Core := #Core);
+    "FRK_DiagSync"(Index := #Core.RegIndex, Withdraw := FALSE, Status := #Status, Held := #Core.Held,
+        Timeout := #Timeout, ActiveTimeoutMs := #Core.TimeoutMs);
+END_FUNCTION
+
+// Unit, before its configuration fields and children: entry calls 1 to 4 of the long
+// frame, with the Start condition. StartPermit FALSE blocks Start and StartDiagnostic
+// says why. Core.EvCommandStart and Unit.EvReset stay readable for the whole scan.
+FUNCTION "FRK_UnitFrameOpen" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Abort : Bool;
+    InitialMode : DInt;
+    Timeout : Time;
+    StartPermit : Bool;
+    StartDiagnostic : "ST_Diagnostic";
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    Frame : "FRK_UnitFrame";
+    HmiRequest : "ST_HmiRequest";
+    HmiResponse : "ST_HmiResponse";
+    Access : "FRK_Access";
+    AlarmLog : "FRK_AlarmLog";
+    ConfigRev : UDInt;
+    SupportedModes : Array[0..6] of Bool;
+    SupportedRunStyles : Array[0..2] of Bool;
+    SequenceViewEnabled : Bool;
+    StateFlags : Array[1..12] of "ST_StateFlag";
+    StateFlagCount : Int;
+    ConfigPersist : "ST_ConfigPersistStatus";
+    Model : "ST_ModelId";
+    AvailableModelCount : Int;
+    AvailableModels : Array[1..4] of "ST_ModelId";
+END_VAR
+BEGIN
+    "FRK_StateSweep"(Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched, Startup := #Startup);
+    "FRK_UnitFrameBegin"(Startup := #Startup, Abort := #Abort, InitialMode := #InitialMode, Timeout := #Timeout,
+        Core := #Core, Status := #Status, Unit := #Unit, ModePolicy := #Frame.ModePolicy, HmiRequest := #HmiRequest,
+        HmiResponse := #HmiResponse, Access := #Access, AlarmLog := #AlarmLog, ConfigRev := #ConfigRev,
+        SupportedModes := #SupportedModes, ConfigPersist := #ConfigPersist, Model := #Model,
+        AvailableModelCount := #AvailableModelCount, AvailableModels := #AvailableModels);
+    "FRK_UnitSetPermit"(Unit := #Unit, Ok := #StartPermit, Diag := #StartDiagnostic);
+    "FRK_UnitFrameOperate"(Startup := #Startup, Core := #Core, Status := #Status, Unit := #Unit, ModePolicy := #Frame.ModePolicy,
+        Access := #Access, HmiResponse := #HmiResponse, AlarmLog := #AlarmLog,
+        SupportedModes := #SupportedModes, SupportedRunStyles := #SupportedRunStyles);
+    "FRK_UnitFrameResolve"(Startup := #Startup, Timeout := #Timeout, Core := #Core, Status := #Status, Unit := #Unit,
+        ModePolicy := #Frame.ModePolicy, Access := #Access, HmiResponse := #HmiResponse, AlarmLog := #AlarmLog,
+        SupportedModes := #SupportedModes, SequenceViewEnabled := #SequenceViewEnabled, ConfigRev := #ConfigRev, Model := #Model);
+    // The field calls that follow never read a release, so it can be left for the children here.
+    "FRK_UnitFrameRelease"(Core := #Core, Unit := #Unit, AlarmLog := #AlarmLog);
+END_FUNCTION
+
+// Unit, after the last child ran: entry calls 5 and 6 of the long frame. TRUE: the run
+// is active, so the mode logic may run.
+FUNCTION "FRK_UnitFrameAfterChildren" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Abort : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Unit : "FRK_Unit";
+    Frame : "FRK_UnitFrame";
+    Access : "FRK_Access";
+    HmiResponse : "ST_HmiResponse";
+    AlarmLog : "FRK_AlarmLog";
+    Part : "ST_PartContext";
+    SequenceStepCount : Int;
+    ConfigPersist : "ST_ConfigPersistStatus";
+    ConfigRev : UDInt;
+    Model : "ST_ModelId";
+END_VAR
+BEGIN
+    "FRK_UnitFrameConfig"(ConfigRev := #ConfigRev, Core := #Core, Status := #Status, Unit := #Unit, ModePolicy := #Frame.ModePolicy,
+        Access := #Access, HmiResponse := #HmiResponse, ConfigCursor := #Frame.ConfigCursor,
+        SequenceStepDef := #Frame.SequenceStepDef, SequenceStepCount := #SequenceStepCount,
+        AlarmLog := #AlarmLog, ConfigPersist := #ConfigPersist, Model := #Model);
+    #FRK_UnitFrameAfterChildren := "FRK_UnitFrameDispatch"(Startup := #Startup, Abort := #Abort, Core := #Core, Status := #Status,
+        Unit := #Unit, HmiResponse := #HmiResponse, Part := #Part, AlarmLog := #AlarmLog);
+END_FUNCTION

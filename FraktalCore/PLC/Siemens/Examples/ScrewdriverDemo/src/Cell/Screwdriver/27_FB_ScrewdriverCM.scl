@@ -152,10 +152,7 @@ VAR
     ConfigDefault {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ScrewdriverParCfg";
     StateFlags {ExternalWritable := 'False'} : Array[1..12] of "ST_StateFlag";
     StateFlagCount {ExternalWritable := 'False'} : Int;
-    StateTouched {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..12] of Bool;
-    Catalog {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..12] of "ST_CommandInfo";
-    CatalogCount {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Int;
-    ManConditions {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..16] of "FRK_ManualConditionRow";
+    Frame {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_ModuleFrame";
     // A sequence owns the command through the lease; SequenceAbort is its way to abort.
     Lease {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_SequenceCommandLease";
     SequenceAbort {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
@@ -173,8 +170,6 @@ VAR
 END_VAR
 VAR_TEMP
     InstancePath : WString[254];
-    ModuleExecute : Bool;
-    ModuleCommand : DInt;
     ConfigApplied : Int;
     FaultCode : DInt;                 // set by a step, turned into a fault after the steps
     Starting : Bool;                  // this scan counts as start time
@@ -203,17 +198,16 @@ BEGIN
             ParentIndex := #ParentIndex, TypeKey := 'project.moduleType.screwdriver');
         #Status.DisplayNameKey := 'project.screwdriver.name';
         #Status.DescriptionKey := 'project.screwdriver.description';
-        #CatalogCount := 3;
-        #Catalog[1].Value := #TIGHTEN;
-        #Catalog[1].Label := 'project.command.tighten';
-        #Catalog[1].Style := 0;
-        #Catalog[2].Value := #LOOSEN;
-        #Catalog[2].Label := 'project.command.loosen';
-        #Catalog[2].Style := 0;
-        #Catalog[3].Value := #RESET_DEVICE;
-        #Catalog[3].Label := 'project.command.resetScrewdriver';
-        #Catalog[3].Style := 0;
-        "FRK_ModulePublish"(Core := #Core, Status := #Status, Catalog := #Catalog, Count := #CatalogCount);
+        #Frame.CatalogCount := 3;
+        #Frame.Catalog[1].Value := #TIGHTEN;
+        #Frame.Catalog[1].Label := 'project.command.tighten';
+        #Frame.Catalog[1].Style := 0;
+        #Frame.Catalog[2].Value := #LOOSEN;
+        #Frame.Catalog[2].Label := 'project.command.loosen';
+        #Frame.Catalog[2].Style := 0;
+        #Frame.Catalog[3].Value := #RESET_DEVICE;
+        #Frame.Catalog[3].Label := 'project.command.resetScrewdriver';
+        #Frame.Catalog[3].Style := 0;
         #AreaDiagnostic.ReasonCode := 2003;
         #AreaDiagnostic.SourcePath := STRING_TO_WSTRING(#Status.Name);
         #AreaDiagnostic.Description := WSTRING#'std.interlock.areaSafe';
@@ -254,15 +248,13 @@ BEGIN
         #ParCfg := #ConfigDefault;
     END_IF;
 
-    // 3 ---- Take a command from the sequence or from the HMI.
-    "FRK_StateSweep"(Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched, Startup := #Startup);
-    IF "FRK_ManualFor"(Core := #Core, Conditions := #ManConditions) THEN
-        "FRK_ManualCondition"(Conditions := #ManConditions, Slot := 1, Value := #TIGHTEN, Ok := #Hal.AreaSafe, Diag := #AreaDiagnostic, Bypassable := FALSE);
-        "FRK_ManualCondition"(Conditions := #ManConditions, Slot := 2, Value := #LOOSEN, Ok := #Hal.AreaSafe, Diag := #AreaDiagnostic, Bypassable := FALSE);
+    // 3 ---- Take a command from the sequence or from the HMI, route an abort.
+    IF "FRK_ManualFor"(Core := #Core, Conditions := #Frame.ManConditions) THEN
+        "FRK_ManualCondition"(Conditions := #Frame.ManConditions, Slot := 1, Value := #TIGHTEN, Ok := #Hal.AreaSafe, Diag := #AreaDiagnostic, Bypassable := FALSE);
+        "FRK_ManualCondition"(Conditions := #Frame.ManConditions, Slot := 2, Value := #LOOSEN, Ok := #Hal.AreaSafe, Diag := #AreaDiagnostic, Bypassable := FALSE);
     END_IF;
-    #ModuleExecute := "FRK_ModuleTake"(Execute := #Execute, Command := #Command, Core := #Core, Status := #Status,
-        Catalog := #Catalog, Count := #CatalogCount, Conditions := #ManConditions, ActiveCommand => #ModuleCommand);
-    "FRK_Begin"(Core := #Core, Status := #Status, Execute := #ModuleExecute, Abort := #Abort, Command := #ModuleCommand);
+    "FRK_ModuleOpen"(Startup := #Startup, Execute := #Execute, Abort := #Abort, Command := #Command, Core := #Core, Status := #Status,
+        Frame := #Frame, StateFlags := #StateFlags, StateFlagCount := #StateFlagCount);
     IF #Core.EvCommandStart THEN
         // The time limit of the library is the backstop. The two limits below act first.
         CASE #Core.Command OF
@@ -287,7 +279,6 @@ BEGIN
             #Lease.BranchIndex := 0;
         END_IF;
     END_IF;
-    "FRK_RouteAbort"(Core := #Core, Abort := #Abort);
 
     // 4 ---- The steps. #Core.Step is 10 when a command starts.
     #FaultCode := 0;
@@ -434,9 +425,8 @@ BEGIN
             "F_ScrewdriverFault"(ReasonCode := #FaultCode, Core := #Core, Status := #Status);
         END_IF;
     END_IF;
-    "FRK_End"(Core := #Core, Status := #Status,
+    "FRK_ModuleClose"(Timeout := #ParCfg.RunTimeout, Core := #Core, Status := #Status,
         Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing);
-    "FRK_ModuleEnd"(Core := #Core);
 
     // 5 ---- One rule for every way a command can end: no command, no enable.
     // Functional stop, not a safety function: enable off first, then tell the controller.
@@ -456,12 +446,10 @@ BEGIN
     #OutImm.Linked := #Link.Linked;
     #OutImm.LastSeen := #Link.LastSeen;
     #OutImm.Ready := "FRK_State"(Idx := 1, Key := 'project.state.screwdriverReady', Ok := #Link.Linked AND #Link.Status.Ready,
-        Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched);
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched);
     #OutImm.Running := "FRK_State"(Idx := 2, Key := 'project.state.screwdriverRunning', Ok := #Link.Linked AND #Link.Status.Running,
-        Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched);
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched);
     #OutImm.ProgramNo := #Link.Status.ProgramNo;
     #OutImm.DeviceErrorCode := #Link.Status.ErrorCode;
     #OutImm.StopRequested := #ParCfg.LinkReaction = 2 AND #Core.Exec = 1 AND NOT #Link.Linked;
-    "FRK_DiagSync"(Index := #Core.RegIndex, Withdraw := FALSE, Status := #Status, Held := #Core.Held,
-        Timeout := #ParCfg.RunTimeout, ActiveTimeoutMs := #Core.TimeoutMs);
 END_FUNCTION_BLOCK

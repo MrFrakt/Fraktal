@@ -1,4 +1,4 @@
-# TIA starter: Cell → Pusher → Cylinder (0.2.2)
+# TIA starter: Cell → Pusher → Cylinder (0.3.0)
 
 Copy this project when starting a new Fraktal station on a Siemens S7-1500 in TIA Portal. It contains one project-owned Unit, one project-owned equipment module and one library control module:
 
@@ -27,7 +27,7 @@ Everything here is SCL source you import, read and edit in TIA Portal, except th
 | `src/System/25_F_StarterIo.scl` | The only block that touches the process tags: inputs before the Cell, outputs after it, outputs held FALSE in simulation. | Map your terminals. |
 | `src/System/StarterIO.xml` | The PLC tag table `StarterIO`: four Bool tags on the first channels of the DI and DQ modules. In simulation nothing is wired to them and the outputs stay FALSE. | Your terminals. |
 | `src/System/26_FB_CylinderSim.scl`, `32_Sim.db` | Simulated cylinder, 500 ms travel. | — |
-| `src/Cell/29_FB_CellUnit.scl`, `31_Cell.db` (in `System`) | The Unit. The eight `FRK_UnitFrame...` calls carry the shared Unit lifecycle; between them it sets the AUTO start release, runs the chains, publishes `Homed` and makes its configuration field call. | Modes, start release, chains, nameplate, configuration fields. |
+| `src/Cell/29_FB_CellUnit.scl`, `31_Cell.db` (in `System`) | The Unit. The four `FRK_UnitFrame...` calls carry the shared Unit lifecycle; between them it sets the AUTO start release, runs the chains, publishes `Homed` and makes its configuration field call. | Modes, start release, chains, nameplate, configuration fields. |
 | `src/Cell/28_CellChains.scl` | `FB_CellHome` (retract) and `FB_CellAuto` (await retracted, PUSH, loop; Stop at the end of a cycle) on the shared sequence services, and `F_CellAutoCycleEnd`, the cycle-end decision every AUTO rendition calls. | Steps of your own mode chains. |
 | `src/Cell/28_10_FB_GRAPH_CellAuto.xml`, `28_20_FB_CellAutoGraph.scl`, `src/System/30_CellAutoChart.db` | The AUTO chain as an S7-GRAPH chart, the block that runs it, and the chart's instance DB. A GRAPH block cannot be a multi-instance, so `Main` passes the DB to the Cell as `AutoChart`. | Steps in the GRAPH editor. |
 | `src/Cell/28_30_FB_LD_CellAuto.xml` | The AUTO chain in ladder: one network per call, each gated by the step captured once per scan. | Networks in the LAD editor. |
@@ -70,7 +70,7 @@ Start a PLCSIM Advanced instance: in its Control Panel keep *Online Access* on *
 
 `USE_SIMULATION` is `TRUE`, so the simulator drives the cylinder's feedback and the outputs are held FALSE. Selecting real I/O is a source edit of the constant plus your hardware configuration, tag addresses and safety commissioning; [Deploy to a real CPU](../../../../Specification/Guides/TIA_FIRST_DEPLOYMENT.md) (draft) lists the checks.
 
-**A first look without the HMI.** Add a watch table with `"Cell".ModeActivePublished` (1 = MANUAL), `"Cell".Status.State`, `"Cell".Pusher.Status.State` and `"Cell".Pusher.Cylinder.Status.State` (0 = READY), `"Cell".OutImm.Homed`, `"Cell".AlarmLog.NActive` (1: the simulation notice), and `"Cell".Nameplate.SerialNumber` and `"Cell".Nameplate.SoftwareVersion` with display format *String*. They read `SN-0001` and `starter-tia-v0.2.2`; another version means the CPU runs a different program. After a start no coil is energized until the first move; the cylinder reads retracted from its feedback. To issue a manual PUSH from the table, write `"Cell".HmiRequest.Kind` = `11`, `IntValue` = `1`, `TargetPath` = `WSTRING#'Cell.Pusher'` and a new `Sequence` number together with *Modify now*; `"Cell".Pusher.OutCmd.Confirmed` turns TRUE when it completes. Untick the modify values afterwards so they cannot write again.
+**A first look without the HMI.** Add a watch table with `"Cell".ModeActivePublished` (1 = MANUAL), `"Cell".Status.State`, `"Cell".Pusher.Status.State` and `"Cell".Pusher.Cylinder.Status.State` (0 = READY), `"Cell".OutImm.Homed`, `"Cell".AlarmLog.NActive` (1: the simulation notice), and `"Cell".Nameplate.SerialNumber` and `"Cell".Nameplate.SoftwareVersion` with display format *String*. They read `SN-0001` and `starter-tia-v0.3.0`; another version means the CPU runs a different program. After a start no coil is energized until the first move; the cylinder reads retracted from its feedback. To issue a manual PUSH from the table, write `"Cell".HmiRequest.Kind` = `11`, `IntValue` = `1`, `TargetPath` = `WSTRING#'Cell.Pusher'` and a new `Sequence` number together with *Modify now*; `"Cell".Pusher.OutCmd.Confirmed` turns TRUE when it completes. Untick the modify values afterwards so they cannot write again.
 
 ## Connect the generic HMI
 
@@ -82,7 +82,7 @@ The Windows HMI reaches the CPU directly over its web server (`s7web://`, no gat
 4. Read the certificate's SHA-256 fingerprint, for example from your browser's certificate view of `https://<cpu>`.
 5. In the HMI's connection wizard enter `s7web://<cpu>?pin=<fingerprint>` and the web user's login.
 
-The HMI then shows `Cell` with its Pusher and cylinder, the simulation strip, the manual commands, the modes and the step chart, and its nameplate shows software version `starter-tia-v0.2.2`. Writing configuration values needs the Unit idle.
+The HMI then shows `Cell` with its Pusher and cylinder, the simulation strip, the manual commands, the modes and the step chart, and its nameplate shows software version `starter-tia-v0.3.0`. Writing configuration values needs the Unit idle.
 
 **First check.** With the Unit idle in MANUAL, set the Pusher's `Dwell` to 400 ms and check that the HMI reads 400 ms back. Then run HOME, select AUTO, Start, let a few cycles complete and Stop: the Cell's GoodCount equals its completed AUTO cycles (`OutCmd.CycleCount`).
 
@@ -116,7 +116,7 @@ Operate it through the generic Fraktal HMI (see *Connect the generic HMI* above,
 
 **Configuration.** Every `ParCfg` member is registered by one field call in its own module (`FRK_CfgTime` in the Cell and the Pusher, and in the library cylinder). The step names, `pusher.dwell` and the cylinder's movement timeout (500 ms to 10 s) carry the same names and limits as in the TwinCAT starter. A project copied from starter 0.2.1 or earlier keeps its own names; do not copy these over a running station, or its saved values no longer match. Main registers `DEFAULT`. Each root can register up to four models. Pusher dwell is model-scoped. The Cell and Cylinder timeouts apply to every model. The HMI lists the values, writes them within their bounds, and changes the model; a write needs the Unit idle.
 
-**Nameplate.** Synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-tia-v0.2.2`. Replace it in `FB_CellUnit`'s setup.
+**Nameplate.** Synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-tia-v0.3.0`. Replace it in `FB_CellUnit`'s setup.
 
 ### One chain, three languages
 
@@ -152,6 +152,8 @@ The harness also checks the good-cycle count, manual and AUTO holds longer than 
 
 ## Qualification status
 
-Version 0.2.2 compiled in TIA Portal V20 with zero software errors and warnings. On an isolated simulated CPU 1516 it passed the 62 PLC assertions with each AUTO rendition selected (SCL, GRAPH and LAD), the 93 checks of the optional Unit services over four starts, the Cell and Feeder two-root project and the Line and PartPresent exercise. The HMI added, changed and removed panels straight over `s7web://`. It has not run on a physical CPU.
+Version 0.3.0 compiled in TIA Portal V20 with zero software errors and warnings. On an isolated simulated CPU 1516 it passed the 62 PLC assertions with each AUTO rendition selected (SCL, GRAPH and LAD), the 93 checks of the optional Unit services over four starts, the Cell and Feeder two-root project and the Line and PartPresent exercise. The live HMI test ran it straight over `s7web://`. It has not run on a physical CPU.
 
-The HMI walkthrough passed on version 0.2.2 on 2026-12-27, on the isolated simulated CPU: the live direct `s7web://` test, and the native Windows HMI with HOME, AUTO, a blocked-feedback fault, one operator reset, HOME again and a graceful Stop. See the [compatibility record](../../../../Specification/COMPATIBILITY.md).
+Compared with 0.2.2, `FB_CellUnit` makes four `FRK_UnitFrame...` calls instead of eight and `FB_PusherEM` makes three lifecycle calls. The members the HMI reads and the behaviour are the same. A project built from an earlier starter needs no change: the calls it makes are still in the library.
+
+The walkthrough in the native Windows HMI passed on version 0.2.2 on 2026-12-27, on the isolated simulated CPU, with HOME, AUTO, a blocked-feedback fault, one operator reset, HOME again and a graceful Stop. See the [compatibility record](../../../../Specification/COMPATIBILITY.md).
