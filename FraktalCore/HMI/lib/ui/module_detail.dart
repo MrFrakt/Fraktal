@@ -2082,7 +2082,7 @@ class _ModuleCardsTab extends StatelessWidget {
       );
 
   Widget _manualPanel(BuildContext context, ModuleNode n) {
-    final root = app.rootOf(n.path);
+    final root = app.owningUnitOf(n.path);
     final inManual = root?.modeActive == UnitMode.manual;
     // PLC policy AND this panel's local floor (app_state.permitsLocal).
     final canManual = app.permitsLocal(GatedAction.manual);
@@ -2191,7 +2191,7 @@ class _ModuleCardsTab extends StatelessWidget {
 
   Future<void> _manual(
       BuildContext context, ModuleNode n, CommandInfo c) async {
-    final root = app.rootOf(n.path)?.path ?? '';
+    final root = app.owningUnitOf(n.path)?.path ?? '';
     // The app's messenger outlives this card. A card rebuilt or left while
     // the PLC answers must not drop the acknowledgement.
     final messenger = ScaffoldMessenger.of(context);

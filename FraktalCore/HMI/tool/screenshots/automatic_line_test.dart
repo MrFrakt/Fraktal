@@ -68,7 +68,11 @@ void main() {
       await sim.setMode(wp, UnitMode.manual);
       await d.settle();
       await d.open('$wp.Chamber.Clamp', tab: 'overview');
+      expect(find.text('Unit not in MANUAL'), findsNothing);
       await d.capture('manual');
+      await d.tapText('To Work');
+      await d.settle();
+      expect(d.node('$wp.Chamber.Clamp').publishedValues['OutImm/InWork'], isTrue);
     } finally {
       await d.dispose();
     }
