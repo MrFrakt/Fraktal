@@ -81,7 +81,7 @@ class TreeMenu extends StatelessWidget {
       IconButton(
         key: const Key('navigation-tree-toggle'),
         tooltip:
-            context.tr(app.railCollapsed ? 'Expand menu' : 'Collapse menu'),
+            context.tr(app.railCollapsed ? 'std.nav.expandMenu' : 'std.nav.collapseMenu'),
         icon:
             Icon(app.railCollapsed ? Icons.chevron_right : Icons.chevron_left),
         onPressed: app.toggleRail,
@@ -97,7 +97,7 @@ class TreeMenu extends StatelessWidget {
                   : null,
               items: [
                 const DropdownMenuItem(
-                    value: null, child: LText('All stations')),
+                    value: null, child: LText('std.nav.allStations')),
                 for (final r in app.forest)
                   DropdownMenuItem(
                       value: r.path,

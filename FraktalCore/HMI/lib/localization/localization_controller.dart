@@ -65,6 +65,7 @@ class LocalizationController extends ChangeNotifier {
         _readOverrides(
             data['standard'], _standardOverrides, CatalogScope.standard);
         _readOverrides(data['project'], _projectOverrides, CatalogScope.project);
+        _leaveRemovedLanguage();
         notifyListeners();
       });
 
@@ -116,7 +117,7 @@ class LocalizationController extends ChangeNotifier {
         ? (_projectOverrides[activeLanguage]?[key] ??
             _projectDefault(activeLanguage, key) ??
             fallback)
-        : (_standardOverrides[activeLanguage]?[key] ??
+        : (_standardOverride(key) ??
             _standardDefault(activeLanguage, key) ??
             fallback);
     return _interpolate(value, args);
@@ -212,6 +213,17 @@ class LocalizationController extends ChangeNotifier {
     await _commit(() => target[language] = values);
   }
 
+  /// The site's own text for [key]. A text that got its key later was exported
+  /// under the key of its English sentence, so a catalog translated before
+  /// then still applies.
+  String? _standardOverride(String key) {
+    final overrides = _standardOverrides[activeLanguage];
+    if (overrides == null || overrides.isEmpty) return null;
+    final english = standardEnglish[key];
+    return overrides[key] ??
+        (english == null ? null : overrides[_autoKey(english)]);
+  }
+
   bool _knownKey(String key) =>
       standardEnglish.containsKey(key) ||
       _runtimeProjectDefaults.containsKey(key);
@@ -253,8 +265,14 @@ class LocalizationController extends ChangeNotifier {
             ..addAll(beforeProject);
           rethrow;
         }
+        _leaveRemovedLanguage();
         notifyListeners();
       });
+
+  /// The active language can lose its texts when its catalog is replaced.
+  void _leaveRemovedLanguage() {
+    if (!hasTexts(activeLanguage)) activeLanguage = enabledLanguages.first;
+  }
 
   /// Stored overrides, read leniently: an entry that is not text, or whose
   /// key belongs to the other scope, is skipped rather than turned into the

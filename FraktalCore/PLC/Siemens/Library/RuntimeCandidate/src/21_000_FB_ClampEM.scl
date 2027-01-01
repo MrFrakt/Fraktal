@@ -1,0 +1,251 @@
+// Generated frame v0.25; change the declaration, then regenerate.
+FUNCTION_BLOCK "FB_ClampEM"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Execute {ExternalWritable := 'False'} : Bool;
+    Abort {ExternalWritable := 'False'} : Bool;
+    Command {ExternalWritable := 'False'} : DInt;
+    ParCfg {ExternalWritable := 'False'} : "ST_ClampParCfg";
+    ParCmd {ExternalWritable := 'False'} : "ST_ClampParCmd";
+    ParentIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Startup {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_OUTPUT
+    Busy {ExternalWritable := 'False'} : Bool;
+    Done {ExternalWritable := 'False'} : Bool;
+    Error {ExternalWritable := 'False'} : Bool;
+    Aborted {ExternalWritable := 'False'} : Bool;
+    Held {ExternalWritable := 'False'} : Bool;
+    ErrorID {ExternalWritable := 'False'} : DWord;
+    Timing {ExternalWritable := 'False'} : "ST_ModuleTiming";
+    OutCmd {ExternalWritable := 'False'} : "ST_ClampOutCmd";
+    OutImm {ExternalWritable := 'False'} : "ST_ClampOutImm";
+END_VAR
+VAR_IN_OUT
+    Hal : "ST_ClampEMHal";
+END_VAR
+VAR
+    Status {ExternalWritable := 'False'} : "ST_ModuleStatus";
+    Core {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_Core";
+    LatchedParCmd {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ClampParCmd";
+    StateFlags {ExternalWritable := 'False'} : Array[1..12] of "ST_StateFlag";
+    StateFlagCount {ExternalWritable := 'False'} : Int;
+    StateTouched {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..12] of Bool;
+    Device {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_ClampDevice";
+    Catalog {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..12] of "ST_CommandInfo";
+    CatalogCount {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Int;
+    ManConditions {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[1..16] of "FRK_ManualConditionRow";
+    ManualOwned {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    CylA {ExternalWritable := 'False'} : "FB_CylinderCM";
+    CylB {ExternalWritable := 'False'} : "FB_CylinderCM";
+END_VAR
+VAR_TEMP
+    InstancePath : WString[254];
+    ModuleExecute : Bool;
+    ModuleCommand : DInt;
+END_VAR
+VAR CONSTANT
+    EXEC_READY : DInt := 0;
+    MODULE_TIER : DInt := 2;
+END_VAR
+BEGIN
+    // ---- GENERATED: setup
+    IF #Startup OR NOT #Core.Named THEN
+        #InstancePath := GetInstancePath(SIZE := 0);
+        "FRK_SetIdentity"(Core := #Core, Status := #Status, InstancePath := #InstancePath,
+            ModuleType := 2, TypeId := 6, Capabilities := DWORD#16#00000000, ParentIndex := #ParentIndex, TypeKey := 'std.moduleType.clamp');
+        #CatalogCount := 2;
+        #Catalog[1].Value := 1;
+        #Catalog[1].Label := 'std.command.clamp';
+        #Catalog[1].Style := 0;
+        #Catalog[2].Value := 2;
+        #Catalog[2].Label := 'std.command.unclamp';
+        #Catalog[2].Style := 0;
+        "FRK_ModulePublish"(Core := #Core, Status := #Status, Catalog := #Catalog, Count := #CatalogCount);
+    END_IF;
+    "FRK_StateSweep"(Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched, Startup := #Startup);
+    IF "FRK_ManualFor"(Core := #Core, Conditions := #ManConditions) THEN
+    // ---- AUTHORED: OnManRelease
+    // One condition per cylinder, so a refusal has the text of the one that waits.
+    "FRK_ManualCondition"(Conditions := #ManConditions, Slot := 1, Value := 1, Ok := #Hal.CylA.ExtendPermit, Diag := #Hal.CylA.PermitDiagnostic, Bypassable := FALSE);
+    "FRK_ManualCondition"(Conditions := #ManConditions, Slot := 2, Value := 1, Ok := #Hal.CylB.ExtendPermit, Diag := #Hal.CylB.PermitDiagnostic, Bypassable := FALSE);
+    "FRK_ManualCondition"(Conditions := #ManConditions, Slot := 3, Value := 2, Ok := #Hal.CylA.RetractPermit, Diag := #Hal.CylA.RetractDiagnostic, Bypassable := FALSE);
+    "FRK_ManualCondition"(Conditions := #ManConditions, Slot := 4, Value := 2, Ok := #Hal.CylB.RetractPermit, Diag := #Hal.CylB.RetractDiagnostic, Bypassable := FALSE);
+
+    // ---- GENERATED: manual release end
+    END_IF;
+    #ModuleExecute := "FRK_ModuleTake"(Execute := #Execute, Command := #Command, Core := #Core, Status := #Status,
+        Catalog := #Catalog, Count := #CatalogCount, Conditions := #ManConditions, ActiveCommand => #ModuleCommand);
+    // ---- GENERATED: begin
+    "FRK_Begin"(Core := #Core, Status := #Status, Execute := #ModuleExecute, Abort := #Abort, Command := #ModuleCommand);
+    IF #Core.EvCommandStart THEN
+        #LatchedParCmd := #ParCmd;
+        CASE #Core.Command OF
+            1: "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE, Timeout := #ParCfg.Timeout, Label := 'std.command.clamp');
+            2: "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE, Timeout := #ParCfg.Timeout, Label := 'std.command.unclamp');
+            ELSE "FRK_Start"(Core := #Core, Status := #Status, Supported := FALSE, Timeout := T#0ms, Label := '');
+        END_CASE;
+    END_IF;
+    IF #Core.EvCommandStart THEN
+    // ---- AUTHORED: CommandStart
+    #Device.TargetExtended := #Core.Command = 1;
+    #Device.Step := 10;
+    #Device.Withdrawn := FALSE;
+    IF NOT #Device.Lease.Raised THEN
+        #Device.Lease.OwnerIndex := 0;
+        #Device.Lease.ChainIndex := 0;
+        #Device.Lease.BranchIndex := 0;
+    END_IF;
+
+    // ---- GENERATED: reaction end
+    END_IF;
+    IF #Core.ReleasePending THEN
+        "FRK_ReleaseCommand"(Core := #CylA.Core, Execute := #CylA.Execute);
+        "FRK_ReleaseCommand"(Core := #CylB.Core, Execute := #CylB.Execute);
+    END_IF;
+    "FRK_ChildRelease"(Core := #CylA.Core, Execute := #CylA.Execute);
+    // ---- GENERATED: child call
+    #CylA(ParentIndex := #Core.RegIndex, Startup := #Startup, Hal := #Hal.CylA);
+    "FRK_ManualFinish"(Core := #CylA.Core, Execute := #CylA.Execute, ManualOwned := #CylA.ManualOwned);
+    "FRK_ChildRelease"(Core := #CylB.Core, Execute := #CylB.Execute);
+    // ---- GENERATED: child call
+    #CylB(ParentIndex := #Core.RegIndex, Startup := #Startup, Hal := #Hal.CylB);
+    "FRK_ManualFinish"(Core := #CylB.Core, Execute := #CylB.Execute, ManualOwned := #CylB.ManualOwned);
+    "FRK_RouteAbort"(Core := #Core, Abort := #Abort);
+    "FRK_DiagComposite"(Core := #Core, Status := #Status, AdoptErrors := TRUE);
+    IF #Core.Dispatch AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault THEN
+    // ---- AUTHORED: dispatch
+    CASE #Device.Step OF
+        10:
+            #OutCmd.Confirmed := FALSE;
+            #CylA.Abort := FALSE;
+            #CylB.Abort := FALSE;
+            IF #Device.TargetExtended THEN
+                #CylA.Command := 1; // EXTEND
+                #CylB.Command := 1;
+            ELSE
+                #CylA.Command := 2; // RETRACT
+                #CylB.Command := 2;
+            END_IF;
+            #CylA.Execute := TRUE;
+            #CylB.Execute := TRUE;
+            #Device.Step := 20;
+        20:
+            IF #CylA.Error THEN
+                "FRK_AdoptFault"(Core := #Core, Status := #Status, Diag := #CylA.Status.Diagnostic);
+            ELSIF #CylB.Error THEN
+                "FRK_AdoptFault"(Core := #Core, Status := #Status, Diag := #CylB.Status.Diagnostic);
+            ELSIF #CylA.Aborted OR #CylB.Aborted THEN
+                // A cylinder somebody else aborted never arrives: abort with it.
+                "FRK_AbortCommand"(Core := #Core);
+            ELSIF #CylA.Held THEN
+                "FRK_HoldDiag"(Core := #Core, Status := #Status, Diag := #CylA.Status.Diagnostic);
+            ELSIF #CylB.Held THEN
+                "FRK_HoldDiag"(Core := #Core, Status := #Status, Diag := #CylB.Status.Diagnostic);
+            ELSIF #CylA.Done AND #CylB.Done THEN
+                #CylA.Execute := FALSE;
+                #CylB.Execute := FALSE;
+                #Device.Step := 30;
+                #Device.SettleStartMs := "FRK_Clock".NowMs;
+            END_IF;
+        30:
+            IF "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #Device.SettleStartMs) >= TIME_TO_UDINT(#ParCfg.SettleTime) THEN
+                IF (#Device.TargetExtended AND #CylA.OutImm.Extended AND #CylB.OutImm.Extended)
+                    OR (NOT #Device.TargetExtended AND #CylA.OutImm.Retracted AND #CylB.OutImm.Retracted) THEN
+                    #OutCmd.Confirmed := TRUE;
+                    "FRK_Complete"(Core := #Core, Status := #Status);
+                ELSE
+                    "FRK_Fault"(ReasonCode := 11001,
+                        Description := WSTRING#'std.error.clampNotConfirmedAfterSettle', Core := #Core, Status := #Status);
+                END_IF;
+            END_IF;
+        ELSE
+            "FRK_Fault"(ReasonCode := 2005,
+                Description := WSTRING#'std.error.undefinedStep', Core := #Core, Status := #Status);
+    END_CASE;
+
+    // ---- GENERATED: end dispatch
+    END_IF;
+    "FRK_End"(Core := #Core, Status := #Status,
+        Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing);
+    "FRK_ModuleEnd"(Core := #Core);
+    // ---- AUTHORED: unconditional cyclic/derived data
+    // Child calls precede the parent result. Withdraw the outputs on this scan
+    // and pass Abort to the children so they clear their latched directions.
+    IF #Abort OR #Core.Exec = 3 OR #Core.Exec = 4 THEN
+        #Device.Step := 0;
+        #OutCmd.Confirmed := FALSE;
+        #CylA.Abort := TRUE;
+        #CylB.Abort := TRUE;
+        #CylA.Execute := FALSE;
+        #CylB.Execute := FALSE;
+        #Hal.CylA.CoilExtend := FALSE;
+        #Hal.CylA.CoilRetract := FALSE;
+        #Hal.CylB.CoilExtend := FALSE;
+        #Hal.CylB.CoilRetract := FALSE;
+    ELSIF #Core.Exec = 0 THEN
+        // The stop is over: each cylinder takes its own commands again.
+        #CylA.Abort := FALSE;
+        #CylB.Abort := FALSE;
+    END_IF;
+    #OutImm.Clamped := "FRK_State"(Idx := 1, Key := 'module.state.clamped',
+        Ok := #CylA.OutImm.Extended AND #CylB.OutImm.Extended, Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched);
+    #OutImm.Unclamped := "FRK_State"(Idx := 2, Key := 'module.state.unclamped',
+        Ok := #CylA.OutImm.Retracted AND #CylB.OutImm.Retracted, Flags := #StateFlags, Count := #StateFlagCount, Touched := #StateTouched);
+
+    // ---- GENERATED: diagnostic snapshot
+    "FRK_DiagSync"(Index := #Core.RegIndex, Withdraw := FALSE,
+        Status := #Status, Held := #Core.Held,
+        Timeout := #ParCfg.Timeout, ActiveTimeoutMs := #Core.TimeoutMs);
+    // ---- GENERATED: frame end
+END_FUNCTION_BLOCK
+FUNCTION "FRK_Route_ClampEM" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Request : "ST_HmiRequest";
+END_VAR
+VAR_IN_OUT
+    Module : "FB_ClampEM";
+    Hal : "ST_ClampEMHal";
+    Report : "ST_ReleaseReport";
+END_VAR
+VAR_TEMP
+    RouteMatched : Bool;
+    Index : Int;
+END_VAR
+BEGIN
+    #FRK_Route_ClampEM := FALSE;
+    IF NOT "FRK_PathOwned"(OwnerPath := #Module.Status.Name, TargetPath := #Request.TargetPath) THEN RETURN; END_IF;
+    IF #Request.TargetPath = STRING_TO_WSTRING(#Module.Status.Name) THEN
+        FOR #Index := 1 TO 16 DO #Module.ManConditions[#Index].Used := FALSE; END_FOR;
+        // ---- AUTHORED: OnManRelease
+    // One condition per cylinder, so a refusal has the text of the one that waits.
+    "FRK_ManualCondition"(Conditions := #Module.ManConditions, Slot := 1, Value := 1, Ok := #Hal.CylA.ExtendPermit, Diag := #Hal.CylA.PermitDiagnostic, Bypassable := FALSE);
+    "FRK_ManualCondition"(Conditions := #Module.ManConditions, Slot := 2, Value := 1, Ok := #Hal.CylB.ExtendPermit, Diag := #Hal.CylB.PermitDiagnostic, Bypassable := FALSE);
+    "FRK_ManualCondition"(Conditions := #Module.ManConditions, Slot := 3, Value := 2, Ok := #Hal.CylA.RetractPermit, Diag := #Hal.CylA.RetractDiagnostic, Bypassable := FALSE);
+    "FRK_ManualCondition"(Conditions := #Module.ManConditions, Slot := 4, Value := 2, Ok := #Hal.CylB.RetractPermit, Diag := #Hal.CylB.RetractDiagnostic, Bypassable := FALSE);
+
+        // ---- GENERATED: manual release end
+        "FRK_ManualApply"(Core := #Module.Core, Status := #Module.Status, Request := #Request, Commands := #Module.Catalog, Count := #Module.CatalogCount, Conditions := #Module.ManConditions, Report := #Report, Execute := #Module.Execute, Command := #Module.Command, ManualOwned := #Module.ManualOwned);
+        #FRK_Route_ClampEM := TRUE;
+        RETURN;
+    END_IF;
+    #RouteMatched := "FRK_Route_CylinderCM"(Module := #Module.CylA, Hal := #Hal.CylA, Request := #Request, Report := #Report);
+    #FRK_Route_ClampEM := #FRK_Route_ClampEM OR #RouteMatched;
+    #RouteMatched := "FRK_Route_CylinderCM"(Module := #Module.CylB, Hal := #Hal.CylB, Request := #Request, Report := #Report);
+    #FRK_Route_ClampEM := #FRK_Route_ClampEM OR #RouteMatched;
+END_FUNCTION
+FUNCTION "FRK_Capture_ClampEM" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Module : "FB_ClampEM";
+    AlarmLog : "FRK_AlarmLog";
+END_VAR
+BEGIN
+    "FRK_AlarmCapture"(AlarmLog := #AlarmLog, Core := #Module.Core, Status := #Module.Status);
+    "FRK_Capture_CylinderCM"(Module := #Module.CylA, AlarmLog := #AlarmLog);
+    "FRK_Capture_CylinderCM"(Module := #Module.CylB, AlarmLog := #AlarmLog);
+END_FUNCTION

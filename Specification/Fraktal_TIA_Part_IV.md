@@ -192,6 +192,10 @@ knowledge base. **They are inputs to spikes, not measured results.**
   that Openness can create, version and release library types from generated
   blocks reproducibly; if it cannot, the source set itself is the distribution
   and the gate verifies a consumer's copy by hash.
+- **Until S4 is settled the global library holds master copies**, one of the PLC data
+  types and one of the blocks. A script of the gate builds it from the source and
+  compiles it in an empty project.
+  A project copies both and does not edit them; a new version replaces them whole.
 - Each framework block also carries the `VERSION` attribute and an
   `FRK_FRAMEWORK_VERSION` constant published on every root (TIA §3.10), so a
   running CPU can be asked which framework it holds.

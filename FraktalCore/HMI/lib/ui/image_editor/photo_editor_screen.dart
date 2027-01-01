@@ -71,8 +71,6 @@ class PhotoEditorScreen extends StatefulWidget {
   State<PhotoEditorScreen> createState() => _PhotoEditorScreenState();
 }
 
-String _capital(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
-
 img.Image _previewOf(img.Image source) {
   source = opaqueRgbCopy(source);
   final (w, h) =
@@ -272,16 +270,16 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       final discard = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const LText('Discard this photo?'),
+          title: const LText('std.photo.discardTitle'),
           content: const LText(
-              'The photo and your changes are not saved anywhere.'),
+              'std.photo.discardHelp'),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const LText('Keep editing')),
+                child: const LText('std.photo.keepEditing')),
             FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const LText('Discard')),
+                child: const LText('std.common.discard')),
           ],
         ),
       );
@@ -295,7 +293,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     final text = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const LText('Text label'),
+        title: const LText('std.photo.textLabel'),
         content: SizedBox(
           width: 420,
           child: TouchTextField(
@@ -309,10 +307,10 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const LText('Cancel')),
+              child: const LText('std.common.cancel')),
           FilledButton(
               onPressed: () => Navigator.pop(context, controller.text),
-              child: const LText('Add')),
+              child: const LText('std.common.add')),
         ],
       ),
     );
@@ -521,15 +519,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       };
 
   static String _label(PhotoEditorTool t) => switch (t) {
-        PhotoEditorTool.select => 'Select',
-        PhotoEditorTool.pen => 'Pen',
-        PhotoEditorTool.arrow => 'Arrow',
-        PhotoEditorTool.rectangle => 'Rectangle',
-        PhotoEditorTool.ellipse => 'Ellipse',
-        PhotoEditorTool.text => 'Text',
-        PhotoEditorTool.crop => 'Crop',
-        PhotoEditorTool.blur => 'Blur',
-        PhotoEditorTool.pixelate => 'Pixelate',
+        PhotoEditorTool.select => 'std.photo.select',
+        PhotoEditorTool.pen => 'std.photo.pen',
+        PhotoEditorTool.arrow => 'std.photo.arrow',
+        PhotoEditorTool.rectangle => 'std.module.shape.rectangle',
+        PhotoEditorTool.ellipse => 'std.module.shape.ellipse',
+        PhotoEditorTool.text => 'std.photo.text',
+        PhotoEditorTool.crop => 'std.photo.crop',
+        PhotoEditorTool.blur => 'std.photo.blur',
+        PhotoEditorTool.pixelate => 'std.photo.pixelate',
       };
 
   @override
@@ -543,28 +541,28 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       appBar: AppBar(
         leading: IconButton(
           key: const Key('photoEditor.cancel'),
-          tooltip: context.tr('Cancel'),
+          tooltip: context.tr('std.common.cancel'),
           icon: const Icon(Icons.close),
           onPressed: _saving ? null : _cancel,
         ),
-        title: LText(c.redactionLocked ? 'Edit drawing' : 'Edit photo'),
+        title: LText(c.redactionLocked ? 'std.notes.editDrawing' : 'std.photo.edit'),
         actions: [
           IconButton(
             key: const Key('photoEditor.undo'),
-            tooltip: context.tr('Undo'),
+            tooltip: context.tr('std.common.undo'),
             icon: const Icon(Icons.undo),
             onPressed: c.canUndo && !_saving ? c.undo : null,
           ),
           IconButton(
             key: const Key('photoEditor.redo'),
-            tooltip: context.tr('Redo'),
+            tooltip: context.tr('std.common.redo'),
             icon: const Icon(Icons.redo),
             onPressed: c.canRedo && !_saving ? c.redo : null,
           ),
           if (!c.redactionLocked)
             IconButton(
               key: const Key('photoEditor.rotate'),
-              tooltip: context.tr('Rotate'),
+              tooltip: context.tr('std.photo.rotate'),
               icon: const Icon(Icons.rotate_90_degrees_cw),
               onPressed: _saving ? null : c.rotateClockwise,
             ),
@@ -579,7 +577,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.check),
-              label: const LText('Save'),
+              label: const LText('std.common.save'),
             ),
           ),
         ],
@@ -597,8 +595,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: LText(
-                      'Blur or pixelate faces and screens before saving. '
-                      'Blur, pixelate and crop are permanent once saved.',
+                      'std.photo.redactHelp',
                       style: TextStyle(
                           color:
                               foregroundOn(context, scheme.secondaryContainer)),
@@ -618,7 +615,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      context.tr('The photo could not be saved: {reason}',
+                      context.tr('std.photo.saveFailed',
                           {'reason': _error}),
                       style: TextStyle(
                           color: foregroundOn(context, scheme.errorContainer)),
@@ -641,7 +638,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                       }
                     : null,
                 icon: const Icon(Icons.crop),
-                label: const LText('Apply crop'),
+                label: const LText('std.photo.applyCrop'),
               ),
             ),
           _optionsBar(context, vector),
@@ -659,7 +656,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            context.tr('The photo could not be opened: {reason}',
+            context.tr('std.photo.openFailed',
                 {'reason': loadError}),
             key: const Key('photoEditor.loadError'),
             textAlign: TextAlign.center,
@@ -733,7 +730,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(children: [
-          const LText('Brush size'),
+          const LText('std.photo.brushSize'),
           Expanded(
             child: Slider(
               key: const Key('photoEditor.brushSize'),
@@ -756,7 +753,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
           Padding(
             padding: const EdgeInsets.all(4),
             child: Tooltip(
-              message: context.tr(_capital(colour.name)),
+              message: context.tr('std.photo.color.${colour.name}'),
               child: InkResponse(
                 key: Key('photoEditor.color.${colour.name}'),
                 onTap: _saving ? null : () => c.selectColor(colour),
@@ -780,12 +777,12 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
           ),
         const SizedBox(width: 16),
         if (c.tool == PhotoEditorTool.select && c.selectedShape == null)
-          LText('Tap a drawn item to move, resize or turn it.',
+          LText('std.photo.tapItem',
               style: TextStyle(color: scheme.onSurface)),
         if (c.tool == PhotoEditorTool.select && c.selectedShape != null) ...[
           IconButton.filledTonal(
             key: const Key('photoEditor.deleteSelected'),
-            tooltip: context.tr('Delete'),
+            tooltip: context.tr('std.common.delete'),
             icon: const Icon(Icons.delete_outline),
             onPressed: _saving ? null : c.deleteSelected,
           ),
@@ -806,7 +803,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                     height: 4.0 + w.index * 4,
                     color: scheme.onSurface,
                   ),
-                  tooltip: context.tr(_capital(w.name)),
+                  tooltip: context.tr('std.photo.width.${w.name}'),
                 ),
             ],
             selected: {c.width},

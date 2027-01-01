@@ -188,9 +188,15 @@ void _requireOfflineWeb(Directory web) {
   if (!bootstrap.contains('"useLocalCanvasKit":true') ||
       !File('${web.path}/canvaskit/canvaskit.wasm').existsSync() ||
       !fonts.contains('"family":"Roboto"') ||
-      !fonts.contains('"family":"FraktalSymbols"')) {
+      !fonts.contains('"family":"FraktalSymbols"') ||
+      !fonts.contains('"family":"RobotoMono"')) {
     throw StateError('The Web HMI would load its engine or fonts from the '
         'internet.');
+  }
+  for (final license in ['OFL.txt', 'RobotoMono-LICENSE.txt']) {
+    if (!File('${web.path}/assets/assets/fonts/$license').existsSync()) {
+      throw StateError('The Web HMI would ship a font without $license.');
+    }
   }
 }
 

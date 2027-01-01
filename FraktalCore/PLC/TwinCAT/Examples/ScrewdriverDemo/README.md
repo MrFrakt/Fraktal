@@ -19,5 +19,5 @@ explains it step by step.
 - The application starts with `USE_SIMULATION` set to `TRUE` and needs no hardware.
 - Both protocols are made up for this example. Replace the connector with one for
   your controller; the module stays as it is.
-- `FB_TcpChannelTc3` in the library is a skeleton. Complete it for your TCP
-  library before you connect a real controller over TCP.
+- To connect a real controller over TCP, use the [text channel](../TcpChannel/README.md)
+  for `Channel` in `MAIN`. The `FB_TcpChannelTc3` declared there is an empty placeholder.

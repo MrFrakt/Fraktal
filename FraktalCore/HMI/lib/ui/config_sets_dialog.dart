@@ -63,7 +63,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
   void _failed() {
     if (!mounted) return;
     setState(() {
-      _message = context.tr('The request did not reach the PLC');
+      _message = context.tr('std.config.set.unreachable');
       _messageIsError = true;
     });
   }
@@ -97,7 +97,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
     setState(() {
       _message = ok
           ? context.tr(success)
-          : '${context.tr('Refused by the PLC')}'
+          : '${context.tr('std.config.set.refused')}'
               '${reason.isEmpty ? '' : ': $reason'}';
       _messageIsError = !ok;
     });
@@ -112,10 +112,10 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const LText('Cancel')),
+              child: const LText('std.common.cancel')),
           FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const LText('Continue')),
+              child: const LText('std.languages.continue')),
         ],
       ),
     );
@@ -124,9 +124,9 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
   }
 
   String _kindName(CfgKind kind) => switch (kind) {
-        CfgKind.parCfg => context.tr('Model set'),
-        CfgKind.stationCfg => context.tr('Station set'),
-        CfgKind.lineCfg => context.tr('Line set'),
+        CfgKind.parCfg => context.tr('std.config.set.model'),
+        CfgKind.stationCfg => context.tr('std.config.set.station'),
+        CfgKind.lineCfg => context.tr('std.config.set.line'),
       };
 
   Future<void> _export(ConfigSetInfo set) async {
@@ -142,7 +142,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
     if (!mounted) return;
     if (document == null) {
       setState(() {
-        _message = context.tr('Export refused by the PLC');
+        _message = context.tr('std.config.set.exportRefused');
         _messageIsError = true;
       });
       return;
@@ -156,7 +156,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
       // The dialog owns its controller: see WithTextController.
       builder: (context) => WithTextController(
         builder: (context, text) => AlertDialog(
-          title: const LText('Import parameter set'),
+          title: const LText('std.config.set.importTitle'),
           content: SizedBox(
             width: 560,
             child: TouchTextField(
@@ -164,17 +164,17 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
               maxLines: 12,
               decoration: InputDecoration(
                 border: const OutlineInputBorder(),
-                hintText: context.tr('Paste an exported set (JSON lines)'),
+                hintText: context.tr('std.config.set.importHint'),
               ),
             ),
           ),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const LText('Cancel')),
+                child: const LText('std.common.cancel')),
             FilledButton(
                 onPressed: () => Navigator.pop(context, text.text),
-                child: const LText('Import')),
+                child: const LText('std.common.import')),
           ],
         ),
       ),
@@ -184,16 +184,15 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
     for (var i = 0; i < lines.length; i++) {
       if (lines[i].trim().length > kConfigSetImportLineMax) {
         setState(() {
-          _message = '${context.tr('Line')} ${i + 1} '
-              '${context.tr('is longer than the PLC accepts')} '
-              '($kConfigSetImportLineMax)';
+          _message = context.tr('std.config.set.lineTooLong',
+              {'line': i + 1, 'maximum': kConfigSetImportLineMax});
           _messageIsError = true;
         });
         return;
       }
     }
     await _run(() => _repo.importConfigSet(widget.rootPath, document),
-        'Parameter set imported');
+        'std.config.set.imported');
   }
 
   @override
@@ -206,7 +205,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
       title: Row(children: [
         const Icon(Icons.inventory_2_outlined),
         const SizedBox(width: 8),
-        const Expanded(child: LText('Parameter sets')),
+        const Expanded(child: LText('std.gatedAction.configSet')),
         if (_busy)
           const SizedBox(
               width: 18,
@@ -223,7 +222,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
                 const ListTile(
                     leading: Icon(Icons.lock_outline),
                     title:
-                        LText('Parameter sets require the CONFIG_SET level')),
+                        LText('std.config.set.needsLevel')),
               Row(children: [
                 Expanded(
                   child: TouchTextField(
@@ -232,7 +231,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
                     decoration: InputDecoration(
                         isDense: true,
                         border: const OutlineInputBorder(),
-                        labelText: context.tr('New set name')),
+                        labelText: context.tr('std.config.set.newName')),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -250,7 +249,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
                 const SizedBox(width: 8),
                 FilledButton.icon(
                   icon: const Icon(Icons.save_outlined),
-                  label: const LText('Save'),
+                  label: const LText('std.common.save'),
                   onPressed: permitted && !_busy
                       ? () {
                           final name = _name.text.trim();
@@ -258,16 +257,16 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
                           unawaited(_run(
                               () => _repo.saveConfigSet(
                                   widget.rootPath, name, _kind),
-                              'Parameter set saved'));
+                              'std.config.set.saved'));
                         }
                       : null,
                 ),
               ]),
               const SizedBox(height: 12),
               if (sets == null && !_busy)
-                const LText('The PLC did not return a set listing.')
+                const LText('std.config.set.noListing')
               else if (sets != null && sets.isEmpty)
-                const LText('No parameter sets are stored.')
+                const LText('std.config.set.empty')
               else if (sets != null)
                 Flexible(
                   child: ListView(shrinkWrap: true, children: [
@@ -277,11 +276,11 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
                         title: Text(set.name),
                         subtitle: Text([
                           _kindName(set.kind),
-                          '${set.recordCount} ${context.tr('values')}',
+                          '${set.recordCount} ${context.tr('std.config.set.values')}',
                           if (set.modelCode.isNotEmpty) set.modelCode,
                           if (set.createdAt != null)
                             '${set.createdAt!.toIso8601String()} UTC'
-                                '${set.timeSynchronized ? '' : ' (${context.tr('clock not synchronized')})'}',
+                                '${set.timeSynchronized ? '' : ' (${context.tr('std.config.set.clockUnsynchronized')})'}',
                         ].join(' · ')),
                         trailing: Wrap(
                             spacing: kInlineItemGap,
@@ -292,7 +291,7 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
                                   root.modelCapacity > 0)
                                 IconButton(
                                     tooltip:
-                                        context.tr('Create model from set'),
+                                        context.tr('std.config.model.fromSet'),
                                     icon: const Icon(Icons.add_box_outlined),
                                     onPressed: permitted && !_busy
                                         ? () => showModelCreationDialog(
@@ -302,39 +301,40 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
                               if (set.kind != CfgKind.parCfg)
                                 IconButton(
                                   tooltip: context
-                                      .tr('Load (replaces the current values)'),
+                                      .tr('std.config.set.loadHelp'),
                                   icon: const Icon(Icons.download_outlined),
                                   onPressed: permitted && !_busy
                                       ? () async {
                                           if (await _confirm(
-                                              '${context.tr('Load')} "${set.name}"? '
-                                              '${context.tr('Every value it carries replaces the current one; if any is refused, nothing changes.')}')) {
+                                              context.tr('std.config.set.loadConfirm',
+                                                  {'name': set.name}))) {
                                             await _run(
                                                 () => _repo.loadConfigSet(
                                                     widget.rootPath, set.name),
-                                                'Parameter set loaded');
+                                                'std.config.set.loaded');
                                           }
                                         }
                                       : null,
                                 ),
                               IconButton(
-                                tooltip: context.tr('Export'),
+                                tooltip: context.tr('std.common.export'),
                                 icon: const Icon(Icons.ios_share_outlined),
                                 onPressed: permitted && !_busy
                                     ? () => _export(set)
                                     : null,
                               ),
                               IconButton(
-                                tooltip: context.tr('Delete'),
+                                tooltip: context.tr('std.common.delete'),
                                 icon: const Icon(Icons.delete_outline),
                                 onPressed: permitted && !_busy
                                     ? () async {
                                         if (await _confirm(
-                                            '${context.tr('Delete')} "${set.name}"?')) {
+                                            context.tr('std.config.set.deleteConfirm',
+                                                {'name': set.name}))) {
                                           await _run(
                                               () => _repo.deleteConfigSet(
                                                   widget.rootPath, set.name),
-                                              'Parameter set deleted');
+                                              'std.config.set.deleted');
                                         }
                                       }
                                     : null,
@@ -357,12 +357,12 @@ class _ConfigSetsDialogState extends State<ConfigSetsDialog> {
       actions: [
         TextButton.icon(
           icon: const Icon(Icons.upload_file_outlined),
-          label: const LText('Import'),
+          label: const LText('std.common.import'),
           onPressed: permitted && !_busy ? _import : null,
         ),
         FilledButton(
             onPressed: () => Navigator.pop(context),
-            child: const LText('Close')),
+            child: const LText('std.common.close')),
       ],
     );
   }

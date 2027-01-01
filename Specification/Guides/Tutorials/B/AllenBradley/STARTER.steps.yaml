@@ -8,15 +8,15 @@
   "guide": "Specification/Guides/Tutorials/B/AllenBradley/STARTER.md",
   "slug": "tutorials/ab-starter",
   "status": "release",
-  "fraktal_revision": "6dd27624ab1d3adaea69c37e668720d18f7b5beb",
+  "fraktal_revision": "f41a591505d44bbfcb089c99ec9478f55c496fc3",
   "versions": {
-    "starter": "starter-ab-v0.2.13",
+    "starter": "starter-ab-v0.2.14",
     "ide": "Studio 5000 Logix Designer v38",
     "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
     "hmi": "not used in this chapter",
     "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
     "libraries": {
-      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.9 (inside Starter.L5X)"
+      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.10 (inside Starter.L5X)"
     }
   },
   "environment": {
@@ -39,13 +39,13 @@
       "fraktal-ab-finish"
     ]
   },
-  "introduction": "This chapter builds your own Studio 5000 project from the Allen-Bradley starter, downloads it to an emulated controller and reads it in a Watch list. It does not commission physical I/O or safety.\n\nThe starter is distributed as `Starter.L5X` only. Studio turns it into a new `.ACD` project that is yours; no `.ACD` is shipped. The `Starter.L5X` you import already contains the released runtime library, the sixteen `FRK_` Add-On Instructions and their data types.\n\nBefore you start: install Studio 5000 Logix Designer v38 and FactoryTalk Logix Echo. In the Logix Echo Dashboard, add one emulated 1756-L81E controller at revision 38 in slot 0 and start it. Copy the repository's `FraktalCore/PLC/Allen-Bradley/Starter` folder to your disk, and create the folder for your project, `C:\\Fraktal\\Projects` below. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of the repository copy; replace it with yours. Keep the Studio project outside the repository, and download only to the one emulated controller whose serial number you identified.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine. A written comparison explains, step by step, why they also hold for starter 0.2.13. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#connect-the-generic-hmi).\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "introduction": "This chapter builds your own Studio 5000 project from the Allen-Bradley starter, downloads it to an emulated controller and reads it in a Watch list. It does not commission physical I/O or safety.\n\nThe starter is distributed as `Starter.L5X` only. Studio turns it into a new `.ACD` project that is yours; no `.ACD` is shipped. The `Starter.L5X` you import already contains the released runtime library, the sixteen `FRK_` Add-On Instructions and their data types.\n\nBefore you start: install Studio 5000 Logix Designer v38 and FactoryTalk Logix Echo. In the Logix Echo Dashboard, add one emulated 1756-L81E controller at revision 38 in slot 0 and start it. Copy the repository's `FraktalCore/PLC/Allen-Bradley/Starter` folder to your disk, and create the folder for your project, `C:\\Fraktal\\Projects` below. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of the repository copy; replace it with yours. Keep the Studio project outside the repository, and download only to the one emulated controller whose serial number you identified.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; steps 2 and 4 were taken again with starter 0.2.14. A written comparison explains, step by step, why the others also hold for 0.2.14. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#connect-the-generic-hmi).\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
   "troubleshooting": {
     "label": "AB starter troubleshooting",
     "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
   },
   "source_inputs": {
-    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "60ba0b2c61efde1b1982e73b8eb7228b09a4294b1db5bff51f69b15c8ef0aaa7"
+    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "8d0a9cacd619798e5826180a0c8ac5bb80a13e18a3d1cdf7cb876220c019ee23"
   },
   "comparison": {
     "captured": {
@@ -64,13 +64,11 @@
         "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "5f43016bd112637770f226f04640d890ebc080c4df4d3490b05e4d9fe61bf096"
       }
     },
-    "report": "Specification/Guides/Tutorials/B/AllenBradley/figures/ab-starter/comparison-0.2.13.md",
-    "report_sha256": "caccc90ab7b42f7dac7a42a3d247fcf6bfd1d1120d76410c024a1867c9782cf5",
+    "report": "Specification/Guides/Tutorials/B/AllenBradley/figures/ab-starter/comparison-0.2.14.md",
+    "report_sha256": "46225e9eb4345dba4a3638ccb4ecf20e59e02750f7ed9af71e50a60e62dbb4a4",
     "unchanged_steps": [
       "ab-starter-001",
-      "ab-starter-002",
       "ab-starter-003",
-      "ab-starter-004",
       "ab-starter-005",
       "ab-starter-006",
       "ab-starter-007",
@@ -109,8 +107,8 @@
       "status": "approved",
       "reviewer": "MrFrakt",
       "reviewer_kind": "human",
-      "date": "2026-12-28",
-      "report_sha256": "caccc90ab7b42f7dac7a42a3d247fcf6bfd1d1120d76410c024a1867c9782cf5"
+      "date": "2026-12-31",
+      "report_sha256": "46225e9eb4345dba4a3638ccb4ecf20e59e02750f7ed9af71e50a60e62dbb4a4"
     }
   },
   "steps": [
@@ -183,7 +181,7 @@
       },
       "expected_result": "The address bar shows the Starter folder and File name shows Starter.L5X. The file type list, Logix Designer (*.acd;*.l5k;*.l5x...), includes L5X files.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-ab-v0.2.12",
+      "project_checkpoint": "starter-ab-v0.2.14",
       "driver": "manual",
       "selector": {
         "instruction": "Click Open. In the Open Project dialog type the starter folder of your copy of the repository in File name, press Enter and click Starter.L5X."
@@ -198,7 +196,7 @@
       ],
       "caption": "Choose Starter.L5X",
       "alt_text": "Choose Starter.L5X: The address bar shows the Starter folder and File name shows Starter.L5X. The file type list, Logix Designer (*.acd;*.l5k;*.l5x...), includes L5X files.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RETAKE_2026-12-31.md",
       "annotations": [
         {
           "blur": [
@@ -314,7 +312,7 @@
       "input_values": {},
       "expected_result": "Studio converts the L5X into Starter.ACD in the folder you chose.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-ab-v0.2.12",
+      "project_checkpoint": "starter-ab-v0.2.14",
       "driver": "manual",
       "selector": {
         "instruction": "Click Import."
@@ -328,7 +326,7 @@
       ],
       "caption": "Import",
       "alt_text": "Import: Studio converts the L5X into Starter.ACD in the folder you chose.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RECAPTURE_2026-12-27.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RETAKE_2026-12-31.md",
       "annotations": [
         {
           "blur": [

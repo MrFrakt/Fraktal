@@ -89,4 +89,6 @@ character bytes require their own edits.
    capability and revision.
 
 These steps describe the fixed-width example. A different-length rename also
-changes StringFamily lengths, text-pool offsets and slice lengths.
+changes StringFamily lengths, text-pool offsets and slice lengths. For a station
+under your own names, start from the [copy templates](../Templates/README.md):
+their tool does all of that.

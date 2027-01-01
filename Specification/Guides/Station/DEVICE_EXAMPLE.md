@@ -310,8 +310,9 @@ IF NOT Linked THEN
 ```
 
 The address comes from the station's commissioning data, not from the connector.
-In the library, `FB_TcpChannelTc3` is a skeleton: complete it for your TCP
-library before you connect a real device.
+To connect a real device, use the
+[text channel over TCP](../../../FraktalCore/PLC/TwinCAT/Examples/TcpChannel/README.md)
+in place of `FB_TcpChannelTc3`, which is an empty placeholder in the library.
 
 ## A connector for a fieldbus
 

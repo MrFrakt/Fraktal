@@ -46,7 +46,7 @@ class ReleasePanel extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.close),
                 onPressed: app.clearRelease,
-                tooltip: context.tr('Dismiss'),
+                tooltip: context.tr('std.common.dismiss'),
               ),
             ]),
           ),
@@ -75,7 +75,7 @@ class ReleasePanel extends StatelessWidget {
                   const SizedBox(width: 8),
                   LText(
                       clear
-                          ? 'Now released — you can proceed'
+                          ? 'std.release.nowReleased'
                           : app.releaseTitle,
                       style: Theme.of(context)
                           .textTheme
@@ -85,7 +85,7 @@ class ReleasePanel extends StatelessWidget {
                   IconButton(
                       icon: const Icon(Icons.close),
                       onPressed: app.clearRelease,
-                      tooltip: context.tr('Dismiss')),
+                      tooltip: context.tr('std.common.dismiss')),
                 ]),
                 if (!clear)
                   Wrap(
@@ -133,7 +133,7 @@ class ReleasePanel extends StatelessWidget {
         owner +
             context.tr(reason.description) +
             code +
-            (reason.bypassable ? context.tr(' (bypassable)') : ''),
+            (reason.bypassable ? context.tr('std.release.bypassable') : ''),
         style: TextStyle(color: ink),
       ),
       backgroundColor: chipFill,

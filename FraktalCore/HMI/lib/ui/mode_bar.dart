@@ -98,16 +98,16 @@ class ModeBar extends StatelessWidget {
     ]);
     if (!canMode) {
       return Tooltip(
-        message: context.tr('Mode change blocked — tap to see why'),
+        message: context.tr('std.mode.blockedWhy'),
         child: InkWell(
           onTap: () => app.showReleaseReportAction(
-              u.path, GatedAction.modeChange, 'Mode change blocked'),
+              u.path, GatedAction.modeChange, 'std.release.modeChangeBlocked'),
           child: child,
         ),
       );
     }
     return PopupMenuButton<UnitMode>(
-      tooltip: context.tr('Select mode'),
+      tooltip: context.tr('std.mode.select'),
       itemBuilder: (_) => [
         for (final m in u.supportedModes)
           PopupMenuItem(
@@ -131,7 +131,7 @@ class ModeBar extends StatelessWidget {
     // BLOCKED_WHILE_RUNNING: refuse while a sequence runs
     if (u.running && policy?.shield == ModeSwitchShield.blockedWhileRunning) {
       await app.showReleaseReportAction(
-          u.path, GatedAction.modeChange, 'Mode change blocked');
+          u.path, GatedAction.modeChange, 'std.release.modeChangeBlocked');
       return;
     }
     // CONFIRM: prompt while running
@@ -140,18 +140,20 @@ class ModeBar extends StatelessWidget {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const LText('Change mode?'),
-          content: LText(graceful
-              ? 'A sequence is running. It will finish the current cycle, then switch to ${m.name.toUpperCase()}.'
-              : 'A sequence is running. It will be interrupted immediately, then switch to ${m.name.toUpperCase()}.'),
+          title: const LText('std.mode.changeTitle'),
+          content: LText(
+              graceful
+                  ? 'std.mode.confirmGraceful'
+                  : 'std.mode.confirmImmediate',
+              args: {'mode': m.name.toUpperCase()}),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const LText('Cancel')),
+                child: const LText('std.common.cancel')),
             FilledButton(
                 onPressed: () => Navigator.pop(ctx, true),
                 child:
-                    LText(graceful ? 'Finish & switch' : 'Interrupt & switch')),
+                    LText(graceful ? 'std.mode.finishSwitch' : 'std.mode.interruptSwitch')),
           ],
         ),
       );
@@ -160,7 +162,7 @@ class ModeBar extends StatelessWidget {
     final done = await app.repo.setMode(u.path, m);
     if (!done && context.mounted) {
       await app.showReleaseReportAction(
-          u.path, GatedAction.modeChange, 'Mode change blocked');
+          u.path, GatedAction.modeChange, 'std.release.modeChangeBlocked');
     }
   }
 
@@ -170,13 +172,13 @@ class ModeBar extends StatelessWidget {
     final on = u.runStyle != RunStyle.continuous;
     return IconButton(
       tooltip: context.tr(
-          on ? 'Step mode ON — tap to run continuous' : 'Enable step-by-step'),
+          on ? 'std.mode.stepOn' : 'std.mode.stepEnable'),
       isSelected: on,
       icon: Icon(on ? Icons.skip_next : Icons.skip_next_outlined),
       onPressed: () async {
         if (!canMode) {
           await app.showReleaseReportAction(
-              u.path, GatedAction.modeChange, 'Run-style change blocked');
+              u.path, GatedAction.modeChange, 'std.release.runStyleBlocked');
           return;
         }
         // cycle CONTINUOUS -> SINGLE_STEP -> HOLD_TO_RUN (if supported) -> CONTINUOUS
@@ -188,7 +190,7 @@ class ModeBar extends StatelessWidget {
         final accepted = await app.repo.setRunStyle(u.path, next);
         if (!accepted) {
           await app.showReleaseReportAction(
-              u.path, GatedAction.modeChange, 'Run-style change blocked');
+              u.path, GatedAction.modeChange, 'std.release.runStyleBlocked');
         }
       },
     );
@@ -200,7 +202,7 @@ class ModeBar extends StatelessWidget {
       onPressed: s.permits(GatedAction.startStop)
           ? () => app.repo.stepRequest(u.path)
           : () => app.showReleaseReportAction(
-              u.path, GatedAction.startStop, 'Step blocked'),
+              u.path, GatedAction.startStop, 'std.release.stepBlocked'),
       style: FilledButton.styleFrom(
           minimumSize: Size(mm.touchTarget, mm.touchTarget * 0.84),
           padding: EdgeInsets.zero),
@@ -262,7 +264,7 @@ class _HoldToRunState extends State<_HoldToRun> with WidgetsBindingObserver {
       unawaited(widget.app.showReleaseReportAction(
         widget.unit.path,
         GatedAction.startStop,
-        'Hold-to-run blocked',
+        'std.release.holdToRunBlocked',
       ));
       return;
     }
@@ -358,7 +360,7 @@ class _HoldToRunState extends State<_HoldToRun> with WidgetsBindingObserver {
       onPointerCancel: _end,
       child: Tooltip(
         triggerMode: TooltipTriggerMode.manual,
-        message: context.tr('Hold to run (non-safety)'),
+        message: context.tr('std.mode.holdToRun'),
         child: Container(
           width: mm.touchTarget,
           height: mm.touchTarget,
@@ -417,7 +419,7 @@ class _PlayStopState extends State<_PlayStop> {
       final ok = await app.repo.stop(u.path);
       if (!ok) {
         await app.showReleaseReportAction(
-            u.path, GatedAction.startStop, 'Stop blocked');
+            u.path, GatedAction.startStop, 'std.release.stopBlocked');
       }
       return;
     }
@@ -439,10 +441,10 @@ class _PlayStopState extends State<_PlayStop> {
     final startBlocked = !running && !(permitted && !u.blocking);
     final button = Tooltip(
       message: context.tr(u.stopPending
-          ? 'Stopping — finishing sequence'
+          ? 'std.mode.stopping'
           : (running
-              ? 'Stop (finish sequence safely)'
-              : (startBlocked ? 'Not released — tap to see why' : 'Run mode'))),
+              ? 'std.mode.stop'
+              : (startBlocked ? 'std.mode.notReleased' : 'std.mode.run'))),
       child: IconButton.filled(
         iconSize: mm.primaryIconSize,
         // §7.8: stay pressable unless mid-stop — _act decides act vs. explain

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_TemplateDeviceSim" Id="{cab0cdce-2045-5efb-b5aa-9c1fbc6b4f6d}" SpecialFunc="None">
+    <Declaration><![CDATA[// Plant model: the feedback follows the output after Travel. For tests and for a
+// station without its hardware; the module itself has no simulation switch.
+FUNCTION_BLOCK FB_TemplateDeviceSim
+VAR_INPUT
+    Travel  : TIME := T#20MS;
+    Blocked : BOOL;                      // TRUE: the feedback no longer follows
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _hal : REFERENCE TO ST_TemplateDeviceHal;
+    _t : TON;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[IF NOT __ISVALIDREF(_hal) THEN RETURN; END_IF
+_t(IN := (_hal.SwitchOut <> _hal.OnFb) AND NOT Blocked, PT := Travel);
+IF _t.Q THEN
+    _hal.OnFb := _hal.SwitchOut;
+    _t(IN := FALSE);
+END_IF]]></ST></Implementation>
+    <Method Name="Setup" Id="{3c666ef5-75f4-511d-b8b9-e99de03734e7}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    HalRef : REFERENCE TO ST_TemplateDeviceHal;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_hal REF= HalRef;
+Setup := __ISVALIDREF(_hal);]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

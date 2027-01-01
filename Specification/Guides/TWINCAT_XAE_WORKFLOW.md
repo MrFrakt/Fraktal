@@ -467,9 +467,10 @@ Expect these counts for the next run:
 
 | Gate | Required runner in the log | Expected from current source |
 |---|---|---:|
-| Core/Modules | `PRG_TcUnitRunner` | 425 tests / 56 suites (current inventory) |
+| Core/Modules | `PRG_TcUnitRunner` | 440 tests / 59 suites (current inventory) |
 | Starter | `PRG_StarterTestRunner` | 15 tests / 2 suites (current inventory) |
 | Screwdriver example | `PRG_ScrewdriverTestRunner` | 28 tests / 2 suites (current inventory) |
+| Text channel over TCP | `PRG_TcpChannelTestRunner` | 17 tests / 1 suites (current inventory); needs TF6310 and its [test device](../../FraktalCore/PLC/TwinCAT/Examples/TcpChannel/README.md) |
 | Internal Press integration | `PRG_PressTestRunner` | 9 tests / 2 suites / 0 failed |
 
 Derive them from source rather than trusting this table — the suite count is the

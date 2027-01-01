@@ -48,12 +48,12 @@ List<NoteScopeOption> faultScopes(
     BuildContext context, AppState app, AlarmEvent e) {
   final typeKey = faultTypeKey(app, e.sourcePath);
   return [
-    NoteScopeOption(context.tr('This module'),
+    NoteScopeOption(context.tr('std.module.editor.scopeModule'),
         FieldNoteScope.faultInstance(
             e.sourcePath, e.reasonCode, faultNoteDetail(e))),
     if (FieldNoteScope.typeScopeAvailable(typeKey, e.reasonCode))
       NoteScopeOption(
-          context.tr('Every {type}', {'type': context.trLabel(typeKey)}),
+          context.tr('std.module.editor.scopeType', {'type': context.trLabel(typeKey)}),
           FieldNoteScope.faultType(
               typeKey, e.reasonCode, faultNoteDetail(e))),
   ];
@@ -76,7 +76,7 @@ Future<void> addFaultNote(
   await showAddNoteDialog(
     context,
     app,
-    title: context.tr('Note on: {fault}', {'fault': context.tr(e.description)}),
+    title: context.tr('std.notes.noteOnFault', {'fault': context.tr(e.description)}),
     scopes: faultScopes(context, app, e),
     subject: faultSubject(app, e.sourcePath),
     session: sessionFor(app, e.sourcePath),
@@ -124,7 +124,7 @@ class FaultNoteActions extends StatelessWidget {
           if (canAdd)
             IconButton(
               key: const Key('notes.addOnFault'),
-              tooltip: context.tr('Add note'),
+              tooltip: context.tr('std.notes.add'),
               icon: const Icon(Icons.add_comment_outlined),
               onPressed: () => addFaultNote(context, app, event),
             ),
@@ -157,7 +157,7 @@ class ModuleFaultNotesSection extends StatelessWidget {
               Row(children: [
                 const Icon(Icons.sticky_note_2_outlined, size: 20),
                 const SizedBox(width: 8),
-                LText('Field notes',
+                LText('std.notes.title',
                     style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(width: 8),
                 Text('${notes.length}'),
@@ -172,13 +172,13 @@ class ModuleFaultNotesSection extends StatelessWidget {
               if (notes.length > 5)
                 TextButton(
                   onPressed: () => showNotesSheet(context, app,
-                      title: context.tr('Field notes'),
+                      title: context.tr('std.notes.title'),
                       entries: () => app.notes
                           .forModule(node.path, typeKey: node.typeKey)
                           .reversed
                           .toList(),
                       session: () => sessionFor(app, node.path)),
-                  child: LText('Show all {n}', args: {'n': notes.length}),
+                  child: LText('std.notes.showAll', args: {'n': notes.length}),
                 ),
             ]);
       },

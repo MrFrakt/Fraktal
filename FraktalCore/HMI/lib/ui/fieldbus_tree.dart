@@ -108,7 +108,7 @@ class _FieldbusTreeState extends State<FieldbusTree> {
           child: Padding(
               padding: EdgeInsets.all(24),
               child: LText(
-                  'No fieldbus diagnostics available on this transport.')));
+                  'std.fieldbus.unavailable')));
     }
     BusNode? mappingFault;
     for (final root in roots) {
@@ -246,17 +246,18 @@ class _FieldbusTreeState extends State<FieldbusTree> {
     // Re-resolve every build: each refresh produces new BusNode instances.
     final n = name == null ? null : _findNode(widget.app.fieldbus, name);
     if (n == null)
-      return const Center(child: LText('Select a node to see its I/O'));
+      return const Center(child: LText('std.fieldbus.selectNode'));
     if (n.channels.isEmpty)
       return Center(
-          child: LText('${n.name} — ${n.typeId}\nNo channels (coupler/master)',
+          child: LText(
+              '${n.name} — ${n.typeId}\n${context.tr('std.fieldbus.noChannels')}',
               textAlign: TextAlign.center));
     return ListView(padding: const EdgeInsets.all(16), children: [
       LText('${n.name}  ·  ${n.typeId}',
           style: Theme.of(context).textTheme.titleMedium),
       if (n.descriptionKey.isNotEmpty) LText(n.descriptionKey),
       LText(
-          '${n.address}  ·  ${nodeStateLabel(n.state)}${n.linkOk ? '' : '  ·  LINK DOWN'}',
+          '${n.address}  ·  ${nodeStateLabel(n.state)}${n.linkOk ? '' : '  ·  ${context.tr('std.fieldbus.linkDown')}'}',
           style: TextStyle(color: nodeStateColor(context, n.state))),
       const Divider(),
       for (final c in n.channels) _channelTile(context, c),
@@ -280,7 +281,7 @@ class _FieldbusTreeState extends State<FieldbusTree> {
               : Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(6),
         ),
-        child: LText(c.boolValue ? 'ON' : 'OFF',
+        child: LText(c.boolValue ? 'std.io.on' : 'std.io.off',
             style: TextStyle(
                 color: c.boolValue ? Colors.white : null,
                 fontWeight: FontWeight.w600)),
@@ -312,7 +313,7 @@ class _FieldbusTreeState extends State<FieldbusTree> {
       ),
       title: Text(c.name,
           style: TextStyle(
-              fontFamily: 'monospace',
+              fontFamily: kMonoFont,
               fontWeight: c.faultActive ? FontWeight.w700 : FontWeight.w500,
               color:
                   c.faultActive ? Theme.of(context).colorScheme.error : null)),
@@ -324,7 +325,7 @@ class _FieldbusTreeState extends State<FieldbusTree> {
                   color: Theme.of(context).colorScheme.error,
                   fontWeight: FontWeight.w600)),
         LText(
-            '${c.address.isEmpty ? '' : '${c.address}  ·  '}${c.path}  ·  ${c.dir.name} ${c.kind.name}${c.forced ? ' · FORCED' : ''}${c.quality ? '' : ' · BAD QUALITY'}'),
+            '${c.address.isEmpty ? '' : '${c.address}  ·  '}${c.path}  ·  ${context.tr('std.channelDir.${c.dir.name}')} ${context.tr('std.channelKind.${c.kind.name}')}${c.forced ? ' · ${context.tr('std.fieldbus.forced')}' : ''}${c.quality ? '' : ' · ${context.tr('std.fieldbus.badQuality')}'}'),
       ]),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         value,
@@ -408,7 +409,7 @@ class _FieldbusTreeState extends State<FieldbusTree> {
               if (c.kind == ChannelKind.digital)
                 PresetSwitchListTile(
                     title: LText(
-                        '${ctx.tr('std.fieldbus.forceValue')}: ${boolVal ? 'ON' : 'OFF'}'),
+                        '${ctx.tr('std.fieldbus.forceValue')}: ${ctx.tr(boolVal ? 'std.io.on' : 'std.io.off')}'),
                     value: boolVal,
                     onChanged: (v) => set(() => boolVal = v))
               else
@@ -428,7 +429,7 @@ class _FieldbusTreeState extends State<FieldbusTree> {
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const LText('Cancel')),
+                  child: const LText('std.common.cancel')),
               FilledButton(
                   onPressed:
                       valid ? () => Navigator.pop(ctx, value ?? 0) : null,

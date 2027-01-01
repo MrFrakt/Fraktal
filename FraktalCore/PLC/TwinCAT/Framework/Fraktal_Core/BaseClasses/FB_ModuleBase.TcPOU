@@ -59,6 +59,7 @@ VAR
     _prevExec   : E_ExecState;
     _manualCmd  : DINT;          // §7.6.1 pending manual command value (0 = none)
     _manualReq  : BOOL;
+    _faultGiven : BOOL;          // a reason was stamped; PrepareRecipe asks for it
     _manualActive : BOOL;        // one-shot manual request owns Execute until terminal state
     // The type's own Command input: the base puts a manual command there (_M_UseCommand).
     {attribute 'OPC.UA.DA' := '0'}
@@ -156,6 +157,11 @@ IF NOT _initialized THEN
     _initialized := TRUE;
     OnInit();                        // Core §3.14 one-shot for every module tier
 END_IF
+IF _manualReq AND (_pCommand <> 0) AND (_exec = E_ExecState.BUSY) THEN
+    // §7.6.1 - a manual command runs as the type's own Command, in every hook as well.
+    MEMCPY(destAddr := _pCommand, srcAddr := ADR(_manualCmd), n := _commandSize);
+    _manualReq := FALSE;
+END_IF
 IF commandStarted THEN
     OnCommandStart();                // one-shot after init, before cyclic/dispatch
 END_IF
@@ -171,11 +177,6 @@ IF _abortErrTrig.Q THEN
 END_IF
 
 IF _exec = E_ExecState.BUSY THEN
-    IF _manualReq AND (_pCommand <> 0) THEN
-        // §7.6.1 - a manual command runs as the type's own Command.
-        MEMCPY(destAddr := _pCommand, srcAddr := ADR(_manualCmd), n := _commandSize);
-        _manualReq := FALSE;
-    END_IF
     _M_Dispatch();                   // the ONLY thing a type must write (Core §2.2)
 END_IF
 
@@ -288,8 +289,9 @@ ELSIF NOT _recipeProvider.Load(ModelCode := Model.ModelCode, RecipeKey := _recip
     _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
     RETURN;
 END_IF
+_faultGiven := FALSE;
 IF NOT _M_ValidateRecipe() THEN
-    IF _exec <> E_ExecState.ERROR THEN   // refused without a reason of its own
+    IF NOT _faultGiven THEN              // refused without a reason of its own
         _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
     END_IF
     RETURN;
@@ -326,7 +328,7 @@ VAR_INPUT
 END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[_recipeStaged := FALSE;
 _pRecipeStaged := 0;
-_M_UseRecipe := (pParCfg <> 0) AND (pStaged <> 0) AND (Size > 0) AND (RecipeKey <> '');
+_M_UseRecipe := (pParCfg <> 0) AND (pStaged <> 0) AND (pStaged <> pParCfg) AND (Size > 0) AND (RecipeKey <> '');
 IF _M_UseRecipe THEN
     _pRecipe := pParCfg;
     _pRecipeStaged := pStaged;
@@ -429,6 +431,7 @@ _diag.Category    := E_Category.PROCESS;
 F_RationalizeDiagnostic(Diag := _diag);
 _diag.Since       := F_Now();       // synchronized clock (Core §2.7)
 _diag.TimeSynchronized := F_TimeSynchronized();
+_faultGiven := TRUE;
 _exec := E_ExecState.ERROR;
 _step := 0;]]></ST>
       </Implementation>
@@ -442,6 +445,7 @@ END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[_diag := Diag;
 F_RationalizeDiagnostic(Diag := _diag);
+_faultGiven := TRUE;
 _exec := E_ExecState.ERROR;
 _step := 0;]]></ST>
       </Implementation>
@@ -596,6 +600,7 @@ _diag.Category    := E_Category.PROCESS;
 F_RationalizeDiagnostic(Diag := _diag);
 _diag.Since       := F_Now();
 _diag.TimeSynchronized := F_TimeSynchronized();
+_faultGiven := TRUE;
 _exec := E_ExecState.ERROR;
 _step := 0;]]></ST>
       </Implementation>

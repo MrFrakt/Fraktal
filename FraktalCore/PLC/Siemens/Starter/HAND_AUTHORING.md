@@ -33,7 +33,7 @@ The sensor belongs to the Pusher, so it becomes `Cell.Pusher.PartPresent`.
 
 ## Add an optional service
 
-The runtime library also carries five Unit services the starter does not use. Each is one or two calls in `FB_CellUnit` between the four `FRK_UnitFrame...` calls it already makes. TIA Portal lists each call's parameters and their types when you insert it; declare a member of the same name and type in `VAR` for each in-out parameter. Members whose type starts with `ST_` are what the HMI reads: give them `ExternalWritable := 'False'`. Hide the `FRK_...Book` members and the settings like `Core`.
+The runtime library also carries six Unit services the starter does not use. Each is one or two calls in `FB_CellUnit` between the four `FRK_UnitFrame...` calls it already makes. TIA Portal lists each call's parameters and their types when you insert it; declare a member of the same name and type in `VAR` for each in-out parameter. Members whose type starts with `ST_` are what the HMI reads: give them `ExternalWritable := 'False'`. Hide the `FRK_...Book` members and the settings like `Core`.
 
 | Service | Call, and where it goes | Also needed |
 |---|---|---|

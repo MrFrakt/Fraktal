@@ -10,12 +10,12 @@ The TwinCAT libraries Fraktal_Core 0.29.1.0 and Fraktal_Modules 0.18.7.0 ship th
 - **Library ◐**: In the public library, with the limit the note states.
 - **—**: Not in the public version.
 
-Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.10. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).
+Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.10. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), the Siemens clamp moves two of these cylinders, and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).
 
 | Type | Kind | Extends | Commands | Reason codes | Siemens TIA | Allen-Bradley |
 |---|---|---|---|---|:-:|:-:|
-| [`FB_AirPressureMonitorCM`](#fb_airpressuremonitorcm) | Control Module | `FB_ControlModuleBase` | — | 10601 | — | Library |
-| [`FB_AnalogInputCM`](#fb_analoginputcm) | Control Module | `FB_ControlModuleBase` | MEASURE | 10701, 10702, 10703, 10704, 10705 | — | — |
+| [`FB_AirPressureMonitorCM`](#fb_airpressuremonitorcm) | Control Module | `FB_ControlModuleBase` | — | 10601 | Library | Library |
+| [`FB_AnalogInputCM`](#fb_analoginputcm) | Control Module | `FB_ControlModuleBase` | MEASURE | 10701, 10702, 10703, 10704, 10705 | Library | — |
 | [`FB_AnalogOutputCM`](#fb_analogoutputcm) | Control Module | `FB_ControlModuleBase` | SET | 10801, 10802 | — | — |
 | [`FB_AxisCM`](#fb_axiscm) | Control Module | `FB_ControlModuleBase` | HOME, MOVE_TO, JOG_POS, JOG_NEG, MOVE_REL, STEP_POS, STEP_NEG | 10201, 10202, 10203, 10204, 10205, 10206, 10207, 10208, 10209 | — | — |
 | [`FB_ConfigurableCylinderCM`](#fb_configurablecylindercm) | Control Module | `FB_ControlModuleBase` | TO_HOME, TO_WORK | 10111, 10112, 10113, 10115, 10116 | — | — |
@@ -26,10 +26,10 @@ Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the
 | [`FB_PowerGroupCM`](#fb_powergroupcm) | Control Module | `FB_ControlModuleBase` | POWER_ON, POWER_OFF | 10501, 10502 | — | — |
 | [`FB_RobotCM`](#fb_robotcm) | Control Module | `FB_ControlModuleBase` | POWER_ON, POWER_OFF, HOME, MOVE_TO, RUN_PATH, RUN_PALLET, MOVE_TEMPLATE, MOVE_FROM_AREA, SET_TOOL, SET_FRAME, RECONNECT, REQUEST_MODE, SET_PAYLOAD, JOG_POS, JOG_NEG, BRAKE_TEST, SAFE_REFERENCE | 10302, 10303, 10304, 10305, 10307, 10311, 10313, 10314, 10315, 10316, 10317 | — | — |
 | [`FB_SeparatorCM`](#fb_separatorcm) | Control Module | `FB_ControlModuleBase` | SEPARATE, OPEN_CLOSE | 10001, 10002, 10003, 10004, 10005 | — | — |
-| [`FB_TwoHandStartCM`](#fb_twohandstartcm) | Control Module | `FB_ControlModuleBase` | — | — | — | Library |
+| [`FB_TwoHandStartCM`](#fb_twohandstartcm) | Control Module | `FB_ControlModuleBase` | — | — | Library | Library |
 | [`FB_TcpCodeReaderCM`](#fb_tcpcodereadercm) | Control Module | `FB_AsciiDeviceCM` | — | — | — | — |
 | [`FB_TcpVisionCM`](#fb_tcpvisioncm) | Control Module | `FB_AsciiDeviceCM` | — | 10403 | — | — |
-| [`FB_ClampEM`](#fb_clampem) | Equipment Module | `FB_EquipmentModuleBase` | CLAMP, UNCLAMP | 11001 | — | — |
+| [`FB_ClampEM`](#fb_clampem) | Equipment Module | `FB_EquipmentModuleBase` | CLAMP, UNCLAMP | 11001 | Library ◐ | — |
 | [`FB_CurveMonitor`](#fb_curvemonitor) | Device connectors and helper | — | — | 10901, 10902, 10903, 10904 | — | — |
 | [`FB_MoveTimer`](#fb_movetimer) | Device connectors and helper | — | — | — | — | — |
 | [`FB_RobotRoutePlanner`](#fb_robotrouteplanner) | Device connectors and helper | — | — | 10308, 10310 | — | — |

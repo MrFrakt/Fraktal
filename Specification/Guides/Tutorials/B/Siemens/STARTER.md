@@ -2,11 +2,11 @@
 
 This chapter builds the TIA starter by hand in TIA Portal V20, downloads it to a simulated CPU, takes a first look in a watch table and prepares the CPU web server for the generic HMI. It does not commission physical I/O or safety.
 
-This chapter builds starter 0.2.2 from its sources; there is no TIA project archive to download. You need TIA Portal V20 and S7-PLCSIM Advanced, and the repository's `Starter` and `Library/RuntimeCandidate` folders on your disk. The paths below use `C:\Fraktal\Source\Fraktal` as the place of that copy; replace it with wherever you cloned or unpacked the repository. Keep the TIA project outside the repository.
+This chapter builds starter 0.3.0 from its sources; there is no TIA project archive to download. You need TIA Portal V20 and S7-PLCSIM Advanced, and the repository's `Starter` and `Library/RuntimeCandidate` folders on your disk. Take both from the repository at the version this wiki names: the starter download holds only the `Starter` folder, and the library there has 170 source files. The paths below use `C:\Fraktal\Source\Fraktal` as the place of that copy; replace it with wherever you cloned or unpacked the repository. Keep the TIA project outside the repository.
 
 The chapter uses PLCSIM Advanced in its PLCSIM (Softbus) mode, which TIA Portal reaches without any network setting. The generic HMI cannot use Softbus: it reaches the CPU web server over the PLCSIM virtual Ethernet adapter (TCP/IP), set up as *Connect the generic HMI* in the starter README describes. Download only to the one simulated instance you identified.
 
-Every action below has a stable capture ID. The screenshots were taken with starter 0.2.2 on the qualified capture machine, and the owner approved every one. Nobody new to the project has followed this chapter yet. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi); the [illustrated HMI chapter](STARTER_HMI.md) then connects the HMI and operates the starter.
+Every action below has a stable capture ID. The chapter shows starter 0.3.0. Pictures that look the same on 0.2.2 were kept; a comparison report says why each one still holds. Nobody new to the project has followed this chapter yet. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi); the [illustrated HMI chapter](STARTER_HMI.md) then connects the HMI and operates the starter.
 
 Code is the native [starter](../../../../../FraktalCore/PLC/Siemens/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.
 
@@ -282,7 +282,7 @@ Bool %Q0.1
 
 <a id="tia-starter-021"></a>
 
-### 21. Select the 161 library sources
+### 21. Select the 170 library sources
 
 **Do:** In File name type the library source folder of your copy of the repository and press Enter. Click a file, press Ctrl+A to select all files, then click Open. If the dialog lists only some file types, set the filter at the right of File name to All sources.
 
@@ -294,13 +294,13 @@ Bool %Q0.1
 C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Library\RuntimeCandidate\src
 ```
 
-**Expect:** The address bar shows the src folder and File name lists the selected files: all 161, with .udt, .db and .scl shown.
+**Expect:** The address bar shows the src folder and File name lists the selected files: all 170, with .udt, .db and .scl shown.
 
 <a id="tia-starter-022"></a>
 
 ### 22. Generate the first batch
 
-**Do:** Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (133 files). Right-click the selection and click Generate blocks from source.
+**Do:** Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (138 files). Right-click the selection and click Generate blocks from source.
 
 **Expect:** The selection ends at 08_FRK_Views.db; the rows above it, scrolled up to 00_000_ST_Diagnostic.udt, are selected as well.
 
@@ -324,9 +324,9 @@ C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Library\RuntimeCandidate\src
 
 ### 25. Generate the second batch
 
-**Do:** Select 10_Registry.scl down to 22_CylinderApi.scl (28 files), right-click and click Generate blocks from source, then OK.
+**Do:** Select 10_Registry.scl down to 22_TcpTextChannel.scl (32 files), right-click and click Generate blocks from source, then OK.
 
-**Expect:** The 28 service sources starting 10_ to 22_ are selected.
+**Expect:** The 32 service sources starting 10_ to 22_ are selected.
 
 <a id="tia-starter-026"></a>
 
@@ -406,7 +406,7 @@ C:\Fraktal\Source\Fraktal\FraktalCore\PLC\Siemens\Starter\src\Cell\Pusher
 
 ### 32. Generate the chains
 
-**Do:** Select 25_F_StarterIo.scl, 26_FB_CylinderSim.scl, 27_FB_PusherEM.scl and 28_CellChains.scl with Ctrl+click, leaving out 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl. Right-click, click Generate blocks from source, then OK.
+**Do:** Select 25_F_StarterIo.scl, 26_FB_CylinderSim.scl, 27_FB_PusherEM.scl and 28_CellChains.scl with Ctrl+click, in this order: TIA Portal generates them in the order you click. Leave out 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl. Right-click, click Generate blocks from source, then OK.
 
 **Expect:** Info > Compile reports no errors. FB_CellAutoGraph and FB_CellUnit are generated after the GRAPH and LAD blocks are imported.
 
@@ -656,7 +656,7 @@ Direct at slot '1 X1'
 
 **Do:** (1) Click Monitor all, the glasses on the watch table toolbar (enlarged). (2) Read the values. (3) Check the CPU operator panel.
 
-**Expect:** Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.2.2'. The CPU is in RUN. If NActive is higher, the simulated CPU may still hold retained settings of an older Fraktal version: do a memory reset (MRES) in the PLCSIM panel and set it to RUN again, or start a new instance.
+**Expect:** Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.3.0'. The CPU is in RUN. If NActive is higher, the simulated CPU may still hold retained settings of an older Fraktal version: do a memory reset (MRES) in the PLCSIM panel and set it to RUN again, or start a new instance.
 
 <a id="tia-starter-054"></a>
 

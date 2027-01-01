@@ -34,7 +34,7 @@ The HMI uses the published model, so adding an equipment module does not require
 | `FraktalCore/PLC/TwinCAT/Framework/` | Core and Modules source libraries |
 | `FraktalCore/PLC/TwinCAT/Tests/` | Aggregate framework TcUnit project |
 | `FraktalCore/PLC/TwinCAT/Starter/` | One Cell Unit, Pusher EM and library Cylinder CM; separate native acceptance tests |
-| `FraktalCore/PLC/TwinCAT/scaffold/` | Copy template for implementing a new CM type |
+| `FraktalCore/PLC/TwinCAT/Tests/Templates/` | Copy templates for a new control module, equipment module or Unit |
 | `FraktalCore/PLC/TwinCAT/tools/` | Public source checks, graph readers and native verification helpers |
 | `FraktalCore/PLC/Siemens/Library/` | TIA Portal runtime sources (SCL) |
 | `FraktalCore/PLC/Siemens/Starter/` | The TIA Portal starter: the same Cell, Pusher and Cylinder, with its tests and hand-authoring guide |
@@ -42,7 +42,8 @@ The HMI uses the published model, so adding an equipment module does not require
 | `FraktalCore/PLC/Siemens/tools/` | The standalone TIA source lint |
 | `FraktalCore/PLC/Allen-Bradley/Library/` | The released Allen-Bradley runtime library (L5X) |
 | `FraktalCore/PLC/Allen-Bradley/Starter/` | The Studio 5000 starter (L5X) and its hand-authoring guide |
-| `FraktalCore/PLC/Allen-Bradley/tools/` | The public L5X lint |
+| `FraktalCore/PLC/Allen-Bradley/Templates/` | Copy templates for Studio 5000 (L5X): a control module, an equipment module and a Unit |
+| `FraktalCore/PLC/Allen-Bradley/tools/` | The public L5X lint, and the tools that rename the templates, add a Unit and make one more value editable |
 | `FraktalCore/HMI/` | Flutter HMI, native transport adapters, gateway and packaging |
 | `tools/` | Cross-artifact consistency checks |
 

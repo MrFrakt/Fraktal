@@ -221,6 +221,13 @@ BEGIN
     IF #Core.Exec = 3 THEN
         RETURN;
     END_IF;
+    IF #Core.EvCommandStart AND #Core.EvAbort THEN
+        // The short frame routes an abort before the module judges its command. A command that
+        // is refused never ran, so this was not an abort of it but one in ERROR.
+        #Core.EvAbort := FALSE;
+        #Core.EvAbortInError := TRUE;
+        #Core.AbortPrev := TRUE;
+    END_IF;
     "FRK_Diagnostic"(Status := #Status, ReasonCode := #ReasonCode, Description := #Description, Severity := 1);
     "FRK_Rationalize"(Diag := #Status.Diagnostic);
     #Core.Exec := 3;
@@ -440,6 +447,23 @@ BEGIN
     #ErrorAbort := (#Abort OR #Core.ReleasePending) AND #Core.Exec = 3;
     #Core.EvAbortInError := #ErrorAbort AND NOT #Core.AbortPrev;
     #Core.AbortPrev := #ErrorAbort;
+END_FUNCTION
+
+// A step ends its own command as Aborted, for example because a child it waits for was
+// aborted by somebody else. Call it inside the steps only. The command stays Aborted until
+// the caller takes Execute back.
+FUNCTION "FRK_AbortCommand" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_IN_OUT
+    Core : "FRK_Core";
+END_VAR
+BEGIN
+    IF #Core.Exec = 1 THEN
+        #Core.Exec := 4;
+        #Core.Step := 0;
+        #Core.Dispatch := FALSE;
+    END_IF;
 END_FUNCTION
 
 FUNCTION "FRK_TimingUpdate" : Void

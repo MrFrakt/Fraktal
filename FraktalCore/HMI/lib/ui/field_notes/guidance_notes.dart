@@ -68,7 +68,7 @@ class GuidanceNotesPanel extends StatelessWidget {
                     const Icon(Icons.sticky_note_2_outlined),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: LText('Notes on this step',
+                      child: LText('std.notes.onStep',
                           style: theme.textTheme.titleMedium),
                     ),
                     if (mayAddGuidanceNote(app, modulePath))
@@ -77,13 +77,13 @@ class GuidanceNotesPanel extends StatelessWidget {
                         onPressed: () => showAddNoteDialog(
                           context,
                           app,
-                          title: context.tr('Note on step {step}',
+                          title: context.tr('std.notes.noteOnStep',
                               {'step': node.step!.stepNo > 0
                                   ? node.step!.stepNo
                                   : node.step!.stepName}),
                           scopes: [
                             NoteScopeOption(
-                                context.tr('This step'),
+                                context.tr('std.notes.thisStep'),
                                 FieldNoteScope.guidanceStep(
                                     modulePath, tabId, stepKey)),
                           ],
@@ -91,13 +91,13 @@ class GuidanceNotesPanel extends StatelessWidget {
                           session: session,
                         ),
                         icon: const Icon(Icons.add_comment_outlined),
-                        label: const LText('Add note'),
+                        label: const LText('std.notes.add'),
                       ),
                   ]),
                   if (notes.isEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: LText('No notes on this step yet.',
+                      child: LText('std.notes.noneOnStep',
                           style: theme.textTheme.bodyMedium),
                     ),
                   for (final n in notes.reversed)

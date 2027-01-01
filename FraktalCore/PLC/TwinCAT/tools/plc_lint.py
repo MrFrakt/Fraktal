@@ -1036,12 +1036,13 @@ def _has_default_then_guard(code: str, block: re.Match[str]) -> bool:
 # was outside this set, so the rules never saw the code a new project is copied
 # from. The core demo (Fraktal_Demo) stays out until its unit carries the D1
 # four-structure contract (IMPLEMENTATION_NOTES §187).
-SHIPPING_PARTS = {"Framework", "Fraktal_Press_Demo", "Fraktal_Starter"}
+# The templates are copied into projects, so they are held to the same rules.
+SHIPPING_PARTS = {"Framework", "Fraktal_Press_Demo", "Fraktal_Starter", "Templates"}
 
 
 def _shipping(path: Path) -> bool:
     parts = set(path.parts)
-    if "scaffold" in parts or "Fraktal_Tests" in parts:
+    if "Fraktal_Tests" in parts:
         return False
     return bool(parts & SHIPPING_PARTS)
 
@@ -1172,8 +1173,14 @@ def _forgotten_calls(path: Path, name: str, declaration: str, text: str,
         if children and hook in methods and f"SUPER^.{hook}" not in methods[hook][0]:
             out.append(Finding(path, methods[hook][1], "M1",
                                f"{name}.{hook} must call SUPER^.{hook}, or its children keep the old model"))
-    if "_M_Dispatch" in methods and re.search(r"\bCommand\s*:\s*E_\w+", declaration) \
-            and "E_Reason.UNSUPPORTED_COMMAND" not in code:
+    # the dispatch and every method of this module it reaches
+    reached, todo = set(), ["_M_Dispatch"]
+    while todo:
+        if (method := todo.pop()) in methods and method not in reached:
+            reached.add(method)
+            todo += re.findall(r"(?<![\w.^])(\w+)\s*\(", methods[method][0])
+    if reached and re.search(r"\bCommand\s*:\s*E_\w+", declaration) \
+            and not any("E_Reason.UNSUPPORTED_COMMAND" in methods[m][0] for m in reached):
         out.append(Finding(path, methods["_M_Dispatch"][1], "M1",
                            f"{name} never refuses an unknown Command with E_Reason.UNSUPPORTED_COMMAND"))
     if "_M_PublishCommand" in code and re.search(r"\bCommand\s*:\s*E_\w+", declaration) \
@@ -1645,6 +1652,8 @@ def lint_repository(roots: list[Path]) -> list[Finding]:
             # but are checked for completeness by their own manifests.
             owned_root = _authored_root(project)
             owned = _authored_sources(owned_root)
+            if project.stem == "Fraktal_Tests":      # its second folder: the copy templates
+                owned |= _authored_sources(project.parent / "Templates")
             manifests.append((project, owned, resolved))
             missing = sorted(owned - resolved)
             for source in missing:
