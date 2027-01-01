@@ -1,0 +1,17 @@
+TYPE "ST_AnalogInputParCfg"
+VERSION : 0.1
+   STRUCT
+      "SchemaVersion" {ExternalWritable := 'False'} : UInt := 1;
+      "RawMin" {ExternalWritable := 'False'} : LReal := 0.0;
+      "RawMax" {ExternalWritable := 'False'} : LReal := 32767.0;
+      "EngMin" {ExternalWritable := 'False'} : LReal := 0.0;
+      "EngMax" {ExternalWritable := 'False'} : LReal := 100.0;
+      "UnitCode" {ExternalWritable := 'False'} : DInt;
+      "UnderRange" {ExternalWritable := 'False'} : LReal := 0.0;
+      "OverRange" {ExternalWritable := 'False'} : LReal := 100.0;
+      "FilterTime" {ExternalWritable := 'False'} : Time;
+      "StableBand" {ExternalWritable := 'False'} : LReal := 0.0;
+      "StableTime" {ExternalWritable := 'False'} : Time;
+      "MeasureTimeout" {ExternalWritable := 'False'} : Time := T#5s;
+   END_STRUCT;
+END_TYPE

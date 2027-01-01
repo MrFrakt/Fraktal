@@ -63,12 +63,14 @@ class _CycleTrendViewState extends State<CycleTrendView> {
             const Icon(Icons.stacked_bar_chart),
             const SizedBox(width: 8),
             Expanded(
-              child: LText('Cycle-time trend (${h.length} cycles)',
+              child: LText('std.timing.trend',
+                  args: {'count': h.length},
                   style: theme.textTheme.titleMedium,
                   overflow: TextOverflow.ellipsis),
             ),
             if (hidden.isEmpty && widget.minCycleTime > Duration.zero)
-              LText('best ${_s(widget.minCycleTime)}',
+              LText('std.timing.best',
+                  args: {'time': _s(widget.minCycleTime)},
                   style: theme.textTheme.labelMedium),
           ]),
           const SizedBox(height: 8),
@@ -79,7 +81,7 @@ class _CycleTrendViewState extends State<CycleTrendView> {
                           c.index < s.byClass.length &&
                           s.byClass[c.index] > Duration.zero))
                       .length)
-            const LText('Every time class is filtered out')
+            const LText('std.timing.allFiltered')
           else
             SizedBox(
               height: 140,
@@ -114,15 +116,15 @@ class _CycleTrendViewState extends State<CycleTrendView> {
           // tooltip row: the picked cycle's class split, in ink (never series color)
           if (selected != null)
             LText(
-              'Cycle #${selected.cycleNo}: '
+              '${context.tr('std.timing.cycle', {'number': selected.cycleNo})}: '
               '${hidden.isEmpty ? '' : '${context.tr('std.timing.shown')} ${_s(_shownTime(selected, hidden))} · '}'
-              'total ${_s(selected.total)} · '
-              'work ${_s(selected.workTime)}'
-              '${_waits(selected)}',
+              '${context.tr('std.timing.totalOf', {'time': _s(selected.total)})} · '
+              '${context.tr('std.timing.workOf', {'time': _s(selected.workTime)})}'
+              '${_waits(context, selected)}',
               style: theme.textTheme.labelMedium,
             )
           else
-            LText('Hover or tap a cycle for its split',
+            LText('std.timing.pickCycle',
                 style: theme.textTheme.labelSmall),
           const SizedBox(height: 6),
           legend,
@@ -140,13 +142,15 @@ class _CycleTrendViewState extends State<CycleTrendView> {
     if (index != _hover) setState(() => _hover = index);
   }
 
-  String _waits(CycleSummary s) {
+  String _waits(BuildContext context, CycleSummary s) {
     final parts = <String>[];
     for (final c in TimeClass.values) {
       if (c == TimeClass.work) continue;
       if (c.index >= s.byClass.length) continue;
       final d = s.byClass[c.index];
-      if (d > Duration.zero) parts.add('${timeClassLabel(c)} ${_s(d)}');
+      if (d > Duration.zero) {
+        parts.add('${context.tr(timeClassLabel(c))} ${_s(d)}');
+      };
     }
     return parts.isEmpty ? '' : ' · ${parts.join(' · ')}';
   }
@@ -278,7 +282,8 @@ class CommandTimingView extends StatelessWidget {
             const Icon(Icons.av_timer),
             const SizedBox(width: 8),
             Flexible(
-              child: LText('Command timing — $moduleName',
+              child: LText('std.timing.command',
+                  args: {'module': moduleName},
                   style: theme.textTheme.titleMedium,
                   overflow: TextOverflow.ellipsis),
             ),
@@ -291,7 +296,13 @@ class CommandTimingView extends StatelessWidget {
     );
   }
 
-  static const _headers = ['Count', 'Last', 'Min', 'Avg', 'Max'];
+  static const _headers = [
+    'std.timing.count',
+    'std.timing.last',
+    'std.timing.minimum',
+    'std.timing.average',
+    'std.timing.maximum',
+  ];
   static const double _columnGap = 12;
   static const double _barGap = 8;
   static const double _minBar = 40;

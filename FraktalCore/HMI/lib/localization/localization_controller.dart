@@ -117,7 +117,7 @@ class LocalizationController extends ChangeNotifier {
         ? (_projectOverrides[activeLanguage]?[key] ??
             _projectDefault(activeLanguage, key) ??
             fallback)
-        : (_standardOverrides[activeLanguage]?[key] ??
+        : (_standardOverride(key) ??
             _standardDefault(activeLanguage, key) ??
             fallback);
     return _interpolate(value, args);
@@ -211,6 +211,17 @@ class LocalizationController extends ChangeNotifier {
     final target =
         scope == CatalogScope.standard ? _standardOverrides : _projectOverrides;
     await _commit(() => target[language] = values);
+  }
+
+  /// The site's own text for [key]. A text that got its key later was exported
+  /// under the key of its English sentence, so a catalog translated before
+  /// then still applies.
+  String? _standardOverride(String key) {
+    final overrides = _standardOverrides[activeLanguage];
+    if (overrides == null || overrides.isEmpty) return null;
+    final english = standardEnglish[key];
+    return overrides[key] ??
+        (english == null ? null : overrides[_autoKey(english)]);
   }
 
   bool _knownKey(String key) =>

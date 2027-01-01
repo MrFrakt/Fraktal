@@ -54,10 +54,20 @@ a source file to copy, and it needs Beckhoff's TF6310. On
 it is part of the runtime library. Both were tested over TCP with a test program
 in place of the device.
 
+## Four ready devices for Siemens
+
+The Siemens runtime library has an analog input, an air pressure monitor, a
+two-hand start and a clamp with two cylinders. They use the command numbers,
+reason codes and units of the TwinCAT devices. They were tested on a simulated
+CPU, not on a physical one. Starter 0.3.0 and the one-file library 0.2.0 do not
+contain them: take the sources from the repository.
+
 ## HMI without internet, and in Spanish
 
 The browser HMI opens without internet: the gateway serves its drawing engine and
-fonts. Fault reasons and the standard texts are in Spanish, and the language list
+fonts. Since 0.2.2-alpha, the sentences and labels of the screens have a Spanish text,
+as the fault reasons do. Mode names, module states and technical transport messages
+stay in English. The Spanish has not been read by a native speaker yet. The language list
 shows only languages that have texts. An imported Chinese, Japanese or Korean
 translation still loads its fonts from the internet.
 

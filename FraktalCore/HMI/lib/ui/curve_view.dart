@@ -141,7 +141,7 @@ class _VerdictChip extends StatelessWidget {
     final (label, color) = switch (verdict) {
       Verdict.ok => ('OK', okColor(context)),
       Verdict.nok => ('NOK', severityColor(context, Severity.high)),
-      Verdict.rework => ('REWORK', warningColor(context)),
+      Verdict.rework => ('std.verdict.rework', warningColor(context)),
       Verdict.none => ('—', scheme.onSurfaceVariant),
     };
     // A 15% tint reads as the page surface: the themed label pairs with it and

@@ -189,7 +189,7 @@ class _ModuleDetailState extends State<ModuleDetail> {
   @override
   Widget build(BuildContext context) {
     final node = app.selected;
-    if (node == null) return const Center(child: LText('Select a module'));
+    if (node == null) return const Center(child: LText('std.module.selectModule'));
     final capabilities = moduleTabCapabilities(node);
     final isAdmin = app.session.level == AccessLevel.admin;
     if ((!isAdmin || _draftPath != node.path) && _editing) {
@@ -1589,7 +1589,7 @@ class _ModuleCardsTab extends StatelessWidget {
               if (!n.diagnosticTimeSynchronized)
                 const Chip(
                   avatar: Icon(Icons.schedule_outlined, size: 18),
-                  label: LText('TIME UNSYNCHRONIZED'),
+                  label: LText('std.clock.unsynchronizedChip'),
                 ),
               if (n.diagnosticIoTag.isNotEmpty)
                 Chip(
@@ -1628,7 +1628,7 @@ class _ModuleCardsTab extends StatelessWidget {
               operations && !n.running && app.permitsLocal(GatedAction.manual),
           onLampTest: () => app.repo.lampTest(n.path),
           onExplain: () => app.showReleaseReportAction(
-              n.path, GatedAction.manual, 'Lamp test blocked'),
+              n.path, GatedAction.manual, 'std.release.lampTestBlocked'),
         );
       case ModuleCardKind.controlPower:
         if (n.controlPower == null) return null;
@@ -1641,7 +1641,7 @@ class _ModuleCardsTab extends StatelessWidget {
           onControlOn: () => app.repo.controlOn(n.path),
           onControlOff: () => app.repo.controlOff(n.path),
           onExplain: () => app.showReleaseReportAction(
-              n.path, GatedAction.powerControl, 'Control power blocked'),
+              n.path, GatedAction.powerControl, 'std.release.controlPowerBlocked'),
         );
       case ModuleCardKind.nameplate:
         return n.nameplate == null || n.nameplate!.isEmpty
@@ -1659,13 +1659,13 @@ class _ModuleCardsTab extends StatelessWidget {
             // §7.8 act-or-explain: blocked reset opens the release panel
             if (!app.permitsLocal(GatedAction.dataWrite)) {
               unawaited(app.showReleaseReportAction(
-                  n.path, GatedAction.dataWrite, 'OEE reset blocked'));
+                  n.path, GatedAction.dataWrite, 'std.release.oeeResetBlocked'));
               return;
             }
             final ok = await app.repo.resetOee(n.path);
             if (!ok) {
               unawaited(app.showReleaseReportAction(
-                  n.path, GatedAction.dataWrite, 'OEE reset blocked'));
+                  n.path, GatedAction.dataWrite, 'std.release.oeeResetBlocked'));
             }
           },
         );
@@ -1682,14 +1682,14 @@ class _ModuleCardsTab extends StatelessWidget {
                 MaterialBanner(
                   backgroundColor: Theme.of(context).colorScheme.errorContainer,
                   content: const LText(
-                      'Blocked — a manual-reset event awaits operator intervention (8.3)'),
+                      'std.module.blockedManualReset'),
                   actions: [
                     FilledButton(
                       onPressed: app.permitsLocal(GatedAction.alarmReset)
                           ? () => app.repo.operatorReset(n.path)
                           : () => app.showReleaseReportAction(
-                              n.path, GatedAction.alarmReset, 'Reset blocked'),
-                      child: const LText('Operator reset'),
+                              n.path, GatedAction.alarmReset, 'std.release.resetBlocked'),
+                      child: const LText('std.module.action.operatorReset'),
                     ),
                   ],
                 ),
@@ -1699,14 +1699,17 @@ class _ModuleCardsTab extends StatelessWidget {
                   children: [
                     Chip(
                         avatar: const Icon(Icons.qr_code_2, size: 18),
-                        label: LText('Model ${n.modelCode}')),
+                        label: LText('std.unit.modelChip',
+                            args: {'value': n.modelCode})),
                     Chip(
-                        label: LText(
-                            'Mode ${n.modeActive?.name.toUpperCase() ?? '-'}')),
+                        label: LText('std.unit.modeChip', args: {
+                      'value': n.modeActive?.name.toUpperCase() ?? '-'
+                    })),
                     if (n.machineState != null)
                       Chip(
                           avatar: const Icon(Icons.factory_outlined, size: 18),
-                          label: LText(n.machineState!.name.toUpperCase())),
+                          label: LText(
+                              'std.machineState.${n.machineState!.name}')),
                   ]),
               if (n.stateFlags.isNotEmpty) _stateFlags(context, n.stateFlags),
               const SizedBox(height: kInlineItemGap),
@@ -1723,16 +1726,22 @@ class _ModuleCardsTab extends StatelessWidget {
                 spacing: kInlineItemGap,
                 runSpacing: kInlineItemGap,
                 children: [
-                  Chip(label: LText('Good ${n.goodCount}')),
-                  Chip(label: LText('NOK ${n.nokCount}')),
+                  Chip(label: LText('std.counter.good',
+                          args: {'count': n.goodCount})),
+                  Chip(label: LText('std.counter.nok',
+                          args: {'count': n.nokCount})),
                   if (n.reworkCount > 0)
-                    Chip(label: LText('Rework ${n.reworkCount}')),
+                    Chip(label: LText('std.counter.rework',
+                            args: {'count': n.reworkCount})),
                   if (n.lastCycleTime > Duration.zero)
                     Chip(
                         avatar: const Icon(Icons.timer_outlined, size: 18),
-                        label: LText(
-                            'Cycle ${(n.lastCycleTime.inMilliseconds / 1000).toStringAsFixed(1)}s'
-                            ' (best ${(n.minCycleTime.inMilliseconds / 1000).toStringAsFixed(1)}s)')),
+                        label: LText('std.counter.cycle', args: {
+                          'time':
+                              '${(n.lastCycleTime.inMilliseconds / 1000).toStringAsFixed(1)}s',
+                          'best':
+                              '${(n.minCycleTime.inMilliseconds / 1000).toStringAsFixed(1)}s',
+                        })),
                 ]),
           ),
         );
@@ -1776,7 +1785,7 @@ class _ModuleCardsTab extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              LText('Active events',
+              LText('std.module.card.activeEvents',
                   style: Theme.of(context).textTheme.titleMedium),
               for (final e in n.activeEvents) _eventTile(context, e),
               if (n.activeEvents.isEmpty)
@@ -1811,8 +1820,10 @@ class _ModuleCardsTab extends StatelessWidget {
           child: ListTile(
             leading: Icon(icon),
             title: LText(title),
-            subtitle: Text('${context.tr('Requires')} '
-                '${context.tr('std.access.${app.content.requiredLevel(n.path, ModuleSection.configuration).name}')}'),
+            subtitle: LText('std.access.requires', args: {
+              'level': context.tr(
+                  'std.access.${app.content.requiredLevel(n.path, ModuleSection.configuration).name}')
+            }),
             trailing: const Icon(Icons.lock_outline),
           ),
         );
@@ -2082,18 +2093,18 @@ class _ModuleCardsTab extends StatelessWidget {
                 children: [
                   const Icon(Icons.pan_tool_outlined,
                       color: kOperatorActionColor),
-                  LText('Manual commands',
+                  LText('std.module.card.manualCommands',
                       style: Theme.of(context).textTheme.titleMedium),
                   // Each chip paints its own fill inside the tinted card, so each
                   // pairs its own foreground rather than inheriting the card's.
                   if (!inManual)
-                    _pairedChip(context, null, 'Unit not in MANUAL')
+                    _pairedChip(context, null, 'std.manual.unitNotManual')
                   else if (!canManual)
-                    _pairedChip(context, Icons.lock_outline, 'MANUAL access'),
+                    _pairedChip(context, Icons.lock_outline, 'std.manual.access'),
                 ]),
             const SizedBox(height: 4),
             LText(
-                'Routed through the module — interlocks still apply (§7.6.1).',
+                'std.manual.routed',
                 style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
             Wrap(
@@ -2179,14 +2190,14 @@ class _ModuleCardsTab extends StatelessWidget {
   Widget _controls(BuildContext context, ModuleNode n, AccessSession s) {
     return Row(children: [
       const Expanded(
-          child: LText('Sequence and mode controls are in the mode bar.')),
+          child: LText('std.changeover.controlsNote')),
       OutlinedButton.icon(
         icon: const Icon(Icons.swap_horiz),
-        label: const LText('Changeover'),
+        label: const LText('std.changeover.action'),
         onPressed: app.permitsLocal(GatedAction.changeover)
             ? () => _changeover(context, n)
             : () => app.showReleaseReportAction(
-                n.path, GatedAction.changeover, 'Changeover blocked'),
+                n.path, GatedAction.changeover, 'std.release.changeoverBlocked'),
       ),
     ]);
   }
@@ -2207,17 +2218,17 @@ class _ModuleCardsTab extends StatelessWidget {
         builder: (ctx, ctrl) =>
             StatefulBuilder(builder: (ctx, setDialogState) {
           return AlertDialog(
-            title: const LText('Changeover — set model'),
+            title: const LText('std.changeover.title'),
             content: n.availableModels.isEmpty
                 ? TouchTextField(
                     controller: ctrl,
                     enabled: !busy,
                     decoration:
-                        InputDecoration(labelText: ctx.tr('Model code')))
+                        InputDecoration(labelText: ctx.tr('std.changeover.modelCode')))
                 : DropdownButtonFormField<String>(
                     initialValue: selectedModel,
                     decoration:
-                        InputDecoration(labelText: ctx.tr('Model code')),
+                        InputDecoration(labelText: ctx.tr('std.changeover.modelCode')),
                     items: [
                       for (final model in n.availableModels)
                         DropdownMenuItem(value: model, child: Text(model)),
@@ -2230,7 +2241,7 @@ class _ModuleCardsTab extends StatelessWidget {
             actions: [
               TextButton(
                   onPressed: busy ? null : () => Navigator.pop(ctx),
-                  child: const LText('Cancel')),
+                  child: const LText('std.common.cancel')),
               FilledButton(
                 onPressed: busy
                     ? null
@@ -2264,7 +2275,7 @@ class _ModuleCardsTab extends StatelessWidget {
                                   LText('std.changeover.requestRejected')));
                         }
                       },
-                child: const LText('Start changeover'),
+                child: const LText('std.changeover.start'),
               ),
             ],
           );
@@ -2277,8 +2288,8 @@ class _ModuleCardsTab extends StatelessWidget {
     final c = severityColor(context, e.severity);
     final dur = e.duration == null ? '' : ' · ${e.duration!.inSeconds}s';
     final st = switch (e.state) {
-      AlarmState.waitReset => ' · awaiting reset',
-      AlarmState.closed => ' · closed',
+      AlarmState.waitReset => ' · ${context.tr('std.alarm.awaitingReset')}',
+      AlarmState.closed => ' · ${context.tr('std.alarm.closed')}',
       _ => ''
     };
     // §8.9 rationalization join: what should the operator DO about this reason?
@@ -2310,19 +2321,19 @@ class _ModuleCardsTab extends StatelessWidget {
           color: c,
         ),
         title: LText(
-            '${context.tr(e.description)}${e.shelved ? '  ·  ${context.tr('SHELVED')}' : ''}'),
+            '${context.tr(e.description)}${e.shelved ? '  ·  ${context.tr('std.alarm.shelved')}' : ''}'),
         subtitle: LText(
-            '${e.sourcePath}${e.ioTag.isEmpty ? '' : '\n${e.ioTag}${e.ioAddress.isEmpty ? '' : ' · ${e.ioAddress}'}'}$st$dur${e.timestampsSynchronized ? '' : ' · TIME UNSYNCHRONIZED'}${meta != null ? '\n→ ${context.tr(meta.operatorAction)}' : ''}'),
+            '${e.sourcePath}${e.ioTag.isEmpty ? '' : '\n${e.ioTag}${e.ioAddress.isEmpty ? '' : ' · ${e.ioAddress}'}'}$st$dur${e.timestampsSynchronized ? '' : ' · ${context.tr('std.clock.unsynchronizedChip')}'}${meta != null ? '\n→ ${context.tr(meta.operatorAction)}' : ''}'),
         isThreeLine: meta != null,
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           FaultNoteActions(app: app, event: e),
           if (active && e.severity != Severity.low)
             IconButton(
                 tooltip: context.tr(e.shelved
-                    ? 'Unshelve (restore annunciation)'
+                    ? 'std.alarm.unshelve'
                     : (meta?.shelvable == true
-                        ? 'Shelve annunciation (§8.10, logged; control unaffected)'
-                        : 'Not shelvable — rationalize first (§8.10)')),
+                        ? 'std.alarm.shelve'
+                        : 'std.alarm.notShelvable')),
                 icon: Icon(
                     e.shelved
                         ? Icons.notifications_active_outlined
@@ -2343,19 +2354,19 @@ class _ModuleCardsTab extends StatelessWidget {
           await app.repo.unshelveAlarm(root, e.sourcePath, e.description);
       if (!ok && context.mounted)
         unawaited(app.showReleaseReportAction(
-            root, GatedAction.alarmShelve, 'Unshelve blocked'));
+            root, GatedAction.alarmShelve, 'std.release.unshelveBlocked'));
       return;
     }
     // act-or-explain: unrationalized/unshelvable explains instead of a dead press
     if (meta == null || !meta.shelvable) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: LText(
-              'Not shelvable: this reason has no rationalization record or is flagged non-shelvable (§8.10). Safety alarms are never shelvable.')));
+              'std.alarm.notShelvableWhy')));
       return;
     }
     if (!app.permitsLocal(GatedAction.alarmShelve)) {
       unawaited(app.showReleaseReportAction(
-          root, GatedAction.alarmShelve, 'Shelve blocked'));
+          root, GatedAction.alarmShelve, 'std.release.shelveBlocked'));
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -2364,8 +2375,8 @@ class _ModuleCardsTab extends StatelessWidget {
     if (!messenger.mounted) return; // M10
     messenger.showSnackBar(SnackBar(
         content: LText(ok
-            ? 'Shelved 30 min (logged). Control is unaffected — a blocking alarm still blocks.'
-            : 'Shelve refused by the PLC')));
+            ? 'std.alarm.shelvedDone'
+            : 'std.alarm.shelveRefused')));
   }
 }
 

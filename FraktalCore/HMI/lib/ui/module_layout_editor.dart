@@ -2616,7 +2616,7 @@ class _OpcUaBindingPickerState extends State<_OpcUaBindingPicker> {
               if (query.isEmpty) return true;
               final value = widget.candidates[path];
               return path.toLowerCase().contains(query) ||
-                  _bindingValueSummary(value).toLowerCase().contains(query);
+                  _bindingValueSummary(context, value).toLowerCase().contains(query);
             }).take(50);
           },
           onSelected: (binding) {
@@ -2667,7 +2667,7 @@ class _OpcUaBindingPickerState extends State<_OpcUaBindingPicker> {
                       dense: true,
                       leading: Icon(_bindingValueIcon(value), size: 19),
                       title: Text(path),
-                      subtitle: Text(_bindingValueSummary(value)),
+                      subtitle: Text(_bindingValueSummary(context, value)),
                       onTap: () => onSelected(path),
                     );
                   },
@@ -2724,8 +2724,8 @@ IconData _bindingValueIcon(PublishedTagValue? tag) => switch (tag?.value) {
       _ => Icons.data_object,
     };
 
-String _bindingValueSummary(PublishedTagValue? tag) {
-  if (tag == null) return 'UNAVAILABLE';
+String _bindingValueSummary(BuildContext context, PublishedTagValue? tag) {
+  if (tag == null) return context.tr('std.module.custom.unavailable');
   final rendered = '${tag.value ?? '--'}';
   final shortened =
       rendered.length > 80 ? '${rendered.substring(0, 77)}...' : rendered;

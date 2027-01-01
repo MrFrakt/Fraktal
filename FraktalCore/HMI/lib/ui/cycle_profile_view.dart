@@ -104,18 +104,19 @@ class CycleProfileView extends StatelessWidget {
           Row(children: [
             const Icon(Icons.view_timeline_outlined),
             const SizedBox(width: 8),
-            LText('Cycle #${p.cycleNo}', style: theme.textTheme.titleMedium),
+            LText('std.timing.cycle',
+                args: {'number': p.cycleNo}, style: theme.textTheme.titleMedium),
             const Spacer(),
             // The header is the CYCLE, never the filtered slice: these numbers
             // reconcile with §8.11.1 and must not move because a class was
             // switched off. What the filter removed is stated below instead.
-            _stat(context, 'Total', p.total),
+            _stat(context, 'std.timing.total', p.total),
             // These are numbers on a card, not chart fills: they take the
             // brightness-adapted foreground shades. timeClassColor stays fixed
             // for the BARS below, where the colour is a filled area and the
             // categorical assignment must never move.
-            _stat(context, 'Work', p.workTime, color: okColor(context)),
-            _stat(context, 'Wait', p.waitTime, color: infoColor(context)),
+            _stat(context, 'std.timing.work', p.workTime, color: okColor(context)),
+            _stat(context, 'std.timing.wait', p.waitTime, color: infoColor(context)),
           ]),
           const SizedBox(height: 12),
           if (hidden.isNotEmpty)
@@ -129,21 +130,21 @@ class CycleProfileView extends StatelessWidget {
           SizedBox(
             height: rowH,
             child: Row(children: [
-              SizedBox(width: noW, child: _head(context, 'Step')),
-              SizedBox(width: nameW, child: _head(context, 'Name')),
+              SizedBox(width: noW, child: _head(context, 'std.timing.step')),
+              SizedBox(width: nameW, child: _head(context, 'std.timing.name')),
               SizedBox(
                   width: startW,
-                  child: _head(context, 'Start', align: TextAlign.right)),
+                  child: _head(context, 'std.timing.start', align: TextAlign.right)),
               const Expanded(child: SizedBox.shrink()),
               SizedBox(
                   width: durW,
-                  child: _head(context, 'Duration', align: TextAlign.right)),
+                  child: _head(context, 'std.timing.duration', align: TextAlign.right)),
             ]),
           ),
           if (steps.isEmpty)
             Padding(
               padding: EdgeInsets.symmetric(vertical: rowH / 2),
-              child: LText('Every time class is filtered out',
+              child: LText('std.timing.allFiltered',
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             )
@@ -215,10 +216,17 @@ class CycleProfileView extends StatelessWidget {
         const SizedBox(width: 6),
         Flexible(
           child: LText(
-            'Filtered out $names — ${_s(Duration(milliseconds: hiddenMs))} '
-            'in $hiddenSteps ${hiddenSteps == 1 ? 'step' : 'steps'}; '
-            'the cycle without ${hidden.length == 1 ? 'it' : 'them'} '
-            'is ${_s(rest)}',
+            hidden.length == 1
+                ? 'std.timing.filteredOne'
+                : 'std.timing.filteredMany',
+            args: {
+              'names': names,
+              'hidden': _s(Duration(milliseconds: hiddenMs)),
+              'steps': hiddenSteps == 1
+                  ? ctx.tr('std.timing.oneStep')
+                  : ctx.tr('std.timing.steps', {'count': hiddenSteps}),
+              'rest': _s(rest),
+            },
             style: theme.textTheme.labelMedium
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),

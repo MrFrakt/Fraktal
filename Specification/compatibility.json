@@ -45,13 +45,13 @@
     },
     "hmi": {
       "name": "Generic HMI (Windows and Web)",
-      "version": "0.2.1",
-      "status": "pre-release 0.2.1-alpha, for testing"
+      "version": "0.2.2",
+      "status": "pre-release 0.2.2-alpha, for testing"
     },
     "gateway": {
       "name": "Gateway (serves the Web HMI, one instance per PLC)",
-      "version": "0.2.1",
-      "status": "pre-release 0.2.1-alpha, inside the HMI installer hmi-v0.2.1-alpha",
+      "version": "0.2.2",
+      "status": "pre-release 0.2.2-alpha, inside the HMI installer hmi-v0.2.2-alpha",
       "protocol": "fraktal.opcua.gateway.v1",
       "wire_protocol": "fraktal.opcua.snapshot.v1"
     }
@@ -98,7 +98,7 @@
     ]
   },
   "modules": {
-    "note": "Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.10. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).",
+    "note": "Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.10. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), the Siemens clamp moves two of these cylinders, and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).",
     "legend": {
       "starter": "In the starter: it works in the project you copy",
       "starter-limited": "In the starter, with the limit the note states",
@@ -107,11 +107,11 @@
       "no": "Not in the public version"
     },
     "types": {
-      "FB_AirPressureMonitorCM": { "tia": "no", "ab": "library" },
-      "FB_AnalogInputCM": { "tia": "no", "ab": "no" },
+      "FB_AirPressureMonitorCM": { "tia": "library", "ab": "library" },
+      "FB_AnalogInputCM": { "tia": "library", "ab": "no" },
       "FB_AnalogOutputCM": { "tia": "no", "ab": "no" },
       "FB_AxisCM": { "tia": "no", "ab": "no" },
-      "FB_ClampEM": { "tia": "no", "ab": "no" },
+      "FB_ClampEM": { "tia": "library-limited", "ab": "no" },
       "FB_ConfigurableCylinderCM": { "tia": "no", "ab": "no" },
       "FB_ConfigurableCylinderSim": { "tia": "no", "ab": "no" },
       "FB_CurveMonitor": { "tia": "no", "ab": "no" },
@@ -127,7 +127,7 @@
       "FB_SeparatorCM": { "tia": "no", "ab": "no" },
       "FB_SimRobotConnector": { "tia": "no", "ab": "no" },
       "FB_StaubliVal3Connector": { "tia": "no", "ab": "no" },
-      "FB_TwoHandStartCM": { "tia": "no", "ab": "library" },
+      "FB_TwoHandStartCM": { "tia": "library", "ab": "library" },
       "FB_ValveDrive": { "tia": "no", "ab": "no" },
       "FB_TcpCodeReaderCM": { "tia": "no", "ab": "no" },
       "FB_TcpVisionCM": { "tia": "no", "ab": "no" }
@@ -240,7 +240,7 @@
       "hmi": "0.1.0 source tree",
       "gateway": "not used",
       "transport": "S7 Web API (s7web://)",
-      "verified": "On 2026-12-31, the short frame: FRK_UnitFrameOpen and FRK_UnitFrameAfterChildren replace six calls of the Unit, FRK_ModuleOpen, FRK_ModuleAfterChildren and FRK_ModuleClose the calls of a module. The members the HMI reads are unchanged. TIA V20 compiled ten projects with no software errors or warnings. On an isolated PLCSIM CPU 1516, each AUTO rendition passed the 62 S1-S9 checks, the optional Unit services 93 checks over four starts, the hold timing 7, the two-root project 8 and the hand-authoring project 4. The live HMI test passed over direct s7web:// with HOME, 11 AUTO cycles and a graceful stop. Nothing ran on a physical CPU. Evidence: Specification/Siemens/Evidence/TIA_STARTER_0_3_0_NATIVE_2026-12-31.md. Those runs used the library of 164 sources. On 2027-01-01, with the corrected library of 170 sources, the SCL rendition passed the 62 checks and the optional Unit services their 93 again, and Starter.zap20 was built from it. Evidence: Specification/Siemens/Evidence/TIA_REVIEW_FIXES_NATIVE_2027-01-01.md."
+      "verified": "On 2026-12-31, the short frame: FRK_UnitFrameOpen and FRK_UnitFrameAfterChildren replace six calls of the Unit, FRK_ModuleOpen, FRK_ModuleAfterChildren and FRK_ModuleClose the calls of a module. The members the HMI reads are unchanged. TIA V20 compiled ten projects with no software errors or warnings. On an isolated PLCSIM CPU 1516, each AUTO rendition passed the 62 S1-S9 checks, the optional Unit services 93 checks over four starts, the hold timing 7, the two-root project 8 and the hand-authoring project 4. The live HMI test passed over direct s7web:// with HOME, 11 AUTO cycles and a graceful stop. Nothing ran on a physical CPU. Evidence: Specification/Siemens/Evidence/TIA_STARTER_0_3_0_NATIVE_2026-12-31.md. Those runs used the library of 164 sources. On 2027-01-01, with the corrected library of 170 sources, the SCL rendition passed the 62 checks and the optional Unit services their 93 again, and Starter.zap20 was built from it. Evidence: Specification/Siemens/Evidence/TIA_REVIEW_FIXES_NATIVE_2027-01-01.md. The same day the library got four ready devices (analog input, air pressure, two-hand start, clamp), 199 sources: their 98 checks over two starts passed, and the same 62 and 93 again. Evidence: Specification/Siemens/Evidence/TIA_READY_DEVICES_NATIVE_2027-01-01.md."
     },
     {
       "base_project": "starter-ab 0.2.0",
@@ -405,7 +405,7 @@
       { "feature": "Signal tower with lamp test", "tc3": "library", "tia": "library", "ab": "no", "note": "The lamp test runs from the HMI." },
       { "feature": "Line data shared by several Units", "tc3": "library", "tia": "library-limited", "ab": "no", "note": "Siemens: checked between Units of one controller only." },
       { "feature": "Shift calendar and per-shift targets", "tc3": "library", "tia": "library", "ab": "no", "note": "Five shifts with their own times and part targets." },
-      { "feature": "Analog input and analog output modules", "tc3": "library", "tia": "no", "ab": "no", "note": "Scaling, two-point adjustment, tare and stable measuring; a bounded output." },
+      { "feature": "Analog input and analog output modules", "tc3": "library", "tia": "library-limited", "ab": "no", "note": "Scaling, two-point adjustment, tare and stable measuring; a bounded output. Siemens: the analog input only." },
       { "feature": "Axis module with named positions", "tc3": "library", "tia": "no", "ab": "no", "note": "Homing, absolute and relative moves, jogging and taught positions." },
       { "feature": "Robot module", "tc3": "library", "tia": "no", "ab": "no", "note": "With a Staubli VAL3 connector and a simulated robot." },
       { "feature": "Process curve monitor", "tc3": "library", "tia": "no", "ab": "no", "note": "Windows and envelopes judged while the process runs, with the curve shown on the HMI." }

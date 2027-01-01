@@ -1,0 +1,310 @@
+// Analog input: scaling, filter, tare, two-point adjustment and a stable measurement.
+// Fraktal library type std.moduleType.analogInput; the owner sets ParCfg, the operator
+// edits StationCfg. A bad signal or configuration publishes Valid FALSE and Value 0.
+
+// A parameter record this type can honour: finite ends, ranges that define a scaling,
+// and times that fit each other. A wrong record is refused, never corrected.
+FUNCTION "FRK_AnalogConfigOk" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Cfg : "ST_AnalogInputParCfg";
+END_VAR
+VAR CONSTANT
+    FINITE : LReal := 1.0E300;    // any real value is far inside; infinity and "not a number" are not
+END_VAR
+BEGIN
+    #FRK_AnalogConfigOk := FALSE;
+    IF #Cfg.SchemaVersion <> 1 THEN RETURN; END_IF;
+    IF NOT (ABS(#Cfg.RawMin) <= #FINITE AND ABS(#Cfg.RawMax) <= #FINITE
+        AND ABS(#Cfg.EngMin) <= #FINITE AND ABS(#Cfg.EngMax) <= #FINITE) THEN RETURN; END_IF;
+    IF #Cfg.RawMin = #Cfg.RawMax OR #Cfg.EngMin = #Cfg.EngMax THEN RETURN; END_IF;
+    IF NOT (#Cfg.UnderRange < #Cfg.OverRange) OR NOT (#Cfg.StableBand >= 0.0) THEN RETURN; END_IF;
+    IF #Cfg.FilterTime < T#0ms OR #Cfg.FilterTime > T#10s OR #Cfg.StableTime < T#0ms
+        OR #Cfg.MeasureTimeout <= T#0ms THEN RETURN; END_IF;
+    IF #Cfg.StableBand > 0.0 AND #Cfg.StableTime >= #Cfg.MeasureTimeout THEN RETURN; END_IF;
+    #FRK_AnalogConfigOk := TRUE;
+END_FUNCTION
+
+// TRUE while the two points are not in use (both references or both measured values are
+// equal) or describe a believable adjustment: 0.5 to 2 times the nominal gain, same sign.
+FUNCTION "FRK_AnalogPairOk" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    CfgOk : Bool;
+    Cfg : "ST_AnalogInputParCfg";
+    Pair : "ST_AnalogInputStationCfg";
+END_VAR
+VAR_TEMP
+    Ratio : LReal;
+END_VAR
+BEGIN
+    #FRK_AnalogPairOk := TRUE;
+    IF #Pair.Ref1 = #Pair.Ref2 OR #Pair.Meas1 = #Pair.Meas2 THEN RETURN; END_IF;
+    #FRK_AnalogPairOk := FALSE;
+    // Without a valid scaling there is no nominal gain to compare with.
+    IF NOT #CfgOk THEN RETURN; END_IF;
+    #Ratio := (#Pair.Ref2 - #Pair.Ref1) / (#Pair.Meas2 - #Pair.Meas1)
+        * ((#Cfg.RawMax - #Cfg.RawMin) / (#Cfg.EngMax - #Cfg.EngMin));
+    #FRK_AnalogPairOk := #Ratio >= 0.5 AND #Ratio <= 2.0;
+END_FUNCTION
+
+FUNCTION_BLOCK "FB_AnalogInputCM"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Execute {ExternalWritable := 'False'} : Bool;
+    Abort {ExternalWritable := 'False'} : Bool;
+    Command {ExternalWritable := 'False'} : DInt;
+    ParCfg {ExternalWritable := 'False'} : "ST_AnalogInputParCfg";
+    ParCmd {ExternalWritable := 'False'} : "ST_AnalogInputParCmd";
+    ParentIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Startup {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_OUTPUT
+    Busy {ExternalWritable := 'False'} : Bool;
+    Done {ExternalWritable := 'False'} : Bool;
+    Error {ExternalWritable := 'False'} : Bool;
+    Aborted {ExternalWritable := 'False'} : Bool;
+    Held {ExternalWritable := 'False'} : Bool;
+    ErrorID {ExternalWritable := 'False'} : DWord;
+    Timing {ExternalWritable := 'False'} : "ST_ModuleTiming";
+    OutCmd {ExternalWritable := 'False'} : "ST_AnalogInputOutCmd";
+    OutImm {ExternalWritable := 'False'} : "ST_AnalogInputOutImm";
+END_VAR
+VAR_IN_OUT
+    Hal : "ST_AnalogInputHal";
+END_VAR
+VAR
+    Status {ExternalWritable := 'False'} : "ST_ModuleStatus";
+    Core {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_Core";
+    // The adjustment and the tare belong to the installed sensor: kept over a restart,
+    // edited in the HMI, never part of a product model.
+    StationCfg {ExternalWritable := 'False'} : "ST_AnalogInputStationCfg";
+    ConfigStage {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_AnalogInputStationCfg";
+    ConfigDefault {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_AnalogInputStationCfg";
+    StateFlags {ExternalWritable := 'False'} : Array[1..12] of "ST_StateFlag";
+    StateFlagCount {ExternalWritable := 'False'} : Int;
+    Frame {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_ModuleFrame";
+    Lease {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_SequenceCommandLease";
+    // ---- This device.
+    Signal {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_AnalogInputOutImm";
+    Primed {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    LastMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    Anchor {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : LReal;
+    AnchorMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    Settled {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_TEMP
+    InstancePath : WString[254];
+    ConfigApplied : Int;
+    CfgOk : Bool;
+    PairOk : Bool;
+    Found : Bool;
+    Candidate : "ST_AnalogInputStationCfg";
+    EngLow : LReal;
+    EngHigh : LReal;
+    RawLow : LReal;
+    RawHigh : LReal;
+    TareLimit : LReal;
+    Target : LReal;
+    ElapsedMs : LReal;
+END_VAR
+VAR CONSTANT
+    MEASURE : DInt := 1;
+    UNDER_RANGE : DInt := 10701;
+    OVER_RANGE : DInt := 10702;
+    SIGNAL_INVALID : DInt := 10703;
+    ADJUSTMENT_INVALID : DInt := 10704;
+    NOT_STABLE : DInt := 10705;
+    FINITE : LReal := 1.0E300;
+END_VAR
+BEGIN
+    // 1 ---- Identity and the command an operator may give by hand, once.
+    IF #Startup OR NOT #Core.Named THEN
+        #InstancePath := GetInstancePath(SIZE := 0);
+        "FRK_SetIdentity"(Core := #Core, Status := #Status, InstancePath := #InstancePath,
+            ModuleType := 3, TypeId := 8, Capabilities := DWORD#16#00000000,
+            ParentIndex := #ParentIndex, TypeKey := 'std.moduleType.analogInput');
+        #Frame.CatalogCount := 1;
+        #Frame.Catalog[1].Value := #MEASURE;
+        #Frame.Catalog[1].Label := 'std.command.measure';
+        #Frame.Catalog[1].Style := 0;
+    END_IF;
+
+    // 2 ---- The station values. Their limits follow the ranges of ParCfg.
+    #CfgOk := "FRK_AnalogConfigOk"(Cfg := #ParCfg);
+    // A wrong ParCfg must not cost the stored adjustment, so it sets no limits.
+    #EngLow := -#FINITE;
+    #EngHigh := #FINITE;
+    #RawLow := -#FINITE;
+    #RawHigh := #FINITE;
+    #TareLimit := #FINITE;
+    IF #CfgOk THEN
+        #EngLow := MIN(IN1 := #ParCfg.EngMin, IN2 := #ParCfg.EngMax);
+        #EngHigh := MAX(IN1 := #ParCfg.EngMin, IN2 := #ParCfg.EngMax);
+        #RawLow := MIN(IN1 := #ParCfg.RawMin, IN2 := #ParCfg.RawMax);
+        #RawHigh := MAX(IN1 := #ParCfg.RawMin, IN2 := #ParCfg.RawMax);
+        #TareLimit := ABS(#ParCfg.EngMax - #ParCfg.EngMin);
+    END_IF;
+    IF "FRK_CfgRoute".Owner > 0 THEN
+        // The measured points and the tare can be taken from the running signal.
+        "FRK_CfgCapture"(Key := 'analogInput.meas1', Number := #Signal.Raw, Valid := #Signal.Valid, Core := #Core, Status := #Status);
+        "FRK_CfgCapture"(Key := 'analogInput.meas2', Number := #Signal.Raw, Valid := #Signal.Valid, Core := #Core, Status := #Status);
+        "FRK_CfgCapture"(Key := 'analogInput.tare', Number := #Signal.Gross, Valid := #Signal.Valid, Core := #Core, Status := #Status);
+        // Judge the pair as it would be with the new value: one point at a time is fine,
+        // a complete pair nobody can believe is refused and nothing changes.
+        #Candidate := #StationCfg;
+        #Found := "FRK_CfgCandidate"(Key := 'analogInput.ref1', Core := #Core, Status := #Status, Number := #Candidate.Ref1);
+        #Found := "FRK_CfgCandidate"(Key := 'analogInput.ref2', Core := #Core, Status := #Status, Number := #Candidate.Ref2) OR #Found;
+        #Found := "FRK_CfgCandidate"(Key := 'analogInput.meas1', Core := #Core, Status := #Status, Number := #Candidate.Meas1) OR #Found;
+        #Found := "FRK_CfgCandidate"(Key := 'analogInput.meas2', Core := #Core, Status := #Status, Number := #Candidate.Meas2) OR #Found;
+        #Found := "FRK_CfgCandidate"(Key := 'analogInput.tare', Core := #Core, Status := #Status, Number := #Candidate.Tare) OR #Found;
+        IF #Found THEN
+            IF NOT #CfgOk THEN
+                "FRK_CfgRefuse"(ReasonCode := #SIGNAL_INVALID, Description := WSTRING#'std.error.analogInputSignalInvalid');
+            ELSIF NOT "FRK_AnalogPairOk"(CfgOk := #CfgOk, Cfg := #ParCfg, Pair := #Candidate) THEN
+                "FRK_CfgRefuse"(ReasonCode := #ADJUSTMENT_INVALID, Description := WSTRING#'std.error.analogInputAdjustmentInvalid');
+            END_IF;
+        END_IF;
+    END_IF;
+    "FRK_CfgLReal"(Startup := #Startup, Key := 'analogInput.ref1', Item := 'StationCfg/Ref1', Label := 'std.config.analogInputRef1',
+        Revision := 1, Schema := 1, Minimum := #EngLow, Maximum := #EngHigh, UnitCode := #ParCfg.UnitCode, RequiresReady := TRUE, ModelScoped := FALSE,
+        Core := #Core, Status := #Status, Value := #StationCfg.Ref1, Stage := #ConfigStage.Ref1, Default := #ConfigDefault.Ref1);
+    "FRK_CfgLReal"(Startup := #Startup, Key := 'analogInput.ref2', Item := 'StationCfg/Ref2', Label := 'std.config.analogInputRef2',
+        Revision := 1, Schema := 1, Minimum := #EngLow, Maximum := #EngHigh, UnitCode := #ParCfg.UnitCode, RequiresReady := TRUE, ModelScoped := FALSE,
+        Core := #Core, Status := #Status, Value := #StationCfg.Ref2, Stage := #ConfigStage.Ref2, Default := #ConfigDefault.Ref2);
+    "FRK_CfgLReal"(Startup := #Startup, Key := 'analogInput.meas1', Item := 'StationCfg/Meas1', Label := 'std.config.analogInputMeas1',
+        Revision := 1, Schema := 1, Minimum := #RawLow, Maximum := #RawHigh, UnitCode := 0, RequiresReady := TRUE, ModelScoped := FALSE,
+        Core := #Core, Status := #Status, Value := #StationCfg.Meas1, Stage := #ConfigStage.Meas1, Default := #ConfigDefault.Meas1);
+    "FRK_CfgLReal"(Startup := #Startup, Key := 'analogInput.meas2', Item := 'StationCfg/Meas2', Label := 'std.config.analogInputMeas2',
+        Revision := 1, Schema := 1, Minimum := #RawLow, Maximum := #RawHigh, UnitCode := 0, RequiresReady := TRUE, ModelScoped := FALSE,
+        Core := #Core, Status := #Status, Value := #StationCfg.Meas2, Stage := #ConfigStage.Meas2, Default := #ConfigDefault.Meas2);
+    "FRK_CfgLReal"(Startup := #Startup, Key := 'analogInput.tare', Item := 'StationCfg/Tare', Label := 'std.config.analogInputTare',
+        Revision := 1, Schema := 1, Minimum := -#TareLimit, Maximum := #TareLimit, UnitCode := #ParCfg.UnitCode, RequiresReady := TRUE, ModelScoped := FALSE,
+        Core := #Core, Status := #Status, Value := #StationCfg.Tare, Stage := #ConfigStage.Tare, Default := #ConfigDefault.Tare);
+    #ConfigApplied := "FRK_CfgApply"(Core := #Core, Status := #Status);
+    IF #ConfigApplied = 1 THEN
+        #StationCfg := #ConfigStage;
+    ELSIF #ConfigApplied = 2 THEN
+        #StationCfg := #ConfigDefault;
+    END_IF;
+
+    // 3 ---- Take a command from the parent or from the HMI, route an abort.
+    "FRK_ModuleOpen"(Startup := #Startup, Execute := #Execute, Abort := #Abort, Command := #Command, Core := #Core, Status := #Status,
+        Frame := #Frame, StateFlags := #StateFlags, StateFlagCount := #StateFlagCount);
+
+    // 4 ---- The signal, in every scan. What a sequence reads is scaled here, once.
+    #PairOk := "FRK_AnalogPairOk"(CfgOk := #CfgOk, Cfg := #ParCfg, Pair := #StationCfg);
+    // The comparison is FALSE for a raw value that is not a number, whatever Quality says.
+    #Signal.Valid := #Hal.Quality AND ABS(#Hal.Raw) <= #FINITE AND #CfgOk AND #PairOk;
+    IF #Signal.Valid THEN
+        #Signal.Raw := #Hal.Raw;
+        IF #StationCfg.Ref1 <> #StationCfg.Ref2 AND #StationCfg.Meas1 <> #StationCfg.Meas2 THEN
+            #Signal.Gross := #StationCfg.Ref1 + (#Signal.Raw - #StationCfg.Meas1)
+                * (#StationCfg.Ref2 - #StationCfg.Ref1) / (#StationCfg.Meas2 - #StationCfg.Meas1);
+        ELSE
+            #Signal.Gross := #ParCfg.EngMin + (#Signal.Raw - #ParCfg.RawMin)
+                * (#ParCfg.EngMax - #ParCfg.EngMin) / (#ParCfg.RawMax - #ParCfg.RawMin);
+        END_IF;
+        #Target := #Signal.Gross - #StationCfg.Tare;
+        IF NOT #Primed THEN
+            #Signal.Value := #Target;
+            #Anchor := #Target;
+            #AnchorMs := "FRK_Clock".NowMs;
+            #Settled := FALSE;
+            #Primed := TRUE;
+        ELSIF #ParCfg.FilterTime > T#0ms THEN
+            #ElapsedMs := UDINT_TO_LREAL("FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #LastMs));
+            #Signal.Value := #Signal.Value + (#Target - #Signal.Value) * #ElapsedMs
+                / (DINT_TO_LREAL(TIME_TO_DINT(#ParCfg.FilterTime)) + #ElapsedMs);
+        ELSE
+            #Signal.Value := #Target;
+        END_IF;
+        #LastMs := "FRK_Clock".NowMs;
+        #Signal.InRange := #Signal.Value >= #ParCfg.UnderRange AND #Signal.Value <= #ParCfg.OverRange;
+        IF #ParCfg.StableBand > 0.0 THEN
+            // Leaving the band starts the wait again around the new value.
+            IF ABS(#Signal.Value - #Anchor) > #ParCfg.StableBand THEN
+                #Anchor := #Signal.Value;
+                #AnchorMs := "FRK_Clock".NowMs;
+                #Settled := FALSE;
+            END_IF;
+            IF "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #AnchorMs) >= DINT_TO_UDINT(TIME_TO_DINT(#ParCfg.StableTime)) THEN
+                #Settled := TRUE;
+            END_IF;
+            #Signal.Stable := #Settled;
+        ELSE
+            #Signal.Stable := TRUE;
+        END_IF;
+    ELSE
+        // Zero, never the last good value: nobody measured that. The filter starts afresh.
+        #Signal.Raw := 0.0;
+        #Signal.Gross := 0.0;
+        #Signal.Value := 0.0;
+        #Signal.InRange := FALSE;
+        #Signal.Stable := FALSE;
+        #Primed := FALSE;
+    END_IF;
+
+    // 5 ---- MEASURE: wait until the value is stable, then judge it against the range.
+    IF #Core.EvCommandStart THEN
+        // A command no chain issued (a manual one) owns no lease.
+        IF NOT #Lease.Raised THEN
+            #Lease.OwnerIndex := 0;
+            #Lease.ChainIndex := 0;
+            #Lease.BranchIndex := 0;
+        END_IF;
+        IF #Core.Command = #MEASURE THEN
+            "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE, Timeout := #ParCfg.MeasureTimeout, Label := 'std.command.measure');
+            "FRK_TimeoutDiagnostic"(Core := #Core, ReasonCode := #NOT_STABLE, Description := WSTRING#'std.error.analogInputNotStable');
+        ELSE
+            "FRK_Start"(Core := #Core, Status := #Status, Supported := FALSE, Timeout := T#0ms, Label := '');
+        END_IF;
+    END_IF;
+    IF #Core.Dispatch AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault THEN
+        IF #CfgOk AND NOT #PairOk THEN
+            // Its own reason: the adjustment has to be corrected, not the wiring.
+            "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := #ADJUSTMENT_INVALID,
+                Description := WSTRING#'std.error.analogInputAdjustmentInvalid');
+        ELSIF NOT #Signal.Valid THEN
+            "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := #SIGNAL_INVALID,
+                Description := WSTRING#'std.error.analogInputSignalInvalid');
+        ELSE
+            CASE #Core.Step OF
+                10:
+                    #Core.Step := 20;
+                20:
+                    IF #Signal.Stable THEN
+                        IF #Signal.Value < #ParCfg.UnderRange THEN
+                            "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := #UNDER_RANGE,
+                                Description := WSTRING#'std.error.analogInputUnderRange');
+                        ELSIF #Signal.Value > #ParCfg.OverRange THEN
+                            "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := #OVER_RANGE,
+                                Description := WSTRING#'std.error.analogInputOverRange');
+                        ELSE
+                            #OutCmd.Value := #Signal.Value;
+                            "FRK_Complete"(Core := #Core, Status := #Status);
+                        END_IF;
+                    END_IF;
+                ELSE
+                    "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 2005,
+                        Description := WSTRING#'std.error.undefinedStep');
+            END_CASE;
+        END_IF;
+    END_IF;
+    "FRK_ModuleClose"(Timeout := #ParCfg.MeasureTimeout, Core := #Core, Status := #Status,
+        Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing);
+
+    // 6 ---- Publish.
+    #OutImm.Value := #Signal.Value;
+    #OutImm.Gross := #Signal.Gross;
+    #OutImm.Raw := #Signal.Raw;
+    #OutImm.Valid := "FRK_State"(Idx := 1, Key := 'std.state.analogInputValid', Ok := #Signal.Valid,
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched);
+    #OutImm.InRange := "FRK_State"(Idx := 2, Key := 'std.state.analogInputInRange', Ok := #Signal.InRange,
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched);
+    #OutImm.Stable := "FRK_State"(Idx := 3, Key := 'std.state.analogInputStable', Ok := #Signal.Stable,
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched);
+END_FUNCTION_BLOCK

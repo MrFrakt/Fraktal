@@ -19,6 +19,11 @@
 // Unit with RECIPE_INVALID and nothing changes), and the next scan commits the staged
 // records before any command can start. A Unit makes its own field calls after
 // FRK_UnitFrameResolve, so they see the request it staged.
+//
+// An Item that starts with 'StationCfg/' is a value of the installed station, every
+// other one belongs to the parameters. Before its field calls a module can offer a
+// live value for capture (FRK_CfgCapture), look at a value before it is stored
+// (FRK_CfgCandidate) and refuse it (FRK_CfgRefuse).
 
 // The action a field call performs this scan. The definition is loaded only when
 // there is one, so an idle field costs a few comparisons.
@@ -87,6 +92,7 @@ BEGIN
     "FRK_ConfigScratch".Entry.WriteRevision := #Revision;
     "FRK_ConfigScratch".Entry.Item := STRING_TO_WSTRING(#Item);
     "FRK_ConfigScratch".Entry.ConfigKind := 0;
+    IF LEFT(IN := #Item, L := 11) = 'StationCfg/' THEN "FRK_ConfigScratch".Entry.ConfigKind := 1; END_IF;
     "FRK_ConfigScratch".Entry.ValueType := #ValueType;
     "FRK_ConfigScratch".Entry.Writable := TRUE;
     "FRK_ConfigScratch".Entry.RequiresReady := #RequiresReady;
@@ -248,8 +254,13 @@ BEGIN
         "FRK_ConfigScratch".RejectReason := 2002;
         RETURN;
     END_IF;
-    // A field call offers no capture.
+    // A capture that FRK_CfgCapture took is a write by now; this field offers none.
     IF "FRK_CfgRoute".Request.Kind = 27 THEN RETURN; END_IF;
+    IF "FRK_CfgRoute".Refused THEN
+        "FRK_ConfigScratch".RejectDescription := "FRK_CfgRoute".RefuseDescription;
+        "FRK_ConfigScratch".RejectReason := "FRK_CfgRoute".RefuseReason;
+        RETURN;
+    END_IF;
     #Ok := "FRK_ConfigPut"(Scope := #Status.Name, ModelCode := #Code, Text := "FRK_CfgRoute".Request.TextValue, RootIndex := "FRK_CfgRoute".Root);
     IF NOT #Ok THEN RETURN; END_IF;
     "FRK_ConfigScratch".CommittedText := "FRK_CfgRoute".Request.TextValue;
@@ -276,6 +287,88 @@ BEGIN
         "FRK_CfgRoute".RejectScope := #Status.Name;
         "FRK_CfgRoute".RejectKey := "FRK_ConfigScratch".Entry.WriteKey;
     END_IF;
+END_FUNCTION
+
+// TRUE when the staged write or capture names this module and this key.
+FUNCTION "FRK_CfgAddressed" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Key : String;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+BEGIN
+    #FRK_CfgAddressed := FALSE;
+    IF "FRK_CfgRoute".Owner < 1 OR "FRK_CfgRoute".Kind <> 2 THEN RETURN; END_IF;
+    IF "FRK_CfgRoute".Request.NameValue <> #Key THEN RETURN; END_IF;
+    #FRK_CfgAddressed := "FRK_CfgRoute".Request.TargetPath = STRING_TO_WSTRING(#Status.Name)
+        OR ("FRK_CfgRoute".Request.TargetPath = WSTRING#'' AND #Core.ParentIndex = 0);
+END_FUNCTION
+
+// Offer a value the module already publishes for capture, before the field call of the
+// same key. The captured number then takes the way of a typed one, with the same checks.
+// Without a valid value there is nothing to capture, and the field call refuses.
+FUNCTION "FRK_CfgCapture" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Key : String;
+    Number : LReal;
+    Valid : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+END_VAR
+BEGIN
+    IF NOT #Valid OR "FRK_CfgRoute".Request.Kind <> 27 THEN RETURN; END_IF;
+    IF NOT "FRK_CfgAddressed"(Key := #Key, Core := #Core, Status := #Status) THEN RETURN; END_IF;
+    "FRK_CfgRoute".Request.TextValue := "FRK_CfgNumberText"(Number := #Number, SinglePrecision := FALSE);
+    "FRK_CfgRoute".Request.Kind := 19;
+END_FUNCTION
+
+// TRUE when a number for this key waits to be stored; Number then holds it. Text that is
+// no number leaves Number as it is, and the field call refuses it.
+FUNCTION "FRK_CfgCandidate" : Bool
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Key : String;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Number : LReal;
+END_VAR
+VAR_TEMP
+    Value : LReal;
+END_VAR
+BEGIN
+    #FRK_CfgCandidate := FALSE;
+    IF "FRK_CfgRoute".Request.Kind <> 19 THEN RETURN; END_IF;
+    IF NOT "FRK_CfgAddressed"(Key := #Key, Core := #Core, Status := #Status) THEN RETURN; END_IF;
+    IF NOT "FRK_DecimalDecode"(Text := "FRK_CfgRoute".Request.TextValue, SinglePrecision := FALSE, Value := #Value) THEN RETURN; END_IF;
+    #Number := #Value;
+    #FRK_CfgCandidate := TRUE;
+END_FUNCTION
+
+// Refuse the value found by FRK_CfgCandidate, before the field calls: nothing is stored
+// and the answer names the reason. Access, revision and readiness are judged first.
+FUNCTION "FRK_CfgRefuse" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    ReasonCode : DInt;
+    Description : WString;
+END_VAR
+BEGIN
+    IF "FRK_CfgRoute".Owner < 1 OR "FRK_CfgRoute".Kind <> 2 THEN RETURN; END_IF;
+    "FRK_CfgRoute".Refused := TRUE;
+    "FRK_CfgRoute".RefuseReason := #ReasonCode;
+    "FRK_CfgRoute".RefuseDescription := #Description;
 END_FUNCTION
 
 // A TIME member, stored as milliseconds.
@@ -812,6 +905,7 @@ BEGIN
     "FRK_CfgRoute".Owner := 0;
     "FRK_CfgRoute".Kind := 0;
     "FRK_CfgRoute".FromSet := FALSE;
+    "FRK_CfgRoute".Refused := FALSE;
     "FRK_ConfigScratch".AccessRejected := FALSE;
     #Root := "FRK_ConfigRoot"(RegIndex := #Core.RegIndex);
     IF #Core.ParentIndex <> 0 OR #Root = 0 THEN RETURN; END_IF;
@@ -976,7 +1070,7 @@ BEGIN
                 #HmiResponse.Accepted := "FRK_CfgRoute".Matched AND "FRK_CfgRoute".Ok;
                 IF #HmiResponse.Accepted THEN
                     "FRK_ConfigWriteAudit"(Scope := "FRK_ConfigScratch".CommittedScope, Key := #Unit.Request.NameValue, Value := "FRK_ConfigScratch".CommittedText,
-                        Captured := FALSE, User := #Unit.RequestUser, AlarmLog := #AlarmLog);
+                        Captured := #Unit.Request.Kind = 27, User := #Unit.RequestUser, AlarmLog := #AlarmLog);
                     #ConfigRev := "FRK_ConfigRevision"(Previous := #ConfigRev);
                     #HmiResponse.Diagnostic := WSTRING#'';
                     #ConfigPersist.LastRejectScope := '';
