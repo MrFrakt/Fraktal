@@ -1608,7 +1608,29 @@ class _ModuleCardsTab extends StatelessWidget {
             ? null
             : DecisionPrompt(app: app, node: n);
       case ModuleCardKind.currentStep:
-        return n.step == null ? null : CurrentStepCard(step: n.step!);
+        if (n.hostEvents.isEmpty) {
+          return n.step == null ? null : CurrentStepCard(step: n.step!);
+        }
+        return Column(children: [
+          if (n.step != null) CurrentStepCard(step: n.step!),
+          Card(child: ExpansionTile(
+            title: Text(context.tr('project.line.trace')),
+            leading: const Icon(Icons.history),
+            children: [
+              for (final event in n.hostEvents.take(24))
+                ListTile(
+                  title: Text('${event.partUid} · ${event.stationPath} · '
+                      '${event.verdict == Verdict.none ? event.kind.name : event.verdict.name.toUpperCase()}'),
+                  subtitle: Text([
+                    if (event.stamp != null) event.stamp!.toUtc().toIso8601String(),
+                    if (event.subject.isNotEmpty) event.subject,
+                    if (event.value.isNotEmpty) event.value,
+                    if (event.reasonCode != 0) '#${event.reasonCode}',
+                  ].join(' · ')),
+                ),
+            ],
+          )),
+        ]);
       case ModuleCardKind.link:
         return n.link == null ? null : LinkCard(link: n.link!);
       case ModuleCardKind.packML:
@@ -2060,7 +2082,7 @@ class _ModuleCardsTab extends StatelessWidget {
       );
 
   Widget _manualPanel(BuildContext context, ModuleNode n) {
-    final root = app.rootOf(n.path);
+    final root = app.owningUnitOf(n.path);
     final inManual = root?.modeActive == UnitMode.manual;
     // PLC policy AND this panel's local floor (app_state.permitsLocal).
     final canManual = app.permitsLocal(GatedAction.manual);
@@ -2123,7 +2145,7 @@ class _ModuleCardsTab extends StatelessWidget {
                         command: c,
                         label: c.label,
                         canHold: () =>
-                            app.rootOf(n.path)?.modeActive == UnitMode.manual &&
+                            app.owningUnitOf(n.path)?.modeActive == UnitMode.manual &&
                             app.selected?.path == n.path &&
                             app.selected!.commands.any(
                               (command) =>
@@ -2132,7 +2154,7 @@ class _ModuleCardsTab extends StatelessWidget {
                             ) &&
                             app.permitsLocal(GatedAction.manual),
                         explain: () => app.showReleaseReportManual(
-                          app.rootOf(n.path)?.path ?? '',
+                          app.owningUnitOf(n.path)?.path ?? '',
                           n.path,
                           c.value,
                         ),
@@ -2148,7 +2170,7 @@ class _ModuleCardsTab extends StatelessWidget {
                         onPressed: enabled
                             ? () => _manual(context, n, c)
                             : () => app.showReleaseReportManual(
-                                app.rootOf(n.path)?.path ?? '',
+                                app.owningUnitOf(n.path)?.path ?? '',
                                 n.path,
                                 c.value),
                         child: LText(c.label),
@@ -2169,7 +2191,7 @@ class _ModuleCardsTab extends StatelessWidget {
 
   Future<void> _manual(
       BuildContext context, ModuleNode n, CommandInfo c) async {
-    final root = app.rootOf(n.path)?.path ?? '';
+    final root = app.owningUnitOf(n.path)?.path ?? '';
     // The app's messenger outlives this card. A card rebuilt or left while
     // the PLC answers must not drop the acknowledgement.
     final messenger = ScaffoldMessenger.of(context);

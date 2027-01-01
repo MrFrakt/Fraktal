@@ -142,6 +142,32 @@ Future<void> _openModal(WidgetTester tester, Finder contextFinder) async {
 }
 
 void main() {
+  testWidgets('ModeBar pins a device hold to the nested Unit', (tester) async {
+    final repository = await _pumpModeBar(tester);
+    final app = repository.app;
+    repository.emit([
+      ModuleNode(
+        path: 'Cell',
+        name: 'Cell',
+        type: ModuleType.unit,
+        modeActive: UnitMode.manual,
+        children: [_unit('Cell.Position')],
+      ),
+    ]);
+    await tester.pump();
+    app.select('Cell.Position.Ram');
+    await tester.pumpAndSettle();
+    final gesture = await tester
+        .startGesture(tester.getCenter(find.byIcon(Icons.touch_app)));
+    await tester.pump();
+    expect(repository.holdRuns.first, ('Cell.Position', true));
+    app.select('Cell');
+    await tester.pumpAndSettle();
+    expect(repository.holdRuns.last, ('Cell.Position', false));
+    await gesture.up();
+    await _teardown(tester, app, repository);
+  });
+
   testWidgets('ModeBar keeps a long hold alive and releases on pointer-up',
       (tester) async {
     final repository = await _pumpModeBar(tester);

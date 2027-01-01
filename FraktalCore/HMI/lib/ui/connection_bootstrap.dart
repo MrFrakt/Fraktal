@@ -18,6 +18,7 @@ import '../data/s7web_endpoint.dart';
 import '../data/scoped_plc_repository.dart';
 import '../data/sim_demo_content.dart';
 import '../data/sim_repository.dart';
+import '../data/automatic_line.dart';
 import '../domain/connection_settings.dart';
 import '../domain/module_node.dart';
 import '../domain/types.dart';
@@ -112,7 +113,10 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
   late final FieldNotesController _notes =
       widget.notes ?? FieldNotesController();
 
-  late final ClusterController _cluster = widget.cluster ?? createClusterController();
+  late final ClusterController _cluster = widget.cluster ??
+      (const bool.fromEnvironment('fraktal.simulationOnly')
+          ? ClusterController()
+          : createClusterController());
 
   late final ContentSync _contentSync = ContentSync(
       _cluster, widget.content, widget.localization,
@@ -131,6 +135,21 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
     final loadedSettings = await widget.store.load();
     var settings = loadedSettings ??
         ConnectionSettings(endpoint: defaultConnectionEndpoint());
+    const hosted = bool.fromEnvironment('fraktal.simulationOnly');
+    const oldDemo = AutomaticLine.legacyRoots;
+    if (hosted || (settings.transport == ConnectionTransport.simulation &&
+        settings.selectedUnitPaths.length == oldDemo.length &&
+        settings.selectedUnitPaths.toSet().containsAll(oldDemo))) {
+      settings = settings.copyWith(
+        transport: ConnectionTransport.simulation,
+        endpoint: '',
+        everConnected: hosted || settings.everConnected,
+        languageSelectionComplete: hosted || settings.languageSelectionComplete,
+        unitSelectionComplete: true,
+        selectedUnitPaths: AutomaticLine.roots.map((n) => n.path).toList(),
+        clusterUpdateEnabled: false,
+      );
+    }
     if (settings.panelId.isEmpty) {
       // The panel's identity in the notes it writes; created once.
       settings = settings.copyWith(panelId: newUuidV4());
@@ -228,7 +247,7 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
           'type=${repository.runtimeType}');
       // The demo plant arrives with its authored content (sim_demo_content).
       // Not awaited: painting the machine picture must not hold the connection.
-      if (repository is SimRepository) {
+      if (repository is SimRepository && repository is! LineRepository) {
         unawaited(seedSimDemoContent(widget.content, paintStationPicture)
             .catchError((Object error) {
           debugPrint('[Fraktal/Demo] demo content not published: $error');

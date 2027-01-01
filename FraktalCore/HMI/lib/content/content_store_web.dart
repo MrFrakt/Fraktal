@@ -9,13 +9,15 @@ import 'package:web/web.dart' as web;
 import 'content_store_base.dart';
 import 'write_queue.dart';
 
+const _prefix = bool.fromEnvironment('fraktal.simulationOnly') ? 'fraktal.line' : 'fraktal.hmi';
+
 ContentStore createContentStore() => _WebContentStore(
-    key: 'fraktal.hmi.moduleContent.v1.v5',
-    legacyKey: 'fraktal.hmi.moduleContent.v1');
+    key: '$_prefix.moduleContent.v1.v5',
+    legacyKey: '$_prefix.moduleContent.v1');
 
 /// Field notes keep their own record (HMI cluster spec §6.7).
 ContentStore createFieldNotesStore() =>
-    _WebContentStore(key: 'fraktal.hmi.fieldNotes.v1');
+    _WebContentStore(key: '$_prefix.fieldNotes.v1');
 
 /// A browser is no cluster panel itself: nothing to remember.
 ContentStore createClusterContentStore() => MemoryContentStore();
@@ -63,7 +65,7 @@ class _WebContentStore implements ContentStore {
 
   final String _key;
   final String? _legacyKey;
-  static const _databaseName = 'fraktal.hmi.content';
+  static const _databaseName = '$_prefix.content';
   static const _objectStore = 'content';
 
   Future<web.IDBDatabase?>? _opened;
