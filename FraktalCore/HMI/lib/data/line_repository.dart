@@ -198,6 +198,36 @@ class LineRepository extends SimRepository {
     _bus.add(nodes);
   }
 
+  ControlPowerFacet _linePower(String p) {
+    final power = _power(p);
+    final robot = SimRepository._rootOfPath(p) == 'Station1000';
+    return ControlPowerFacet(
+        requestedOn: power.requestedOn,
+        controlOn: power.controlOn,
+        transitioning: power.transitioning,
+        rearmRequired: power.rearmRequired,
+        diagnostic: power.diagnostic,
+        groups: [
+          for (final g in power.groups)
+            PowerGroupStatus(
+                name: g.kind == PowerGroupKind.driveGroup
+                    ? (robot ? 'Robot' : 'Conveyor + XY')
+                    : robot
+                        ? 'Chambers'
+                        : g.name,
+                kind: g.kind == PowerGroupKind.heater
+                    ? PowerGroupKind.valveZone
+                    : g.kind,
+                state: g.state,
+                requestedOn: g.requestedOn,
+                powerOn: g.powerOn,
+                safetyPermit: g.safetyPermit,
+                rearmRequired: g.rearmRequired,
+                diagnostic: g.diagnostic,
+                fieldbusLossReaction: g.fieldbusLossReaction)
+        ]);
+  }
+
   ModuleNode _snapshot(ModuleNode n) {
     final p = n.path, root = SimRepository._rootOfPath(p);
     final u = _units[p], owner = _owningUnit(p)!;
@@ -303,7 +333,7 @@ class LineRepository extends SimRepository {
         controlDomainName: domain.name,
         controlDomainMembers: domain.members,
         access: isRoot ? _access[root] : null,
-        activeEvents: _alarms(p, subtree: true),
+        activeEvents: _alarms(p),
         ringEvents: _rings[p]?.reversed.toList() ?? const [],
         hostEvents:
             isRoot ? line.mes.eventsFor(root).reversed.toList() : const [],
@@ -314,7 +344,7 @@ class LineRepository extends SimRepository {
             isRoot ? AutomaticLine.recipes.keys.toList() : const [],
         goodCount: good,
         nokCount: nok,
-        controlPower: u == null ? null : _power(p),
+        controlPower: u == null ? null : _linePower(p),
         step: u == null
             ? null
             : chain?.currentInfo(

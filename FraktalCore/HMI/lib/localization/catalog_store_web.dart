@@ -11,7 +11,9 @@ CatalogStore createCatalogStore() => _WebCatalogStore();
 /// Browser-local catalogue overrides. `package:web`, not `dart:html`, so a
 /// `--wasm` build keeps them instead of silently falling back to the stub.
 class _WebCatalogStore implements CatalogStore {
-  static const _key = 'fraktal.hmi.languageCatalogs.v1';
+  static const _key = bool.fromEnvironment('fraktal.simulationOnly')
+      ? 'fraktal.line.languageCatalogs.v1'
+      : 'fraktal.hmi.languageCatalogs.v1';
 
   @override
   Future<Map<String, Object?>> load() async {
