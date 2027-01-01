@@ -801,7 +801,9 @@ The library modules are Add-On Instructions and are not edited. A module of your
 own is a **routine** that calls the released kernel: begin first, end last, your
 steps between. The routine `Device` of the
 [copy templates](../../../FraktalCore/PLC/Allen-Bradley/Templates/README.md) is a
-complete one, with two faults, an interlock and a simulation.
+complete one, with two faults, an interlock and a simulation. An
+[analog input](../../../FraktalCore/PLC/Allen-Bradley/Templates/ANALOG_INPUT.md) is
+ready to copy.
 
 **Give your CM its own type key**, such as `project.moduleType.clamp`, and import
 its text into the HMI. A CM and an EM can each have up to eight commands. This

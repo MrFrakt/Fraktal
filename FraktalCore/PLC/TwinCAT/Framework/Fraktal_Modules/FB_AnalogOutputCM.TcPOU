@@ -194,6 +194,10 @@ END_VAR]]></Declaration>
     _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedAnalogOutputCommand');
     RETURN;
 END_IF
+IF NOT __ISVALIDREF(_hal) THEN
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.deviceConnectionNotConfigured');
+    RETURN;
+END_IF
 _M_TagCommand(Id := 1, Label := 'std.command.set');      // S8.11.4(a)
 CASE _step OF
     10:
@@ -225,9 +229,7 @@ CASE _step OF
                 _suspended := FALSE;
                 _withdrawn := FALSE;      // the next SET releases a withdrawal
                 OutCmd.Applied := target;
-                IF __ISVALIDREF(_hal) THEN
-                    _hal.Raw := _M_ScaleToRaw(Value := target);
-                END_IF
+                _hal.Raw := _M_ScaleToRaw(Value := target);
                 _M_Complete();
             END_IF
         END_IF

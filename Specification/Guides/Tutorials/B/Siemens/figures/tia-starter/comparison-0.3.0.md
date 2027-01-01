@@ -26,6 +26,12 @@ The walk used a new simulated CPU; the older pictures 45 to 49 used one that alr
 
 The new pictures were taken with commit `f41a59150`. On 1 January 2027 a review led to corrections in six library files: `12_CommandKernel.scl`, `13_UnitServices.scl`, `14_ConfigServices.scl`, `14_ReasonRegister.scl`, `14_UnitFrame.scl` and `22_TcpTextChannel.scl`. No file and no block was added, removed or renamed, and the files of the starter that a picture shows did not change. Only `tia-starter-026` lists messages from these files. Its step was done again in TIA Portal with the corrected library: the same 283 errors, in the same order.
 
+## Newer library files in the repository
+
+On 1 January 2027 the repository's library folder received four ready devices: analog input, air pressure monitor, two-hand start and clamp. It now has 199 source files. The chapter does not use them. It tells the reader to take the repository at the public tag `library-tia-v0.2.0`, which has exactly the 170 files that the pictures show, and the same `Starter` folder as today. This was checked on the same day with the ZIP file of that tag from GitHub.
+
+Of the files that the chapter's list binds, three changed in the newer version: `05_FRK_CfgRoute.db`, `12_CommandKernel.scl` and `14_UnitConfig.scl`. They received additions for the new devices. The list now names their newer content, so that a later change is noticed again. No picture was taken again, and no step changed: a reader who uses the tag has the older content of these three files, as the pictures do. TIA Portal was not opened for this check.
+
 ## Pictures taken again
 
 | Step | Picture | What changed |

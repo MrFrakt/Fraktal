@@ -14,6 +14,7 @@ opens in Studio 5000 as it is and uses the released library 0.2.10 unchanged.
 |---|---|
 | `Templates.L5X` | The project, exported by Studio 5000 at revision 38 |
 | `texts.csv` | Its texts, for the import in the HMI |
+| `AnalogInput.L5X`, `analog_input_texts.csv` | The same station with a ready [analog input](ANALOG_INPUT.md) |
 
 Take the [starter](../Starter/README.md) when a library cylinder, or the same
 chain in SFC and ladder, is closer to your machine. Take this when you need a
@@ -40,6 +41,19 @@ python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_template_copy.py FraktalCo
    `FRK_PressOwner` is the control module and `Gripper` the equipment module.
 6. Write your texts in the new text file and import it in the HMI.
 7. Add your HMI accounts as the [starter's guide](../Starter/README.md) describes.
+
+### Copy the analog input
+
+`AnalogInput.L5X` is copied in the same way. Leave the two reason codes out,
+because all its reasons are in the standard:
+
+```powershell
+python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_template_copy.py FraktalCore/PLC/Allen-Bradley/Templates/AnalogInput.L5X Scale.L5X --unit Scale --em Weigher --cm LoadCell --texts FraktalCore/PLC/Allen-Bradley/Templates/analog_input_texts.csv Scale.csv
+```
+
+With `--into Station.L5X` it becomes the next Unit of a station you have, and
+brings its instruction along. The [analog input page](ANALOG_INPUT.md) says how to
+connect and adjust it.
 
 ## Connect the real device
 
@@ -95,6 +109,14 @@ python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_add_value.py Station.L5X N
 3. Use the value in your code: here `NativeR1PusherParCfg.Pause`. The tool only
    makes it editable.
 4. Add a text for the label key, and import it in the HMI.
+
+Three more options:
+
+| Option | Effect |
+|---|---|
+| `--decimals 3` | The HMI shows and takes up to three decimals. The DINT holds thousandths, so 1.5 is 1500 in your code. Give the limits as the HMI shows them |
+| `--record MyTag` | The value is a DINT member that your own tag already has. It is published as station data |
+| `--capture MyTag.Live MyTag.Valid OutImm/Live` | The HMI can take the value over from the first tag, in MANUAL, without a fault, and while the second tag is not 0. The third part is the name it shows |
 
 A new mode is a short edit by hand:
 [Units, Allen-Bradley](../../../../Specification/Guides/Station/UNITS.md#allen-bradley-studio-5000).

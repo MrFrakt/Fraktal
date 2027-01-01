@@ -1,8 +1,9 @@
 """Make your own station from the copy templates: `Templates.L5X` under your names.
 
 usage: python fraktal_ab_template_copy.py <Templates.L5X> <new.L5X> --unit Press --em Gripper --cm Jaw
-           --not-on 20001 --not-off 20002 [--texts <texts.csv> <new.csv>] [--into <your station.L5X>]
+           [--not-on 20001 --not-off 20002] [--texts <texts.csv> <new.csv>] [--into <your station.L5X>]
 
+`AnalogInput.L5X` is copied the same way; it has no reason codes of its own.
 Studio renames a tag and its operands, but a station also publishes its names
 as text: string tags with their length, bytes that a routine writes one by one,
 and one pool of characters read by offset. This changes all of them together.
@@ -32,20 +33,21 @@ COMPACT = re.compile(r"\[(\d+),'([^'$]*)((?:\$00)*)'")
 class Names:
     """The three names, their text keys and the two reason codes."""
 
-    def __init__(self, unit: str, em: str, cm: str, not_on: int, not_off: int):
+    def __init__(self, unit: str, em: str, cm: str, not_on: int = 0, not_off: int = 0):
         for name in (unit, em, cm):
             if not NAME.fullmatch(name) or name.startswith(("Template", "Tmpl")):
                 raise ValueError(f"{name!r}: a name starts with a capital and has letters and digits only")
         if len({name.lower() for name in (unit, em, cm)}) != 3:
             raise ValueError("the three names must differ")
-        if not_on == not_off or not all(20000 <= code <= 29999 for code in (not_on, not_off)):
+        given = (not_on, not_off) != (0, 0)
+        if given and (not_on == not_off or not all(20000 <= code <= 29999 for code in (not_on, not_off))):
             raise ValueError("take two free reason codes of the project's block, 20000 to 29999")
         key = lambda name: name[0].lower() + name[1:]
         self.words = {"TemplateStation": unit, "templateStation": key(unit), "TemplateGroup": em, "templateGroup": key(em),
                       "TemplateDevice": cm, "templateDevice": key(cm), "templateRun": key(em) + "Run",
                       "templateHome": key(unit) + "Home", "Templates": unit, "Tmpl": unit, "Group": em, "Device": cm}
         self.last = {"tmpl": unit, "group": em, "device": cm}
-        self.codes = {"29001": str(not_on), "29002": str(not_off)}
+        self.codes = {"29001": str(not_on), "29002": str(not_off)} if given else {}
         self.pattern = re.compile("|".join(self.words))
 
     def text(self, text: str) -> str:
@@ -53,9 +55,14 @@ class Names:
         text = re.sub(r"(project\.module\.)(tmpl|group|device)(?![A-Za-z0-9.])", lambda m: m[1] + self.last[m[2]].lower(), text)
         return self.pattern.sub(lambda m: self.words[m[0]], text)
 
+    def code(self, found) -> str:
+        if not self.codes:
+            raise ValueError("this template has two reason codes: name them with --not-on and --not-off")
+        return self.codes[found[0]]
+
     def source(self, text: str) -> str:
         text = self.text(text)
-        return re.sub(r"(?<![\w#.])(29001|29002)(?![\w.])", lambda m: self.codes[m[0]], text)
+        return re.sub(r"(?<![\w#.])(29001|29002)(?![\w.])", self.code, text)
 
 
 class Pool:
@@ -145,7 +152,7 @@ def _tag(tag: str, names: Names, pool: Pool) -> str:
             raise ValueError(f"no value to rename in {head}")
         return names.source(head) + value
     value = STRING.sub(string, SLICE.sub(pooled, decorated[0]))
-    value = re.sub(r'(?<= Value=")(29001|29002)(?=")', lambda m: names.codes[m[0]], value)
+    value = re.sub(r'(?<= Value=")(29001|29002)(?=")', names.code, value)
     value = re.sub(r'((?:DataType|Name)=")([^"]*)', lambda m: m[1] + names.text(m[2]), value)
     if value == decorated[0]:
         return names.source(head) + tag[len(head):]
@@ -247,9 +254,10 @@ def _library(text: str) -> dict[str, str]:
 
 def add_unit(station: str, unit: str) -> str:
     """`unit`, a one-Unit project of this file, as the next Unit of `station`. Both use the same released library;
-    the station may have Add-On Instructions of its own."""
-    held = _library(station)
-    if any(held.get(name) != note for name, note in _library(unit).items()):
+    each may have Add-On Instructions of its own, and the Unit brings those that the station lacks."""
+    held, brought = _library(station), _library(unit)
+    own = [name for name in brought if name not in held and not name.startswith("FRK_")]
+    if any(held.get(name) != note for name, note in brought.items() if name not in own):
         raise ValueError("the station does not hold the template's library; use a station of the same release")
     tags, programs = _items(station, "Tag"), _items(station, "Program")
     if "FRK_NativeRegistration" not in programs or "FRK_NativeMailbox" not in programs:
@@ -315,6 +323,9 @@ def add_unit(station: str, unit: str) -> str:
     for old, new in ((programs["FRK_NativeRegistration"], registration), (programs["FRK_NativeMailbox"], mailbox)):
         station = station.replace(old, new)
     station = station.replace("</DataTypes>", "\n".join(added) + "\n</DataTypes>", 1)
+    for name in own:
+        definition = re.search(rf'<AddOnInstructionDefinition Name="{name}".*?</AddOnInstructionDefinition>', unit, re.S)[0]
+        station = station.replace("</AddOnInstructionDefinitions>", definition + "\n</AddOnInstructionDefinitions>", 1)
     at = station.rindex("</Tags>", 0, station.index("<Programs>"))
     station = station[:at] + "\n".join(new_tags.values()) + "\n" + station[at:]
     station = station.replace("</Programs>", new_programs[owner] + "\n</Programs>", 1)
@@ -335,8 +346,8 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     for option in ("unit", "em", "cm"):
         parser.add_argument(f"--{option}", required=True)
-    parser.add_argument("--not-on", required=True, type=int, help="reason code: the device did not switch on")
-    parser.add_argument("--not-off", required=True, type=int, help="reason code: the device did not switch off")
+    parser.add_argument("--not-on", default=0, type=int, help="reason code: the device did not switch on")
+    parser.add_argument("--not-off", default=0, type=int, help="reason code: the device did not switch off")
     parser.add_argument("--texts", nargs=2, type=Path, metavar=("TEXTS", "NEW"), help="rename the keys of the text file too")
     parser.add_argument("--into", type=Path, metavar="STATION", help="add the copy to this project as its next Unit")
     args = parser.parse_args()

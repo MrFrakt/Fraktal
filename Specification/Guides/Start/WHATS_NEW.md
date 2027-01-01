@@ -62,6 +62,13 @@ reason codes and units of the TwinCAT devices. They were tested on a simulated
 CPU, not on a physical one. Starter 0.3.0 and the one-file library 0.2.0 do not
 contain them: take the sources from the repository.
 
+## A ready analog input for Allen-Bradley
+
+`AnalogInputV1` follows the TwinCAT analog input: scaling, adjustment at two points,
+tare, filter, stability and range. It comes in a small station to copy, and it is not
+in starter 0.2.14
+([Analog input](../../../FraktalCore/PLC/Allen-Bradley/Templates/ANALOG_INPUT.md)).
+
 ## HMI without internet, and in Spanish
 
 The browser HMI opens without internet: the gateway serves its drawing engine and
@@ -77,9 +84,11 @@ A review of the code found errors, and these are corrected in the sources:
 
 - **TwinCAT 3:** a manual command now reaches every hook of a module in its first
   scan. A command to a cylinder or separator before `Setup` is refused; before, it
-  stopped the PLC. The libraries still read Core 0.29.1.0 and Modules 0.18.7.0, so
-  **the same numbers in starter 0.2.5 do not have these corrections**. The next
-  TwinCAT release gets new numbers.
+  stopped the PLC. A `SET` to an analog output before `Setup` is refused too; before,
+  it reported `Done` without writing anything. Starter 0.2.6 has these corrections,
+  with Core 0.29.2.0 and Modules 0.18.8.0. **Starter 0.2.5 does not have them.** To
+  update a project, install Core first, then Modules, and rebuild; your own code stays
+  as it is.
 - **Siemens:** the text channel no longer sends its whole buffer for an empty line
   without a line end. A refused command in the scan of an abort raises one event
   instead of two. The register of project reasons refuses the codes that belong to
