@@ -15,8 +15,17 @@ import struct
 import xml.etree.ElementTree as ET
 
 UNIT, EM, CM = 1, 2, 3
-MAX_MODULES = 32
+# The released manifest's tables. A configured Unit's view takes a row beside the modules.
+MAX_ROOTS, MAX_MODULES = 4, 32
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
+
+
+def capacity(roots: int, modules: int, views: int) -> list[str]:
+    """What a station of this size exceeds. The library then refuses the whole manifest, and the HMI finds nothing."""
+    found = [f"{roots} top-level Units; the library registers up to {MAX_ROOTS}"] if roots > MAX_ROOTS else []
+    if modules + views > MAX_MODULES:
+        found.append(f"{modules} modules and {views} configuration views; the library registers up to {MAX_MODULES} together")
+    return found
 
 
 # --- native Allen-Bradley naming rules -----------------------------------------------------

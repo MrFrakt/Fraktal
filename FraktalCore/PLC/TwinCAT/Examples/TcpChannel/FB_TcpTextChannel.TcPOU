@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_TcpTextChannel" Id="{64d2f27b-4bf1-558d-ac10-47a63087488b}" SpecialFunc="None">
+    <Declaration><![CDATA[// Core 3.15.1a: I_ByteChannel over Tc2_TcpIp (TF6310). One client connection, text only.
+// Every method returns at once; the work is done by Tick, which the owner calls on every scan.
+FUNCTION_BLOCK FB_TcpTextChannel IMPLEMENTS I_ByteChannel
+VAR_INPUT
+    ConnectTimeout : TIME := T#5S;
+END_VAR
+VAR_OUTPUT
+    LastError : UDINT;               // error number of the last failed socket call
+END_VAR
+VAR CONSTANT
+    TEXT_SIZE : UDINT := 255;
+    POLL_PAUSE : TIME := T#20MS;     // between two questions for data that found none
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _connect : FB_SocketConnect;
+    {attribute 'OPC.UA.DA' := '0'}
+    _close : FB_SocketClose;
+    {attribute 'OPC.UA.DA' := '0'}
+    _send : FB_SocketSend;
+    {attribute 'OPC.UA.DA' := '0'}
+    _receive : FB_SocketReceive;
+    {attribute 'OPC.UA.DA' := '0'}
+    _socket : T_HSOCKET;
+    _pause : TON;
+    _state : E_ByteChannelState;
+    _host : STRING(15);
+    _port : UINT;
+    _phase : INT;                    // 0 no socket, 10 connecting, 20 connected, 30 and 31 closing
+    _wanted : BOOL;                  // the owner wants a connection
+    _renew : BOOL;                   // but not the one that is there now
+    _receiving : BOOL;
+    _tx : ARRAY[0..254] OF BYTE;
+    _rx : ARRAY[0..254] OF BYTE;
+    _txCount : UDINT;                // above 0: a text waits or is on its way
+    _rxCount : UDINT;                // received and not yet collected by Poll
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[; // the work is done in Tick]]></ST>
+    </Implementation>
+    <Method Name="Open" Id="{51bd6c10-0d18-57c1-896b-c9f1f859b004}">
+      <Declaration><![CDATA[METHOD Open : BOOL
+VAR_INPUT
+    Host : STRING(80);
+    Port : UINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[// Host is an IPv4 address such as 192.168.0.10: the socket call looks up no names.
+Open := FALSE;
+IF NOT _M_IsAddress(Host := Host) OR (Port = 0) THEN
+    RETURN;
+END_IF
+Open := TRUE;
+IF _wanted AND NOT _renew AND (Host = _host) AND (Port = _port) THEN
+    RETURN;
+END_IF
+_host := LEFT(Host, 15);
+_port := Port;
+_rxCount := 0;                       // what the connection before left is no answer to this one
+_renew := _phase <> 0;
+_wanted := TRUE;
+_state := E_ByteChannelState.OPENING;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Close" Id="{8367632d-3209-5a55-abdc-a1149cabac0c}">
+      <Declaration><![CDATA[METHOD Close : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_wanted := FALSE;
+_renew := _phase <> 0;
+_rxCount := 0;
+_state := E_ByteChannelState.CLOSED;
+Close := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Send" Id="{4116d7e4-3305-589c-89bc-42059a4e1e12}">
+      <Declaration><![CDATA[METHOD Send : BOOL
+VAR_INPUT
+    Text : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[// Also FALSE while the previous text is still on its way: call again in a later scan.
+Send := FALSE;
+IF (_state <> E_ByteChannelState.OPEN) OR (_txCount > 0) OR (LEN(Text) = 0) THEN
+    RETURN;
+END_IF
+_txCount := INT_TO_UDINT(LEN(Text));
+MEMCPY(destAddr := ADR(_tx), srcAddr := ADR(Text), n := _txCount);
+Send := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Poll" Id="{901fc5a0-5024-5ab9-b681-b96b4e9704af}">
+      <Declaration><![CDATA[METHOD Poll : INT
+VAR_IN_OUT
+    Buffer : STRING(255);
+END_VAR
+VAR
+    used : UDINT;
+    taken : UDINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[// What does not fit in Buffer waits for the next call. NUL bytes would end the text, so they are dropped.
+Poll := 0;
+used := INT_TO_UDINT(LEN(Buffer));
+WHILE (taken < _rxCount) AND (used < TEXT_SIZE) DO
+    IF _rx[taken] <> 0 THEN
+        Buffer[used] := _rx[taken];
+        used := used + 1;
+        Poll := Poll + 1;
+    END_IF
+    taken := taken + 1;
+END_WHILE
+IF taken = 0 THEN
+    RETURN;
+END_IF
+Buffer[used] := 0;
+_rxCount := _rxCount - taken;
+IF _rxCount > 0 THEN
+    MEMMOVE(destAddr := ADR(_rx), srcAddr := ADR(_rx[taken]), n := _rxCount);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="State" Id="{27bb7260-e632-5e95-8d80-8ca06aeefb25}">
+      <Declaration><![CDATA[METHOD State : E_ByteChannelState]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[State := _state;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Tick" Id="{66d709ba-7b92-51d3-8bcb-c9e7df4cf39f}">
+      <Declaration><![CDATA[METHOD Tick : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CASE _phase OF
+0:
+    IF _wanted THEN
+        _renew := FALSE;
+        _txCount := 0;
+        _rxCount := 0;
+        _connect(sSrvNetId := '', sRemoteHost := _host, nRemotePort := _port,
+            bExecute := TRUE, tTimeout := ConnectTimeout);
+        _phase := 10;
+    END_IF
+10:
+    _connect();
+    IF NOT _connect.bBusy THEN
+        IF _connect.bError THEN
+            _phase := 0;
+            _M_Lost(ErrId := _connect.nErrId);
+        ELSE
+            _socket := _connect.hSocket;
+            _phase := 20;
+            IF NOT _renew THEN
+                _state := E_ByteChannelState.OPEN;
+            END_IF
+        END_IF
+        _connect(bExecute := FALSE);
+    END_IF
+20:
+    IF _renew THEN
+        _phase := 30;
+    ELSE
+        _M_Receive();
+        _M_Send();
+    END_IF
+30:
+    // Both calls must have come back before the socket goes and their instances are used again.
+    _receive(bExecute := FALSE);
+    _send(bExecute := FALSE);
+    _receiving := FALSE;
+    IF NOT (_receive.bBusy OR _send.bBusy) THEN
+        _phase := 31;
+    END_IF
+31:
+    _close(sSrvNetId := '', hSocket := _socket, bExecute := TRUE, tTimeout := ConnectTimeout);
+    IF NOT _close.bBusy THEN
+        _close(bExecute := FALSE);
+        _phase := 0;
+    END_IF
+ELSE
+    _phase := 0;
+END_CASE
+Tick := _state <> E_ByteChannelState.FAULT;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_IsAddress" Id="{bf8fc96f-e295-5000-885c-52223e3f0281}">
+      <Declaration><![CDATA[// Four numbers from 0 to 255 with points between them, and nothing else.
+METHOD PRIVATE _M_IsAddress : BOOL
+VAR_INPUT
+    Host : STRING(80);
+END_VAR
+VAR
+    i, points, digits, number : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_M_IsAddress := FALSE;
+IF LEN(Host) > 15 THEN
+    RETURN;
+END_IF
+FOR i := 0 TO LEN(Host) - 1 DO
+    IF (Host[i] >= 48) AND (Host[i] <= 57) THEN
+        IF (digits > 0) AND (number = 0) THEN
+            RETURN;                      // 010 is 10 to one reader and 8 to another
+        END_IF
+        digits := digits + 1;
+        number := (number * 10) + BYTE_TO_INT(Host[i]) - 48;
+        IF (digits > 3) OR (number > 255) THEN
+            RETURN;
+        END_IF
+    ELSIF (Host[i] = 46) AND (digits > 0) THEN
+        points := points + 1;
+        digits := 0;
+        number := 0;
+    ELSE
+        RETURN;
+    END_IF
+END_FOR
+_M_IsAddress := (points = 3) AND (digits > 0);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Receive" Id="{abdf408b-5299-599f-91c1-b1f469ddfe5b}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Receive]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF _receiving THEN
+    _receive();
+    IF NOT _receive.bBusy THEN
+        _receiving := FALSE;
+        IF _receive.bError THEN
+            _phase := 30;
+            _M_Lost(ErrId := _receive.nErrId);
+        ELSE
+            _rxCount := _receive.nRecBytes;
+            IF _rxCount = 0 THEN
+                _pause(IN := FALSE);     // after data, ask for more at once
+            END_IF
+        END_IF
+        _receive(bExecute := FALSE);
+    END_IF
+    RETURN;
+END_IF
+_pause(IN := TRUE, PT := POLL_PAUSE);
+// The next data is fetched only when Poll has emptied the buffer: until then TCP makes the device wait.
+IF (_rxCount = 0) AND _pause.Q THEN
+    _receive(sSrvNetId := '', hSocket := _socket, cbLen := TEXT_SIZE, pDest := ADR(_rx),
+        bExecute := TRUE, tTimeout := ConnectTimeout);
+    _receiving := TRUE;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Send" Id="{6f420716-450c-5199-b243-723906355aaf}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Send]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF (_txCount = 0) OR (_phase <> 20) THEN
+    RETURN;
+END_IF
+_send(sSrvNetId := '', hSocket := _socket, cbLen := _txCount, pSrc := ADR(_tx),
+    bExecute := TRUE, tTimeout := ConnectTimeout);
+IF NOT _send.bBusy THEN
+    _txCount := 0;
+    IF _send.bError THEN
+        _phase := 30;
+        _M_Lost(ErrId := _send.nErrId);
+    END_IF
+    _send(bExecute := FALSE);
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Lost" Id="{a6989f51-3c59-5f57-a93c-fd845a79da4d}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Lost
+VAR_INPUT
+    ErrId : UDINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[LastError := ErrId;
+_rxCount := 0;
+IF NOT _renew THEN
+    _wanted := FALSE;
+    _state := E_ByteChannelState.FAULT;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

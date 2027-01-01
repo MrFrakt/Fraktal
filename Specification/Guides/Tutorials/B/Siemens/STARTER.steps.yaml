@@ -8,15 +8,15 @@
   "guide": "Specification/Guides/Tutorials/B/Siemens/STARTER.md",
   "slug": "tutorials/tia-starter",
   "status": "release",
-  "fraktal_revision": "c85b22cc972080b83ec28a0418936a07e336bfc3",
+  "fraktal_revision": "f5bcd1ee33dc037a252af9059bacb6a4e4d80739",
   "versions": {
-    "starter": "starter-tia-v0.2.2",
+    "starter": "starter-tia-v0.3.0",
     "ide": "TIA Portal V20",
     "runtime": "S7-PLCSIM Advanced, CPU 1516-3 PN/DP V3.0",
     "hmi": "not used in this chapter",
     "target_class": "isolated S7-PLCSIM Advanced instance (Softbus); simulation; no physical I/O",
     "libraries": {
-      "Fraktal/TIA runtime": "0.2.0 source library (Library/RuntimeCandidate, 161 sources)"
+      "Fraktal/TIA runtime": "0.2.0 source library (Library/RuntimeCandidate, 170 sources)"
     }
   },
   "environment": {
@@ -38,7 +38,7 @@
     ],
     "forbidden_text": []
   },
-  "introduction": "This chapter builds the TIA starter by hand in TIA Portal V20, downloads it to a simulated CPU, takes a first look in a watch table and prepares the CPU web server for the generic HMI. It does not commission physical I/O or safety.\n\nThis chapter builds starter 0.2.2 from its sources; there is no TIA project archive to download. You need TIA Portal V20 and S7-PLCSIM Advanced, and the repository's `Starter` and `Library/RuntimeCandidate` folders on your disk. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of that copy; replace it with wherever you cloned or unpacked the repository. Keep the TIA project outside the repository.\n\nThe chapter uses PLCSIM Advanced in its PLCSIM (Softbus) mode, which TIA Portal reaches without any network setting. The generic HMI cannot use Softbus: it reaches the CPU web server over the PLCSIM virtual Ethernet adapter (TCP/IP), set up as *Connect the generic HMI* in the starter README describes. Download only to the one simulated instance you identified.\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.2 on the qualified capture machine, and the owner approved every one. Nobody new to the project has followed this chapter yet. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi); the [illustrated HMI chapter](STARTER_HMI.md) then connects the HMI and operates the starter.\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Siemens/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "introduction": "This chapter builds the TIA starter by hand in TIA Portal V20, downloads it to a simulated CPU, takes a first look in a watch table and prepares the CPU web server for the generic HMI. It does not commission physical I/O or safety.\n\nThis chapter builds starter 0.3.0 from its sources; there is no TIA project archive to download. You need TIA Portal V20 and S7-PLCSIM Advanced, and the repository's `Starter` and `Library/RuntimeCandidate` folders on your disk. Take both from the repository at the version this wiki names: the starter download holds only the `Starter` folder, and the library there has 170 source files. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of that copy; replace it with wherever you cloned or unpacked the repository. Keep the TIA project outside the repository.\n\nThe chapter uses PLCSIM Advanced in its PLCSIM (Softbus) mode, which TIA Portal reaches without any network setting. The generic HMI cannot use Softbus: it reaches the CPU web server over the PLCSIM virtual Ethernet adapter (TCP/IP), set up as *Connect the generic HMI* in the starter README describes. Download only to the one simulated instance you identified.\n\nEvery action below has a stable capture ID. The chapter shows starter 0.3.0. Pictures that look the same on 0.2.2 were kept; a comparison report says why each one still holds. Nobody new to the project has followed this chapter yet. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi); the [illustrated HMI chapter](STARTER_HMI.md) then connects the HMI and operates the starter.\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Siemens/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
   "troubleshooting": {
     "label": "TIA starter README",
     "path": "../../../../../FraktalCore/PLC/Siemens/Starter/README.md"
@@ -52,12 +52,12 @@
     "FraktalCore/PLC/Siemens/Starter/src/Cell/28_20_FB_CellAutoGraph.scl": "57d6ad6c5812981463785a353a18d9b631f307b5f44eea278b42abfb56c8fd38",
     "FraktalCore/PLC/Siemens/Starter/src/Cell/28_30_FB_LD_CellAuto.xml": "9ddfb471293a56ecbd3b374bd2624b3ffe4cd6b252de4966fd20fac897304e35",
     "FraktalCore/PLC/Siemens/Starter/src/Cell/28_CellChains.scl": "5ad13852aace1d03a16c10e3bcc15c9efe006009c11d61c2744ccacd0e4c8742",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/29_FB_CellUnit.scl": "e88fa88d7d94f0872e65b2391664b9f85d93451613ebf807aea079e0daa5b9f1",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/29_FB_CellUnit.scl": "5bd1762c6907ff63c502659539fca2d9085f628f95be07139f54d92303a2e848",
     "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_000_ST_PusherParCfg.udt": "6b5c5c8bb4987f62248c913b2ca8626504a26f9a0c7ca6c4e64dcaa37fa28e55",
     "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_001_ST_PusherParCmd.udt": "b07f04b98d44f559bc17e440c0e190eda4724f79e16356ba6452cf65cb12762f",
     "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_002_ST_PusherOutCmd.udt": "2ba3afe4ef761dfa2e80ba285fe9734203a228542bef782059289890d805a7b3",
     "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_003_ST_PusherOutImm.udt": "809236a2cfd6cb8556b65cc927789fd013e2853ad4eb62003f8e20477e843fa3",
-    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/27_FB_PusherEM.scl": "c3d1a8045dfe962cfe198eb8a9e57580d7c4ce10f8c5e6363512d99b49013a77",
+    "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/27_FB_PusherEM.scl": "83683a31faed7a8d2a41ad84ae77f9b60aa97b5d77b9127a9a28fbc589483758",
     "FraktalCore/PLC/Siemens/Starter/src/System/25_F_StarterIo.scl": "a8b8eeba149517c4b05a2047f9effd860c1616b535550f7f552e1ad98e11f13a",
     "FraktalCore/PLC/Siemens/Starter/src/System/26_FB_CylinderSim.scl": "aac5e51ba9e2a67e52f0e39d55821b5ee1b983150e0860da13e48bf7cbfd0e4f",
     "FraktalCore/PLC/Siemens/Starter/src/System/30_CellAutoChart.db": "c6982b5000b788e61c69c70cc779f01fbbe292b88e78c0dfa2086f015955ea24",
@@ -201,19 +201,19 @@
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_SequenceOwners.db": "d5d47be6e371f12181216b835c40abdf01ea850df886f41206444efd1a97d6d3",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_Views.db": "01aab4e3b73230a6e1bff2ddd0dda2894a70ea18f7d97ebd95de0abc3f76ac74",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/10_Registry.scl": "e36a7a2e210544343fea6c15de0fdd50f998a28b15725356d2895a2d4335ac2e",
-    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12_CommandKernel.scl": "671711d4de5d7f91318f4ff4eea4fcbb40fbcb8084ec3545768c4c2bdfea551f",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12_CommandKernel.scl": "06aeecb8c7b97812ad1c575e33b50447811e665972e47eb9c8c91ec392dc479f",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12a_StateServices.scl": "6a0526aace7aac4b0eca801ad8f701b1bb950f26441c789a930a3e9d291d91c9",
-    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/13_UnitServices.scl": "4040f98e13d8e41c64b43ee1e9439208dccd61db5b5fb5c374837c27e52eeb00",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/13_UnitServices.scl": "aa8c4174251e1d05ea0febae7481558b52375d8c7a3a074946ac4a2094a57eb9",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_AccessCommission.scl": "c7407181f831a98f8aa5a59c3341d1bede4af848dc37d184d951c0a68d7a0b6a",
-    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ConfigServices.scl": "fdfbcfd5fc08e2fe392e2a2222606b6b0b22aab12096178ae0377bd9636bf913",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ConfigServices.scl": "4705ce7aaa0f35cd04a6829157b703ae49ae69d2f7095cfec56c9118352e735d",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ConfigSetServices.scl": "8a9296a0ea3dbdc5175be18361baf04fae71e3ea60e07bf810b381d714c9edd5",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_EngineeringGates.scl": "279679d3cf5ec48b605cdd44066ec2f2510571376dcaa312185cdb959a4c8404",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ModuleRows.scl": "a2c07f165b00bf8ea40c061e2020f7f7019d04e654bf59afb78f956b5b89ef84",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ProductionServices.scl": "69f0b3473b730412885fe9a36757255bf4d97124bcc1b5079591e319d6453c4c",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_RegistryFaults.scl": "986bdc30e3f8986b1594aa466d039f60f808bf13bbdd8091982356e1e78cdc6f",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ShiftServices.scl": "b43dd98b1cce217bfd1e4bce480f36916e7ff900c244d7693ba1fb37859db210",
-    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitConfig.scl": "78f179dcd3835ba61827f9f214b8afc0320ff810f01812ccad33c2e3bfe82f99",
-    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitFrame.scl": "9eb5bd3d722573572539e8eb3d9241f2f8f3ded7cdd68b4715cd7fa37e8552fb",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitConfig.scl": "919936a7c04c8e59d46a51521c4f45be07528044be6dd3c12664c41423b83c7a",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitFrame.scl": "8d05bbdf5de27ccc261f9c4f26c5443efdc1abe46dafb6681cf27642d055cff3",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitSets.scl": "254afc221b072fa62813596e2cd4991969fef0ef37c26711b4a856e1bf781884",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/16_SequenceServices.scl": "d8557ca7c6919383be61709165c7b6d172e9bf9e1ba6909f2268d382afa31b4a",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/16b_ConditionEvents.scl": "50140d7a429f0eb9ee5aa74f99a53a10e65685346e4835b7951a47806e124ee6",
@@ -1168,9 +1168,9 @@
       "input_values": {
         "Folder (example; use your copy)": "C:\\Fraktal\\Source\\Fraktal\\FraktalCore\\PLC\\Siemens\\Library\\RuntimeCandidate\\src"
       },
-      "expected_result": "The address bar shows the src folder and File name lists the selected files: all 161, with .udt, .db and .scl shown.",
+      "expected_result": "The address bar shows the src folder and File name lists the selected files: all 170, with .udt, .db and .scl shown.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "In File name type the library source folder of your copy of the repository and press Enter. Click a file, press Ctrl+A to select all files, then click Open. If the dialog lists only some file types, set the filter at the right of File name to All sources."
@@ -1183,9 +1183,9 @@
         "ide-version",
         "starter-checkpoint"
       ],
-      "caption": "Select the 161 library sources",
-      "alt_text": "Select the 161 library sources: The address bar shows the src folder and File name lists the selected files: all 161, with .udt, .db and .scl shown.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "caption": "Select the 170 library sources",
+      "alt_text": "Select the 170 library sources: The address bar shows the src folder and File name lists the selected files: all 170, with .udt, .db and .scl shown.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "blur": [
@@ -1241,15 +1241,15 @@
     {
       "step_id": "tia-starter-022",
       "page_anchor": "tia-starter-022",
-      "action": "Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (133 files). Right-click the selection and click Generate blocks from source.",
+      "action": "Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (138 files). Right-click the selection and click Generate blocks from source.",
       "starting_state": "Expected result of tia-starter-021",
       "input_values": {},
       "expected_result": "The selection ends at 08_FRK_Views.db; the rows above it, scrolled up to 00_000_ST_Diagnostic.udt, are selected as well.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
-        "instruction": "Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (133 files). Right-click the selection and click Generate blocks from source."
+        "instruction": "Click 00_000_ST_Diagnostic.udt, then Shift+click 08_FRK_Views.db (138 files). Right-click the selection and click Generate blocks from source."
       },
       "expect_text": [
         "Generate blocks from source"
@@ -1260,7 +1260,7 @@
       ],
       "caption": "Generate the first batch",
       "alt_text": "Generate the first batch: The selection ends at 08_FRK_Views.db; the rows above it, scrolled up to 00_000_ST_Diagnostic.udt, are selected as well.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -1289,7 +1289,7 @@
       "input_values": {},
       "expected_result": "Portal warns that generation may overwrite existing blocks. Nothing exists yet.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Click OK."
@@ -1303,7 +1303,7 @@
       ],
       "caption": "Confirm the generation",
       "alt_text": "Confirm the generation: Portal warns that generation may overwrite existing blocks. Nothing exists yet.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -1324,7 +1324,7 @@
       "input_values": {},
       "expected_result": "Every import ends with 0 errors, 0 warnings. Filtering the list to errors shows none.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Look at Info > Compile."
@@ -1338,7 +1338,7 @@
       ],
       "caption": "Read the first result",
       "alt_text": "Read the first result: Every import ends with 0 errors, 0 warnings. Filtering the list to errors shows none.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -1354,15 +1354,15 @@
     {
       "step_id": "tia-starter-025",
       "page_anchor": "tia-starter-025",
-      "action": "Select 10_Registry.scl down to 22_CylinderApi.scl (28 files), right-click and click Generate blocks from source, then OK.",
+      "action": "Select 10_Registry.scl down to 22_TcpTextChannel.scl (32 files), right-click and click Generate blocks from source, then OK.",
       "starting_state": "Expected result of tia-starter-024",
       "input_values": {},
-      "expected_result": "The 28 service sources starting 10_ to 22_ are selected.",
+      "expected_result": "The 32 service sources starting 10_ to 22_ are selected.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
-        "instruction": "Select 10_Registry.scl down to 22_CylinderApi.scl (28 files), right-click and click Generate blocks from source, then OK."
+        "instruction": "Select 10_Registry.scl down to 22_TcpTextChannel.scl (32 files), right-click and click Generate blocks from source, then OK."
       },
       "expect_text": [
         "Generate blocks from source"
@@ -1372,21 +1372,21 @@
         "starter-checkpoint"
       ],
       "caption": "Generate the second batch",
-      "alt_text": "Generate the second batch: The 28 service sources starting 10_ to 22_ are selected.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "alt_text": "Generate the second batch: The 32 service sources starting 10_ to 22_ are selected.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
             99,
-            234,
+            177,
             422,
-            532
+            608
           ]
         },
         {
           "box": [
             197,
-            518,
+            479,
             170,
             19
           ]
@@ -1402,7 +1402,7 @@
       "input_values": {},
       "expected_result": "Blocks call blocks that come later in the same batch, so the first pass reports tags that are not defined yet.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Show only errors in Info > Compile: switch off the yellow warning and blue info buttons, keep the red error button on."
@@ -1417,7 +1417,7 @@
       ],
       "caption": "Expect errors on the first pass",
       "alt_text": "Expect errors on the first pass: Blocks call blocks that come later in the same batch, so the first pass reports tags that are not defined yet.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -1454,7 +1454,7 @@
       "input_values": {},
       "expected_result": "External source files reports 0 errors and 0 warnings.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Keep the same selection and generate it once more. Then switch the blue info button back on so the result lines show."
@@ -1469,7 +1469,7 @@
       ],
       "caption": "Generate the second batch again",
       "alt_text": "Generate the second batch again: External source files reports 0 errors and 0 warnings.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -1570,7 +1570,7 @@
       },
       "expected_result": "Seven files are selected: the four Cell types, 28_20_FB_CellAutoGraph.scl, 28_CellChains.scl and 29_FB_CellUnit.scl. The All sources filter hides the two .xml blocks; the Pusher folder is not selected.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Use Add new external file once more and open src\\Cell. Click 24_000_ST_CellParCfg.udt, Shift+click 29_FB_CellUnit.scl and click Open. Do not use Ctrl+A here: it also selects the Pusher folder, and Open would then open that folder instead."
@@ -1585,7 +1585,7 @@
       ],
       "caption": "Add the Cell sources",
       "alt_text": "Add the Cell sources: Seven files are selected: the four Cell types, 28_20_FB_CellAutoGraph.scl, 28_CellChains.scl and 29_FB_CellUnit.scl. The All sources filter hides the two .xml blocks; the Pusher folder is not selected.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "blur": [
@@ -1640,7 +1640,7 @@
       },
       "expected_result": "Five files are selected. With System and Cell that makes the 20 starter sources.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Use Add new external file a last time and open src\\Cell\\Pusher. Select all five files and click Open."
@@ -1655,7 +1655,7 @@
       ],
       "caption": "Add the Pusher sources",
       "alt_text": "Add the Pusher sources: Five files are selected. With System and Cell that makes the 20 starter sources.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "blur": [
@@ -1708,7 +1708,7 @@
       "input_values": {},
       "expected_result": "The four data contracts of the Pusher and of the Cell are generated.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Select 23_000 to 24_003 (8 files) and generate them, then OK."
@@ -1722,7 +1722,7 @@
       ],
       "caption": "Generate the starter types",
       "alt_text": "Generate the starter types: The four data contracts of the Pusher and of the Cell are generated.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -1746,15 +1746,15 @@
     {
       "step_id": "tia-starter-032",
       "page_anchor": "tia-starter-032",
-      "action": "Select 25_F_StarterIo.scl, 26_FB_CylinderSim.scl, 27_FB_PusherEM.scl and 28_CellChains.scl with Ctrl+click, leaving out 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl. Right-click, click Generate blocks from source, then OK.",
+      "action": "Select 25_F_StarterIo.scl, 26_FB_CylinderSim.scl, 27_FB_PusherEM.scl and 28_CellChains.scl with Ctrl+click, in this order: TIA Portal generates them in the order you click. Leave out 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl. Right-click, click Generate blocks from source, then OK.",
       "starting_state": "Expected result of tia-starter-031",
       "input_values": {},
       "expected_result": "Info > Compile reports no errors. FB_CellAutoGraph and FB_CellUnit are generated after the GRAPH and LAD blocks are imported.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
-        "instruction": "Select 25_F_StarterIo.scl, 26_FB_CylinderSim.scl, 27_FB_PusherEM.scl and 28_CellChains.scl with Ctrl+click, leaving out 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl. Right-click, click Generate blocks from source, then OK."
+        "instruction": "Select 25_F_StarterIo.scl, 26_FB_CylinderSim.scl, 27_FB_PusherEM.scl and 28_CellChains.scl with Ctrl+click, in this order: TIA Portal generates them in the order you click. Leave out 28_20_FB_CellAutoGraph.scl and 29_FB_CellUnit.scl. Right-click, click Generate blocks from source, then OK."
       },
       "expect_text": [
         "Generate blocks from source"
@@ -1765,7 +1765,7 @@
       ],
       "caption": "Generate the chains",
       "alt_text": "Generate the chains: Info > Compile reports no errors. FB_CellAutoGraph and FB_CellUnit are generated after the GRAPH and LAD blocks are imported.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -1885,9 +1885,9 @@
       "step_id": "tia-starter-034",
       "page_anchor": "tia-starter-034",
       "starting_state": "Expected result of tia-starter-033",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "alt_text": "Import the LAD block: TIA Portal reports Import has been completed successfully. FB_LD_CellAuto is in Program blocks.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -1937,9 +1937,9 @@
       "step_id": "tia-starter-035",
       "page_anchor": "tia-starter-035",
       "starting_state": "Expected result of tia-starter-034",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "alt_text": "Import the GRAPH block: TIA Portal reports Import has been completed successfully. FB_GRAPH_CellAuto is in Program blocks.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -1989,9 +1989,9 @@
       "step_id": "tia-starter-036",
       "page_anchor": "tia-starter-036",
       "starting_state": "Expected result of tia-starter-035",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "alt_text": "Generate the GRAPH wrapper and the Unit: Info > Compile reports no errors. FB_CellUnit selects the SCL rendition of AUTO by default (AUTO_RENDITION = 0).",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -2013,7 +2013,7 @@
           "box": [
             595,
             251,
-            140,
+            186,
             19
           ]
         },
@@ -2021,7 +2021,7 @@
           "box": [
             595,
             289,
-            140,
+            152,
             19
           ]
         },
@@ -2044,7 +2044,7 @@
       "input_values": {},
       "expected_result": "The five data blocks are generated without errors.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Select 30_CellAutoChart.db, 30_Commissioning.db, 30_Station.db, 31_Cell.db and 32_Sim.db and generate them, then OK."
@@ -2058,7 +2058,7 @@
       ],
       "caption": "Generate the data blocks",
       "alt_text": "Generate the data blocks: The five data blocks are generated without errors.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -2087,7 +2087,7 @@
       "input_values": {},
       "expected_result": "Main replaces the empty OB1 of the new project: 0 errors, 0 warnings.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Generate 40_Main.scl on its own and confirm with OK."
@@ -2102,7 +2102,7 @@
       ],
       "caption": "Generate Main",
       "alt_text": "Generate Main: Main replaces the empty OB1 of the new project: 0 errors, 0 warnings.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -2175,7 +2175,7 @@
       "input_values": {},
       "expected_result": "Compiling finished (errors: 0; warnings: 0). FB_PusherEM, FB_CellHome, FB_CellAuto, FB_CellAutoGraph, FB_CellUnit, Main, Sim, Commissioning, CellAutoChart and Cell are in the list.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Look at Info > Compile when the compile finishes."
@@ -2190,7 +2190,7 @@
       ],
       "caption": "Read the software result",
       "alt_text": "Read the software result: Compiling finished (errors: 0; warnings: 0). FB_PusherEM, FB_CellHome, FB_CellAuto, FB_CellAutoGraph, FB_CellUnit, Main, Sim, Commissioning, CellAutoChart and Cell are in the list.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -2219,7 +2219,7 @@
       "input_values": {},
       "expected_result": "The Compile submenu lists Hardware (rebuild all) beside Software (rebuild all).",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "Right-click PLC_1 and click Compile > Hardware (rebuild all)."
@@ -2234,7 +2234,7 @@
       ],
       "caption": "Rebuild all hardware",
       "alt_text": "Rebuild all hardware: The Compile submenu lists Hardware (rebuild all) beside Software (rebuild all).",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -2818,9 +2818,9 @@
       "action": "(1) Click Monitor all, the glasses on the watch table toolbar (enlarged). (2) Read the values. (3) Check the CPU operator panel.",
       "starting_state": "Expected result of tia-starter-052",
       "input_values": {},
-      "expected_result": "Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.2.2'. The CPU is in RUN. If NActive is higher, the simulated CPU may still hold retained settings of an older Fraktal version: do a memory reset (MRES) in the PLCSIM panel and set it to RUN again, or start a new instance.",
+      "expected_result": "Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.3.0'. The CPU is in RUN. If NActive is higher, the simulated CPU may still hold retained settings of an older Fraktal version: do a memory reset (MRES) in the PLCSIM panel and set it to RUN again, or start a new instance.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-tia-v0.2.2",
+      "project_checkpoint": "starter-tia-v0.3.0",
       "driver": "manual",
       "selector": {
         "instruction": "(1) Click Monitor all, the glasses on the watch table toolbar (enlarged). (2) Read the values. (3) Check the CPU operator panel."
@@ -2835,8 +2835,8 @@
         "starter-checkpoint"
       ],
       "caption": "Monitor the values",
-      "alt_text": "Monitor the values: Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.2.2'. The CPU is in RUN. If NActive is higher, the simulated CPU may still hold retained settings of an older Fraktal version: do a memory reset (MRES) in the PLCSIM panel and set it to RUN again, or start a new instance.",
-      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RESHOOT_0_2_2_2026-12-27.md",
+      "alt_text": "Monitor the values: Mode 1 (MANUAL), the three Status.State values 0 (READY), Homed TRUE, one active alarm (the simulation notice), serial number 'SN-0001' and software version 'starter-tia-v0.3.0'. The CPU is in RUN. If NActive is higher, the simulated CPU may still hold retained settings of an older Fraktal version: do a memory reset (MRES) in the PLCSIM panel and set it to RUN again, or start a new instance.",
+      "evidence_reference": "Specification/Siemens/Evidence/TIA_TUTORIAL_RETAKE_0_3_0_2026-12-31.md",
       "annotations": [
         {
           "box": [
@@ -2850,8 +2850,8 @@
           "box": [
             1150,
             176,
-            110,
-            151
+            116,
+            154
           ]
         },
         {
@@ -3406,5 +3406,261 @@
       "title": "Prepare the web server for the HMI",
       "checkpoint_step": "tia-starter-063"
     }
-  ]
+  ],
+  "comparison": {
+    "captured": {
+      "fraktal_revision": "c85b22cc972080b83ec28a0418936a07e336bfc3",
+      "versions": {
+        "starter": "starter-tia-v0.2.2",
+        "ide": "TIA Portal V20",
+        "runtime": "S7-PLCSIM Advanced, CPU 1516-3 PN/DP V3.0",
+        "hmi": "not used in this chapter",
+        "target_class": "isolated S7-PLCSIM Advanced instance (Softbus); simulation; no physical I/O",
+        "libraries": {
+          "Fraktal/TIA runtime": "0.2.0 source library (Library/RuntimeCandidate, 161 sources)"
+        }
+      },
+      "source_inputs": {
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/24_000_ST_CellParCfg.udt": "2d5745aa397801865ffb1c37866f115fdbb9949b3910aeaf112b663c43452966",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/24_001_ST_CellParCmd.udt": "d05d985919ae162200a0e40eaa26a2fb1aa3985730f037d5a228b2160fcdc833",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/24_002_ST_CellOutCmd.udt": "bc54f15881070eac9e1d9a6a98d523643898297cb1317f7733c435a9ea994c3c",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/24_003_ST_CellOutImm.udt": "0ce516d3c7c390607b3f208ae11eaec68692a19e2b7733710b1baa735515ede3",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/28_10_FB_GRAPH_CellAuto.xml": "4f9eafa4308c64f8f59e2369ee0c35d8996c444544f4b9be14e4f47fd3dadf44",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/28_20_FB_CellAutoGraph.scl": "57d6ad6c5812981463785a353a18d9b631f307b5f44eea278b42abfb56c8fd38",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/28_30_FB_LD_CellAuto.xml": "9ddfb471293a56ecbd3b374bd2624b3ffe4cd6b252de4966fd20fac897304e35",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/28_CellChains.scl": "5ad13852aace1d03a16c10e3bcc15c9efe006009c11d61c2744ccacd0e4c8742",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/29_FB_CellUnit.scl": "e88fa88d7d94f0872e65b2391664b9f85d93451613ebf807aea079e0daa5b9f1",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_000_ST_PusherParCfg.udt": "6b5c5c8bb4987f62248c913b2ca8626504a26f9a0c7ca6c4e64dcaa37fa28e55",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_001_ST_PusherParCmd.udt": "b07f04b98d44f559bc17e440c0e190eda4724f79e16356ba6452cf65cb12762f",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_002_ST_PusherOutCmd.udt": "2ba3afe4ef761dfa2e80ba285fe9734203a228542bef782059289890d805a7b3",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/23_003_ST_PusherOutImm.udt": "809236a2cfd6cb8556b65cc927789fd013e2853ad4eb62003f8e20477e843fa3",
+        "FraktalCore/PLC/Siemens/Starter/src/Cell/Pusher/27_FB_PusherEM.scl": "c3d1a8045dfe962cfe198eb8a9e57580d7c4ce10f8c5e6363512d99b49013a77",
+        "FraktalCore/PLC/Siemens/Starter/src/System/25_F_StarterIo.scl": "a8b8eeba149517c4b05a2047f9effd860c1616b535550f7f552e1ad98e11f13a",
+        "FraktalCore/PLC/Siemens/Starter/src/System/26_FB_CylinderSim.scl": "aac5e51ba9e2a67e52f0e39d55821b5ee1b983150e0860da13e48bf7cbfd0e4f",
+        "FraktalCore/PLC/Siemens/Starter/src/System/30_CellAutoChart.db": "c6982b5000b788e61c69c70cc779f01fbbe292b88e78c0dfa2086f015955ea24",
+        "FraktalCore/PLC/Siemens/Starter/src/System/30_Commissioning.db": "5ce5d6097c938d2c8347a2cae3ada319ba5c2ea95f845b7d596ede90a0cf0858",
+        "FraktalCore/PLC/Siemens/Starter/src/System/30_Station.db": "c6c7fc26ba1a6eac8a443fba44a0eee4e378a6d913a706f2fc09777736a101a6",
+        "FraktalCore/PLC/Siemens/Starter/src/System/31_Cell.db": "33138ee53c70d0e11e17cc1443154086562e716149d6dce5233476eb4921c6fd",
+        "FraktalCore/PLC/Siemens/Starter/src/System/32_Sim.db": "70f6d8a806c233ba92571d3ebee9848b4aabd9f81c0ad2b6015703babf9b59af",
+        "FraktalCore/PLC/Siemens/Starter/src/System/40_Main.scl": "7b327641dbc1692b7a410f05cc8235f157eae3e266f64465a56f843bf5d2f7bc",
+        "FraktalCore/PLC/Siemens/Starter/src/System/StarterIO.xml": "7aac9256116f467b250812190667053d126702b249c022df7fd58c1bedf5d350",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_000_ST_Diagnostic.udt": "ba3f719b2ad339a8cc26db17bebd39e3e5cbf2410967e080508eef3722f99a63",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_001_ST_ModuleStatus.udt": "9e368b4885b18a0fc7924e146f147b1496fe672d770c06c1c62f9f364e69c007",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_002_ST_TimingRow.udt": "d4e3bfe1c0c7bd1606034ca9e613b4b7021ffb61513bcfbe288baffb568dea65",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_003_ST_ModuleTiming.udt": "4a8ac91b14be12c7e009e307170126b4cf34a5d16ea8c8f4fb4be0ba8700eeaf",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_004_ST_StepTiming.udt": "2ff951d25938bf3ea220936bac16d60b2106459e2d32e0d239edd3ca5ff3d992",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_005_ST_CycleSummary.udt": "9fc500c147f2910844429b88059d617b52a8522d12d0553a804eda6fa38d1c95",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_006_ST_CylinderParCfg.udt": "dcee5881ab2401067b2de6366f3e14319d0e5aaf0e326a67812546bd13ca091c",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_007_ST_CylinderParCmd.udt": "97755311f6f484d78530ff8eed2bf7a4a01a8afaa7ba27c7ec9067cf622f759c",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_008_ST_CylinderOutCmd.udt": "8797540049563deb9a2cced06a844ccea7432538eb2d9f7c96463e1df4d72dc1",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_009_ST_CylinderOutImm.udt": "22f8c2da2486d475929c8a9ac7d366324fa04e4afd14b1e80ea6f3a1088b7c2c",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_010_ST_SequenceCommandLease.udt": "3c85fde4c33e1ba7ddea95521a15453f8515db966664aa947e63512a9f2856e6",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_011_ST_CylinderDevice.udt": "cce1227ca6c3d3decabdb1f713e2206ceaeabdddc6751c7f276f62dc360b752d",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_012_ST_CylinderHal.udt": "344cb2481ea26d7bcf4f8fee0bb7203e7ecbbf8fef7fcbc79f44a3c5c7849363",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_023_ST_HmiRequest.udt": "e60cf0524e97f9d577f6344ce8f0df4187bfd0e8716364a521b7582e5f2a47d2",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_024_ST_ReleaseReason.udt": "f977760d30f3547efd93f09219b5e9c94268eee2c35ae6946e75d53dd5447aec",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_025_ST_ReleaseReport.udt": "7422cefd0b4d5387caf3fc92fd92a5ebf37981b24788be075bde815da8c4d169",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_026_ST_ConfigEntry.udt": "6c9588b53e1f2ee5df30bc8a35910e4e71f4ab89df5f364f0199400a1ac4bf7d",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_027_ST_ConfigPage.udt": "d074622e07f2cdecf7a1c30e2b2886113530f1d4053569696e480a28aca58f9a",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_028_ST_HmiResponse.udt": "6b4ffa2a4a7abcb67fc0f7d8085c7b0915e69333dee9b3a98cfc8bc0100f8f6c",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_029_ST_ModePolicy.udt": "9f8cd140cab4663dcbe301e83581c7a1fa15707dae8d20a6bcb63791c1d2e6be",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_030_ST_AccessPolicy.udt": "be78003f587641276c7219a071e25786565abafd99287e7a6691131e97773070",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_031_ST_MeasRecord.udt": "75df763ae4d2bf092c0274ebfb7099694432d306c2742fbb24917e5adca68fa2",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_032_ST_PartResult.udt": "734b75c8f389b13c15f6f09198163c06d033a407b52718a07d824110142cda3b",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_033_ST_PartContext.udt": "f0ef9deccf996fdf8eb65d05475115bc84743013294e7d6aca91c3838fb325b6",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_034_ST_UserRecord.udt": "e2c6b3875711e237992cc89343f1c0a63e1876299ca713530b666a35e0a5bfcf",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_035_ST_AlarmEvent.udt": "5772d1a9cd628c6bbde7a4963cc1a1b493ea7dfe91965f366601683f57910839",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_036_ST_DecisionRequest.udt": "87a9af83efd4222782adf83f93d263e1fd3967c9b11a818a3662fcd4f6e7e073",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_039_ST_CommandInfo.udt": "5f221ab026f348ea30a12d20f2a65b7a3d33a9852fd1818f3fa10371e8fb0e48",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_040_ST_Nameplate.udt": "010f06b473e52b3f09a81ec6a15cecbbad12bf3a102a4d6b68a4a4732cc56c3e",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_041_ST_HostEvent.udt": "4756398b0686a92b27446108886c38d34a7d9b88422547de68a1b5373b058fff",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_042_ST_ConfigRecord.udt": "f8dfc3570d99cb64503ec09599a2bf4796c8469506542be5dee43da4bee89e0f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_043_ST_ConfigPersistStatus.udt": "4b9a2cebfedfa1e9e6321b2952d9fc709096c671f6e137ada337f480d548f79a",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_044_ST_ModelField.udt": "9c4825f2652fbf1c766d78879f9d88c56254c9a5e79ff213b8c5a08dbcdc8dd4",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_045_ST_ModelId.udt": "54350f865bb0c3285751a070485a2a817d16e817881e3bae368f27503497bb4f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_046_ST_StateFlag.udt": "e666d3e022add875876e8a354b05270215a74eb144017f50ef5ced7cd2f274ea",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_047_ST_SequenceStepDef.udt": "76f22eb0296c101e127777cbfc66378717b21183dd5427e6a0e27f2f76b37d34",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_048_ST_SequenceStep.udt": "749334758d56a1d23933a0de3f9f20834c3658bb0ac3ffea54f6fd5fa542dda7",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_049_ST_SequenceCursor.udt": "1c4d3b271c26818944aab33723d837b8268691ae4c132ea469a5c0aee24ebe49",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_050_ST_SequenceAnnotation.udt": "a965b15fe9e94cd71ec900cc7f7de1f06f73bd114d1d97d85707ea157936499c",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_051_ST_CondRecord.udt": "1f2857e6be8b874876cdcb40ab3c068adf6a3a4f1282e6a58c43113fec7e31b9",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_052_ST_StepRecord.udt": "ae90c3c101bf906d79fdc446cf849c0b2255c45174704f3219ecfe53088e3187",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_053_ST_ConfigSetInfo.udt": "d1804c8a9d6697d078c57e2416bf19de40ddade012e4a75a2482948ba3cacfe1",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_054_ST_ShiftCalendarCfg.udt": "deb784caf4cdeb0010c385631c983fc2f051999a00a6cb30699864d5385510b0",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_055_ST_LineStatus.udt": "11a18ee78d665311d0d8dac3b9b1fc3c2ee27d4c856f82e254aac9bdb6c69ed0",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_056_ST_LineRecord.udt": "b1ef04ee5b84c008ed527ceaa536393af0675d17cf7cb8230cd671bb2b62ecb5",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_057_ST_LineImage.udt": "28661126a30ffb43ec6fad6b778046d3e18c0f93c5eaf5d711fdcc446e8b075b",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_058_ST_Oee.udt": "b50aa7c80efd32b7e860a8f27a5f37b712d2a560876dc49394bfdc5dd4904a4b",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_059_ST_OeeSample.udt": "20028ea09ded5026d7edc9ca45024978104b85fdd3ade113fe53f036d4526805",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_060_ST_ShiftRowV3.udt": "c21f22ad91256523d9f4101413cd2f672eb5bb0e8c907e9ccaa0a24e229c2831",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_061_ST_ShiftCalendarV3.udt": "a9b13a12e5e22d34b6cb4a38c9604d2ebd3d5b4fa254027697d32ef49389341a",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_062_ST_ShiftRecordV3.udt": "b541e67424ccc92c3a586e16bef8646eb37e04b532fc7e9a9f9e7373a55dd904",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_063_ST_DigitalInputParCfg.udt": "83107e871b97df58e4262d12da32b5c3fa8a6c1e7b3371864ffc21a5bdf46677",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_064_ST_DigitalInputParCmd.udt": "c958e21d3983b58f1404c92a2040fed1a1f5a8c64ede394f0b75b852912da2bb",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_065_ST_DigitalInputOutCmd.udt": "cd35fb4112b971c4bc4db61040cafec040851120bd1a4ebb625d66220dddde82",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_066_ST_DigitalInputOutImm.udt": "4ad7cba04546bcf40f4ae7242f66b3b9288321e3c8f3c468d9745b0323f343c6",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_067_ST_DigitalInputHal.udt": "4cafbfc9e3d2196283b3d65652f1cb3afe90086446de4d4b0c7846ae8cf23f0a",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_068_ST_TimeQuality.udt": "ab72fe2fae89597c17c95fff614242835ab16bea2a9d1f7432c80242373350be",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_069_ST_SystemHealthInput.udt": "f8658134d9610a01152ca3d17222602ee9f17e3e1ab4efe03d813ad6486105bd",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_070_ST_SystemHealthStatus.udt": "6724bdfa56c521ade1e9814737741487aab8d3f92aacca0cbd48772639578b2e",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_071_ST_SystemHealthParCfg.udt": "ab2ce11fd9951966fc08b919e48b0d3be2f6764ade79862f98061bcc28c28c80",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_072_ST_SignalTowerOut.udt": "ba0dd0374dfa4a89c8dd8c18f31dc3de3ba125244917961eb1068c4f161a2728",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_073_ST_SignalTowerParCfg.udt": "3ea52dc19975beb3ab66952243c72e036010686ce02b3a129bd63a1557341f66",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_074_ST_HmiPanel.udt": "5c847dfcc6da50cd6fc57c494432af072dbe19d10a3d4e64314e381a5aed6c6a",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/00_075_ST_HmiPanels.udt": "b168d5b5050f9d88608f153922f7177fa0904f2ff63578f2aed6427129a8ecb1",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/01_FRK_RegistryRow.udt": "de766edcb81c89832f7bd1df67292f44f604a4f464fd6b16da6db52f89136e92",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_Access.udt": "7cadffc579ba8f7786af2f467efd7490d79b2350a6286c6fdab3f62c1b615c4e",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_AccessPolicyImage.udt": "b93fe4a6e09b494168e4f5b1385be8b3a1ee31de39a948fe449118e91055e8a7",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_AlarmLog.udt": "ed611d5f8c092cf7ef65b94e9412361644d0b5782e9d6e8897801648424a98cb",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_Carrier.udt": "94b93ec2cfdea09fab0c91701196deece4587a8bedc0eb08d5fc87b0536bec6f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ConfigCursor.udt": "68095452230e9dd2a4e8cc8fff8160330c9dc563c78a373fca38dc7cb1db9a5e",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ConfigInteger.udt": "6961a1bda277d4e940e5acffb0a532e907bfd6d0d5771077f27938c36a9abf7c",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ConfigSlot.udt": "e50dc175902f58b6ec3ef16fc01684b96c7ac87957b0d33f9a09b5a49929009f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ConfigValue.udt": "951eb27cd3374eafdbdbd90a920c77e372b02df84b7e9ddc220051390ba343cb",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_Core.udt": "60809baae247c721d8e238a84efbb166b27fb30f72df9c1e5cdbcdbc5b265b44",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_DecisionSlot.udt": "eda2bed3fef4e455c102f935f8c45c7da660489698730b258b8a6484807eaa15",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_EngineeringGateRow.udt": "91e4039605dd6d0c974e89f51f8b5cb60536bfce6b919262cabc77828ecffa36",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_HealthBook.udt": "0c7374dfc38a9b7e87e3f0c41ae7aa8c881b46f5e711b62b5d63aa11607fe964",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_HostEvents.udt": "db4678f9b2cce366497c739ef5f6a6b37372d0d13b12fef89119c3c2d617fbba",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_HostStoreBook.udt": "f823f586dd369239d3e0186d34f9fe49eef2da0d54ab6d23224d19855aabfc5d",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_JsonField.udt": "4b672dc3c3ba781ea86cb5f7b0e6da6cee3f2dec1ecc04c33f6e4ebda768e1ed",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_LineState.udt": "53f0120ee963643b837ae759f04f8fcad36cf6c369d443abb2c824492d26a16f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ManualConditionRow.udt": "1c33992f6abca42f490b6f5694014923ef8c0897b24989c4458a927fa5e4d62f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_ModuleRow.udt": "881ea152c2969d05e3ef0a84789fe49b1eb0d3ab257486966e2addd818815ca6",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_Production.udt": "260b836f11a771a66e32fbc87a3ef429c1ef23e2d2dc5915013c4fa332475d64",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_SetPayload.udt": "92f42e1419fa9f45d2a6c14a8dba5e6897f5a4163090d93ffdd9ddff33b81e6f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_SetWorkspace.udt": "7ada5e6fc8dea26810d6a789c38903f433e67d03631c7ba9685af7efbeb94e1b",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_TowerBook.udt": "b629ec9a309783d09c80431c92893000092c142cd2700b2ce6d96a83d876ccf4",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/02_FRK_Unit.udt": "78f045afaea49108bfb74edf857e604bd13b945e78099396b276b16a1370e558",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/03_FRK_Clock.db": "d57ec67dca249ec8e083ce99a738533daec11cc3ee9112efed69782d379a8608",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/04_FRK_Registry.db": "95b11e0fefa4cc119b39c60ee6b86ad0fd304aa4ae35b125fa63540059d9abf3",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_AccessPolicies.db": "a86094a40af1b2953a13ba5bc25950506fb5be059bd4128b615599f394d59a7e",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_AccessStorage.db": "1c968a3ce294f6c8ebd5657420d2489c5be6cea120b43ef7bdccf0553e70c79f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Carriers.db": "b95f63fae89d88edc9a11d3f7c20a64d90a131530ba55f063b81db85ba82e7bc",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_CfgRoute.db": "d57f0a94dce243801bb80d25c4cd9dc777aa479e08b3aa0098c8d1b481462d41",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ConfigRuntime.db": "82f10d7eb3e7fe6f2f3e161c6e969755a65c09a5001155b9dd25a009e94093e9",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ConfigScratch.db": "31609783c03dc8568266a2a64f1c0eff9fc0742606c85a5d19135d0eeacb8365",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ConfigStore.db": "08ee394e2d99a081d6fe808665990b1d0f813356591d1b1038af737a43ff6d58",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Decisions.db": "6d5f9de4de783d13c63e11ce2ff6f7d2cf77ae53b6d62dee96130d42bfc81e5b",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Engineering.db": "ca59a452248c7f49c8e75ba360cb0fd0ba0eb04fd14acba94091725f9e7973e2",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_HealthDefaults.db": "a589d13485eab81873eba5f5ceec8eee4e07f49fdb80fde97fb2495298896a53",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_HealthProbe.db": "56f1def63f7e5812e43b5dc07819bbc27bce540a62524f506b97bdd3c47bf06f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_HostDefaults.db": "3457630d7bfa0e3b4de42402ce85c303d378163e35538d601cd1249816168baf",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_HostStore.db": "da05c77b340f0767b93d9ace7458fecd2237e8757146626e47a203e4ab9075f4",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Line.db": "b4c2b8e5c16c54b361bf7bea64a01ef1b6ba39b3a6227b0e9395816aa98dbe3d",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_LineDefaults.db": "1eedd4bb705a3d7349d78a5947392977c9dca49e51e6554c950e45b91b27aaf3",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_LineStore.db": "007a2d758426eaf5ac5922fda02a712b85fdaf61554f25bb66f8b3fa037ecf83",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_LocalUsers.db": "065f6d770a374e39db5a9968f79e7253973e214f147ef4d9ae9a0f467d5c79d6",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ManualRoute.db": "d20bbe63a7d406d507685ab3e8b2f06815738d2f2a68e645a3b7a64b2e4edb2b",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Modules.db": "50aca85505003a883f64d9a53a4d5905bf196209560a3bbc26947d3b0780c7b6",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Panels.db": "4b90ada0e9e53e808c5c4203dc069105e7d6c2d8a31c23b02ba25ddd8375cd00",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_PanelStore.db": "1d2bda986487cd7a54e55de8469a3e36af48aaf445cf06992a66b725b15daedd",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ProductionDefaults.db": "a3e3893e682e12fb01e148c1ec99b53166ee8732d5b37d2eb4025dd0df5e0b81",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ProductionScratch.db": "5e37075840c5728fc4736b1cb21e3c5bf7e9beb2dbbd2620113441c29046aa09",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_SetRuntime.db": "1cdd84474b1cd148d2867e6af037360d6cd1d90134b0dcc64e9e1cad1b0eefa4",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_TowerDefaults.db": "672581c8b3bafa08910000127b9fc00d8e08af95b2a956735282d1e3653ec334",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_UnitScratch.db": "7de1386a9b7c2b001a34313c775f9db877883ae50014d240d9d8421160e1f9b8",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_ProfileBook.udt": "f5c116477d3b25e1455d5980dc0fa260c3b47932f3f6a6b683dd6c8a3a8eccf1",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_SequenceCtx.udt": "da69ef66a896bfa2b33954c0cdd77ccd76a1ae5c016a36c01f9b783e528f5d5b",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_SequenceLifecycle.udt": "293a2cc0d2fe139cf6787d0fe8687138717b95a61ff0c33503da09796f94aa1f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_SequenceRow.udt": "39c91f80b507f40a8a672366d1cf840cea1e7d695b945e0a68cd35987632a2f2",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/06_FRK_ViewBook.udt": "462f669c8be12268fb2fc13cb97d41e0edb231fb12336fa96a3771d8a81df9fb",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_CycleProfile.udt": "b41ca917365fb024fdc7a5fd8fababe601bc0755d2266249bcb195384c62635e",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_DiagSample.udt": "71ca5142516e1518a71aefff45a6e05e763fcba58916552bcbceb66a5a23c500",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_DiagSummary.udt": "7de266069ce6ee35d3a10af3229f358315f913550e12ac36089e6c746570b575",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_ProfileOwned.udt": "283c57f1caaa4d74787c7146feab93087ea1b43d7e551c727d2dc71e3dec9115",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_Profiler.udt": "f72c2f9417da6c5035109730b59b0ec58f4abdbbbd121839a585f43980020320",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_ProfileScratch.db": "5cec7d414299ba03c4d04288617b8237b17984386d4fc88523f468454fd8aed4",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_ViewOwned.udt": "24ab336ba47916b3b16eca7fff36844a2448b6ba2cdd1d80041f29f4f4fae268",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/07_FRK_ViewScratch.db": "59fa029e659cbdd9a061a6567fa7798296e37a073729bec93dd40bcd80a0cb4a",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_Diagnostics.db": "dbd2c8bd591d280c6a4a798cadd50444b21761d7113f67d97725482f5f3a8ea6",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_Profiles.db": "0fc4d06323e8321f32e733e5530b3c0f5509c3dfceecb976dd4d263249a71e34",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_SequenceOwners.db": "d5d47be6e371f12181216b835c40abdf01ea850df886f41206444efd1a97d6d3",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_Views.db": "01aab4e3b73230a6e1bff2ddd0dda2894a70ea18f7d97ebd95de0abc3f76ac74",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/10_Registry.scl": "e36a7a2e210544343fea6c15de0fdd50f998a28b15725356d2895a2d4335ac2e",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12_CommandKernel.scl": "671711d4de5d7f91318f4ff4eea4fcbb40fbcb8084ec3545768c4c2bdfea551f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12a_StateServices.scl": "6a0526aace7aac4b0eca801ad8f701b1bb950f26441c789a930a3e9d291d91c9",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/13_UnitServices.scl": "4040f98e13d8e41c64b43ee1e9439208dccd61db5b5fb5c374837c27e52eeb00",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_AccessCommission.scl": "c7407181f831a98f8aa5a59c3341d1bede4af848dc37d184d951c0a68d7a0b6a",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ConfigServices.scl": "fdfbcfd5fc08e2fe392e2a2222606b6b0b22aab12096178ae0377bd9636bf913",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ConfigSetServices.scl": "8a9296a0ea3dbdc5175be18361baf04fae71e3ea60e07bf810b381d714c9edd5",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_EngineeringGates.scl": "279679d3cf5ec48b605cdd44066ec2f2510571376dcaa312185cdb959a4c8404",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ModuleRows.scl": "a2c07f165b00bf8ea40c061e2020f7f7019d04e654bf59afb78f956b5b89ef84",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ProductionServices.scl": "69f0b3473b730412885fe9a36757255bf4d97124bcc1b5079591e319d6453c4c",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_RegistryFaults.scl": "986bdc30e3f8986b1594aa466d039f60f808bf13bbdd8091982356e1e78cdc6f",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ShiftServices.scl": "b43dd98b1cce217bfd1e4bce480f36916e7ff900c244d7693ba1fb37859db210",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitConfig.scl": "78f179dcd3835ba61827f9f214b8afc0320ff810f01812ccad33c2e3bfe82f99",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitFrame.scl": "9eb5bd3d722573572539e8eb3d9241f2f8f3ded7cdd68b4715cd7fa37e8552fb",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitSets.scl": "254afc221b072fa62813596e2cd4991969fef0ef37c26711b4a856e1bf781884",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/16_SequenceServices.scl": "d8557ca7c6919383be61709165c7b6d172e9bf9e1ba6909f2268d382afa31b4a",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/16b_ConditionEvents.scl": "50140d7a429f0eb9ee5aa74f99a53a10e65685346e4835b7951a47806e124ee6",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/16c_HealthServices.scl": "a261011ad71174b36608b2b50ac29ca4c6de598c6d2a38d357f97d60a0db3314",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/16d_SignalTower.scl": "aba5b487c69f89b917b5ecc6939ed7c8a0a37c78762c3e4e295f3f93a78e4767",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/17_SequenceRecovery.scl": "a0ab62847f1edfd2a38d0606a8b6f3272bbebe8e4e83bff200f24f06c80a49f2",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/17_SequenceView.scl": "7a8dadb0bc2599d271b70e2fbb222c5a22d420149cd8368827b772da7e92e9c4",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/18_DiagnosticServices.scl": "7350d36efb38e006638d34b4c3a4bb07df01e28b1d589be17e62a5e714552a4a",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/18a_CycleProfile.scl": "d1fb3de1ee7e776b673d630aa17ec6890243cc9c7aef174cc53b84b8c8d1cfcf",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/19_PanelRegistry.scl": "2ec481dc2edae18de3be2b288fc515b21cf243a37a29efe0441e1f2e6ecb0de3",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/19_UnitFrameServices.scl": "4ebeb08e67035266c8ab6a7963dacef918919eb5f51734e72c7a35525f32fb52",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/20_000_FB_CylinderCM.scl": "039ecd9cab85bc7d0693e32c898ca27f2e87e3a23490f1e7d5f91b9c215ad5de",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/20_002_FB_DigitalInputCM.scl": "1f6a63aa62920ddc302afa2fe594a2ec1c9e479620b27eb504776fadcc7ad6bc",
+        "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/22_CylinderApi.scl": "ad40cef135c1386423eadd635ffad5bac0c91e6b75609d0cb68dfd8a327cbe95"
+      }
+    },
+    "report": "Specification/Guides/Tutorials/B/Siemens/figures/tia-starter/comparison-0.3.0.md",
+    "report_sha256": "c8fcd3b8f27d67cd6e961014d9efb4786d316ef891c1c6cb180384aa8017a93a",
+    "unchanged_steps": [
+      "tia-starter-001",
+      "tia-starter-002",
+      "tia-starter-003",
+      "tia-starter-004",
+      "tia-starter-005",
+      "tia-starter-006",
+      "tia-starter-007",
+      "tia-starter-008",
+      "tia-starter-009",
+      "tia-starter-010",
+      "tia-starter-011",
+      "tia-starter-012",
+      "tia-starter-013",
+      "tia-starter-014",
+      "tia-starter-015",
+      "tia-starter-016",
+      "tia-starter-017",
+      "tia-starter-018",
+      "tia-starter-019",
+      "tia-starter-020",
+      "tia-starter-028",
+      "tia-starter-033",
+      "tia-starter-039",
+      "tia-starter-042",
+      "tia-starter-043",
+      "tia-starter-044",
+      "tia-starter-045",
+      "tia-starter-046",
+      "tia-starter-047",
+      "tia-starter-048",
+      "tia-starter-049",
+      "tia-starter-050",
+      "tia-starter-051",
+      "tia-starter-052",
+      "tia-starter-054",
+      "tia-starter-055",
+      "tia-starter-056",
+      "tia-starter-057",
+      "tia-starter-058",
+      "tia-starter-059",
+      "tia-starter-060",
+      "tia-starter-061",
+      "tia-starter-062",
+      "tia-starter-063"
+    ],
+    "review": {
+      "status": "approved",
+      "reviewer": "MrFrakt",
+      "reviewer_kind": "human",
+      "date": "2027-01-01",
+      "report_sha256": "c8fcd3b8f27d67cd6e961014d9efb4786d316ef891c1c6cb180384aa8017a93a"
+    }
+  }
 }

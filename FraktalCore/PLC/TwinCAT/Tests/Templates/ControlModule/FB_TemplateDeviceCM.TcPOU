@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_TemplateDeviceCM" Id="{1da2e975-15e8-5e6a-b0e9-8535592ce351}" SpecialFunc="None">
+    <Declaration><![CDATA[// Control module template: one output, one feedback, two commands.
+// The base class owns the lifecycle; this type holds only the device logic.
+FUNCTION_BLOCK FB_TemplateDeviceCM EXTENDS FB_ControlModuleBase
+VAR_INPUT
+    Command : E_TemplateDeviceCommand;
+    ParCfg  : ST_TemplateDeviceParCfg;
+    ParCmd  : ST_TemplateDeviceParCmd;
+END_VAR
+VAR_OUTPUT
+    OutCmd : ST_TemplateDeviceOutCmd;
+    OutImm : ST_TemplateDeviceOutImm;
+    Intlk  : FB_PermIntlk;
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _hal : REFERENCE TO ST_TemplateDeviceHal;
+    _staged : ST_TemplateDeviceParCfg;
+    _areaSafe : BOOL := TRUE;
+    _move : FB_MoveTimer;                // Fraktal_Modules: pauses while the command is held
+    _settle : TON;
+END_VAR
+VAR PERSISTENT
+    StationCfg : ST_TemplateDeviceStationCfg;
+END_VAR
+VAR CONSTANT
+    STATIONCFG_SCHEMA : UINT := 1;
+    MAX_SETTLE_MS : UDINT := 5000;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
+    <Method Name="Setup" Id="{2c60a7ee-bff7-550d-87a3-8e5029ff14c1}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name : STRING(80);
+    HalRef : REFERENCE TO ST_TemplateDeviceHal;
+    Recipe : I_RecipeProvider;
+END_VAR
+VAR
+    Ok : BOOL;
+    Initial : ST_ModelId;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_SetName(Name);
+_M_SetPresentation(DisplayNameKey := 'project.templateDevice.name',
+    DescriptionKey := 'project.templateDevice.description', TypeKey := 'project.moduleType.templateDevice');
+_hal REF= HalRef;
+IF NOT M_RestoreStationCfg(pVersion := ADR(StationCfg.SchemaVersion), SchemaVersion := STATIONCFG_SCHEMA) THEN
+    StationCfg.SettleTime := T#0MS;
+END_IF
+Intlk.Define(Index := 1, Description := 'std.interlock.areaSafe', Reason := E_Reason.INTERLOCK_DROPPED,
+    Bypassable := FALSE);
+Ok := __ISVALIDREF(_hal);
+Ok := _M_UseCommand(pCommand := ADR(Command), Size := SIZEOF(Command)) AND Ok;
+_M_PublishCommand(Value := TO_DINT(E_TemplateDeviceCommand.SWITCH_ON), Label := 'project.templateDevice.switchOn');
+_M_PublishCommand(Value := TO_DINT(E_TemplateDeviceCommand.SWITCH_OFF), Label := 'project.templateDevice.switchOff');
+Ok := M_RegisterConfigDuration(Key := 'templateDevice.settleTime', Item := 'StationCfg/SettleTime',
+    LabelKey := 'project.templateDevice.settleTime', Kind := E_ConfigKind.STATION_CFG,
+    pTarget := ADR(StationCfg.SettleTime), MinimumMs := 0, MaximumMs := MAX_SETTLE_MS,
+    RequiresReady := TRUE) AND Ok;
+Ok := _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(_staged), Size := SIZEOF(ParCfg),
+    RecipeKey := 'TemplateDeviceCM', Provider := Recipe) AND Ok;
+Setup := PrepareRecipe(Model := Initial) AND Ok;
+IF Setup THEN CommitRecipe(); END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="SetAreaSafe" Id="{8714b3ae-e53a-5077-8bdb-c17ea281b640}">
+      <Declaration><![CDATA[// The station supplies its area condition here, on every scan.
+METHOD SetAreaSafe
+VAR_INPUT
+    Ok : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_areaSafe := Ok;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_ValidateRecipe" Id="{4b55b1a5-208e-59f6-a729-bca31cbf55f7}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_ValidateRecipe : BOOL]]></Declaration>
+      <Implementation><ST><![CDATA[_M_ValidateRecipe := SUPER^._M_ValidateRecipe();
+IF _staged.MoveTimeout = T#0MS THEN
+    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
+    _M_ValidateRecipe := FALSE;
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{886b0eb8-cb43-54ef-89d0-2dffe108404a}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+OutCmd.Confirmed := FALSE;
+_move.M_Reset();
+_settle(IN := FALSE);]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCyclic" Id="{98c45d17-3874-530c-add9-3d5b20b7f62c}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT
+VAR
+    isOn : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+Intlk.Cond[1] := _areaSafe;
+Intlk();
+IF __ISVALIDREF(_hal) THEN               // without Setup there is no hardware: reading it would stop the PLC
+    isOn := _hal.OnFb;
+    IF NOT Intlk.AllOk THEN
+        _hal.SwitchOut := FALSE;         // also after Done; only a new command switches on again
+    END_IF
+END_IF
+OutImm.IsOn := _M_State(Idx := 1, Key := 'project.templateDevice.isOn', Ok := isOn);]]></ST></Implementation>
+    </Method>
+    <Method Name="OnAbort" Id="{7a5d149f-f67d-5841-8702-7e8d37e3d9c7}">
+      <Declaration><![CDATA[METHOD PROTECTED OnAbort : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnAbort := SUPER^.OnAbort();
+IF __ISVALIDREF(_hal) THEN
+    _hal.SwitchOut := FALSE;
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{3293570c-1720-5788-b150-586c916a1db3}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch
+VAR
+    switchOn : BOOL;
+    expired : BOOL;
+    d : ST_Diagnostic;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[IF Command = E_TemplateDeviceCommand.SWITCH_ON THEN
+    _M_TagCommand(Id := TO_DINT(E_TemplateDeviceCommand.SWITCH_ON), Label := 'project.templateDevice.switchOn');
+ELSIF Command = E_TemplateDeviceCommand.SWITCH_OFF THEN
+    _M_TagCommand(Id := TO_DINT(E_TemplateDeviceCommand.SWITCH_OFF), Label := 'project.templateDevice.switchOff');
+ELSE
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'project.templateDevice.unsupportedCommand');
+    RETURN;
+END_IF
+IF NOT __ISVALIDREF(_hal) THEN
+    _M_Fault(E_Reason.DEVICE_NOT_READY, 'project.templateDevice.notWired');
+    RETURN;
+END_IF
+switchOn := Command = E_TemplateDeviceCommand.SWITCH_ON;
+IF switchOn AND NOT Intlk.AllOk THEN
+    // An expected interruption: wait, and start the command again when it ends.
+    d := Intlk.Diagnostic;
+    d.SourcePath := _name;
+    _M_HoldDiag(Diag := d);
+    _move.M_Pause();                     // what ran before the hold still counts
+    _settle(IN := FALSE);
+    _step := 10;
+    RETURN;
+END_IF
+CASE _step OF
+    10:
+        _hal.SwitchOut := switchOn;
+        expired := _move.M_Run(ActiveTimeMax := ParCfg.MoveTimeout);
+        IF _hal.OnFb = switchOn THEN
+            _move.M_Pause();
+            _step := 20;
+        ELSIF expired THEN
+            _hal.SwitchOut := FALSE;     // the base knows no outputs: leave them safe yourself
+            IF switchOn THEN
+                _M_FaultN(Code := PL_TemplateDeviceReasons.NOT_SWITCHED_ON,
+                    Text := 'project.reason.templateDeviceNotOn');
+            ELSE
+                _M_FaultN(Code := PL_TemplateDeviceReasons.NOT_SWITCHED_OFF,
+                    Text := 'project.reason.templateDeviceNotOff');
+            END_IF
+        END_IF
+    20:
+        _settle(IN := TRUE, PT := StationCfg.SettleTime);
+        IF _settle.Q THEN
+            _settle(IN := FALSE);
+            OutCmd.Confirmed := TRUE;
+            _M_Complete();
+        END_IF
+ELSE
+    _M_Fault(E_Reason.STEP_STALLED, 'std.error.undefinedStep');
+END_CASE]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

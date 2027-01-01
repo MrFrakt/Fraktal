@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_TemplateStationUnit" Id="{777b91bc-8cff-5806-a81e-b81e7c9d373f}" SpecialFunc="None">
+    <Declaration><![CDATA[// Unit template: modes, sequences, start conditions and the reason texts of the
+// station. It commands its equipment module only through the sequences.
+FUNCTION_BLOCK FB_TemplateStationUnit EXTENDS FB_UnitBase
+VAR_INPUT
+    ParCfg : ST_TemplateStationParCfg;
+    ParCmd : ST_TemplateStationParCmd;
+END_VAR
+VAR_OUTPUT
+    Group  : FB_TemplateGroupEM;
+    OutCmd : ST_TemplateStationOutCmd;
+    OutImm : ST_TemplateStationOutImm;
+END_VAR
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _auto : FB_TemplateStationAuto;
+    {attribute 'OPC.UA.DA' := '0'}
+    _home : FB_TemplateStationHome;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
+    <Method Name="Setup" Id="{ff9a93e0-35b2-57ea-a853-0fa4b60689d9}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name : STRING(80);
+    HalRef : REFERENCE TO ST_TemplateDeviceHal;
+    Recipe : I_RecipeProvider;
+END_VAR
+VAR
+    Ok : BOOL;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_SetName(Name);
+_M_SetPresentation(DisplayNameKey := 'project.templateStation.name',
+    DescriptionKey := 'project.templateStation.description', TypeKey := 'project.moduleType.templateStation');
+Ok := Group.Setup(Name := CONCAT(Name, '.Group'), HalRef := HalRef, Recipe := Recipe);
+Ok := _M_Register(Child := Group) AND Ok;
+Ok := _auto.Setup(Host := THIS^, Group := Group) AND Ok;
+Ok := _home.Setup(Host := THIS^, Group := Group, OutCmd := OutCmd) AND Ok;
+// The operator action and consequence of every project code, also those of the children.
+Ok := AlarmLog.RegisterMetaFull(Reason := PL_TemplateDeviceReasons.NOT_SWITCHED_ON,
+    OperatorAction := 'project.reason.templateDeviceNotOn.action',
+    Consequence := 'project.reason.templateDeviceNotOn.consequence',
+    Priority := E_Severity.MED, Category := E_Category.PROCESS, Shelvable := FALSE) AND Ok;
+Ok := AlarmLog.RegisterMetaFull(Reason := PL_TemplateDeviceReasons.NOT_SWITCHED_OFF,
+    OperatorAction := 'project.reason.templateDeviceNotOff.action',
+    Consequence := 'project.reason.templateDeviceNotOff.consequence',
+    Priority := E_Severity.MED, Category := E_Category.PROCESS, Shelvable := FALSE) AND Ok;
+Setup := SetMode(Mode := E_Mode.MANUAL) AND Ok;]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Supports" Id="{3231136f-61ed-529b-b558-b922ad8cf6aa}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Supports : BOOL
+VAR_INPUT
+    Mode : E_Mode;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_Supports := (Mode = E_Mode.MANUAL) OR (Mode = E_Mode.HOME) OR (Mode = E_Mode.AUTO);]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCyclic" Id="{12095c2d-3558-5fcb-aadd-d5f58e949a33}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+OutImm.Homed := _M_State(Idx := 1, Key := 'project.templateStation.homed', Ok := Group.OutImm.IsClear);]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{c8231398-a0f7-5de2-b497-397ca5934ed2}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+OutCmd.HomeCompleted := FALSE;
+_M_RestartSequences();]]></ST></Implementation>
+    </Method>
+    <Method Name="OnOperatorReset" Id="{aae71405-fb25-57f4-a6a7-1d87836c4180}">
+      <Declaration><![CDATA[METHOD PROTECTED OnOperatorReset : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnOperatorReset := SUPER^.OnOperatorReset();
+_M_RestartSequences();]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_AppendInterlocks" Id="{6363a76b-5331-5c64-b985-4b7aad8c65e5}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_AppendInterlocks
+VAR_IN_OUT
+    Report : ST_ReleaseReport;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[SUPER^._M_AppendInterlocks(Report := Report);
+IF (ModeActive = E_Mode.AUTO) AND NOT Group.OutImm.IsClear THEN
+    _M_AddReason(Report := Report, Text := 'project.templateStation.requiresHome',
+        Reason := E_Reason.INTERLOCK_DROPPED, Kind := E_ReleaseKind.INTERLOCK);
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{ebb81f9d-c3ea-52f9-b244-c402fec487a9}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
+      <Implementation><ST><![CDATA[CASE ModeActive OF
+    E_Mode.AUTO: _auto.M_Run();
+    E_Mode.HOME: _home.M_Run();
+ELSE
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'project.templateStation.unsupportedMode');
+END_CASE]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

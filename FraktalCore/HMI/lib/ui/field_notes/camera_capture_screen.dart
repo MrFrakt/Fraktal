@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import '../../content/media_store_base.dart' show MediaLimits;
 import '../../localization/localized_text.dart';
 import 'capture_scratch.dart';
+import 'video_recording.dart';
 
 /// Bit rate of recorded video: 2.5 Mbit/s keeps 60 s of 720p near 19 MB,
 /// well inside the 50 MiB limit.
@@ -152,11 +153,15 @@ class _CameraScreenState extends State<_CameraScreen>
   Future<void> _openCamera(int generation) async {
     bool current() =>
         mounted && _inForeground && generation == _openGeneration;
+    if (widget.video && !canRecordMp4) {
+      setState(() => _error = 'std.camera.noMp4');
+      return;
+    }
     try {
       final cameras = await availableCameras();
       if (!current()) return;
       if (cameras.isEmpty) {
-        setState(() => _error = 'No camera found on this panel.');
+        setState(() => _error = 'std.camera.notFound');
         return;
       }
       final camera = cameras.firstWhere(
@@ -258,7 +263,7 @@ class _CameraScreenState extends State<_CameraScreen>
     try {
       _startingOn = controller;
       try {
-        await controller.startVideoRecording();
+        await startMp4Recording(controller.startVideoRecording);
       } finally {
         if (identical(_startingOn, controller)) _startingOn = null;
       }

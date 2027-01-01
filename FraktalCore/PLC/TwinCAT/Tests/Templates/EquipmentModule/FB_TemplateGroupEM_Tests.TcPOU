@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_TemplateGroupEM_Tests" Id="{4454d6ed-a22a-5c09-bf6b-dee3bbd40c18}" SpecialFunc="None">
+    <Declaration><![CDATA[// What an equipment module must show: every command, the child's fault and hold
+// passed on unchanged, and a changeover that is all or nothing.
+FUNCTION_BLOCK FB_TemplateGroupEM_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    _em : ARRAY[1..3] OF FB_TemplateGroupEM;
+    _hal : ARRAY[1..3] OF ST_TemplateDeviceHal;
+    _sim : ARRAY[1..3] OF FB_TemplateDeviceSim;
+    _recipe : FB_LocalRecipeProvider;
+    _device, _badDevice : ST_TemplateDeviceParCfg;
+    _group, _other, _badGroup : ST_TemplateGroupParCfg;
+    _model : ST_ModelId;
+    _d : ST_Diagnostic;
+    _i : INT;
+    _wired, _setupOk : BOOL;
+    _deadline : TON;
+    _p1 : INT;
+    _p2 : INT;
+    _p3 : INT;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[IF NOT _wired THEN
+    _wired := TRUE;
+    _device.MoveTimeout := T#200MS;
+    _badDevice.MoveTimeout := T#0MS;
+    _group.Dwell := T#50MS;
+    _other.Dwell := T#70MS;
+    _badGroup.Dwell := T#11S;
+    _setupOk := _recipe.Register(ModelCode := '', RecipeKey := 'TemplateDeviceCM', pData := ADR(_device), Size := SIZEOF(_device));
+    _setupOk := _recipe.Register(ModelCode := 'DEFAULT', RecipeKey := 'TemplateGroupEM', pData := ADR(_group), Size := SIZEOF(_group)) AND _setupOk;
+    _setupOk := _recipe.Register(ModelCode := 'CHILD', RecipeKey := 'TemplateGroupEM', pData := ADR(_other), Size := SIZEOF(_other)) AND _setupOk;
+    _setupOk := _recipe.Register(ModelCode := 'CHILD', RecipeKey := 'TemplateDeviceCM', pData := ADR(_badDevice), Size := SIZEOF(_badDevice)) AND _setupOk;
+    _setupOk := _recipe.Register(ModelCode := 'OWN', RecipeKey := 'TemplateGroupEM', pData := ADR(_badGroup), Size := SIZEOF(_badGroup)) AND _setupOk;
+    FOR _i := 1 TO 3 DO
+        _setupOk := _em[_i].Setup(Name := 'Test.Group', HalRef := _hal[_i], Recipe := _recipe) AND _setupOk;
+        _setupOk := _sim[_i].Setup(HalRef := _hal[_i]) AND _setupOk;
+    END_FOR
+END_IF
+FOR _i := 1 TO 3 DO
+    _sim[_i]();
+    _em[_i]();
+END_FOR
+_deadline(IN := TRUE, PT := T#20S);
+Run_and_clear_do_the_whole_job();
+T6_The_childs_fault_and_hold_are_passed_on();
+T5_A_changeover_is_all_or_nothing();]]></ST></Implementation>
+    <Method Name="Run_and_clear_do_the_whole_job" Id="{904b7edd-2c94-552a-8242-7ace7468d03e}">
+      <Declaration><![CDATA[METHOD Run_and_clear_do_the_whole_job]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Run_and_clear_do_the_whole_job');
+CASE _p1 OF
+0:
+    AssertTrue(Condition := _setupOk, Message := 'child, records and commands are accepted');
+    _em[1].Command := E_TemplateGroupCommand.RUN;
+    _em[1].Execute := TRUE;
+    _p1 := 1;
+1:
+    IF _em[1].Device.OutImm.IsOn THEN
+        AssertFalse(Condition := _em[1].OutImm.IsClear, Message := 'the state follows the child');
+        _p1 := 2;
+    END_IF
+2:
+    IF _em[1].Done THEN
+        AssertTrue(Condition := _em[1].OutCmd.Confirmed AND NOT _hal[1].OnFb, Message := 'RUN switches on, waits and switches off');
+        _em[1].Execute := FALSE;
+        _p1 := 3;
+    END_IF
+3:
+    IF _em[1].State = E_ExecState.READY THEN
+        AssertTrue(Condition := _em[1].ManualCommand(Value := TO_DINT(E_TemplateGroupCommand.CLEAR)), Message := 'CLEAR by hand');
+        _p1 := 4;
+    END_IF
+4:
+    IF _em[1].OutCmd.Confirmed AND (_em[1].State = E_ExecState.READY) THEN
+        AssertTrue(Condition := _em[1].OutImm.IsClear, Message := 'CLEAR ends in the clear state');
+        _p1 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p1 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="T6_The_childs_fault_and_hold_are_passed_on" Id="{056c0e0e-70f3-56be-8fc0-04b6a539e2fb}">
+      <Declaration><![CDATA[METHOD T6_The_childs_fault_and_hold_are_passed_on]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('T6_The_childs_fault_and_hold_are_passed_on');
+CASE _p2 OF
+0:
+    _em[2].Device.SetAreaSafe(Ok := FALSE);
+    _em[2].Command := E_TemplateGroupCommand.RUN;
+    _em[2].Execute := TRUE;
+    _p2 := 1;
+1:
+    IF _em[2].HoldActive THEN
+        AssertFalse(Condition := _hal[2].SwitchOut OR _em[2].Error, Message := 'held with the child, no output');
+        AssertEquals_STRING(Expected := 'Test.Group.Device', Actual := _em[2].Status.Diagnostic.SourcePath, Message := 'the hold names the child');
+        _sim[2].Blocked := TRUE;
+        _em[2].Device.SetAreaSafe(Ok := TRUE);
+        _p2 := 2;
+    END_IF
+2:
+    IF _em[2].Error THEN
+        _d := _em[2].GetFaultSummary();
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_TemplateDeviceReasons.NOT_SWITCHED_ON), Actual := _em[2].ErrorID, Message := 'the code of the child');
+        AssertEquals_STRING(Expected := 'Test.Group.Device', Actual := _d.SourcePath, Message := 'the path of the child');
+        _p2 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p2 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="T5_A_changeover_is_all_or_nothing" Id="{3cfc49a5-d6cd-5db3-8542-60b384260c50}">
+      <Declaration><![CDATA[METHOD T5_A_changeover_is_all_or_nothing]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('T5_A_changeover_is_all_or_nothing');
+CASE _p3 OF
+0:
+    _model.ModelCode := 'CHILD';
+    AssertFalse(Condition := _em[3].PrepareRecipe(Model := _model), Message := 'the child refuses its record');
+    _em[3].CommitRecipe();
+    _model.ModelCode := 'OWN';
+    AssertFalse(Condition := _em[3].PrepareRecipe(Model := _model), Message := 'the module refuses its own record');
+    _em[3].CommitRecipe();
+    AssertTrue(Condition := (_em[3].ParCfg.Dwell = T#50MS) AND (_em[3].Device.ParCfg.MoveTimeout = T#200MS),
+        Message := 'nothing of a refused model is used');
+    _p3 := 100;
+ELSE
+    ;
+END_CASE
+IF _p3 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

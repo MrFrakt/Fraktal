@@ -133,7 +133,7 @@ def _sources(root: Path) -> list[Path]:
 def _is_test_source(path: Path) -> bool:
     """Test fixtures may use throwaway keys; shipping code may not."""
     return "_Tests" in path.name or path.name.startswith("FB_Probe") \
-        or "scaffold" in str(path) or "Tests" in path.parts
+        or "Tests" in path.parts
 
 
 # ---------------------------------------------------------------------------
@@ -316,10 +316,7 @@ def check_inventory(root: Path, profile: str = "full") -> list[Finding]:
 
     for path in _sources(root):
         text = _read(path)
-        if "EXTENDS TcUnit.FB_TestSuite" in text and "scaffold" not in str(path):
-            # The scaffold's suite is a copy-template: deliberately in no
-            # manifest and born RED (§6.1), so "no runner instantiates it" is
-            # the correct state, not a finding.
+        if "EXTENDS TcUnit.FB_TestSuite" in text:
             suites[path.stem] = len(re.findall(r"\bTEST\('", text))
         declaration = re.search(r"PROGRAM\s+(PRG_\w*(?:Runner|TestRunner))(.*?)END_VAR",
                                 text, re.S)

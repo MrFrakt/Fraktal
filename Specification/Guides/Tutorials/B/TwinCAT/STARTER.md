@@ -156,7 +156,7 @@ TwinCAT OS (x64)
 
 **Do:** Select Fraktal_Core in Library Manager.
 
-**Expect:** The effective Core version is 0.29.0.0.
+**Expect:** The effective Core version is 0.29.1.0.
 
 <a id="tc3-starter-014"></a>
 
@@ -164,7 +164,7 @@ TwinCAT OS (x64)
 
 **Do:** Select Fraktal_Modules in Library Manager.
 
-**Expect:** The effective Modules version is 0.18.6.0.
+**Expect:** The effective Modules version is 0.18.7.0.
 
 ## Read the system code
 

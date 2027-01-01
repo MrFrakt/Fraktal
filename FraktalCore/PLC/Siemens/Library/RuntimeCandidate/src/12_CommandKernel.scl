@@ -221,6 +221,13 @@ BEGIN
     IF #Core.Exec = 3 THEN
         RETURN;
     END_IF;
+    IF #Core.EvCommandStart AND #Core.EvAbort THEN
+        // The short frame routes an abort before the module judges its command. A command that
+        // is refused never ran, so this was not an abort of it but one in ERROR.
+        #Core.EvAbort := FALSE;
+        #Core.EvAbortInError := TRUE;
+        #Core.AbortPrev := TRUE;
+    END_IF;
     "FRK_Diagnostic"(Status := #Status, ReasonCode := #ReasonCode, Description := #Description, Severity := 1);
     "FRK_Rationalize"(Diag := #Status.Diagnostic);
     #Core.Exec := 3;

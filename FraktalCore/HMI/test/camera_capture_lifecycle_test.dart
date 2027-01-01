@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fraktal_hmi/localization/localization_controller.dart';
 import 'package:fraktal_hmi/localization/localized_text.dart';
 import 'package:fraktal_hmi/ui/field_notes/camera_capture_screen.dart';
+import 'package:fraktal_hmi/ui/field_notes/video_recording.dart';
 
 class _FakeCamera extends CameraPlatform {
   int _next = 0;
@@ -147,5 +148,35 @@ void main() {
     await _settle(tester, camera);
     expect(camera.live, 1,
         reason: 'created ${camera.created}, disposed ${camera.disposed}');
+  });
+
+  testWidgets('a browser without MP4 says so and leaves the camera alone',
+      (tester) async {
+    final camera = _FakeCamera();
+    CameraPlatform.instance = camera;
+    debugCanRecordMp4 = false;
+    addTearDown(() => debugCanRecordMp4 = null);
+    await tester.pumpWidget(LocalizationScope(
+      controller: LocalizationController(
+          enabledLanguages: {'en'}, activeLanguage: 'en'),
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => captureVideo(context),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('cannot record MP4 video'), findsOneWidget);
+    expect(camera.created, isEmpty);
+    expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('camera.shutter')))
+            .onPressed,
+        isNull);
   });
 }

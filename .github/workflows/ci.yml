@@ -193,14 +193,18 @@ jobs:
           # A plant network has no internet: the page must bring its engine and fonts.
           grep -q '"useLocalCanvasKit":true' build/web/flutter_bootstrap.js
           grep -q '"family":"Roboto"' build/web/assets/FontManifest.json
+          grep -q '"family":"RobotoMono"' build/web/assets/FontManifest.json
           test -f build/web/canvaskit/canvaskit.wasm
           test -f build/web/assets/assets/fonts/OFL.txt
+          test -f build/web/assets/assets/fonts/RobotoMono-LICENSE.txt
       - name: Build web (Wasm)
         run: |
           flutter build web --release --wasm --no-web-resources-cdn
           # A plant network has no internet: the page must bring its engine and fonts.
           grep -q '"useLocalCanvasKit":true' build/web/flutter_bootstrap.js
           grep -q '"family":"Roboto"' build/web/assets/FontManifest.json
+          grep -q '"family":"RobotoMono"' build/web/assets/FontManifest.json
           test -f build/web/canvaskit/skwasm.wasm
           test -f build/web/assets/assets/fonts/OFL.txt
+          test -f build/web/assets/assets/fonts/RobotoMono-LICENSE.txt
 

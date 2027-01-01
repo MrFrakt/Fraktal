@@ -49,7 +49,9 @@ a step.
 
 ## Create the files
 
-Project folders follow the machine, one folder for each root Unit:
+In TwinCAT, you can copy the [Unit template](../../../FraktalCore/PLC/TwinCAT/Tests/Templates/README.md), which has MANUAL, HOME and
+AUTO and its tests. Project folders follow the machine, one folder for each root
+Unit:
 
 ```text
 00_System/          MAIN, raw I/O, hardware driver, simulation
@@ -431,7 +433,9 @@ The runtime has been tested on simulated CPUs only.
 
 ### Allen-Bradley Studio 5000
 
-Start from the starter project and change it. A Unit is a program,
+Start from the starter project and change it, or
+[copy the template station](../../../FraktalCore/PLC/Allen-Bradley/Templates/README.md),
+which has a module of each tier to write yourself. A Unit is a program,
 `FRK_CellOwner`, whose `Main` routine runs in a fixed order: inputs, modules, the
 released Unit instruction `FRK_NativeUnitV1`, the sequence of the active mode,
 then services and publication. The controller also needs the registration, seal
@@ -490,14 +494,52 @@ other two as they were. Change them too, or keep the selector on yours.
 first free row of `FRK_Cell_MfLocalization`, with the next number, and raise the
 key count in the `FRK_NativeRegisterRootV1` call from 128 by one for each key.
 
-**A second Unit** or a new mode has no exercised procedure yet. The library
-registers up to 4 top-level Units and 32 modules on one controller. Past either
-limit the project still compiles, but the registration is refused and the HMI
-finds nothing on that controller. Memory can run out earlier: read Studio's
-capacity estimate.
+**A new mode.** The modes and their numbers are fixed in Core
+[§3.17](../../Fraktal_Core_Part_I.md#317-additional-modes-and-extension-control),
+because the HMI shows them by number. The starter has AUTO 0, MANUAL 1 and HOME 2.
+You can add CHANGEOVER 3, CALIBRATION 4, CAPABILITY 5 or ADJUSTMENT 6. For
+CHANGEOVER:
 
-New steps in HOME and AUTO and a new Start condition were run on an emulated
-controller, not on a physical one. The hand-authoring page covers a new root name.
+1. Copy the routine `FRK_CellHomeSt` in `FRK_CellOwner` to a new name, such as
+   `FRK_CellChangeoverSt`. Set `FRK_Cell_Chart.ActiveChain` in it to 3, and write
+   your steps.
+2. In `FRK_CellOwner/Main`, call it after HOME is called:
+
+   ```iecst
+   IF (FRK_Cell_Unit.Mode = 3) AND (FRK_Cell_Unit.Running <> 0) THEN
+       JSR(FRK_CellChangeoverSt, 0);
+   END_IF;
+   ```
+
+3. In `FRK_NativeMailbox/Main`, under `SET_MODE`, add
+   `OR (NativeR1Request.IntValue = 3)` to the condition. Without it the PLC
+   refuses the mode.
+4. Set the initial value of `Cell.SupportedModesPublished[3]` to 1. The HMI offers
+   the modes of this list.
+5. Publish the steps as described above, with mode 3.
+6. A Start condition applies to every mode, unless its line in
+   `FRK_Cell_ReleaseStart` tests the mode. Read each one.
+
+**A second Unit.** Do not copy the first one by hand: a Unit has about 270 tags,
+types and routines, and publishes its names as text. The
+[copy templates](../../../FraktalCore/PLC/Allen-Bradley/Templates/README.md#add-a-unit-to-a-station-you-have)
+bring a tool that adds a small complete Unit under your names, with its
+registration, mailbox and program. Then write its behaviour.
+
+Two Units took 86% of a 1756-L81E, so a third needs a larger controller. On the
+emulator two Units **failed** our limit of 5 ms, which was set for one Unit: their
+longest scan was 5.10 ms in the 10 ms task, without an overrun and twice that of
+one Unit. Measure it on your controller.
+
+The library registers up to 4 top-level Units on one controller, and up to 32
+modules and configuration views together. A Unit with editable values has one
+view. Past either limit the project still compiles, but the registration is
+refused and the HMI finds nothing on that controller. The lint reports it. Read
+Studio's capacity estimate first.
+
+New steps, a new Start condition, a new mode and a second Unit were run on an
+emulated controller, not on a physical one. The new mode was tried on the
+template station, whose edits are the same. The hand-authoring page covers a new root name.
 [Part III §3.5](../../Fraktal_AB_Part_III.md#ab-35-sequence-binding),
 [§7.8](../../Fraktal_AB_Part_III.md#ab-78-act-or-explain),
 [§5.7](../../Fraktal_AB_Part_III.md#ab-57-unit-test-framework--ci-runner).

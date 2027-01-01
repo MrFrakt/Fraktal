@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_TemplateStationUnit_Tests" Id="{74947396-575b-5f7f-af37-e10ac6ca096a}" SpecialFunc="None">
+    <Declaration><![CDATA[// What a Unit must show: a refused Start that says why, HOME, repeating AUTO,
+// Stop at the end of a cycle, and one reset after a fault.
+FUNCTION_BLOCK FB_TemplateStationUnit_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    Station : FB_TemplateStationUnit;
+    _hal : ST_TemplateDeviceHal;
+    _sim : FB_TemplateDeviceSim;
+    _recipe : FB_LocalRecipeProvider;
+    _device : ST_TemplateDeviceParCfg;
+    _group : ST_TemplateGroupParCfg;
+    _model : ST_ModelId;
+    _report : ST_ReleaseReport;
+    _d : ST_Diagnostic;
+    _good : UDINT;
+    _wired, _setupOk : BOOL;
+    _deadline : TON;
+    _p1 : INT;
+    _p2 : INT;
+    _p3 : INT;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[IF NOT _wired THEN
+    _wired := TRUE;
+    _device.MoveTimeout := T#200MS;
+    _group.Dwell := T#50MS;
+    _hal.OnFb := TRUE;                       // boots out of its home position
+    _hal.SwitchOut := TRUE;
+    _model.ModelCode := 'DEFAULT';
+    _setupOk := _recipe.Register(ModelCode := '', RecipeKey := 'TemplateDeviceCM', pData := ADR(_device), Size := SIZEOF(_device));
+    _setupOk := _recipe.Register(ModelCode := 'DEFAULT', RecipeKey := 'TemplateGroupEM', pData := ADR(_group), Size := SIZEOF(_group)) AND _setupOk;
+    _setupOk := Station.Setup(Name := 'Station', HalRef := _hal, Recipe := _recipe) AND _setupOk;
+    _setupOk := _sim.Setup(HalRef := _hal) AND _setupOk;
+    _setupOk := Station.SetModel(Id := _model) AND _setupOk;
+END_IF
+_sim();
+Station();
+_deadline(IN := TRUE, PT := T#20S);
+Start_is_refused_with_its_reason();
+Home_then_auto_cycles_until_stop();
+One_reset_recovers_from_a_fault();]]></ST></Implementation>
+    <Method Name="Start_is_refused_with_its_reason" Id="{a50b23f5-73f4-5d14-8136-6bb5d6a90998}">
+      <Declaration><![CDATA[METHOD Start_is_refused_with_its_reason]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Start_is_refused_with_its_reason');
+CASE _p1 OF
+0:
+    AssertTrue(Condition := _setupOk, Message := 'the station is wired');
+    _p1 := 1;
+1:
+    AssertTrue(Condition := (Station.ModeActive = E_Mode.MANUAL) AND NOT Station.Busy, Message := 'boots idle in MANUAL');
+    Station.SetMode(Mode := E_Mode.AUTO);
+    _p1 := 2;
+2:
+    IF (Station.ModeActive = E_Mode.AUTO) AND (Station.State = E_ExecState.READY) THEN
+        AssertFalse(Condition := Station.Start(), Message := 'AUTO does not start away from home');
+        AssertFalse(Condition := Station.ReleaseReportStart(Report := _report), Message := 'and the report says so');
+        AssertTrue(Condition := _report.Count > 0, Message := 'with at least one reason');
+        _p1 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p1 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="Home_then_auto_cycles_until_stop" Id="{081a9afa-8307-5b88-a5a4-4a160f356a11}">
+      <Declaration><![CDATA[METHOD Home_then_auto_cycles_until_stop]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Home_then_auto_cycles_until_stop');
+CASE _p2 OF
+0:
+    IF _p1 >= 100 THEN Station.SetMode(Mode := E_Mode.HOME); _p2 := 1; END_IF
+1:
+    IF (Station.ModeActive = E_Mode.HOME) AND (Station.State = E_ExecState.READY) THEN
+        AssertTrue(Condition := Station.Start(), Message := 'HOME starts from any position');
+        _p2 := 2;
+    END_IF
+2:
+    IF Station.Done THEN
+        AssertTrue(Condition := Station.OutCmd.HomeCompleted AND Station.OutImm.Homed, Message := 'HOME reaches home');
+        Station.SetMode(Mode := E_Mode.AUTO);
+        _p2 := 3;
+    END_IF
+3:
+    IF (Station.ModeActive = E_Mode.AUTO) AND (Station.State = E_ExecState.READY) THEN
+        AssertTrue(Condition := Station.Start(), Message := 'AUTO starts from home');
+        _p2 := 4;
+    END_IF
+4:
+    IF (Station.GoodCount >= 3) AND _hal.SwitchOut THEN
+        _good := Station.GoodCount;
+        AssertTrue(Condition := Station.Stop(), Message := 'Stop during a cycle');
+        _p2 := 5;
+    END_IF
+5:
+    IF NOT Station.Busy THEN
+        AssertEquals_UDINT(Expected := _good + 1, Actual := Station.GoodCount, Message := 'the running cycle is finished');
+        AssertTrue(Condition := Station.OutImm.Homed AND NOT Station.Error, Message := 'and ends at home');
+        _p2 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p2 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="One_reset_recovers_from_a_fault" Id="{99b81953-90ec-53a0-8796-ccdace60a0fc}">
+      <Declaration><![CDATA[METHOD One_reset_recovers_from_a_fault]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('One_reset_recovers_from_a_fault');
+CASE _p3 OF
+0:
+    IF (_p2 >= 100) AND (Station.State = E_ExecState.READY) THEN
+        _sim.Blocked := TRUE;
+        AssertTrue(Condition := Station.Start(), Message := 'AUTO starts again');
+        _p3 := 1;
+    END_IF
+1:
+    IF Station.Error THEN
+        _d := Station.GetFaultSummary();
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_TemplateDeviceReasons.NOT_SWITCHED_ON), Actual := Station.ErrorID, Message := 'the code of the device');
+        AssertEquals_STRING(Expected := 'Station.Group.Device', Actual := _d.SourcePath, Message := 'the path of the device');
+        AssertFalse(Condition := _hal.SwitchOut, Message := 'nothing stays switched on');
+        _p3 := 2;
+    END_IF
+2:
+    AssertTrue(Condition := Station.AlarmLog.Blocking, Message := 'the alarm blocks a restart');
+    _sim.Blocked := FALSE;
+    AssertTrue(Condition := Station.OperatorReset(), Message := 'one reset');
+    _p3 := 3;
+3:
+    IF Station.State = E_ExecState.READY THEN
+        _good := Station.GoodCount;
+        AssertTrue(Condition := Station.Start(), Message := 'is enough to start again');
+        _p3 := 4;
+    END_IF
+4:
+    IF Station.GoodCount > _good THEN
+        AssertFalse(Condition := Station.Error, Message := 'and the next cycle is good');
+        Station.Abort := TRUE;
+        _p3 := 5;
+    END_IF
+5:
+    IF Station.Aborted OR (Station.State = E_ExecState.READY) THEN
+        AssertFalse(Condition := _hal.SwitchOut OR Station.Group.Busy OR Station.Group.Device.Busy, Message := 'an abort stops the whole station');
+        _p3 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p3 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

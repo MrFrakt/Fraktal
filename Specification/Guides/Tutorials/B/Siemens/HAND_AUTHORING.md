@@ -2,7 +2,7 @@
 
 This chapter changes a copy of the TIA starter by hand, as [Add PartPresent and rename the TIA starter root](../../../../../FraktalCore/PLC/Siemens/Starter/HAND_AUTHORING.md) describes: it adds a passive digital input, PartPresent, from the runtime library to the Pusher and renames the root Unit from Cell to Line. Every edit is made in TIA Portal's editors; nothing is generated. Start from the starter built as in the [starter chapter](STARTER.md), saved under a new project folder.
 
-The screenshots were taken with starter 0.2.2 on the qualified capture machine, and the owner approved every one.
+The chapter shows starter 0.3.0. Pictures that look the same on 0.2.2 were kept; a comparison report says why each one still holds.
 
 **Problem?** [TIA starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md).
 
@@ -20,7 +20,7 @@ The screenshots were taken with starter 0.2.2 on the qualified capture machine, 
 
 ### 2. Open the Station data block
 
-**Do:** Click Project view. Under PLC_1 > Program blocks double-click Station [DB37].
+**Do:** Click Project view. Under PLC_1 > Program blocks double-click Station [DB38].
 
 **Expect:** The Station data block opens: CylinderHal, SimHoldCylinder, SimFeedbackBlocked and Abort.
 
@@ -66,7 +66,7 @@ PartPresentHal
 
 ### 6. Open the Pusher's interface
 
-**Do:** Double-click FB_PusherEM [FB5]. If only the code shows, click the small down arrow above it to open the block interface.
+**Do:** Double-click FB_PusherEM [FB6]. If only the code shows, click the small down arrow above it to open the block interface.
 
 **Expect:** InOut holds CylinderHal. The sensor belongs to the Pusher, so its HAL and its module go into this block.
 
@@ -143,7 +143,7 @@ PartPresent
 
 ### 11. Pass the HAL through the Unit
 
-**Do:** Double-click FB_CellUnit [FB10] and open its interface. Right-click CylinderHal under InOut, click Add row and add PartPresentHal the same way.
+**Do:** Double-click FB_CellUnit [FB11] and open its interface. Right-click CylinderHal under InOut, click Add row and add PartPresentHal the same way.
 
 **Enter:**
 
@@ -214,7 +214,7 @@ PartPresentHal := "Station".PartPresentHal,
 
 ### 15. Rename the root
 
-**Do:** Save the project. In Program blocks right-click Cell [DB38] and click Rename.
+**Do:** Save the project. In Program blocks right-click Cell [DB39] and click Rename.
 
 **Expect:** The context menu offers Rename (F2).
 
@@ -232,7 +232,7 @@ PartPresentHal := "Station".PartPresentHal,
 Line
 ```
 
-**Expect:** The name is open for editing. After Enter the data block is called Line; its number stays DB38.
+**Expect:** The name is open for editing. After Enter the data block is called Line; its number stays DB39.
 
 <a id="tia-hand-authoring-017"></a>
 
@@ -248,7 +248,7 @@ Line
 
 **Do:** Right-click PLC_1 and click Compile > Software (rebuild all).
 
-**Expect:** Compiling finished (errors: 0; warnings: 0); Line (DB38) is among the compiled blocks.
+**Expect:** Compiling finished (errors: 0; warnings: 0); Line (DB39) is among the compiled blocks.
 
 <a id="tia-hand-authoring-019"></a>
 

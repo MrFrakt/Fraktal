@@ -1,0 +1,638 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_TcpTextChannel_Tests" Id="{2c180b18-b0ee-5088-97c5-3e5db66dcdb5}" SpecialFunc="None">
+    <Declaration><![CDATA[// Needs the device on the same computer: see README.md.
+FUNCTION_BLOCK FB_TcpTextChannel_Tests EXTENDS TcUnit.FB_TestSuite
+VAR CONSTANT
+    ADDRESS : STRING(15) := '127.0.0.1';
+    PORT : UINT := 4000;
+END_VAR
+VAR
+    _channel : FB_TcpTextChannel;
+    _clock : TON;
+    _turn : INT := 1;
+    _next : BOOL;
+    _phase : INT;
+    _rx : STRING(255);
+    _long : STRING(255);
+    _before : STRING(255);
+    _count : INT;
+    _number : INT;
+    _expected : INT;
+    _wrong : INT;
+    _start : TIME;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// The channel is ticked like a device module ticks it: once per scan. The tests take turns on it.
+_channel.Tick();
+_clock(IN := NOT _next, PT := T#60S);
+IF _next THEN
+    _turn := _turn + 1;
+    _next := FALSE;
+    _phase := 0;
+    _count := 0;
+    _wrong := 0;
+    _expected := 0;
+    _rx := '';
+END_IF
+Refuses_an_address_it_cannot_use();
+A_refused_connection_is_a_fault();
+Opens();
+A_text_of_255_characters_goes_and_comes();
+Three_lines_in_one_packet_all_arrive();
+A_line_in_three_packets_arrives_whole();
+More_than_one_buffer_arrives_in_order();
+A_full_buffer_loses_nothing();
+Two_hundred_questions_are_answered();
+Close_and_open_in_one_scan_is_a_new_connection();
+The_device_ends_the_connection();
+Opens_again_after_a_fault();
+The_device_resets_the_connection();
+Close_leaves_it_closed();
+A_long_text_does_not_wait_between_its_pieces();
+Close_drops_what_was_not_collected();
+A_fault_drops_what_was_not_collected();]]></ST>
+    </Implementation>
+    <Method Name="_M_Ask" Id="{dc6be67e-3693-5505-be5b-e8b5e1dfc6cc}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Ask
+VAR_INPUT
+    Text : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[AssertTrue(_channel.Send(Text := Text), 'the text is taken');
+_phase := 1;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_M_Answered" Id="{4594d733-0773-5068-a55d-08d7bb42b720}">
+      <Declaration><![CDATA[METHOD PRIVATE _M_Answered : BOOL
+VAR_INPUT
+    Count : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_count := _count + _channel.Poll(Buffer := _rx);
+_M_Answered := _count >= Count;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Refuses_an_address_it_cannot_use" Id="{22ce25a1-68c3-5de5-8b38-22da0d706192}">
+      <Declaration><![CDATA[METHOD Refuses_an_address_it_cannot_use
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Refuses_an_address_it_cannot_use');
+IF _turn = 1 THEN
+    AssertFalse(_channel.Open(Host := '', Port := 4000), 'no address');
+    AssertFalse(_channel.Open(Host := 'device.example.com', Port := 4000), 'a name');
+    AssertFalse(_channel.Open(Host := 'plc.lan', Port := 4000), 'a short name');
+    AssertFalse(_channel.Open(Host := 'scanner.local', Port := 4000), 'another name');
+    AssertFalse(_channel.Open(Host := '192.168.10', Port := 4000), 'three numbers');
+    AssertFalse(_channel.Open(Host := '192.168.0.1.5', Port := 4000), 'five numbers');
+    AssertFalse(_channel.Open(Host := '192.168..10', Port := 4000), 'an empty number');
+    AssertFalse(_channel.Open(Host := '192.168.0.256', Port := 4000), 'a number above 255');
+    AssertFalse(_channel.Open(Host := '192.168.0.10 ', Port := 4000), 'a space');
+    AssertFalse(_channel.Open(Host := '192.168.0.', Port := 4000), 'an open end');
+    AssertFalse(_channel.Open(Host := '010.0.0.1', Port := 4000), 'a leading zero, which some read as octal');
+    AssertFalse(_channel.Open(Host := ADDRESS, Port := 0), 'no port');
+    AssertFalse(_channel.Send(Text := 'x'), 'nothing to send on');
+    AssertTrue(_channel.State() = E_ByteChannelState.CLOSED, 'still closed');
+    done := TRUE;
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_refused_connection_is_a_fault" Id="{10798043-c300-50e3-ace1-4d2ec3dd2a72}">
+      <Declaration><![CDATA[METHOD A_refused_connection_is_a_fault
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_refused_connection_is_a_fault');
+IF _turn = 2 THEN
+    IF _phase = 0 THEN
+        AssertTrue(_channel.Open(Host := ADDRESS, Port := PORT + 1), 'accepted');
+        _phase := 1;
+    ELSIF _channel.State() <> E_ByteChannelState.OPENING THEN
+        AssertTrue(_channel.State() = E_ByteChannelState.FAULT, 'nobody listens there');
+        AssertTrue(_channel.LastError <> 0, 'the error number is kept');
+        done := TRUE;
+    END_IF
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Opens" Id="{4d98dd8b-400f-5a7c-b328-d8a2c73e9d3c}">
+      <Declaration><![CDATA[METHOD Opens
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Opens');
+IF _turn = 3 THEN
+    IF _phase = 0 THEN
+        AssertTrue(_channel.Open(Host := ADDRESS, Port := PORT), 'accepted');
+        _phase := 1;
+    ELSIF _channel.State() <> E_ByteChannelState.OPENING THEN
+        AssertTrue(_channel.State() = E_ByteChannelState.OPEN, 'open');
+        done := TRUE;
+    END_IF
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_text_of_255_characters_goes_and_comes" Id="{e2443dcf-6cbc-5597-ab36-54f8addd441e}">
+      <Declaration><![CDATA[METHOD A_text_of_255_characters_goes_and_comes
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_text_of_255_characters_goes_and_comes');
+IF _turn = 4 THEN
+    IF _phase = 0 THEN
+        WHILE LEN(_long) < 249 DO
+            _long := CONCAT(_long, MID('abcdefghijklmnopqrstuvwxyz', 1, (LEN(_long) MOD 26) + 1));
+        END_WHILE
+        _M_Ask(Text := CONCAT(CONCAT('ECHO,', _long), '$R'));
+        AssertFalse(_channel.Send(Text := 'ECHO,second$R'), 'one text at a time');
+    ELSIF _M_Answered(Count := 250) THEN
+        AssertEquals_STRING(CONCAT(_long, '$R'), _rx, 'the same text');
+        done := TRUE;
+    END_IF
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Three_lines_in_one_packet_all_arrive" Id="{d55c3ca9-a102-54be-a9a8-cf601ebed11d}">
+      <Declaration><![CDATA[METHOD Three_lines_in_one_packet_all_arrive
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Three_lines_in_one_packet_all_arrive');
+IF _turn = 5 THEN
+    IF _phase = 0 THEN
+        _M_Ask(Text := 'THREE$R');
+    ELSIF _M_Answered(Count := 14) THEN
+        AssertEquals_STRING('one$Rtwo$Rthree$R', _rx, 'all three');
+        done := TRUE;
+    END_IF
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_line_in_three_packets_arrives_whole" Id="{71b1f815-1eb6-5e73-bbd5-46cf70442335}">
+      <Declaration><![CDATA[METHOD A_line_in_three_packets_arrives_whole
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_line_in_three_packets_arrives_whole');
+IF _turn = 6 THEN
+    IF _phase = 0 THEN
+        _M_Ask(Text := 'SPLIT$R');
+    ELSIF _M_Answered(Count := 6) THEN
+        AssertEquals_STRING('SPLIT$R', _rx, 'put together');
+        done := TRUE;
+    END_IF
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="More_than_one_buffer_arrives_in_order" Id="{da3da31a-6a7b-50f7-b071-a1c85c304b16}">
+      <Declaration><![CDATA[METHOD More_than_one_buffer_arrives_in_order
+VAR
+    done : BOOL;
+    i : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('More_than_one_buffer_arrives_in_order');
+IF _turn = 7 THEN
+    IF _phase = 0 THEN
+        _M_Ask(Text := 'FLOOD$R');
+        _number := 0;
+        _expected := 1;
+    ELSE
+        _rx := '';
+        _count := _count + _channel.Poll(Buffer := _rx);
+        FOR i := 0 TO LEN(_rx) - 1 DO
+            IF _rx[i] = 13 THEN
+                IF _number <> _expected THEN
+                    _wrong := _wrong + 1;
+                END_IF
+                _expected := _expected + 1;
+                _number := 0;
+            ELSE
+                _number := (_number * 10) + BYTE_TO_INT(_rx[i]) - 48;
+            END_IF
+        END_FOR
+        IF _expected > 500 THEN
+            AssertEquals_INT(0, _wrong, 'every number in its place');
+            AssertEquals_INT(1892, _count, 'every byte');
+            done := TRUE;
+        END_IF
+    END_IF
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_full_buffer_loses_nothing" Id="{c64b6905-b1e0-5b56-9295-356ef5962e6c}">
+      <Declaration><![CDATA[METHOD A_full_buffer_loses_nothing
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_full_buffer_loses_nothing');
+IF _turn = 8 THEN
+    CASE _phase OF
+    0:
+        _M_Ask(Text := 'LONG,600$R');
+    1:
+        // Nobody collects for half a second.
+        IF _clock.ET > T#500MS THEN
+            _phase := 2;
+        END_IF
+    ELSE
+        _rx := '';
+        _count := _count + _channel.Poll(Buffer := _rx);
+        IF _count >= 601 THEN
+            AssertEquals_INT(601, _count, 'every byte');
+            done := TRUE;
+        END_IF
+    END_CASE
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Two_hundred_questions_are_answered" Id="{4b0e06e8-2fe6-5160-a239-ea6316411737}">
+      <Declaration><![CDATA[METHOD Two_hundred_questions_are_answered
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Two_hundred_questions_are_answered');
+IF _turn = 9 THEN
+    IF _phase = 0 THEN
+        _M_Ask(Text := 'ECHO,again$R');
+    ELSIF _M_Answered(Count := 6) THEN
+        IF _rx <> 'again$R' THEN
+            _wrong := _wrong + 1;
+        END_IF
+        _expected := _expected + 1;
+        _count := 0;
+        _rx := '';
+        IF _expected >= 200 THEN
+            AssertEquals_INT(0, _wrong, 'every answer');
+            done := TRUE;
+        ELSE
+            _M_Ask(Text := 'ECHO,again$R');
+        END_IF
+    END_IF
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Close_and_open_in_one_scan_is_a_new_connection" Id="{526ba545-d963-5ba9-b1b6-207fc8fefb0d}">
+      <Declaration><![CDATA[METHOD Close_and_open_in_one_scan_is_a_new_connection
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Close_and_open_in_one_scan_is_a_new_connection');
+IF _turn = 10 THEN
+    CASE _phase OF
+    0:
+        _M_Ask(Text := 'ENDED$R');
+    1:
+        IF _M_Answered(Count := 2) THEN
+            _before := _rx;
+            _rx := '';
+            _count := 0;
+            AssertTrue(_channel.Close(), 'close');
+            AssertTrue(_channel.Open(Host := ADDRESS, Port := PORT), 'open');
+            _phase := 2;
+        END_IF
+    2:
+        IF _channel.State() = E_ByteChannelState.OPEN THEN
+            _M_Ask(Text := 'ENDED$R');
+            _phase := 3;
+        END_IF
+    ELSE
+        IF _M_Answered(Count := 2) THEN
+            AssertTrue(_rx <> _before, 'the device saw the old connection end');
+            done := TRUE;
+        END_IF
+    END_CASE
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="The_device_ends_the_connection" Id="{46330d3b-6a8d-5455-9826-c49caf5a2241}">
+      <Declaration><![CDATA[METHOD The_device_ends_the_connection
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('The_device_ends_the_connection');
+IF _turn = 11 THEN
+    IF _phase = 0 THEN
+        _M_Ask(Text := 'DROP$R');
+    ELSIF _channel.State() <> E_ByteChannelState.OPEN THEN
+        AssertTrue(_channel.State() = E_ByteChannelState.FAULT, 'fault');
+        AssertFalse(_channel.Send(Text := 'x'), 'nothing to send on');
+        done := TRUE;
+    END_IF
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Opens_again_after_a_fault" Id="{e0ce4a77-d796-5e2e-a50f-7611f17ef9be}">
+      <Declaration><![CDATA[METHOD Opens_again_after_a_fault
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Opens_again_after_a_fault');
+IF _turn = 12 THEN
+    CASE _phase OF
+    0:
+        AssertTrue(_channel.Open(Host := ADDRESS, Port := PORT), 'accepted');
+        _phase := 1;
+    1:
+        IF _channel.State() = E_ByteChannelState.OPEN THEN
+            _M_Ask(Text := 'ECHO,back$R');
+            _phase := 2;
+        END_IF
+    ELSE
+        IF _M_Answered(Count := 5) THEN
+            AssertEquals_STRING('back$R', _rx, 'it works');
+            done := TRUE;
+        END_IF
+    END_CASE
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="The_device_resets_the_connection" Id="{d058afec-0267-529f-b13c-5ecdead6bfde}">
+      <Declaration><![CDATA[METHOD The_device_resets_the_connection
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('The_device_resets_the_connection');
+IF _turn = 13 THEN
+    IF _phase = 0 THEN
+        _M_Ask(Text := 'RESET$R');
+    ELSIF _channel.State() <> E_ByteChannelState.OPEN THEN
+        AssertTrue(_channel.State() = E_ByteChannelState.FAULT, 'fault');
+        done := TRUE;
+    END_IF
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Close_leaves_it_closed" Id="{aa21bee3-a9a9-5e0f-9be9-9958fa902c7c}">
+      <Declaration><![CDATA[METHOD Close_leaves_it_closed
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Close_leaves_it_closed');
+IF _turn = 14 THEN
+    CASE _phase OF
+    0:
+        AssertTrue(_channel.Open(Host := ADDRESS, Port := PORT), 'accepted');
+        _phase := 1;
+    1:
+        IF _channel.State() = E_ByteChannelState.OPEN THEN
+            AssertTrue(_channel.Close(), 'close');
+            _phase := 2;
+        END_IF
+    ELSE
+        IF _clock.ET > T#1S THEN
+            AssertTrue(_channel.State() = E_ByteChannelState.CLOSED, 'closed, no fault');
+            AssertFalse(_channel.Send(Text := 'x'), 'nothing to send on');
+            done := TRUE;
+        END_IF
+    END_CASE
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_long_text_does_not_wait_between_its_pieces" Id="{f1fe9f0d-efc8-52f7-9c93-6cd92263a4ba}">
+      <Declaration><![CDATA[METHOD A_long_text_does_not_wait_between_its_pieces
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_long_text_does_not_wait_between_its_pieces');
+IF _turn = 15 THEN
+    CASE _phase OF
+    0:
+        AssertTrue(_channel.Open(Host := ADDRESS, Port := PORT), 'accepted');
+        _phase := 10;
+    10:
+        IF _channel.State() = E_ByteChannelState.OPEN THEN
+            _M_Ask(Text := 'LONG,20000$R');
+            _start := _clock.ET;
+            _phase := 20;
+        END_IF
+    ELSE
+        _rx := '';
+        _count := _count + _channel.Poll(Buffer := _rx);
+        IF _count >= 20001 THEN
+            // 79 pieces of at most 255 characters: the pause of 20 ms between them alone takes 1.6 s.
+            AssertTrue(_clock.ET - _start < T#2500MS, CONCAT('time: ', TIME_TO_STRING(_clock.ET - _start)));
+            done := TRUE;
+        END_IF
+    END_CASE
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Close_drops_what_was_not_collected" Id="{d5aebb3b-ef27-5583-81d4-7026ce0be4eb}">
+      <Declaration><![CDATA[METHOD Close_drops_what_was_not_collected
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Close_drops_what_was_not_collected');
+IF _turn = 16 THEN
+    CASE _phase OF
+    0:
+        AssertTrue(_channel.Open(Host := ADDRESS, Port := PORT), 'accepted');
+        _phase := 10;
+    10:
+        IF _channel.State() = E_ByteChannelState.OPEN THEN
+            _M_Ask(Text := 'THREE$R');
+            _start := _clock.ET;
+            _phase := 20;
+        END_IF
+    20:
+        IF _clock.ET - _start > T#500MS THEN
+            AssertTrue(_channel.Close(), 'close');
+            AssertEquals_INT(0, _channel.Poll(Buffer := _rx), 'nothing after Close');
+            AssertTrue(_channel.Open(Host := ADDRESS, Port := PORT), 'open');
+            AssertEquals_INT(0, _channel.Poll(Buffer := _rx), 'nothing from the connection before');
+            _phase := 30;
+        END_IF
+    ELSE
+        IF _channel.State() = E_ByteChannelState.OPEN THEN
+            AssertEquals_INT(0, _channel.Poll(Buffer := _rx), 'nothing in the new one');
+            done := TRUE;
+        END_IF
+    END_CASE
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_fault_drops_what_was_not_collected" Id="{e03ffa31-1afd-521e-a6b0-378892e6fba4}">
+      <Declaration><![CDATA[METHOD A_fault_drops_what_was_not_collected
+VAR
+    done : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_fault_drops_what_was_not_collected');
+IF _turn = 17 THEN
+    CASE _phase OF
+    0:
+        AssertTrue(_channel.Open(Host := ADDRESS, Port := PORT), 'accepted');
+        _phase := 10;
+    10:
+        IF _channel.State() = E_ByteChannelState.OPEN THEN
+            _M_Ask(Text := 'THREE$RDROP$R');
+            _phase := 20;
+        END_IF
+    ELSE
+        // Nobody collects, so only sending can notice that the device is gone.
+        IF _channel.State() = E_ByteChannelState.OPEN THEN
+            _channel.Send(Text := 'x');
+        ELSE
+            AssertTrue(_channel.State() = E_ByteChannelState.FAULT, 'fault');
+            AssertEquals_INT(0, _channel.Poll(Buffer := _rx), 'nothing after the fault');
+            done := TRUE;
+        END_IF
+    END_CASE
+    IF _clock.Q THEN
+        AssertTrue(FALSE, 'no answer within 60 s');
+        done := TRUE;
+    END_IF
+    IF done THEN
+        _next := TRUE;
+        TEST_FINISHED();
+    END_IF
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

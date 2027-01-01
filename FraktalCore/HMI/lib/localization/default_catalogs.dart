@@ -179,6 +179,9 @@ const standardEnglish = <String, String>{
   'std.connection.stateLive': 'Transport state: live',
   'std.connection.stateStale': 'Transport state: stale',
   'std.connection.stateDown': 'Transport state: offline',
+  'std.camera.noMp4':
+      'This browser cannot record MP4 video. Take a photo, or record the video in Chrome or Edge.',
+  'std.camera.notFound': 'No camera found on this panel.',
   'std.languages.firstTitle': 'Select HMI languages',
   'std.languages.firstHelp':
       'Step 1 of 5 · Enable the languages available to operators. The detected device language is selected by default.',
@@ -291,6 +294,7 @@ const standardEnglish = <String, String>{
   'std.audit.configCaptured': 'Configuration captured from the machine',
   'std.audit.configWritten': 'Configuration value written',
   'std.audit.configValue': 'Stored configuration value',
+  'std.audit.reasonRecordRefused': 'A project reason was refused at startup',
   'std.engineering.banner':
       'Commissioning build — this station is not running its production software.',
   'std.engineering.short': 'Commissioning build',
@@ -1960,6 +1964,9 @@ const standardSpanish = <String, String>{
   'std.connection.stateLive': 'Estado del transporte: conectado',
   'std.connection.stateStale': 'Estado del transporte: datos obsoletos',
   'std.connection.stateDown': 'Estado del transporte: sin conexión',
+  'std.camera.noMp4':
+      'Este navegador no puede grabar vídeo MP4. Haga una foto o grabe el vídeo en Chrome o Edge.',
+  'std.camera.notFound': 'No se encontró ninguna cámara en este panel.',
   'std.languages.firstTitle': 'Seleccionar idiomas de la HMI',
   'std.languages.firstHelp':
       'Paso 1 de 5 · Habilite los idiomas disponibles. El idioma detectado queda seleccionado por defecto.',
@@ -2068,6 +2075,8 @@ const standardSpanish = <String, String>{
   'std.audit.configCaptured': 'Configuración capturada de la máquina',
   'std.audit.configWritten': 'Valor de configuración escrito',
   'std.audit.configValue': 'Valor de configuración guardado',
+  'std.audit.reasonRecordRefused':
+      'Se rechazó un motivo del proyecto al arrancar',
   'std.engineering.banner':
       'Compilación de puesta en marcha: esta estación no ejecuta su software de producción.',
   'std.engineering.short': 'Compilación de puesta en marcha',

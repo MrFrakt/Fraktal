@@ -58,9 +58,9 @@ BEGIN
 
     #Connect(REQ := #State = #CONNECTING, ID := #ConnectionId, CONNECT := #Connection);
     #Disconnect(REQ := #State = #CLOSING, ID := #ConnectionId);
-    #Send(REQ := #Sending, ID := #ConnectionId, LEN := #TxLength, DATA := #TxData);
+    #Send(REQ := #Sending AND #State = #OPEN, ID := #ConnectionId, LEN := #TxLength, DATA := #TxData);
     // While a line waits for the connector, nothing more is taken: TCP makes the device wait.
-    #Receive(EN_R := #State = #OPEN AND #RxNext >= #RxLength, ID := #ConnectionId, LEN := 0, ADHOC := TRUE, DATA := #RxData);
+    #Receive(EN_R := #State = #OPEN AND #RxNext >= #RxLength AND NOT #Channel.Fault, ID := #ConnectionId, LEN := 0, ADHOC := TRUE, DATA := #RxData);
 
     IF NOT #Channel.OpenReq THEN
         #Released := TRUE;
@@ -115,7 +115,8 @@ BEGIN
             #TxLength := #TxLength + 1;
         END_FOR;
         #Channel.TxReq := FALSE;
-        #Sending := TRUE;
+        // An empty line without a line end is nothing to send, and TSEND takes LEN 0 as the whole of TxData.
+        #Sending := #TxLength > 0;
     END_IF;
 
     IF #Receive.NDR THEN

@@ -7,12 +7,12 @@ Before you start: finish *Build and run the Allen-Bradley starter*, so `Starter.
 After the export, run the L5X lint from the repository root on your file; it must exit 0 and list four modules, `Cell.Pusher.PartPresent` among them:
 
 ```powershell
-python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\Fraktal\Projects\StarterSensor.L5X FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.9.L5X
+python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\Fraktal\Projects\StarterSensor.L5X FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.10.L5X
 ```
 
 Renaming the root from `Cell` to `Line` is not a Studio procedure: it touches about 127 names and the root's text pool, so it is an edit of the exported L5X. It is written out, without screenshots, in [the starter's hand-authoring notes](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md#rename-the-root-instance).
 
-Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; step 3 was taken again with starter 0.2.13. A written comparison explains, step by step, why the others also hold for 0.2.13. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
+Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; step 3 was taken again with starter 0.2.14. A written comparison explains, step by step, why the others also hold for 0.2.14. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
 Code is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.
 

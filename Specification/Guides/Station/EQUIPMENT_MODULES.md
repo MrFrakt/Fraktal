@@ -52,7 +52,9 @@ each part an EM of its own.
 
 ## Create the files
 
-Put the EM in a folder under its owner, with its types beside it:
+In TwinCAT, you can copy the [equipment module template](../../../FraktalCore/PLC/TwinCAT/Tests/Templates/README.md), a small EM with
+one child and its tests. Put the EM in a folder under its owner, with its types
+beside it:
 
 | Object | Holds |
 |---|---|
@@ -451,6 +453,12 @@ Project fault texts have the limits described for the
 An EM is a routine over the released kernel; the starter's `Pusher` routine in
 `FRK_CellOwner` is the model to copy. The order is: begin, children, adopt,
 steps, end.
+
+When the child is a module of your own, copy the routine `Group` of the
+[copy templates](../../../FraktalCore/PLC/Allen-Bradley/Templates/README.md)
+instead. `Group` calls its child last, after the end call: the child then withdraws
+its output in the same scan in which the EM faults, is aborted or is held. The EM
+sees the child's answer in the next scan.
 
 ```iecst
 FRK_AdoptChildV1(NativeR1PusherAdoptCylinder, NativeR1PusherCore, Cell.Pusher.Status, Cell.Pusher.Cylinder.Status, 0);

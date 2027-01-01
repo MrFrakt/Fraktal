@@ -60,6 +60,7 @@ END_IF;
 
 ## Limits
 
+- An empty `Tx` with an empty `LineEnd` sends nothing.
 - A line you send has up to 80 characters, a line you receive up to 254, without the line end.
 - A longer received line sets `Fault`, and no more lines arrive. Close the connection to
   clear it.

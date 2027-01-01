@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <DUT Name="ST_TemplateDeviceHal" Id="{f1600cb8-9686-5d21-84ec-c337a5a14de7}">
+    <Declaration><![CDATA[// The signals to and from the I/O driver. Nothing else in this type touches I/O.
+TYPE ST_TemplateDeviceHal :
+STRUCT
+    SwitchOut : BOOL;      // output: TRUE switches the device on
+    OnFb      : BOOL;      // input: the device reports that it is on
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

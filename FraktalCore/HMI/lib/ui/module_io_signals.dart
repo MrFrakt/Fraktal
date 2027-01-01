@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import '../domain/fieldbus.dart';
 import '../localization/localized_text.dart';
+import 'app_theme.dart';
 import 'io_signal_led.dart';
 import 'theme_chrome.dart';
 
@@ -151,7 +152,7 @@ class _IoSignalRow extends StatelessWidget {
                     TextSpan(children: [
                       TextSpan(
                           text: channel.name,
-                          style: const TextStyle(fontFamily: 'monospace')),
+                          style: const TextStyle(fontFamily: kMonoFont)),
                       if (description.isNotEmpty)
                         TextSpan(text: ' ($description)'),
                     ]),

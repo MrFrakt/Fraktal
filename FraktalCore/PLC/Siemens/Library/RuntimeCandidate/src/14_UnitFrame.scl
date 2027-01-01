@@ -382,6 +382,12 @@ BEGIN
             "FRK_ConfigStore".Acknowledged[#ConfigRoot] := TRUE;
         END_IF;
     END_IF;
+    // A project reason the register refused would otherwise only be missing its record.
+    IF #Startup AND #Core.ParentIndex = 0 AND "FRK_Reasons".Refused <> 0 THEN
+        "FRK_AlarmMessage"(AlarmLog := #AlarmLog, Reason := 2008,
+            Description := CONCAT(IN1 := WSTRING#'std.audit.reasonRecordRefused value=', IN2 := DINT_TO_WSTRING("FRK_Reasons".Refused)),
+            SourcePath := STRING_TO_WSTRING(#Status.Name));
+    END_IF;
     // Every active engineering gate of the station, announced by each root (14_EngineeringGates).
     IF #Core.ParentIndex = 0 THEN
         "FRK_EngineeringTick"(Scope := #Status.Name, Slots := #EngineeringSlots, AlarmLog := #AlarmLog);

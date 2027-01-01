@@ -2,8 +2,9 @@
 // Framework/Core/reason_register.scl.in; 11_ReasonIndex.scl says how a module uses it.
 
 // Register one project reason, or replace its record. A record is refused when it is
-// incomplete, belongs to a standard reason, is a shelvable safety reason, or when the
-// register is full: "FRK_Reasons".Refused then holds its code.
+// incomplete, has a code below 10000 (those bands belong to the standard), belongs to a
+// standard reason, is a shelvable safety reason, or when the register is full.
+// "FRK_Reasons".Refused then holds its code, and each root raises an event at startup.
 FUNCTION "FRK_ReasonRegister" : Void
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
@@ -31,7 +32,7 @@ BEGIN
         "FRK_Rationalize"(Diag := #Known);
         IF #Known.Severity = -1 AND "FRK_Reasons".Count < 32 THEN #Index := "FRK_Reasons".Count + 1; END_IF;
     END_IF;
-    IF #Index = 0 OR #ReasonCode = 0 OR #OperatorAction = '' OR #Consequence = ''
+    IF #Index = 0 OR #ReasonCode < 10000 OR #OperatorAction = '' OR #Consequence = ''
         OR #Priority < 0 OR #Priority > 2 OR #Category < 0 OR #Category > 2
         OR (#Category = 1 AND #Shelvable) THEN
         "FRK_Reasons".Refused := #ReasonCode;

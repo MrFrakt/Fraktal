@@ -7,7 +7,9 @@ FUNCTION_BLOCK FB_ModuleBinding_Tests EXTENDS TcUnit.FB_TestSuite
 VAR
     _w    : BOOL;
     _cmOk : BOOL;
-    _cm, _bad : FB_ProbeBoundCM;
+    _cm, _bad, _failed : FB_ProbeBoundCM;
+    _cylinder  : FB_CylinderCM;          // Setup is never called on these two
+    _separator : FB_SeparatorCM;
     _em, _em2 : FB_ProbeBoundEM;
     _pr   : FB_LocalRecipeProvider;
     _r1, _r2, _r3, _r4, _r5, _r6, _r7, _r8 : ST_ClampParCfg;
@@ -37,7 +39,8 @@ END_VAR]]></Declaration>
     _cmOk := _cm.Setup(Name := 'BoundCM', Provider := 0);
     _em.Setup(Name := 'BoundEM', Provider := _pr);
     _em2.Setup(Name := 'BoundEM2', Provider := _pr);
-    _cm(); _em(); _em2();
+    _failed.Setup(Name := 'FailedCM', Provider := 0);
+    _cm(); _em(); _em2(); _failed();
     _w := TRUE;
 END_IF
 A_manual_command_runs_as_the_Command();
@@ -46,7 +49,9 @@ A_changeover_is_live_only_after_commit();
 An_aborted_changeover_changes_nothing();
 A_child_refusal_drops_the_parents_record();
 A_parent_refusal_never_reaches_the_child();
-Without_a_provider_the_set_record_is_judged();]]></ST></Implementation>
+Without_a_provider_the_set_record_is_judged();
+A_refusal_is_named_on_a_module_that_already_failed();
+A_device_without_wiring_refuses_its_command();]]></ST></Implementation>
     <Method Name="A_manual_command_runs_as_the_Command" Id="{0df22d9f-808d-41ad-b2b2-708c972f4bfe}">
       <Declaration><![CDATA[// §7.6.1 - the base writes the value; the next automatic command is not manual.
 METHOD A_manual_command_runs_as_the_Command]]></Declaration>
@@ -57,6 +62,8 @@ AssertTrue(Condition := _cm.ManualCommand(Value := TO_DINT(E_ClampCommand.UNCLAM
 _cm();
 AssertEquals_DINT(Expected := TO_DINT(E_ClampCommand.UNCLAMP), Actual := _cm.LastCommand,
     Message := 'dispatch saw the manual value in Command');
+AssertEquals_DINT(Expected := TO_DINT(E_ClampCommand.UNCLAMP), Actual := _cm.AtStart,
+    Message := 'and so did OnCommandStart');
 AssertTrue(Condition := _cm.LastManual, Message := 'and could tell it was a manual one');
 _cm.Execute := FALSE;
 _cm(); _cm();
@@ -74,7 +81,7 @@ TEST_FINISHED();]]></ST></Implementation>
       <Declaration><![CDATA[METHOD Bad_registrations_are_refused]]></Declaration>
       <Implementation><ST><![CDATA[TEST('Bad_registrations_are_refused');
 AssertTrue(Condition := _bad.TestBadBindings(),
-    Message := 'a null target or a Command wider than a manual value is refused');
+    Message := 'a null target, a Command wider than a manual value and a record staged in itself are refused');
 TEST_FINISHED();]]></ST></Implementation>
     </Method>
     <Method Name="A_changeover_is_live_only_after_commit" Id="{6c5b59cb-1cb0-459d-8c51-214e02d2858c}">
@@ -131,6 +138,34 @@ _cm.CommitRecipe();
 AssertTrue(Condition := _cm.ParCfg.SettleTime = T#200MS, Message := 'and kept');
 _cm.ParCfg.SettleTime := T#2S;
 AssertFalse(Condition := _cm.PrepareRecipe(Model := _good), Message := 'an impossible one is refused');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_refusal_is_named_on_a_module_that_already_failed" Id="{125337b4-e2bc-59b3-8a50-656cd032e735}">
+      <Declaration><![CDATA[METHOD A_refusal_is_named_on_a_module_that_already_failed]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_refusal_is_named_on_a_module_that_already_failed');
+_failed.Command := E_ClampCommand.NONE;
+_failed.Execute := TRUE;
+_failed();
+AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.UNSUPPORTED_COMMAND), Actual := _failed.ErrorID,
+    Message := 'the module has failed for another reason');
+_failed.ParCfg.SettleTime := T#2S;
+AssertFalse(Condition := _failed.PrepareRecipe(Model := _good), Message := 'an impossible record is refused');
+_failed();
+AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.RECIPE_INVALID), Actual := _failed.ErrorID,
+    Message := 'and the module says why');
+TEST_FINISHED();]]></ST></Implementation>
+    </Method>
+    <Method Name="A_device_without_wiring_refuses_its_command" Id="{46c008f4-1146-5109-ab59-6ecac7c04868}">
+      <Declaration><![CDATA[METHOD A_device_without_wiring_refuses_its_command]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_device_without_wiring_refuses_its_command');
+_cylinder.Command := E_CylinderCommand.EXTEND;
+_cylinder.Execute := TRUE;
+_cylinder();
+AssertTrue(Condition := _cylinder.Error, Message := 'the cylinder refuses, and the PLC keeps running');
+_separator.Command := E_SeparatorCommand.OPEN_CLOSE;
+_separator.Execute := TRUE;
+_separator();
+AssertTrue(Condition := _separator.Error, Message := 'the separator too');
 TEST_FINISHED();]]></ST></Implementation>
     </Method>
   </POU>

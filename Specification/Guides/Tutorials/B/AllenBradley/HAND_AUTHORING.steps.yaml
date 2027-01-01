@@ -8,15 +8,15 @@
   "guide": "Specification/Guides/Tutorials/B/AllenBradley/HAND_AUTHORING.md",
   "slug": "tutorials/ab-hand-authoring",
   "status": "release",
-  "fraktal_revision": "6dd27624ab1d3adaea69c37e668720d18f7b5beb",
+  "fraktal_revision": "f41a591505d44bbfcb089c99ec9478f55c496fc3",
   "versions": {
-    "starter": "starter-ab-v0.2.13",
+    "starter": "starter-ab-v0.2.14",
     "ide": "Studio 5000 Logix Designer v38",
     "runtime": "FactoryTalk Logix Echo, 1756-L81E at 38.011",
     "hmi": "not used in this chapter",
     "target_class": "isolated FactoryTalk Logix Echo controller, slot 0; emulation; no physical I/O",
     "libraries": {
-      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.9 (inside Starter.L5X)"
+      "Fraktal/AB runtime": "Fraktal_AB_Runtime 0.2.10 (inside Starter.L5X)"
     }
   },
   "environment": {
@@ -39,14 +39,14 @@
       "fraktal-ab-finish"
     ]
   },
-  "introduction": "This chapter adds a module to your Studio 5000 project by hand: a passive part-present sensor beneath the Pusher, published as `Cell.Pusher.PartPresent`. It is passive on purpose: HOME and AUTO gain no new condition, so the station runs as before. You declare its type member and identity, create its tags, call the released digital-input instruction, register it in the manifest, verify, export, download to Echo and watch it follow a simulated input.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so `Starter.ACD` exists and your Echo controller is the download target. Keep the runtime library revision the starter pinned.\n\nAfter the export, run the L5X lint from the repository root on your file; it must exit 0 and list four modules, `Cell.Pusher.PartPresent` among them:\n\n```powershell\npython FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\\Fraktal\\Projects\\StarterSensor.L5X FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.9.L5X\n```\n\nRenaming the root from `Cell` to `Line` is not a Studio procedure: it touches about 127 names and the root's text pool, so it is an edit of the exported L5X. It is written out, without screenshots, in [the starter's hand-authoring notes](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md#rename-the-root-instance).\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; step 3 was taken again with starter 0.2.13. A written comparison explains, step by step, why the others also hold for 0.2.13. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "introduction": "This chapter adds a module to your Studio 5000 project by hand: a passive part-present sensor beneath the Pusher, published as `Cell.Pusher.PartPresent`. It is passive on purpose: HOME and AUTO gain no new condition, so the station runs as before. You declare its type member and identity, create its tags, call the released digital-input instruction, register it in the manifest, verify, export, download to Echo and watch it follow a simulated input.\n\nBefore you start: finish *Build and run the Allen-Bradley starter*, so `Starter.ACD` exists and your Echo controller is the download target. Keep the runtime library revision the starter pinned.\n\nAfter the export, run the L5X lint from the repository root on your file; it must exit 0 and list four modules, `Cell.Pusher.PartPresent` among them:\n\n```powershell\npython FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\\Fraktal\\Projects\\StarterSensor.L5X FraktalCore/PLC/Allen-Bradley/Library/Fraktal_AB_Runtime_0.2.10.L5X\n```\n\nRenaming the root from `Cell` to `Line` is not a Studio procedure: it touches about 127 names and the root's text pool, so it is an edit of the exported L5X. It is written out, without screenshots, in [the starter's hand-authoring notes](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md#rename-the-root-instance).\n\nEvery action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; step 3 was taken again with starter 0.2.14. A written comparison explains, step by step, why the others also hold for 0.2.14. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
   "troubleshooting": {
     "label": "AB starter troubleshooting",
     "path": "../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting"
   },
   "source_inputs": {
-    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "60ba0b2c61efde1b1982e73b8eb7228b09a4294b1db5bff51f69b15c8ef0aaa7",
-    "FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md": "8f2883cce977ed3b9b9dabf9b485f0ab8646bd963008771709e919c1c1f0e87f"
+    "FraktalCore/PLC/Allen-Bradley/Starter/Starter.L5X": "8d0a9cacd619798e5826180a0c8ac5bb80a13e18a3d1cdf7cb876220c019ee23",
+    "FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md": "1f1750c6b57b83e11760eeee715db9d8deb34ae98fd71882517b028a6882fb86"
   },
   "comparison": {
     "captured": {
@@ -66,8 +66,8 @@
         "FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md": "8f2883cce977ed3b9b9dabf9b485f0ab8646bd963008771709e919c1c1f0e87f"
       }
     },
-    "report": "Specification/Guides/Tutorials/B/AllenBradley/figures/ab-hand-authoring/comparison-0.2.13.md",
-    "report_sha256": "7ea95b736ac492b3a61d9b7f0625747972b25f2085fa96b5c920acb89a792c8f",
+    "report": "Specification/Guides/Tutorials/B/AllenBradley/figures/ab-hand-authoring/comparison-0.2.14.md",
+    "report_sha256": "1a89f5965ea7ff0737e802c697eee08ee28712a97141669933d73df38ed2a33e",
     "unchanged_steps": [
       "ab-hand-authoring-001",
       "ab-hand-authoring-002",
@@ -110,8 +110,8 @@
       "status": "approved",
       "reviewer": "MrFrakt",
       "reviewer_kind": "human",
-      "date": "2026-12-28",
-      "report_sha256": "7ea95b736ac492b3a61d9b7f0625747972b25f2085fa96b5c920acb89a792c8f"
+      "date": "2026-12-31",
+      "report_sha256": "1a89f5965ea7ff0737e802c697eee08ee28712a97141669933d73df38ed2a33e"
     }
   },
   "steps": [
@@ -194,7 +194,7 @@
       "input_values": {},
       "expected_result": "The data type editor lists the Pusher's members: Status, OutImm, CatalogCount, Catalog, Timing and Cylinder, then an empty Add Member row.",
       "source_kind": "native-ide",
-      "project_checkpoint": "starter-ab-v0.2.13",
+      "project_checkpoint": "starter-ab-v0.2.14",
       "driver": "manual",
       "selector": {
         "instruction": "Double-click FRK_T_PusherEm."
@@ -209,7 +209,7 @@
       ],
       "caption": "Open the type",
       "alt_text": "Open the type: The data type editor lists the Pusher's members: Status, OutImm, CatalogCount, Catalog, Timing and Cylinder, then an empty Add Member row.",
-      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RETAKE_2026-12-28.md",
+      "evidence_reference": "Specification/AllenBradley/Evidence/AB_QUICKSTART_RETAKE_2026-12-31.md",
       "annotations": [
         {
           "box": [

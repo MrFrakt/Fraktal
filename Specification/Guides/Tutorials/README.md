@@ -27,13 +27,16 @@ The TwinCAT chapters and the shared HMI chapter are pinned to
 `dbfc467f3aaa0bdf2efae844a655bb7ec415ca75`: starter-tc3-v0.2.4 on Core 0.29.0.0
 and Modules 0.18.6.0, XAE/XAR 4026.24 x64. All 161 frames were retaken on the
 qualified TwinCAT capture host on 2026-12-28 UTC.
-The three TIA chapters are pinned to `c85b22cc972080b83ec28a0418936a07e336bfc3`:
-starter-tia-v0.2.2, TIA Portal V20 and S7-PLCSIM Advanced V7.0. All 104 frames were
-retaken on the qualified TIA capture host on 2026-12-27 and approved on 2026-12-28.
-The four Allen-Bradley chapters are pinned to `6dd27624ab1d3adaea69c37e668720d18f7b5beb`:
-starter-ab 0.2.13 with Fraktal_AB_Runtime 0.2.9 inside `Starter.L5X`, Studio 5000
-Logix Designer v38 and FactoryTalk Logix Echo (1756-L81E at 38.011). Five of the 128
-frames were taken with it. The other 123 were taken with 0.2.12 at
+The three TIA chapters are pinned to `f5bcd1ee33dc037a252af9059bacb6a4e4d80739`:
+starter-tia-v0.3.0, TIA Portal V20 and S7-PLCSIM Advanced V7.0. 39 of the 104 frames
+were taken with it on the qualified TIA capture host on 2026-12-31 and approved on
+2027-01-01. The other 65 were
+taken with 0.2.2 at `c85b22cc972080b83ec28a0418936a07e336bfc3` and approved on
+2026-12-28; a comparison report in each chapter's figures folder says why they still hold.
+The four Allen-Bradley chapters are pinned to `f41a591505d44bbfcb089c99ec9478f55c496fc3`:
+starter-ab 0.2.14 with Fraktal_AB_Runtime 0.2.10 inside `Starter.L5X`, Studio 5000
+Logix Designer v38 and FactoryTalk Logix Echo (1756-L81E at 38.011). Nine of the 128
+frames were taken with it. The other 119 were taken with 0.2.12 at
 `b62e75c8cf5d39ee6f2a57562046111c474537b9` and approved on 2026-12-28; a comparison
 report in each chapter's figures folder says why they still hold.
 The manifests fingerprint the actual source bytes, so changing an input requires

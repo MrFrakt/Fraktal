@@ -7190,3 +7190,80 @@ changed. A project has nothing to rewrite.
 **Starter 0.2.5.** `Fraktal_Starter` and `StarterTests` pin the new pair, and the nameplate reads
 `starter-tc3-v0.2.5`. Its own code is that of 0.2.4: the Pusher still writes both blocks by hand,
 as the tutorial pictures show it.
+
+## 201. Copy templates for a CM, an EM and a Unit, compiled and tested (2026-12-31)
+
+The old `scaffold/FB_TemplateCM` was compiled by nothing, had two of the four contract
+structures and was "born RED": its tests failed on purpose. Nothing noticed when the library
+moved on, and an EM or a Unit had no template at all.
+
+`Tests/Templates/` replaces it: `FB_TemplateDeviceCM`, `FB_TemplateGroupEM` and
+`FB_TemplateStationUnit`, each complete and green, with their types, a simulation, texts in
+English and Spanish and a guide. They live under `Tests/` because a `Compile` path cannot
+contain `..`, so `Fraktal_Tests.plcproj` can compile them there. Lint holds them to the rules
+for shipping code, and P1 reports a template file the project does not list.
+
+`tools/test_templates.py` checks that every key has its texts, that no two objects share an
+`Id`, and that a renamed copy with new IDs still lints clean.
+
+Not in the templates, on purpose: a `ParCfg` value that is editable on the HMI, because saving
+it to the active model's record still takes a method in each module (the starter's Pusher
+shows it), and SFC or LD renditions.
+
+**Tests.** 11 rows in three suites: Core/Modules 425 -> 436 tests, 56 -> 59 suites. The object
+check passes, and so does the gate on the local usermode runtime (3.1.4026, 2026-12-31): 436/436.
+
+## 202. Text channel over TCP as a source example (2026-12-31)
+
+`FB_TcpChannelTc3` named the socket function blocks and did nothing. The working channel is
+`FB_TcpTextChannel` in `Examples/TcpChannel`: `I_ByteChannel` over `Tc2_TcpIp`, for one client
+connection and text.
+
+**Why not in Fraktal_Core.** `Tc2_TcpIp` comes with the TF6310 package and not with XAE. A
+library reference would make every project, with or without such a device, need the package.
+The placeholder stays, because projects declare it; only its comment changed, so the library
+versions are not stepped.
+
+**Decisions.** The receive buffer is fetched again only when `Poll` has emptied it, so a slow
+connector loses nothing. Closing first waits for the running socket calls, because they use the
+channel's buffers. `Close` and `Open` in one scan give a new connection. A fault waits for the
+next `Open`; the connector base decides when to try again.
+
+**Tests.** `TcpChannelTests`, 14 tests against `Siemens/Tests/TextChannel/device.py`. The object
+check passes, and all 14 tests passed over TCP on their first run with the TF6310 server, on the
+usermode runtime of TwinCAT 4026.29. Without the server, a connection attempt ends in a fault at
+once. On the same source, Core/Modules passed 436/436 (raw log SHA-256
+`bee56c0eb936c4cea4734f7eb0de94fe9cb1ec0a5e58e3cfce8ed5c9bef45f2e`).
+
+## 203. Corrections to the device template and the text channel (2026-12-31)
+
+**Device template.** Without `Setup`, `FB_TemplateDeviceCM` read its hardware reference and the
+PLC stopped with a page fault. It now refuses a command with `DEVICE_NOT_READY` and keeps
+running. Its time limit is an `FB_MoveTimer`: with a plain `TON`, each hold restarted the time,
+so a blocked device that is held again and again never timed out (section 6.1 of the Core).
+
+**Text channel.** `Close`, `Open` and a fault drop what `Poll` has not collected, so no answer
+of an old connection is taken for a new one. After data, the channel asks for more at once: the
+pause of 20 ms had limited it to about 6 KB/s (20,000 characters took 3.2 s, and now stay below
+2.5 s). `Open` accepts only an IPv4 address; before, it took any text of 7 to 15 characters.
+
+**Tests.** Core/Modules 436 -> 438 and `TcpChannelTests` 14 -> 17. The new ones failed on the
+old code. All pass on the usermode runtime of TwinCAT 4026.29 (2026-12-31).
+
+## 204. Module base: manual commands, recipe refusals, missing wiring (2027-01-01)
+
+**Manual command.** The base copied the manual value into `Command` just before dispatch, so
+`OnCommandStart` and `OnCyclic` saw the previous command on the first scan. It now copies the
+value before both hooks.
+
+**Recipe refusal.** When a module that had already failed refused a recipe without a reason of
+its own, its old fault stayed and nothing named the refusal. It now reports `RECIPE_INVALID`.
+`_M_UseRecipe` refuses a staging copy that is the live record: every `PrepareRecipe` would have
+changed live values.
+
+**Missing wiring.** `FB_CylinderCM` and `FB_SeparatorCM` read their hardware reference in the
+dispatch without a check, so a command before `Setup` stopped the PLC with a page fault. They
+now refuse it with `std.error.deviceConnectionNotConfigured`, as the other modules do.
+
+**Tests.** Core/Modules 438 -> 440, and two tests have one more check each. All failed on the
+old library. The library versions are not stepped here: that is left to the next library release.

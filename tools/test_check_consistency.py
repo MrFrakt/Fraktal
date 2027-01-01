@@ -43,7 +43,7 @@ class LocalizationTests(unittest.TestCase):
         # key, but anything an operator can reach may not.
         self.assertTrue(_is_test_source(Path("x/FB_Unit_Tests.TcPOU")))
         self.assertTrue(_is_test_source(Path("x/FB_ProbeCM.TcPOU")))
-        self.assertTrue(_is_test_source(Path("scaffold/FB_TemplateCM.TcPOU")))
+        self.assertTrue(_is_test_source(Path("Tests/Templates/ControlModule/FB_TemplateDeviceCM.TcPOU")))
         self.assertFalse(_is_test_source(Path("x/FB_PressDemoUnit.TcPOU")))
 
     def test_a_key_prefix_completed_at_run_time_is_not_a_key(self):

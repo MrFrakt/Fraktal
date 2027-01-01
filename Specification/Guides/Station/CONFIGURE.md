@@ -151,7 +151,10 @@ labelled, with the model selector and parameter sets on the root. See
 - **Siemens TIA Portal.**
   Part IV §3.8,
   §3.8b.
-- **Allen-Bradley Studio 5000.**
+- **Allen-Bradley Studio 5000.** An editable value stands in eight tables and eight
+  routines that all count the values, so do not add one by hand.
+  [This tool](../../../FraktalCore/PLC/Allen-Bradley/Templates/README.md#make-one-more-value-editable)
+  adds it to the exported project, also to the starter.
   [Part III §3.8](../../Fraktal_AB_Part_III.md#ab-38-configuration-providers-and-value-type-binding).
 
 ## Reference

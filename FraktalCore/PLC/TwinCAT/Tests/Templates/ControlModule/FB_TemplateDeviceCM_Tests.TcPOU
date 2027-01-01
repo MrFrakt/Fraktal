@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_TemplateDeviceCM_Tests" Id="{d3cd678e-c37d-584a-933b-fbbd0dfe52c0}" SpecialFunc="None">
+    <Declaration><![CDATA[// The rows a control module must earn (Core 5.7). The base tests prove the
+// handshake (T1) and that an abort does not resume (T4) for every type.
+FUNCTION_BLOCK FB_TemplateDeviceCM_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+    _cm : ARRAY[1..6] OF FB_TemplateDeviceCM;
+    _hal : ARRAY[1..6] OF ST_TemplateDeviceHal;
+    _sim : ARRAY[1..6] OF FB_TemplateDeviceSim;
+    _unwired : FB_TemplateDeviceCM;      // Setup is never called
+    _blink : TON;
+    _holds : INT;
+    _area : BOOL := TRUE;
+    _recipe : FB_LocalRecipeProvider;
+    _record, _old, _zero : ST_TemplateDeviceParCfg;
+    _model, _oldModel, _zeroModel : ST_ModelId;
+    _d : ST_Diagnostic;
+    _i : INT;
+    _wired, _setupOk : BOOL;
+    _deadline : TON;
+    _p1 : INT;
+    _p2 : INT;
+    _p3 : INT;
+    _p4 : INT;
+    _p5 : INT;
+    _p6 : INT;
+    _p7 : INT;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[IF NOT _wired THEN
+    _wired := TRUE;
+    _record.MoveTimeout := T#200MS;
+    _old.SchemaVersion := 99;
+    _zero.MoveTimeout := T#0MS;
+    _model.ModelCode := 'A';
+    _oldModel.ModelCode := 'OLD';
+    _zeroModel.ModelCode := 'ZERO';
+    _setupOk := _recipe.Register(ModelCode := '', RecipeKey := 'TemplateDeviceCM', pData := ADR(_record), Size := SIZEOF(_record));
+    _setupOk := _recipe.Register(ModelCode := 'OLD', RecipeKey := 'TemplateDeviceCM', pData := ADR(_old), Size := SIZEOF(_old)) AND _setupOk;
+    _setupOk := _recipe.Register(ModelCode := 'ZERO', RecipeKey := 'TemplateDeviceCM', pData := ADR(_zero), Size := SIZEOF(_zero)) AND _setupOk;
+    FOR _i := 1 TO 6 DO
+        _setupOk := _cm[_i].Setup(Name := 'Test.Device', HalRef := _hal[_i], Recipe := _recipe) AND _setupOk;
+        _setupOk := _sim[_i].Setup(HalRef := _hal[_i]) AND _setupOk;
+    END_FOR
+END_IF
+FOR _i := 1 TO 6 DO
+    _sim[_i]();
+    _cm[_i]();
+END_FOR
+_unwired();
+_deadline(IN := TRUE, PT := T#20S);
+T2_Missing_feedback_names_code_and_source();
+T3_Interlock_withholds_the_output();
+T4_Abort_switches_off();
+T5_A_bad_record_is_refused();
+Manual_and_unknown_commands();
+A_module_without_wiring_says_so();
+Repeated_holds_still_time_out();]]></ST></Implementation>
+    <Method Name="T2_Missing_feedback_names_code_and_source" Id="{025ff48b-2c7a-5684-aeb6-04dc9987fe75}">
+      <Declaration><![CDATA[METHOD T2_Missing_feedback_names_code_and_source]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('T2_Missing_feedback_names_code_and_source');
+CASE _p1 OF
+0:
+    AssertTrue(Condition := _setupOk, Message := 'wiring, record and setting are accepted');
+    _sim[1].Blocked := TRUE;
+    _cm[1].Command := E_TemplateDeviceCommand.SWITCH_ON;
+    _cm[1].Execute := TRUE;
+    _p1 := 1;
+1:
+    IF _cm[1].Error THEN
+        _d := _cm[1].GetFaultSummary();
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_TemplateDeviceReasons.NOT_SWITCHED_ON), Actual := _cm[1].ErrorID, Message := 'own reason code');
+        AssertEquals_STRING(Expected := 'Test.Device', Actual := _d.SourcePath, Message := 'own path');
+        AssertFalse(Condition := _hal[1].SwitchOut, Message := 'the fault leaves the output off');
+        _hal[1].OnFb := TRUE;
+        _cm[1].Execute := FALSE;
+        _p1 := 2;
+    END_IF
+2:
+    IF _cm[1].State = E_ExecState.READY THEN
+        _cm[1].Command := E_TemplateDeviceCommand.SWITCH_OFF;
+        _cm[1].Execute := TRUE;
+        _p1 := 3;
+    END_IF
+3:
+    IF _cm[1].Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_TemplateDeviceReasons.NOT_SWITCHED_OFF), Actual := _cm[1].ErrorID, Message := 'the other direction has its own code');
+        _p1 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p1 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="T3_Interlock_withholds_the_output" Id="{9d9f0724-5eaf-5975-8155-5f6f1e3209e6}">
+      <Declaration><![CDATA[METHOD T3_Interlock_withholds_the_output]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('T3_Interlock_withholds_the_output');
+CASE _p2 OF
+0:
+    _cm[2].SetAreaSafe(Ok := FALSE);
+    _cm[2].Command := E_TemplateDeviceCommand.SWITCH_ON;
+    _cm[2].Execute := TRUE;
+    _p2 := 1;
+1:
+    IF _cm[2].Busy THEN
+        _d := _cm[2].GetFaultSummary();
+        AssertTrue(Condition := _cm[2].HoldActive, Message := 'held, not faulted');
+        AssertFalse(Condition := _hal[2].SwitchOut, Message := 'the output stays off');
+        AssertTrue(Condition := _cm[2].Status.Diagnostic.ReasonCode = E_Reason.INTERLOCK_DROPPED, Message := 'the reason is the interlock');
+        AssertEquals_STRING(Expected := 'Test.Device', Actual := _cm[2].Status.Diagnostic.SourcePath, Message := 'with this module as its source');
+        _cm[2].SetAreaSafe(Ok := TRUE);
+        _p2 := 2;
+    END_IF
+2:
+    IF _cm[2].Done THEN
+        AssertTrue(Condition := _hal[2].SwitchOut AND _cm[2].OutCmd.Confirmed, Message := 'the command goes on by itself');
+        _cm[2].SetAreaSafe(Ok := FALSE);
+        _p2 := 3;
+    END_IF
+3:
+    IF NOT _hal[2].SwitchOut THEN
+        _cm[2].SetAreaSafe(Ok := TRUE);
+        _p2 := 4;
+    END_IF
+4:
+    IF NOT _hal[2].OnFb THEN
+        AssertFalse(Condition := _hal[2].SwitchOut OR _cm[2].OutImm.IsOn, Message := 'after Done it needs a new command');
+        _p2 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p2 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="T4_Abort_switches_off" Id="{c5ed4fea-3d4f-5985-9d03-19e51cb09e45}">
+      <Declaration><![CDATA[METHOD T4_Abort_switches_off]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('T4_Abort_switches_off');
+CASE _p3 OF
+0:
+    _sim[3].Blocked := TRUE;
+    _cm[3].Command := E_TemplateDeviceCommand.SWITCH_ON;
+    _cm[3].Execute := TRUE;
+    _p3 := 1;
+1:
+    IF _hal[3].SwitchOut THEN
+        _cm[3].Abort := TRUE;
+        _p3 := 2;
+    END_IF
+2:
+    IF _cm[3].Aborted THEN
+        AssertFalse(Condition := _hal[3].SwitchOut, Message := 'the safe state of this type');
+        _p3 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p3 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="T5_A_bad_record_is_refused" Id="{2686f31a-a655-5cdc-80d0-bab4678fedd0}">
+      <Declaration><![CDATA[METHOD T5_A_bad_record_is_refused]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('T5_A_bad_record_is_refused');
+CASE _p4 OF
+0:
+    AssertFalse(Condition := _cm[4].PrepareRecipe(Model := _oldModel), Message := 'another schema version is refused');
+    _cm[4].CommitRecipe();
+    AssertFalse(Condition := _cm[4].PrepareRecipe(Model := _zeroModel), Message := 'a value outside its limits is refused');
+    _cm[4].CommitRecipe();
+    AssertTrue(Condition := _cm[4].ParCfg.MoveTimeout = T#200MS, Message := 'the previous record stays in use');
+    _p4 := 1;
+1:
+    AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.RECIPE_INVALID), Actual := _cm[4].ErrorID, Message := 'with the framework reason');
+    AssertTrue(Condition := _cm[4].PrepareRecipe(Model := _model), Message := 'a good record is accepted');
+    _p4 := 100;
+ELSE
+    ;
+END_CASE
+IF _p4 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="Manual_and_unknown_commands" Id="{202950fe-58f8-58ab-925a-2b57e7d8cbf5}">
+      <Declaration><![CDATA[METHOD Manual_and_unknown_commands]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Manual_and_unknown_commands');
+CASE _p5 OF
+0:
+    AssertFalse(Condition := _cm[5].ManualCommand(Value := 99), Message := 'an unpublished manual command is refused');
+    AssertTrue(Condition := _cm[5].ManualCommand(Value := TO_DINT(E_TemplateDeviceCommand.SWITCH_ON)), Message := 'a published one runs');
+    _p5 := 1;
+1:
+    IF _cm[5].OutImm.IsOn AND (_cm[5].State = E_ExecState.READY) THEN
+        _cm[5].Command := E_TemplateDeviceCommand.SWITCH_OFF;
+        _cm[5].Execute := TRUE;
+        _p5 := 2;
+    END_IF
+2:
+    IF _cm[5].Done THEN
+        AssertFalse(Condition := _cm[5].OutImm.IsOn, Message := 'the next automatic command keeps its own value');
+        _cm[5].Execute := FALSE;
+        _p5 := 3;
+    END_IF
+3:
+    IF _cm[5].State = E_ExecState.READY THEN
+        _cm[5].Command := E_TemplateDeviceCommand.NONE;
+        _cm[5].Execute := TRUE;
+        _p5 := 4;
+    END_IF
+4:
+    IF _cm[5].Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.UNSUPPORTED_COMMAND), Actual := _cm[5].ErrorID, Message := 'a command it does not have is refused');
+        _p5 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p5 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="A_module_without_wiring_says_so" Id="{0ecfb431-55cb-5d47-bc71-59d19df1f54c}">
+      <Declaration><![CDATA[METHOD A_module_without_wiring_says_so]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('A_module_without_wiring_says_so');
+CASE _p6 OF
+0:
+    _unwired.Command := E_TemplateDeviceCommand.SWITCH_ON;
+    _unwired.Execute := TRUE;
+    _p6 := 1;
+1:
+    IF _unwired.Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(E_Reason.DEVICE_NOT_READY), Actual := _unwired.ErrorID, Message := 'the command is refused, and the PLC keeps running');
+        AssertFalse(Condition := _unwired.OutImm.IsOn, Message := 'nothing is claimed');
+        _unwired.Execute := FALSE;
+        _p6 := 2;
+    END_IF
+2:
+    IF _unwired.State = E_ExecState.READY THEN
+        _unwired.Abort := TRUE;
+        _p6 := 3;
+    END_IF
+3:
+    _unwired.Abort := FALSE;
+    _p6 := 100;
+ELSE
+    ;
+END_CASE
+IF _p6 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="Repeated_holds_still_time_out" Id="{2a7e2e33-e44e-5456-853d-d109f186d2e1}">
+      <Declaration><![CDATA[METHOD Repeated_holds_still_time_out]]></Declaration>
+      <Implementation><ST><![CDATA[TEST('Repeated_holds_still_time_out');
+CASE _p7 OF
+0:
+    _sim[6].Blocked := TRUE;
+    _cm[6].Command := E_TemplateDeviceCommand.SWITCH_ON;
+    _cm[6].Execute := TRUE;
+    _p7 := 1;
+1:
+    // Held and released every 50 ms: no single stretch reaches the 200 ms of MoveTimeout.
+    _blink(IN := NOT _blink.Q, PT := T#50MS);
+    IF _blink.Q THEN
+        _area := NOT _area;
+        _holds := _holds + 1;
+    END_IF
+    _cm[6].SetAreaSafe(Ok := _area);
+    IF _cm[6].Error THEN
+        AssertEquals_DWORD(Expected := TO_DWORD(PL_TemplateDeviceReasons.NOT_SWITCHED_ON), Actual := _cm[6].ErrorID, Message := 'the time before each hold counts');
+        AssertTrue(Condition := _holds >= 4, Message := 'the waiting itself does not count');
+        _p7 := 100;
+    END_IF
+ELSE
+    ;
+END_CASE
+IF _p7 >= 100 THEN
+    TEST_FINISHED();
+ELSIF _deadline.Q THEN
+    AssertTrue(Condition := FALSE, Message := 'the test did not finish in time');
+    TEST_FINISHED();
+END_IF]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>
