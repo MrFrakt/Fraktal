@@ -46,6 +46,39 @@ void main() {
 
   tearDown(() => repo.snapshots.close());
 
+  test('mode owner follows the visible hierarchy while access stays at root', () {
+    const ram = ModuleNode(
+        path: 'Cell.WP10.Dock.Ram', name: 'Ram', type: ModuleType.controlModule);
+    const dock = ModuleNode(
+        path: 'Cell.WP10.Dock',
+        name: 'Dock',
+        type: ModuleType.equipmentModule,
+        children: [ram]);
+    const wp = ModuleNode(
+        path: 'Cell.WP10',
+        name: 'WP10',
+        type: ModuleType.unit,
+        children: [dock]);
+    const access = AccessSession(level: AccessLevel.engineer);
+    final root = ModuleNode(
+        path: 'Cell',
+        name: 'Cell',
+        type: ModuleType.unit,
+        access: access,
+        children: [_root('Cell.WP1'), wp]);
+    repo.snapshots.add([root, _root('Other')]);
+    app.select(ram.path);
+    expect(app.session, same(access));
+    expect(app.owningUnitOf(root.path), same(root));
+    for (final node in [wp, dock, ram]) {
+      expect(app.owningUnitOf(node.path), same(wp));
+    }
+    expect(app.owningUnitOf('Cell.WP10.Missing'), isNull);
+    app.scopeTo('Other');
+    expect(app.owningUnitOf(ram.path), isNull);
+    app.dispose();
+  });
+
   test('scoping re-anchors the selection on the scoped root (H11)', () {
     app.select('StationA');
     app.scopeTo('StationB');

@@ -28,6 +28,11 @@ import '../domain/module_node.dart';
 import '../domain/types.dart';
 import 'plc_repository.dart';
 import 'sim_sequence.dart';
+import 'automatic_line.dart';
+import 'line_engine.dart';
+import 'line_bridge_stub.dart' if (dart.library.js_interop) 'line_bridge_web.dart' as bridge;
+
+part 'line_repository.dart';
 
 /// When the demo's scripted plant does what, measured in plant time from the
 /// first forest subscription. One tour repeats for as long as the demo runs.
@@ -1211,7 +1216,7 @@ class SimRepository implements PlcRepository {
     // §8.3: operator actions are logged events (audit trail); come+gone ->
     // they land in the ring of the root they acted on.
     final ring = _rings[
-        _rings.containsKey(_rootOfPath(who)) ? _rootOfPath(who) : 'StationA']!;
+        _rings.containsKey(_rootOfPath(who)) ? _rootOfPath(who) : _rings.keys.first]!;
     ring.add(AlarmEvent(
         severity: Severity.low,
         description: '$what: $who${detail.isEmpty ? '' : ' [$detail]'}',

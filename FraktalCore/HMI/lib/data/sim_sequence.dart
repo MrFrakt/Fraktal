@@ -69,6 +69,11 @@ class _Row {
 
   _Row(this.def, this.branch);
 
+  // Ignore only quantisation on the scan that first reaches the target.
+  // A later release after even one held scan includes the actual wait.
+  Duration completionTime(Duration dt) =>
+      elapsed == dt || elapsed - dt < required ? required : elapsed;
+
   SequenceStep publish({required bool timedOut}) => SequenceStep(
         stepNo: def.stepNo,
         branch: branch,
@@ -103,12 +108,18 @@ class SimChain {
   final bool repeats;
   final Duration Function(SimStepDef step, int cycleNo) duration;
   final bool Function(SimStepDef step)? holds;
+  /// Choose the next main step by number after a completed scan. Null falls
+  /// through to the following step. Fork legs never move the main cursor.
+  final int? Function(SimStepDef step, int cycleNo)? nextStep;
   final void Function(SimStepDef step, int cycleNo)? onEnter;
   final void Function(SimStepDef step, Duration took, int cycleNo)? onComplete;
   final void Function(int cycleNo)? onCycle;
 
   /// §8.11.4 ring depth, as the PLC profiler keeps it.
   static const historyDepth = 20;
+
+  /// Bound the trace even if a scripted retry never reaches its exit.
+  static const maxCycleVisits = 256;
 
   final List<_Row> _rows = [];
   final Map<int, _Row> _mainRows = {};
@@ -117,7 +128,9 @@ class SimChain {
   bool _finished = false;
   int cycleNo = 0;
 
-  final Map<int, Duration> _thisCycle = {};
+  // A retry is a second timed visit. Keep the actual execution order for
+  // the Gantt and Pareto instead of overwriting the earlier visit.
+  final List<StepTiming> _thisCycle = [];
   final List<CycleSummary> _history = [];
   final Map<int, ({int count, Duration total, Duration max})> _stats = {};
   CycleProfile? _lastProfile;
@@ -127,10 +140,14 @@ class SimChain {
     required this.duration,
     this.repeats = true,
     this.holds,
+    this.nextStep,
     this.onEnter,
     this.onComplete,
     this.onCycle,
   }) {
+    if (steps.map((s) => s.stepNo).toSet().length != steps.length) {
+      throw ArgumentError('Main step numbers must be unique');
+    }
     for (final step in steps) {
       final row = _Row(step, 0);
       _rows.add(row);
@@ -211,7 +228,7 @@ class SimChain {
       if (leg.done) continue;
       leg.elapsed += dt;
       if (leg.elapsed >= leg.required && !(holds?.call(leg.def) ?? false)) {
-        _close(leg, leg.required);
+        _close(leg, leg.completionTime(dt));
         leg.done = true;
         onComplete?.call(leg.def, leg.lastDuration, cycleNo);
       } else {
@@ -221,14 +238,21 @@ class SimChain {
     final due = legs.isEmpty ? row.elapsed >= row.required : !legsOpen;
     if (!due || !mayComplete || (holds?.call(step) ?? false)) return false;
     // A step that was held past its time took as long as it was held.
-    final took = legs.isEmpty && row.elapsed <= row.required + dt
-        ? row.required
-        : row.elapsed;
+    final took = legs.isEmpty ? row.completionTime(dt) : row.elapsed;
+    if (_thisCycle.length >= maxCycleVisits) {
+      throw StateError('Simulation exceeded $maxCycleVisits visits in a cycle');
+    }
+    final target = nextStep?.call(step, cycleNo);
+    final next = target == null
+        ? _index + 1
+        : steps.indexWhere((s) => s.stepNo == target);
+    if (next < 0) throw StateError('Unknown main step $target');
     _close(row, took);
-    _thisCycle[step.stepNo] = took;
+    _thisCycle.add(StepTiming(
+        step.stepNo, step.name, step.timeClass, took, step.expected));
     onComplete?.call(step, took, cycleNo);
-    if (_index + 1 < steps.length) {
-      _enter(_index + 1);
+    if (next < steps.length) {
+      _enter(next);
       return false;
     }
     _completeCycle();
@@ -307,11 +331,7 @@ class SimChain {
   }
 
   void _completeCycle() {
-    final timings = [
-      for (final step in steps)
-        StepTiming(step.stepNo, step.name, step.timeClass,
-            _thisCycle[step.stepNo] ?? Duration.zero, step.expected),
-    ];
+    final timings = List<StepTiming>.unmodifiable(_thisCycle);
     final byClass =
         List<Duration>.filled(TimeClass.values.length, Duration.zero);
     var total = Duration.zero;

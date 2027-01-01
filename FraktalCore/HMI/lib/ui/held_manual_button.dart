@@ -61,7 +61,7 @@ class _HeldManualButtonState extends State<HeldManualButton>
   void _start(PointerDownEvent event) {
     if (_pointer != null || _releasing || !_allowed) return;
     final app = widget.app;
-    final root = app.rootOf(widget.node);
+    final root = app.owningUnitOf(widget.node);
     if (root == null) return;
     final repo = app.repo;
     final target = widget.node;

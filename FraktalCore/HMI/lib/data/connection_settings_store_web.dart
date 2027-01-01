@@ -13,7 +13,9 @@ ConnectionSettingsStore createConnectionSettingsStore() =>
 /// Browser-local connection settings, on `package:web` so a `--wasm` build
 /// keeps them.
 class _WebConnectionSettingsStore implements ConnectionSettingsStore {
-  static const _key = 'fraktal.hmi.connection.v1';
+  static const _key = bool.fromEnvironment('fraktal.simulationOnly')
+      ? 'fraktal.line.connection.v1'
+      : 'fraktal.hmi.connection.v1';
 
   @override
   Future<ConnectionSettings?> load() async {

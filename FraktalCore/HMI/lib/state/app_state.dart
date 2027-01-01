@@ -306,6 +306,26 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  /// The selected device follows its nearest Unit's mode. Access and model
+  /// ownership stay with the root. Only resolve paths in the current snapshot.
+  ModuleNode? owningUnitOf(String path) {
+    ModuleNode? visit(ModuleNode node, ModuleNode? owner) {
+      final unit = node.isUnit ? node : owner;
+      if (node.path == path) return unit;
+      for (final child in node.children) {
+        final found = visit(child, unit);
+        if (found != null) return found;
+      }
+      return null;
+    }
+
+    for (final root in visibleRoots) {
+      final found = visit(root, null);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
   List<ModuleNode> get visibleRoots => scopedRoot == null
       ? forest
       : forest.where((r) => r.path == scopedRoot).toList();

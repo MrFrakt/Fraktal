@@ -29,9 +29,8 @@ class ModeBar extends StatelessWidget {
   const ModeBar({super.key, required this.app});
 
   ModuleNode? get _unit {
-    final sel = app.selected;
-    if (sel == null) return null;
-    return sel.isUnit ? sel : app.rootOf(sel.path); // control the owning Unit
+    final path = app.selectedPath;
+    return path == null ? null : app.owningUnitOf(path);
   }
 
   @override

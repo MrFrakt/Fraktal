@@ -27,9 +27,10 @@ class ConnectionStartupException implements Exception {
 }
 
 Future<PlcRepository> createRepository(ConnectionSettings settings) async {
-  if (settings.transport == ConnectionTransport.simulation) {
+  if (const bool.fromEnvironment('fraktal.simulationOnly') ||
+      settings.transport == ConnectionTransport.simulation) {
     debugPrint('[Fraktal/Connection] stage=repository transport=simulation');
-    return SimRepository();
+    return LineRepository();
   }
 
   final endpoint = Uri.parse(settings.endpoint);
