@@ -113,7 +113,10 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
   late final FieldNotesController _notes =
       widget.notes ?? FieldNotesController();
 
-  late final ClusterController _cluster = widget.cluster ?? createClusterController();
+  late final ClusterController _cluster = widget.cluster ??
+      (const bool.fromEnvironment('fraktal.simulationOnly')
+          ? ClusterController()
+          : createClusterController());
 
   late final ContentSync _contentSync = ContentSync(
       _cluster, widget.content, widget.localization,

@@ -450,7 +450,7 @@ class LineEngine {
       'lifts': [deck('Conveyor.LiftIn'), deck('Conveyor.LiftOut')],
       'ops': {
         for (final s in stops.values)
-          if (s.dock && s.uid != null)
+          if (s.dock && (s.uid != null || readPending(s.path)))
             route.indexOf(s.path).toString(): [
               s.action,
               s.progress,

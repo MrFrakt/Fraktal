@@ -85,6 +85,7 @@ class LineRepository extends SimRepository {
     if (_hosted) {
       bridge.send({
         ...line.frame(trace: _tick % 4 == 0),
+        'manual': _manual,
         'running': _units['Station1000']!.running
       });
     }
@@ -237,6 +238,10 @@ class LineRepository extends SimRepository {
     final candidates = line.stops.values.where((s) =>
         s.path.startsWith('$p.') || p == s.path || p.startsWith('${s.path}.'));
     final s = line.stops['${owner.path}.Dock'] ??
+        (root == 'Conveyor' && p.contains('.') && !p.contains('.Entry')
+            ? line.stops[p.split('.').take(2).join('.')]
+            : null) ??
+        (root == 'Station1000' && isRoot ? line.stops[line.faultTarget] : null) ??
         (p.contains('.Handling') ? line.stops[line.robot] : null) ??
         candidates.where((v) => v.chain.running).firstOrNull ??
         candidates.where((v) => v.uid != null).firstOrNull ??
@@ -259,7 +264,7 @@ class LineRepository extends SimRepository {
     final active = _manual[p] ??
         switch (n.name) {
           'Stopper' => s?.released != true,
-          'AtStop' || 'OnDeck' => holding,
+          'AtStop' || 'OnDeck' => holding || (s != null && line.readPending(s.path)),
           'Lift' => line.deck(owner.path + '.' + p.split('.')[1]) > .5,
           'Exit' => line.exiting(p.substring(0, p.lastIndexOf('.'))),
           'Door' => !['', 'load', 'return', 'open'].contains(a),
