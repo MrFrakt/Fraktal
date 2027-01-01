@@ -1,0 +1,140 @@
+// Unit template: the sequences of HOME and AUTO. Each records its steps for the step
+// chart and commands the Group through a lease, so only one sequence commands it.
+
+// HOME ends: it must work from any position, also after a fault.
+FUNCTION_BLOCK "FB_TemplateStationHome"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Run {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Reset {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    OwnerIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Delta {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Time;
+END_VAR
+VAR_IN_OUT
+    Group : "FB_TemplateGroupEM";
+END_VAR
+VAR
+    Seq {ExternalWritable := 'False'} : "FRK_SequenceCtx";
+    Row1 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row2 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row3 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Ready1 {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR CONSTANT
+    CHAIN : DInt := 2;
+    GROUP_CLEAR : DInt := 2;
+END_VAR
+BEGIN
+    "FRK_SeqBegin"(Run := #Run, Reset := #Reset, OwnerIndex := #OwnerIndex, ChainIndex := #CHAIN, BranchIndex := 0,
+        ViewOffset := 0, ViewDepth := 0, Delta := #Delta, Seq := #Seq);
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Group.Lease, Execute := #Group.Execute, Abort := #Group.Abort,
+        TargetIndex := #Group.Core.RegIndex);
+    CASE #Seq.ScanStep OF
+        0:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 0, StepName := 'project.step.sequenceStart', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row1);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 100, OnJump1 := -1);
+            END_IF;
+        100:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 100, StepName := 'project.step.templateHome', AwaitingLabel := 'Group.CLEAR',
+                    AwaitsPath := #Group.Status.Name, TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row2);
+                #Ready1 := "FRK_SeqCommand"(Seq := #Seq, Lease := #Group.Lease, Execute := #Group.Execute, Command := #Group.Command,
+                    Value := #GROUP_CLEAR, Label := 'CLEAR', TargetIndex := #Group.Core.RegIndex, OwnFailure := FALSE);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := #Ready1, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 999, OnJump1 := -1);
+            END_IF;
+        999:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 999, StepName := 'project.step.sequenceComplete', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row3);
+                "FRK_SeqComplete"(Seq := #Seq);
+            END_IF;
+        ELSE
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                #Seq.Error := TRUE;
+                #Seq.ErrorDiagnostic.ReasonCode := 2005;
+                #Seq.ErrorDiagnostic.Description := WSTRING#'std.error.undefinedStep';
+            END_IF;
+    END_CASE;
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Group.Lease, Execute := #Group.Execute, Abort := #Group.Abort,
+        TargetIndex := #Group.Core.RegIndex);
+END_FUNCTION_BLOCK
+
+// AUTO repeats: the last step counts the part and ends the cycle, where a requested
+// Stop takes effect.
+FUNCTION_BLOCK "FB_TemplateStationAuto"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Run {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    Reset {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    OwnerIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Delta {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Time;
+    StopRequested {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_IN_OUT
+    Group : "FB_TemplateGroupEM";
+END_VAR
+VAR
+    Seq {ExternalWritable := 'False'} : "FRK_SequenceCtx";
+    Row1 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row2 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Row3 {ExternalWritable := 'False'} : "FRK_SequenceRow";
+    Cycles {ExternalWritable := 'False'} : UDInt;
+    Ready1 {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR CONSTANT
+    CHAIN : DInt := 1;
+    GROUP_RUN : DInt := 1;
+END_VAR
+BEGIN
+    "FRK_SeqBegin"(Run := #Run, Reset := #Reset, OwnerIndex := #OwnerIndex, ChainIndex := #CHAIN, BranchIndex := 0,
+        ViewOffset := 0, ViewDepth := 0, Delta := #Delta, Seq := #Seq);
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Group.Lease, Execute := #Group.Execute, Abort := #Group.Abort,
+        TargetIndex := #Group.Core.RegIndex);
+    CASE #Seq.ScanStep OF
+        0:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 0, StepName := 'project.step.sequenceStart', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row1);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 100, OnJump1 := -1);
+            END_IF;
+        100:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 100, StepName := 'project.step.templateRun', AwaitingLabel := 'Group.RUN',
+                    AwaitsPath := #Group.Status.Name, TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row2);
+                #Ready1 := "FRK_SeqCommand"(Seq := #Seq, Lease := #Group.Lease, Execute := #Group.Execute, Command := #Group.Command,
+                    Value := #GROUP_RUN, Label := 'RUN', TargetIndex := #Group.Core.RegIndex, OwnFailure := FALSE);
+                "FRK_SeqReady"(Seq := #Seq, Ok1 := #Ready1, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 999, OnJump1 := -1);
+            END_IF;
+        999:
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                "FRK_SeqStep"(Steppable := TRUE, StepNo := 999, StepName := 'project.step.sequenceComplete', AwaitingLabel := '',
+                    AwaitsPath := '', TimeClass := 0, ExpectedTime := #Seq.NoTimeGuard, Seq := #Seq, Row := #Row3);
+                IF "FRK_SeqOnce"(Seq := #Seq, Enable := TRUE, Token := #Seq.Step) THEN
+                    #Cycles := #Cycles + 1;
+                    "FRK_SeqCycleEnd"(Seq := #Seq);
+                END_IF;
+                IF #StopRequested THEN
+                    "FRK_SeqComplete"(Seq := #Seq);
+                ELSE
+                    "FRK_SeqReady"(Seq := #Seq, Ok1 := TRUE, Ok2 := TRUE, Ok3 := TRUE, Ok4 := TRUE, Ok5 := TRUE);
+                END_IF;
+                "FRK_SeqRoute"(Seq := #Seq, OnAdvance := 100, OnJump1 := -1);
+            END_IF;
+        ELSE
+            IF #Seq.Running AND NOT #Seq.Error THEN
+                #Seq.Error := TRUE;
+                #Seq.ErrorDiagnostic.ReasonCode := 2005;
+                #Seq.ErrorDiagnostic.Description := WSTRING#'std.error.undefinedStep';
+            END_IF;
+    END_CASE;
+    "FRK_SeqLease"(Seq := #Seq, Lease := #Group.Lease, Execute := #Group.Execute, Abort := #Group.Abort,
+        TargetIndex := #Group.Core.RegIndex);
+END_FUNCTION_BLOCK

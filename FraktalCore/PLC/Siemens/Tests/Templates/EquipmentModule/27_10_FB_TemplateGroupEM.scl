@@ -1,0 +1,170 @@
+// Equipment module template: one job, done by commanding its child.
+// Device knowledge (outputs, sensors, time limits) stays in the child.
+FUNCTION_BLOCK "FB_TemplateGroupEM"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Execute {ExternalWritable := 'False'} : Bool;
+    Abort {ExternalWritable := 'False'} : Bool;
+    Command {ExternalWritable := 'False'} : DInt;
+    ParCmd {ExternalWritable := 'False'} : "ST_TemplateGroupParCmd";
+    ParentIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Startup {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_OUTPUT
+    Busy {ExternalWritable := 'False'} : Bool;
+    Done {ExternalWritable := 'False'} : Bool;
+    Error {ExternalWritable := 'False'} : Bool;
+    Aborted {ExternalWritable := 'False'} : Bool;
+    Held {ExternalWritable := 'False'} : Bool;
+    ErrorID {ExternalWritable := 'False'} : DWord;
+    Timing {ExternalWritable := 'False'} : "ST_ModuleTiming";
+    OutCmd {ExternalWritable := 'False'} : "ST_TemplateGroupOutCmd";
+    OutImm {ExternalWritable := 'False'} : "ST_TemplateGroupOutImm";
+END_VAR
+VAR_IN_OUT
+    DeviceHal : "ST_TemplateDeviceHal";
+END_VAR
+VAR
+    Status {ExternalWritable := 'False'} : "ST_ModuleStatus";
+    Core {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_Core";
+    // Owned configuration: restored, listed, written and changed by its field calls.
+    ParCfg {ExternalWritable := 'False'} : "ST_TemplateGroupParCfg";
+    ConfigStage {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_TemplateGroupParCfg";
+    ConfigDefault {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_TemplateGroupParCfg";
+    StateFlags {ExternalWritable := 'False'} : Array[1..12] of "ST_StateFlag";
+    StateFlagCount {ExternalWritable := 'False'} : Int;
+    Frame {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_ModuleFrame";
+    Device {ExternalWritable := 'False'} : "FB_TemplateDeviceCM";
+    Lease {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_SequenceCommandLease";
+    ChildIssued {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+    DwellMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+END_VAR
+VAR_TEMP
+    InstancePath : WString[254];
+    ConfigApplied : Int;
+    Active : Bool;
+    ChildFault : Bool;
+END_VAR
+VAR CONSTANT
+    RUN : DInt := 1;
+    CLEAR : DInt := 2;
+    DEVICE_ON : DInt := 1;
+    DEVICE_OFF : DInt := 2;
+END_VAR
+BEGIN
+    IF #Startup OR NOT #Core.Named THEN
+        #InstancePath := GetInstancePath(SIZE := 0);
+        "FRK_SetIdentity"(Core := #Core, Status := #Status, InstancePath := #InstancePath,
+            ModuleType := 2, TypeId := 2, Capabilities := DWORD#16#00000000,
+            ParentIndex := #ParentIndex, TypeKey := 'project.moduleType.templateGroup');
+        #Status.DisplayNameKey := 'project.templateGroup.name';
+        #Status.DescriptionKey := 'project.templateGroup.description';
+        #Frame.CatalogCount := 2;
+        #Frame.Catalog[1].Value := #RUN;
+        #Frame.Catalog[1].Label := 'project.templateGroup.run';
+        #Frame.Catalog[1].Style := 0;
+        #Frame.Catalog[2].Value := #CLEAR;
+        #Frame.Catalog[2].Label := 'project.templateGroup.clear';
+        #Frame.Catalog[2].Style := 0;
+    END_IF;
+    // ModelScoped: the value belongs to the product model and changes with it.
+    "FRK_CfgTime"(Startup := #Startup, Key := 'templateGroup.dwell', Item := 'ParCfg/Dwell', Label := 'project.templateGroup.dwell',
+        Revision := 1, Schema := 1, MinimumMs := 0, MaximumMs := 10000, RequiresReady := TRUE, ModelScoped := TRUE, Core := #Core, Status := #Status,
+        Value := #ParCfg.Dwell, Stage := #ConfigStage.Dwell, Default := #ConfigDefault.Dwell);
+    #ConfigApplied := "FRK_CfgApply"(Core := #Core, Status := #Status);
+    IF #ConfigApplied = 1 THEN
+        #ParCfg := #ConfigStage;
+    ELSIF #ConfigApplied = 2 THEN
+        #ParCfg := #ConfigDefault;
+    END_IF;
+    // 1 ---- Take a sequence or manual command, start the scan, route an abort.
+    "FRK_ModuleOpen"(Startup := #Startup, Execute := #Execute, Abort := #Abort, Command := #Command, Core := #Core, Status := #Status,
+        Frame := #Frame, StateFlags := #StateFlags, StateFlagCount := #StateFlagCount);
+    IF #Core.EvCommandStart THEN
+        #OutCmd.Confirmed := FALSE;
+        // A command no chain issued (a manual one) owns no lease.
+        IF NOT #Lease.Raised THEN
+            #Lease.OwnerIndex := 0;
+            #Lease.ChainIndex := 0;
+            #Lease.BranchIndex := 0;
+        END_IF;
+        // The limit covers the whole job, so the child's own limit always acts first.
+        CASE #Core.Command OF
+            #RUN: "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE,
+                    Timeout := #Device.ParCfg.MoveTimeout + #Device.ParCfg.SettleTime + #Device.ParCfg.MoveTimeout + #Device.ParCfg.SettleTime
+                        + #ParCfg.Dwell + T#1s, Label := 'project.templateGroup.run');
+            #CLEAR: "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE,
+                    Timeout := #Device.ParCfg.MoveTimeout + #Device.ParCfg.SettleTime + T#1s, Label := 'project.templateGroup.clear');
+            ELSE "FRK_Start"(Core := #Core, Status := #Status, Supported := FALSE, Timeout := T#0ms, Label := '');
+        END_CASE;
+    END_IF;
+    // ---- Child: apply a release the Unit left for it, then run it once per scan.
+    "FRK_ChildRelease"(Core := #Device.Core, Execute := #Device.Execute);
+    // A fault of this module stops the child too, unless the fault is the child's own.
+    #Device.Abort := #Abort OR #Core.EvAbort OR #Core.EvAbortInError OR (#Core.Exec = 3 AND NOT #Device.Error);
+    #Device(ParentIndex := #Core.RegIndex, Startup := #Startup, Hal := #DeviceHal);
+    IF #Device.Abort THEN
+        #Device.Execute := FALSE;
+        #ChildIssued := FALSE;
+    END_IF;
+    // 2 ---- The child ran: pass its hold up, take its fault. Its Execute stays high, so
+    // the operator sees the child's own fault until the reset.
+    #Active := "FRK_ModuleAfterChildren"(Core := #Core, Status := #Status, ChildFault => #ChildFault);
+    IF #Active THEN
+        CASE #Core.Step OF
+            10:
+                // The child must be ready again before its next command.
+                IF #Core.Command = #CLEAR THEN
+                    #Core.Step := 40;
+                ELSIF NOT #Device.Done THEN
+                    #Device.Command := #DEVICE_ON;
+                    #Device.Execute := TRUE;
+                    #ChildIssued := TRUE;
+                    #Core.Step := 20;
+                END_IF;
+            20:
+                IF #Device.Done THEN
+                    #Device.Execute := FALSE;
+                    #ChildIssued := FALSE;
+                    #DwellMs := 0;
+                    #Core.Step := 30;
+                END_IF;
+            30:
+                #DwellMs := #DwellMs + #Core.DeltaMs;
+                IF NOT #Device.OutImm.IsOn THEN
+                    #Core.Step := 10;           // the interlock switched it off: start the dwell again
+                ELSIF #DwellMs >= DINT_TO_UDINT(TIME_TO_DINT(#ParCfg.Dwell)) THEN
+                    #Core.Step := 40;
+                END_IF;
+            40:
+                IF NOT #Device.Done THEN
+                    #Device.Command := #DEVICE_OFF;
+                    #Device.Execute := TRUE;
+                    #ChildIssued := TRUE;
+                    #Core.Step := 50;
+                END_IF;
+            50:
+                IF #Device.Done THEN
+                    #Device.Execute := FALSE;
+                    #ChildIssued := FALSE;
+                    #OutCmd.Confirmed := TRUE;
+                    "FRK_Complete"(Core := #Core, Status := #Status);
+                END_IF;
+            ELSE
+                "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 2005,
+                    Description := WSTRING#'std.error.undefinedStep');
+        END_CASE;
+    END_IF;
+    // 3 ---- End the scan and publish.
+    "FRK_ModuleClose"(Timeout := #Device.ParCfg.MoveTimeout + #Device.ParCfg.SettleTime + #Device.ParCfg.MoveTimeout + #Device.ParCfg.SettleTime
+            + #ParCfg.Dwell + T#1s, Core := #Core, Status := #Status,
+        Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing);
+    // One reset also releases the child command this module issued.
+    IF #Core.Exec = 0 AND #ChildIssued THEN
+        #Device.Execute := FALSE;
+        #ChildIssued := FALSE;
+    END_IF;
+    #OutImm.IsClear := "FRK_State"(Idx := 1, Key := 'project.templateGroup.isClear', Ok := NOT #Device.OutImm.IsOn,
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched);
+END_FUNCTION_BLOCK

@@ -10,7 +10,7 @@ The TwinCAT libraries Fraktal_Core 0.29.1.0 and Fraktal_Modules 0.18.7.0 ship th
 - **Library ◐**: In the public library, with the limit the note states.
 - **—**: Not in the public version.
 
-Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.9. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).
+Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.10. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).
 
 | Type | Kind | Extends | Commands | Reason codes | Siemens TIA | Allen-Bradley |
 |---|---|---|---|---|:-:|:-:|

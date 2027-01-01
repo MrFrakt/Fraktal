@@ -1,0 +1,161 @@
+// Control module template: one output, one feedback, two commands.
+// FRK_ModuleOpen and FRK_ModuleClose carry the lifecycle; between them is only this device's logic.
+FUNCTION_BLOCK "FB_TemplateDeviceCM"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Execute {ExternalWritable := 'False'} : Bool;
+    Abort {ExternalWritable := 'False'} : Bool;
+    Command {ExternalWritable := 'False'} : DInt;
+    ParCmd {ExternalWritable := 'False'} : "ST_TemplateDeviceParCmd";
+    ParentIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Startup {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_OUTPUT
+    Busy {ExternalWritable := 'False'} : Bool;
+    Done {ExternalWritable := 'False'} : Bool;
+    Error {ExternalWritable := 'False'} : Bool;
+    Aborted {ExternalWritable := 'False'} : Bool;
+    Held {ExternalWritable := 'False'} : Bool;
+    ErrorID {ExternalWritable := 'False'} : DWord;
+    Timing {ExternalWritable := 'False'} : "ST_ModuleTiming";
+    OutCmd {ExternalWritable := 'False'} : "ST_TemplateDeviceOutCmd";
+    OutImm {ExternalWritable := 'False'} : "ST_TemplateDeviceOutImm";
+END_VAR
+VAR_IN_OUT
+    Hal : "ST_TemplateDeviceHal";
+END_VAR
+VAR
+    Status {ExternalWritable := 'False'} : "ST_ModuleStatus";
+    Core {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_Core";
+    // Owned configuration: restored, listed, written and changed by its field calls.
+    ParCfg {ExternalWritable := 'False'} : "ST_TemplateDeviceParCfg";
+    ConfigStage {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_TemplateDeviceParCfg";
+    ConfigDefault {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_TemplateDeviceParCfg";
+    StateFlags {ExternalWritable := 'False'} : Array[1..12] of "ST_StateFlag";
+    StateFlagCount {ExternalWritable := 'False'} : Int;
+    Frame {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_ModuleFrame";
+    Lease {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_SequenceCommandLease";
+    // ---- This device.
+    SettleMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;
+    AreaDiagnostic {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_Diagnostic";
+END_VAR
+VAR_TEMP
+    InstancePath : WString[254];
+    ConfigApplied : Int;
+    SwitchOn : Bool;
+END_VAR
+VAR CONSTANT
+    SWITCH_ON : DInt := 1;
+    SWITCH_OFF : DInt := 2;
+    // Reason codes of this type: take a free block of your own.
+    NOT_SWITCHED_ON : DInt := 29001;
+    NOT_SWITCHED_OFF : DInt := 29002;
+END_VAR
+BEGIN
+    // 1 ---- Identity and the commands an operator may give by hand, once.
+    IF #Startup OR NOT #Core.Named THEN
+        #InstancePath := GetInstancePath(SIZE := 0);
+        "FRK_SetIdentity"(Core := #Core, Status := #Status, InstancePath := #InstancePath,
+            ModuleType := 3, TypeId := 3, Capabilities := DWORD#16#00000000,
+            ParentIndex := #ParentIndex, TypeKey := 'project.moduleType.templateDevice');
+        #Status.DisplayNameKey := 'project.templateDevice.name';
+        #Status.DescriptionKey := 'project.templateDevice.description';
+        #Frame.CatalogCount := 2;
+        #Frame.Catalog[1].Value := #SWITCH_ON;
+        #Frame.Catalog[1].Label := 'project.templateDevice.switchOn';
+        #Frame.Catalog[1].Style := 0;
+        #Frame.Catalog[2].Value := #SWITCH_OFF;
+        #Frame.Catalog[2].Label := 'project.templateDevice.switchOff';
+        #Frame.Catalog[2].Style := 0;
+        #AreaDiagnostic.ReasonCode := 2003;
+        #AreaDiagnostic.SourcePath := STRING_TO_WSTRING(#Status.Name);
+        #AreaDiagnostic.Description := WSTRING#'std.interlock.areaSafe';
+    END_IF;
+
+    // 2 ---- Editable values: one call restores, publishes, checks and stores one value.
+    // Register every member of ParCfg: FRK_CfgApply replaces the whole record.
+    "FRK_CfgTime"(Startup := #Startup, Key := 'templateDevice.moveTimeout', Item := 'ParCfg/MoveTimeout', Label := 'project.templateDevice.moveTimeout',
+        Revision := 1, Schema := 1, MinimumMs := 100, MaximumMs := 60000, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.MoveTimeout, Stage := #ConfigStage.MoveTimeout, Default := #ConfigDefault.MoveTimeout);
+    "FRK_CfgTime"(Startup := #Startup, Key := 'templateDevice.settleTime', Item := 'ParCfg/SettleTime', Label := 'project.templateDevice.settleTime',
+        Revision := 1, Schema := 1, MinimumMs := 0, MaximumMs := 5000, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.SettleTime, Stage := #ConfigStage.SettleTime, Default := #ConfigDefault.SettleTime);
+    #ConfigApplied := "FRK_CfgApply"(Core := #Core, Status := #Status);
+    IF #ConfigApplied = 1 THEN
+        #ParCfg := #ConfigStage;
+    ELSIF #ConfigApplied = 2 THEN
+        #ParCfg := #ConfigDefault;
+    END_IF;
+
+    // 3 ---- Take a command from the parent or from the HMI, route an abort.
+    IF "FRK_ManualFor"(Core := #Core, Conditions := #Frame.ManConditions) THEN
+        "FRK_ManualCondition"(Conditions := #Frame.ManConditions, Slot := 1, Value := #SWITCH_ON, Ok := #Hal.AreaSafe, Diag := #AreaDiagnostic, Bypassable := FALSE);
+    END_IF;
+    "FRK_ModuleOpen"(Startup := #Startup, Execute := #Execute, Abort := #Abort, Command := #Command, Core := #Core, Status := #Status,
+        Frame := #Frame, StateFlags := #StateFlags, StateFlagCount := #StateFlagCount);
+    IF #Core.EvCommandStart THEN
+        #OutCmd.Confirmed := FALSE;
+        // A command no chain issued (a manual one) owns no lease.
+        IF NOT #Lease.Raised THEN
+            #Lease.OwnerIndex := 0;
+            #Lease.ChainIndex := 0;
+            #Lease.BranchIndex := 0;
+        END_IF;
+        // The time limit pauses while the module is held. Each direction names its own fault.
+        CASE #Core.Command OF
+            #SWITCH_ON:
+                "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE,
+                    Timeout := #ParCfg.MoveTimeout + #ParCfg.SettleTime, Label := 'project.templateDevice.switchOn');
+                "FRK_TimeoutDiagnostic"(Core := #Core, ReasonCode := #NOT_SWITCHED_ON, Description := WSTRING#'project.reason.templateDeviceNotOn');
+            #SWITCH_OFF:
+                "FRK_Start"(Core := #Core, Status := #Status, Supported := TRUE,
+                    Timeout := #ParCfg.MoveTimeout + #ParCfg.SettleTime, Label := 'project.templateDevice.switchOff');
+                "FRK_TimeoutDiagnostic"(Core := #Core, ReasonCode := #NOT_SWITCHED_OFF, Description := WSTRING#'project.reason.templateDeviceNotOff');
+            ELSE
+                "FRK_Start"(Core := #Core, Status := #Status, Supported := FALSE, Timeout := T#0ms, Label := '');
+        END_CASE;
+    END_IF;
+
+    // 4 ---- The steps. #Core.Step is 10 when a command starts.
+    IF #Core.Dispatch AND #Core.RegIndex > 0 AND NOT "FRK_Registry".Fault THEN
+        #SwitchOn := #Core.Command = #SWITCH_ON;
+        IF #SwitchOn AND NOT #Hal.AreaSafe THEN
+            // An expected interruption, not a fault: wait, and switch on again when it ends.
+            "FRK_HoldDiag"(Core := #Core, Status := #Status, Diag := #AreaDiagnostic);
+            #Core.Step := 10;
+        ELSE
+            CASE #Core.Step OF
+                10:
+                    #Hal.SwitchOut := #SwitchOn;
+                    #Core.Step := 20;
+                20:
+                    IF #Hal.OnFb = #SwitchOn THEN
+                        #SettleMs := 0;
+                        #Core.Step := 30;
+                    END_IF;
+                30:
+                    #SettleMs := #SettleMs + #Core.DeltaMs;
+                    IF #Hal.OnFb <> #SwitchOn THEN
+                        #Core.Step := 20;
+                    ELSIF #SettleMs >= DINT_TO_UDINT(TIME_TO_DINT(#ParCfg.SettleTime)) THEN
+                        #OutCmd.Confirmed := TRUE;
+                        "FRK_Complete"(Core := #Core, Status := #Status);
+                    END_IF;
+                ELSE
+                    "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 2005,
+                        Description := WSTRING#'std.error.undefinedStep');
+            END_CASE;
+        END_IF;
+    END_IF;
+    "FRK_ModuleClose"(Timeout := #ParCfg.MoveTimeout + #ParCfg.SettleTime, Core := #Core, Status := #Status,
+        Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing);
+
+    // 5 ---- The library knows no outputs: leave them safe here, also after the command has ended.
+    // Only a new command switches on again. A functional stop, not a safety function.
+    IF #Abort OR NOT #Hal.AreaSafe OR #Core.Exec = 3 OR #Core.Exec = 4 THEN
+        #Hal.SwitchOut := FALSE;
+    END_IF;
+    #OutImm.IsOn := "FRK_State"(Idx := 1, Key := 'project.templateDevice.isOn', Ok := #Hal.OnFb,
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched);
+END_FUNCTION_BLOCK

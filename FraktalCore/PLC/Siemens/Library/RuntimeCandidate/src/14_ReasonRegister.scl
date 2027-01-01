@@ -1,0 +1,94 @@
+// The register's writer and its manifest page (NA-TIA, Core section 8.9). Rendered from
+// Framework/Core/reason_register.scl.in; 11_ReasonIndex.scl says how a module uses it.
+
+// Register one project reason, or replace its record. A record is refused when it is
+// incomplete, belongs to a standard reason, is a shelvable safety reason, or when the
+// register is full: "FRK_Reasons".Refused then holds its code.
+FUNCTION "FRK_ReasonRegister" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    ReasonCode : DInt;
+    OperatorAction : String;
+    Consequence : String;
+    Priority : DInt;
+    Category : DInt;
+    Shelvable : Bool;
+END_VAR
+VAR_TEMP
+    Index : Int;
+    Known : "ST_Diagnostic";
+END_VAR
+BEGIN
+    IF NOT #Startup THEN RETURN; END_IF;
+    IF "FRK_Reasons".Count < 0 OR "FRK_Reasons".Count > 32 THEN "FRK_Reasons".Count := 0; END_IF;
+    #Index := "FRK_ReasonIndex"(ReasonCode := #ReasonCode);
+    IF #Index = 0 THEN
+        // The kernel rates every standard reason; one it does not know keeps -1.
+        #Known.ReasonCode := #ReasonCode;
+        #Known.Severity := -1;
+        "FRK_Rationalize"(Diag := #Known);
+        IF #Known.Severity = -1 AND "FRK_Reasons".Count < 32 THEN #Index := "FRK_Reasons".Count + 1; END_IF;
+    END_IF;
+    IF #Index = 0 OR #ReasonCode = 0 OR #OperatorAction = '' OR #Consequence = ''
+        OR #Priority < 0 OR #Priority > 2 OR #Category < 0 OR #Category > 2
+        OR (#Category = 1 AND #Shelvable) THEN
+        "FRK_Reasons".Refused := #ReasonCode;
+        RETURN;
+    END_IF;
+    "FRK_Reasons".Rows[#Index].ReasonCode := #ReasonCode;
+    "FRK_Reasons".Rows[#Index].OperatorAction := STRING_TO_WSTRING(#OperatorAction);
+    "FRK_Reasons".Rows[#Index].Consequence := STRING_TO_WSTRING(#Consequence);
+    "FRK_Reasons".Rows[#Index].Priority := #Priority;
+    "FRK_Reasons".Rows[#Index].Category := #Category;
+    "FRK_Reasons".Rows[#Index].Shelvable := #Shelvable;
+    IF #Index > "FRK_Reasons".Count THEN "FRK_Reasons".Count := #Index; END_IF;
+END_FUNCTION
+
+// The register as a root's manifest lists it; nothing when it is empty. The HMI has
+// the records of the standard reasons itself.
+FUNCTION "FRK_ReasonManifest" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Scope : String;
+    Access : "FRK_Access";
+END_VAR
+VAR_IN_OUT
+    Cursor : "FRK_ConfigCursor";
+    Page : "ST_ConfigPage";
+END_VAR
+VAR_TEMP
+    Index : Int;
+    Number : String[8];
+    Item : String[64];
+    Flag : WString[8];
+    Readable : Bool;
+END_VAR
+BEGIN
+    IF "FRK_Reasons".Count < 1 OR "FRK_Reasons".Count > 32 THEN RETURN; END_IF;
+    #Readable := #Access.CurrentLevel >= #Access.Policy.Required[0];
+    "FRK_ConfigAppend"(Scope := #Scope, Item := 'AlarmLog/MetaCount', ValueText := INT_TO_WSTRING("FRK_Reasons".Count), ValueType := 0,
+        ReadLevel := #Access.Policy.Required[0], Readable := #Readable, Cursor := #Cursor, Page := #Page);
+    FOR #Index := 1 TO "FRK_Reasons".Count DO
+        #Number := INT_TO_STRING(#Index);
+        IF #Number[1] = '+' THEN #Number := DELETE(IN := #Number, L := 1, P := 1); END_IF;
+        #Item := CONCAT(IN1 := 'AlarmLog/Meta/Meta[', IN2 := #Number);
+        #Item := CONCAT(IN1 := #Item, IN2 := ']/');
+        "FRK_ConfigAppend"(Scope := #Scope, Item := CONCAT(IN1 := #Item, IN2 := 'ReasonCode'), ValueText := DINT_TO_WSTRING("FRK_Reasons".Rows[#Index].ReasonCode),
+            ValueType := 0, ReadLevel := #Access.Policy.Required[0], Readable := #Readable, Cursor := #Cursor, Page := #Page);
+        "FRK_ConfigAppend"(Scope := #Scope, Item := CONCAT(IN1 := #Item, IN2 := 'OperatorAction'), ValueText := "FRK_Reasons".Rows[#Index].OperatorAction,
+            ValueType := 1, ReadLevel := #Access.Policy.Required[0], Readable := #Readable, Cursor := #Cursor, Page := #Page);
+        "FRK_ConfigAppend"(Scope := #Scope, Item := CONCAT(IN1 := #Item, IN2 := 'Consequence'), ValueText := "FRK_Reasons".Rows[#Index].Consequence,
+            ValueType := 1, ReadLevel := #Access.Policy.Required[0], Readable := #Readable, Cursor := #Cursor, Page := #Page);
+        "FRK_ConfigAppend"(Scope := #Scope, Item := CONCAT(IN1 := #Item, IN2 := 'Priority'), ValueText := DINT_TO_WSTRING("FRK_Reasons".Rows[#Index].Priority),
+            ValueType := 0, ReadLevel := #Access.Policy.Required[0], Readable := #Readable, Cursor := #Cursor, Page := #Page);
+        "FRK_ConfigAppend"(Scope := #Scope, Item := CONCAT(IN1 := #Item, IN2 := 'Category'), ValueText := DINT_TO_WSTRING("FRK_Reasons".Rows[#Index].Category),
+            ValueType := 0, ReadLevel := #Access.Policy.Required[0], Readable := #Readable, Cursor := #Cursor, Page := #Page);
+        #Flag := WSTRING#'FALSE';
+        IF "FRK_Reasons".Rows[#Index].Shelvable THEN #Flag := WSTRING#'TRUE'; END_IF;
+        "FRK_ConfigAppend"(Scope := #Scope, Item := CONCAT(IN1 := #Item, IN2 := 'Shelvable'), ValueText := #Flag,
+            ValueType := 2, ReadLevel := #Access.Policy.Required[0], Readable := #Readable, Cursor := #Cursor, Page := #Page);
+    END_FOR;
+END_FUNCTION

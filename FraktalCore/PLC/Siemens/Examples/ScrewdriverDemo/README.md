@@ -23,5 +23,7 @@ explains it step by step.
   results are in `GDB_ScrewdriverTest`. Use a simulated CPU, never a machine.
 - Both protocols are made up for this example. Replace the connector with one for
   your controller; the module stays as it is.
-- `FB_TcpTextChannel` uses the open communication blocks of the CPU. It has not been
-  connected to a real controller. Set the address in the data block `Station`.
+- The TCP connection is `FB_TcpTextChannel` of the runtime library
+  ([how to use it](../../Library/RuntimeCandidate/TEXT_CHANNEL.md)). It is tested against an independent
+  program over TCP on a simulated CPU, not against a real screwdriver controller. Set the
+  address in the data block `Station`.

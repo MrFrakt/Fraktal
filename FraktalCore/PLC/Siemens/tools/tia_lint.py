@@ -3,7 +3,7 @@ TIA. One rule id per invariant; a violation prints `path:line: RULE message` and
 the exit code is the number of violations (capped at 1 for shells that want 0/1
 use --exit-one).
 
-    python tia_lint.py [paths...]        (default: Spikes, Starter, the runtime candidate and the generated fixtures)
+    python tia_lint.py [paths...]        (default: Spikes, Starter, the runtime candidate, the copy templates and the generated fixtures)
 
 This tool checks native source using Python's standard library.
 """
@@ -25,7 +25,7 @@ ASCII_SUFFIXES = SOURCE_SUFFIXES | {".plan"}
 HEADER_KEYWORDS = {"name", "title", "author", "family", "version"}
 # Names STEP 7 refuses as identifiers (types and literals prefixes; measured: dt).
 RESERVED = {"dt", "tod", "date", "time", "ltime", "s5time", "ldt", "ltod", "dtl", "int", "dint", "sint",
-            "lint", "uint", "udint", "usint", "ulint", "real", "lreal", "bool", "byte", "word", "dword",
+            "lint", "uint", "udint", "usint", "ulint", "real", "lreal", "standard", "bool", "byte", "word", "dword",
             "lword", "char", "wchar", "string", "wstring", "array", "struct", "void", "and", "or", "xor",
             "not", "mod", "div", "true", "false", "if", "then", "else", "elsif", "case", "of", "for", "to",
             "by", "do", "while", "repeat", "until", "exit", "return", "continue", "goto", "begin", "region"}
@@ -394,7 +394,7 @@ def check_frame(path: pathlib.Path, block: Block) -> list[Finding]:
     return out
 
 
-FIELD_CALL_RE = re.compile(r'"FRK_Cfg(?:Time|DInt|Bool)"\s*\(')
+FIELD_CALL_RE = re.compile(r'"FRK_Cfg(?:Time|DInt|Real|LReal|Bool)"\s*\(')
 
 
 def check_fields(path: pathlib.Path, block: Block) -> list[Finding]:
@@ -425,6 +425,33 @@ def check_fields(path: pathlib.Path, block: Block) -> list[Finding]:
         begin = block.body.find('"%s"' % opening)
         if begin < 0 or applies[0] > begin:
             out.append(Finding(path, line_of(block, fields[0]), "T-FRAME", "a module's field calls and FRK_CfgApply precede %s" % opening))
+    return out
+
+
+REASON_CALL_RE = re.compile(r'"FRK_ReasonRegister"\s*\(([^;]*)\)\s*;')
+
+
+def check_reasons(path: pathlib.Path, block: Block) -> list[Finding]:
+    """T-REASON: a record that FRK_ReasonRegister would refuse at run time, as far as
+    the call's literals show it, and one code registered twice in a block."""
+    out, seen = [], set()
+    for call in REASON_CALL_RE.finditer(block.body):
+        given = {k: v.strip() for k, v in re.findall(r"(\w+)\s*:=\s*('[^']*'|[^,()]+)", call[1])}
+        line = line_of(block, call.start())
+        for name in ("Startup", "ReasonCode", "OperatorAction", "Consequence", "Priority", "Category", "Shelvable"):
+            if given.get(name, "''") == "''":
+                out.append(Finding(path, line, "T-REASON", "a registered reason needs " + name))
+        for name in ("Priority", "Category"):
+            if re.fullmatch(r"[+-]?\d+", given.get(name, "")) and not 0 <= int(given[name]) <= 2:
+                out.append(Finding(path, line, "T-REASON", name + " is 0, 1 or 2"))
+        if given.get("Category") == "1" and given.get("Shelvable", "").upper() == "TRUE":
+            out.append(Finding(path, line, "T-REASON", "a safety reason is never shelvable"))
+        code = given.get("ReasonCode")
+        if code == "0":
+            out.append(Finding(path, line, "T-REASON", "reason 0 means no fault"))
+        elif code in seen:
+            out.append(Finding(path, line, "T-REASON", "reason %s is registered twice" % code))
+        seen.add(code)
     return out
 
 
@@ -892,6 +919,7 @@ def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Findi
             if b.kind == "FUNCTION_BLOCK" and is_module_fb(b):
                 findings += check_frame(f, b)
                 findings += check_fields(f, b)
+                findings += check_reasons(f, b)
                 findings += check_cyclic(f, b, module_names)
                 findings += check_core(f, b)
                 findings += check_return(f, b)
@@ -902,7 +930,7 @@ def main(argv: list[str]) -> int:
     root = pathlib.Path(__file__).resolve().parents[1]
     paths = [pathlib.Path(a) for a in argv if not a.startswith("--")]
     if not paths:
-        defaults = ("Spikes", "Starter", "Library/RuntimeCandidate/src",
+        defaults = ("Spikes", "Starter", "Library/RuntimeCandidate/src", "Tests/Templates",
                     "Tests/Generator/generated", "Examples/PressDemo/generated")
         paths = [root / name for name in defaults if (root / name).is_dir()]
     if not paths:

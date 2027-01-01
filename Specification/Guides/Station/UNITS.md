@@ -356,7 +356,9 @@ in one PLC were tested on a simulated runtime and ran side by side.
 
 ### Siemens TIA Portal
 
-Start from the starter's `FB_CellUnit`. The Unit is a frame of four calls that
+Start from the starter's `FB_CellUnit`, or copy the
+[Unit template](../../../FraktalCore/PLC/Siemens/Tests/Templates/README.md), which has
+the sequences in SCL only and its tests. The Unit is a frame of four calls that
 must all stay, in this order, with your code between them:
 
 | Call | Your code after it |

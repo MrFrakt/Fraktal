@@ -71,6 +71,9 @@ VERSION : 0.1
 VAR_IN_OUT
     Diag : "ST_Diagnostic";
 END_VAR
+VAR_TEMP
+    Index : Int;
+END_VAR
 BEGIN
     CASE #Diag.ReasonCode OF
         10302: #Diag.Severity := 1; #Diag.Category := 0;
@@ -170,7 +173,12 @@ BEGIN
         10301: #Diag.Severity := 1; #Diag.Category := 0;
         10205: #Diag.Severity := 1; #Diag.Category := 0;
         10206: #Diag.Severity := 0; #Diag.Category := 0;
-        ELSE RETURN;
+        ELSE
+            #Index := "FRK_ReasonIndex"(ReasonCode := #Diag.ReasonCode);
+            IF #Index > 0 THEN
+                #Diag.Severity := "FRK_Reasons".Rows[#Index].Priority;
+                #Diag.Category := "FRK_Reasons".Rows[#Index].Category;
+            END_IF;
     END_CASE;
 END_FUNCTION
 

@@ -1,0 +1,27 @@
+// The test program of the templates: boot services, simulation, the station, its tests.
+// The starter's Main is the model for a real station; it also has the I/O block and the users.
+ORGANIZATION_BLOCK "Main"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Initial_Call : Bool;
+    Remanence : Bool;
+END_VAR
+BEGIN
+    IF #Initial_Call THEN
+        "FRK_Registry".Count := 0;
+        "FRK_Registry".Fault := FALSE;
+    END_IF;
+    "FRK_ClockTick"();
+    "FRK_AccessStoreBoot"(Startup := #Initial_Call);
+    "TemplateStation".Access.ProviderEnabled := TRUE;
+    "FRK_ConfigModelRegister"(Startup := #Initial_Call, RootIndex := 1, ModelIndex := 1,
+        Code := 'DEFAULT', Initial := TRUE);
+    "FRK_ConfigBoot"(Startup := #Initial_Call);
+    // Every Unit announces an active gate as a LOW event; the HMI shows the simulation strip.
+    "FRK_EngineeringGate"(Gate := 'USE_SIMULATION', DescriptionKey := 'std.engineering.simulation', Active := TRUE);
+    "Station".DeviceHal.AreaSafe := NOT "Station".SimAreaOpen;
+    "DeviceSim"(Blocked := "Station".SimBlocked, Hal := "Station".DeviceHal);
+    "TemplateStation"(ParentIndex := 0, Startup := #Initial_Call, Abort := "Station".Abort, DeviceHal := "Station".DeviceHal);
+    "F_TemplateStationTests"(Startup := #Initial_Call);
+END_ORGANIZATION_BLOCK

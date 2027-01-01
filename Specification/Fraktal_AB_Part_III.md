@@ -1027,6 +1027,11 @@ empty:
   that prefix and publishes its count. Module registration appends distinct
   display-name, type and catalogue keys from the modules' published data.
   The manifest's live key count is the extent consumers may read.
+- From native runtime 0.2.10 on, a ControlModule's `TypeKey` is the project's
+  own. `FRK_NativeRegisterModuleV1` takes the type annotations from the released
+  leaf type whose command catalogue has the same size: none, 2 or 8 rows. It
+  refuses any other size, leaves the manifest unsealed and says why in its
+  `ErrorCode` output. The codes are published numbers: add, never renumber.
 - Native startup stages registration and sealing across task scans. Verify
   timing on the qualified target after download with the intended number of
   roots, using maximum task scan time and task overlaps. The 10 ms starter
@@ -1225,6 +1230,10 @@ Normative rules:
   cannot omit or reorder it. `OnModeExit` is the specified exception: its generated
   callout may hold the transition before the cancel phase, and returning consent
   runs that cancel/commit phase exactly once. `End` always remains last.
+- From native runtime 0.2.10 on, `FRK_ModuleEndV1` publishes `OutputPermit`
+  (busy and not held) and `WithdrawOutputs` (faulted, aborted or held). Both obey
+  the optional input `ParentWithdraw`. They are how a hand-authored module gates
+  its own outputs in the scan of its `End` call; the kernel does not know them.
 
 ### AB §3.15 External connector and byte-transport binding
 *Binds Core §3.15.*
