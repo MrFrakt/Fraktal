@@ -50,10 +50,10 @@ class SystemHealthCard extends StatelessWidget {
                   Icon(health == null
                       ? Icons.lightbulb_outline
                       : Icons.monitor_heart_outlined),
-                  LText(health == null ? 'Signal tower' : 'System health',
+                  LText(health == null ? 'std.health.signalTower' : 'std.module.card.systemHealth',
                       style: Theme.of(context).textTheme.titleMedium),
                   if (health != null)
-                    Chip(label: LText(healthy ? 'HEALTHY' : 'ATTENTION')),
+                    Chip(label: LText(healthy ? 'std.health.healthy' : 'std.health.attention')),
                   if (tower != null) ...[
                     OutlinedButton.icon(
                       onPressed: tower!.testActive
@@ -63,7 +63,7 @@ class SystemHealthCard extends StatelessWidget {
                                 onExplain();
                             },
                       icon: const Icon(Icons.lightbulb_outline, size: 18),
-                      label: LText(tower!.testActive ? 'TESTING' : 'Lamp test'),
+                      label: LText(tower!.testActive ? 'std.health.testing' : 'std.health.lampTest'),
                     ),
                   ],
                 ]),
@@ -91,18 +91,22 @@ class SystemHealthCard extends StatelessWidget {
                               ? 'std.clock.qualityUnavailable'
                               : clockOk
                                   ? '${health.time.source} ${health.time.offsetUs} µs'
-                                  : 'TIME UNSYNCHRONIZED')),
+                                  : 'std.clock.unsynchronizedChip')),
                     ),
-                    Chip(label: LText('Task ${health.taskCycleUs} µs')),
-                    Chip(label: LText('Jitter ${health.taskJitterUs} µs')),
+                    Chip(label: LText('std.health.task',
+                            args: {'value': health.taskCycleUs})),
+                    Chip(label: LText('std.health.jitter',
+                            args: {'value': health.taskJitterUs})),
                     if (health.controllerAvailable)
                       Chip(
-                          label: LText(
-                              'CPU ${health.cpuLoadPct.toStringAsFixed(1)}%')),
+                          label: LText('std.health.cpu', args: {
+                        'value': health.cpuLoadPct.toStringAsFixed(1)
+                      })),
                     if (health.controllerAvailable)
                       Chip(
                           label:
-                              LText('Memory ${health.memoryAvailableMb} MB')),
+                              LText('std.health.memory',
+                                  args: {'value': health.memoryAvailableMb})),
                     if (health.ipcAvailable && health.fanAvailable)
                       Chip(
                           label: LText(health.fanHealthy
@@ -117,7 +121,7 @@ class SystemHealthCard extends StatelessWidget {
             if (tower != null) ...[
               const SizedBox(height: kInlineItemGap),
               Row(children: [
-                const LText('Signal tower'),
+                const LText('std.health.signalTower'),
                 const SizedBox(width: kInlineItemGap),
                 _lamp(Colors.red, tower!.red),
                 _lamp(Colors.amber, tower!.amber),
@@ -171,25 +175,25 @@ class SafetyCard extends StatelessWidget {
               Row(children: [
                 const Icon(Icons.health_and_safety_outlined),
                 const SizedBox(width: kInlineItemGap),
-                LText('Safety', style: Theme.of(context).textTheme.titleMedium),
+                LText('std.module.card.safety', style: Theme.of(context).textTheme.titleMedium),
                 const Spacer(),
-                Chip(label: LText(safety.allSafe ? 'READY' : 'SAFE STATE'))
+                Chip(label: LText(safety.allSafe ? 'std.safety.ready' : 'std.safety.safeState'))
               ]),
               if (safety.bridgeActive)
                 const ListTile(
                     dense: true,
                     leading: Icon(Icons.key),
-                    title: LText('KEY BRIDGE ACTIVE')),
+                    title: LText('std.safety.bridgeActive')),
               if (safety.mutingActive)
                 const ListTile(
                     dense: true,
                     leading: Icon(Icons.visibility_off_outlined),
-                    title: LText('MUTING ACTIVE')),
+                    title: LText('std.safety.mutingActive')),
               if (safety.resetRequired)
                 const ListTile(
                     dense: true,
                     leading: Icon(Icons.restart_alt),
-                    title: LText('Physical safety reset required')),
+                    title: LText('std.safety.resetRequired')),
               for (final d in safety.devices)
                 ListTile(
                     dense: true,
@@ -206,11 +210,13 @@ class SafetyCard extends StatelessWidget {
                     ]),
                     title: LText(d.name),
                     subtitle: LText(
-                        '${d.kind.name} · ${d.state.name}${d.description.isEmpty ? '' : '\n${context.tr(d.description)}'}'),
+                        '${context.tr('std.safetyDevice.${d.kind.name}')} · ${context.tr('std.safetyState.${d.state.name}')}${d.description.isEmpty ? '' : '\n${context.tr(d.description)}'}'),
                     trailing: d.affectedPowerMask == 0
                         ? null
-                        : LText(
-                            'Zones 0x${d.affectedPowerMask.toRadixString(16)}')),
+                        : LText('std.safety.zones', args: {
+                            'mask':
+                                '0x${d.affectedPowerMask.toRadixString(16)}'
+                          })),
             ])),
       ),
     );
@@ -252,30 +258,34 @@ class ControlPowerCard extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   const Icon(Icons.power_settings_new),
-                  LText('Control power',
+                  LText('std.module.card.controlPower',
                       style: Theme.of(context).textTheme.titleMedium),
                   FilledButton.tonal(
                       onPressed:
                           !power.controlOn ? () => _request(onControlOn) : null,
-                      child: const LText('Control On')),
+                      child: const LText('std.power.controlOn')),
                   OutlinedButton(
                       onPressed:
                           power.controlOn ? () => _request(onControlOff) : null,
-                      child: const LText('Control Off'))
+                      child: const LText('std.power.controlOff'))
                 ]),
             if (domainId.isNotEmpty)
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.fence_outlined),
                 title: LText(domainName.isEmpty ? domainId : domainName),
-                subtitle: LText(
-                    'Shared control domain $domainId · affects ${memberUnits.isEmpty ? 'this Unit' : memberUnits.join(', ')}'),
+                subtitle: LText('std.power.domain', args: {
+                  'domain': domainId,
+                  'units': memberUnits.isEmpty
+                      ? context.tr('std.power.thisUnit')
+                      : memberUnits.join(', '),
+                }),
               ),
             if (power.rearmRequired)
               const ListTile(
                   dense: true,
                   leading: Icon(Icons.warning_amber),
-                  title: LText('Deliberate rearm required')),
+                  title: LText('std.power.rearmRequired')),
             for (final g in power.groups)
               ListTile(
                   dense: true,
@@ -283,9 +293,18 @@ class ControlPowerCard extends StatelessWidget {
                       color: g.powerOn ? okColor(context) : null),
                   title: LText(g.name),
                   subtitle: LText(
-                      '${g.kind.name} · ${g.state.name} · safety ${g.safetyPermit ? 'permitted' : 'withheld'} · bus ${g.fieldbusHealthy ? 'healthy' : 'fault'}'),
+                      [
+                    'std.powerGroup.${g.kind.name}',
+                    'std.powerState.${g.state.name}',
+                    g.safetyPermit
+                        ? 'std.power.safetyPermitted'
+                        : 'std.power.safetyWithheld',
+                    g.fieldbusHealthy
+                        ? 'std.power.busHealthy'
+                        : 'std.power.busFault',
+                  ].map(context.tr).join(' · ')),
                   trailing: g.rearmRequired
-                      ? const Chip(label: LText('REARM'))
+                      ? const Chip(label: LText('std.power.rearm'))
                       : null),
           ])));
 }
@@ -301,18 +320,23 @@ class LinkCard extends StatelessWidget {
       child: ListTile(
         leading: Icon(link.linked ? Icons.link : Icons.link_off,
             color: link.linked ? okColor(context) : cs.error),
-        title: LText(link.linked ? 'Device linked' : 'Link lost'),
-        subtitle: LText(link.linked
-            ? 'Last seen ${_ago(link.lastSeen)}'
-            : (link.linkReason.isEmpty ? 'No heartbeat' : link.linkReason)),
+        title: LText(link.linked ? 'std.link.linked' : 'std.link.lost'),
+        subtitle: link.linked
+            ? LText('std.link.lastSeen',
+                args: {'time': _ago(context, link.lastSeen)})
+            : LText(link.linkReason.isEmpty
+                ? 'std.link.noHeartbeat'
+                : link.linkReason),
       ),
     );
   }
 
-  String _ago(DateTime? t) {
+  String _ago(BuildContext context, DateTime? t) {
     if (t == null) return '—';
     final s = hmiNow().difference(t).inSeconds;
-    return s <= 1 ? 'just now' : '${s}s ago';
+    return s <= 1
+        ? context.tr('std.link.justNow')
+        : context.tr('std.link.secondsAgo', {'seconds': s});
   }
 }
 
@@ -384,19 +408,25 @@ class MotionCard extends StatelessWidget {
                 ? Icons.play_circle_outline
                 : Icons.pause_circle_outline),
             const SizedBox(width: kInlineItemGap),
-            LText('Motion', style: Theme.of(context).textTheme.titleSmall),
+            LText('std.module.card.motion', style: Theme.of(context).textTheme.titleSmall),
             const Spacer(),
             if (m.homed)
-              const Chip(label: LText('HOMED'))
+              const Chip(label: LText('std.motion.homed'))
             else
-              const Chip(label: LText('NOT HOMED')),
+              const Chip(label: LText('std.motion.notHomed')),
           ]),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: frac),
           const SizedBox(height: 6),
-          LText('Actual ${m.actualPosition.toStringAsFixed(2)} ${m.unit}  ·  '
-              'Target ${m.targetPosition.toStringAsFixed(2)} ${m.unit}  ·  '
-              'v ${m.actualVelocity.toStringAsFixed(1)} ${m.unit}/s'),
+          Text([
+            context.tr('std.motion.actual', {
+              'value': '${m.actualPosition.toStringAsFixed(2)} ${m.unit}'
+            }),
+            context.tr('std.motion.target', {
+              'value': '${m.targetPosition.toStringAsFixed(2)} ${m.unit}'
+            }),
+            'v ${m.actualVelocity.toStringAsFixed(1)} ${m.unit}/s',
+          ].join('  ·  ')),
         ]),
       ),
     );
@@ -416,7 +446,12 @@ class PartCard extends StatelessWidget {
           Row(children: [
             const Icon(Icons.inventory_2_outlined),
             const SizedBox(width: kInlineItemGap),
-            LText('Part ${part.uid.isEmpty ? '(none)' : part.uid}',
+            LText('std.part.title',
+                args: {
+                  'uid': part.uid.isEmpty
+                      ? context.tr('std.part.none')
+                      : part.uid
+                },
                 style: Theme.of(context).textTheme.titleSmall),
             const Spacer(),
             _verdictChip(context, part.verdict),
@@ -447,7 +482,7 @@ class PartCard extends StatelessWidget {
     final (label, color) = switch (v) {
       Verdict.ok => ('OK', okColor(ctx)),
       Verdict.nok => ('NOK', Theme.of(ctx).colorScheme.error),
-      Verdict.rework => ('REWORK', warningColor(ctx)),
+      Verdict.rework => ('std.verdict.rework', warningColor(ctx)),
       Verdict.none => ('—', Theme.of(ctx).colorScheme.onSurfaceVariant),
     };
     // The fill is a 15% tint, so it reads as the page surface: keep the themed
@@ -485,14 +520,14 @@ class NameplateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <(String, String)>[
-      if (plate.manufacturer.isNotEmpty) ('Manufacturer', plate.manufacturer),
-      if (plate.designation.isNotEmpty) ('Product', plate.designation),
-      if (plate.serial.isNotEmpty) ('Serial', plate.serial),
-      if (plate.year.isNotEmpty) ('Year', plate.year),
-      if (plate.hwVersion.isNotEmpty) ('Hardware', plate.hwVersion),
-      if (plate.fwVersion.isNotEmpty) ('Firmware', plate.fwVersion),
-      if (plate.swVersion.isNotEmpty) ('Software', plate.swVersion),
-      if (plate.orderCode.isNotEmpty) ('Order code', plate.orderCode),
+      if (plate.manufacturer.isNotEmpty) ('std.nameplate.manufacturer', plate.manufacturer),
+      if (plate.designation.isNotEmpty) ('std.nameplate.product', plate.designation),
+      if (plate.serial.isNotEmpty) ('std.nameplate.serial', plate.serial),
+      if (plate.year.isNotEmpty) ('std.nameplate.year', plate.year),
+      if (plate.hwVersion.isNotEmpty) ('std.nameplate.hardware', plate.hwVersion),
+      if (plate.fwVersion.isNotEmpty) ('std.nameplate.firmware', plate.fwVersion),
+      if (plate.swVersion.isNotEmpty) ('std.nameplate.software', plate.swVersion),
+      if (plate.orderCode.isNotEmpty) ('std.nameplate.orderCode', plate.orderCode),
     ];
     return FraktalCard(
       child: Padding(
@@ -501,17 +536,18 @@ class NameplateCard extends StatelessWidget {
           Row(children: [
             const Icon(Icons.badge_outlined),
             const SizedBox(width: kInlineItemGap),
-            LText('Nameplate', style: Theme.of(context).textTheme.titleMedium),
+            LText('std.module.card.nameplate', style: Theme.of(context).textTheme.titleMedium),
             const Spacer(),
             if (plate.docUrl.isNotEmpty)
               Tooltip(
                 message: plate.docUrl,
                 child: TextButton.icon(
                   icon: const Icon(Icons.menu_book_outlined, size: 18),
-                  label: const LText('Docs'),
+                  label: const LText('std.nameplate.docs'),
                   onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                          content: LText('Documentation: ${plate.docUrl}'))),
+                          content: LText('std.nameplate.documentation',
+                              args: {'url': plate.docUrl}))),
                 ),
               ),
           ]),
@@ -560,7 +596,7 @@ class ShiftCard extends StatelessWidget {
 
   String _name(BuildContext context, int index) => index == 0
       ? context.tr('std.shift.unscheduled')
-      : '${context.tr('Shift')} $index';
+      : '${context.tr('std.module.card.shift')} $index';
 
   String _factor(double value, bool valid) =>
       valid ? '${(value * 100).toStringAsFixed(1)}%' : '—';
@@ -592,14 +628,14 @@ class ShiftCard extends StatelessWidget {
                 // flow when the simulator's shift card animates out). The
                 // shift text needs no guard: it wraps within the Wrap's width.
                 Flexible(
-                  child: LText('Shifts',
+                  child: LText('std.shift.title',
                       style: theme.textTheme.titleMedium,
                       overflow: TextOverflow.ellipsis),
                 ),
               ]),
               Text(
                   '${_name(context, shift.currentShift)} · '
-                  '${context.tr('since')} ${_time(shift.startedAt)}',
+                  '${context.tr('std.shift.since')} ${_time(shift.startedAt)}',
                   style: theme.textTheme.titleSmall),
             ],
           ),
@@ -635,7 +671,7 @@ class ShiftCard extends StatelessWidget {
           if (shift.history.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: LText('No shift has closed yet.',
+              child: LText('std.shift.noneClosed',
                   style: theme.textTheme.bodySmall),
             )
           else ...[
@@ -647,7 +683,7 @@ class ShiftCard extends StatelessWidget {
                 dataRowMinHeight: 28,
                 dataRowMaxHeight: 32,
                 columns: [
-                  const DataColumn(label: LText('Shift')),
+                  const DataColumn(label: LText('std.module.card.shift')),
                   if (hasTargets)
                     const DataColumn(
                         label: LText('std.shift.productionTarget'),
@@ -656,15 +692,15 @@ class ShiftCard extends StatelessWidget {
                     const DataColumn(
                         label: LText('std.shift.targetAchievement'),
                         numeric: true),
-                  const DataColumn(label: LText('From')),
-                  const DataColumn(label: LText('To')),
-                  const DataColumn(label: LText('Good'), numeric: true),
+                  const DataColumn(label: LText('std.shift.from')),
+                  const DataColumn(label: LText('std.shift.to')),
+                  const DataColumn(label: LText('std.shift.good'), numeric: true),
                   const DataColumn(label: LText('NOK'), numeric: true),
-                  const DataColumn(label: LText('Rework'), numeric: true),
-                  const DataColumn(label: LText('Availability'), numeric: true),
-                  const DataColumn(label: LText('Performance'), numeric: true),
-                  const DataColumn(label: LText('Quality'), numeric: true),
-                  const DataColumn(label: LText('OEE'), numeric: true),
+                  const DataColumn(label: LText('std.shift.rework'), numeric: true),
+                  const DataColumn(label: LText('std.oee.availability'), numeric: true),
+                  const DataColumn(label: LText('std.oee.performance'), numeric: true),
+                  const DataColumn(label: LText('std.oee.quality'), numeric: true),
+                  const DataColumn(label: LText('std.module.card.oee'), numeric: true),
                   const DataColumn(
                       label: LText('std.shift.runTime'), numeric: true),
                   const DataColumn(
@@ -701,13 +737,13 @@ class ShiftCard extends StatelessWidget {
                         if (!r.timeSynchronized)
                           Tooltip(
                               message: context.tr(
-                                  'Boundary crossed on an unsynchronized clock'),
+                                  'std.shift.boundaryUnsynchronized'),
                               child: Icon(Icons.history_toggle_off,
                                   size: 18, color: warningColor(context))),
                         if (r.manualReset)
                           Tooltip(
                               message: context.tr(
-                                  'Counts were reset by hand during this shift'),
+                                  'std.shift.manualReset'),
                               child: Icon(Icons.pan_tool_outlined,
                                   size: 18, color: warningColor(context))),
                       ])),
@@ -716,7 +752,7 @@ class ShiftCard extends StatelessWidget {
               ),
             ),
             if (shift.truncated)
-              LText('Older shifts are no longer held on the controller.',
+              LText('std.shift.truncated',
                   style: theme.textTheme.bodySmall),
           ],
         ]),
@@ -752,21 +788,21 @@ class OeeCard extends StatelessWidget {
           Row(children: [
             const Icon(Icons.speed_outlined),
             const SizedBox(width: kInlineItemGap),
-            LText('OEE', style: Theme.of(context).textTheme.titleMedium),
+            LText('std.module.card.oee', style: Theme.of(context).textTheme.titleMedium),
             const Spacer(),
             LText(_pct(oee.oee, oee.oeeValid),
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     color: _tone(context, oee.oee, oee.oeeValid),
                     fontWeight: FontWeight.w700)),
             IconButton(
-                tooltip: context.tr('Reset OEE (shift start, logged)'),
+                tooltip: context.tr('std.oee.reset'),
                 icon: const Icon(Icons.restart_alt, size: 20),
                 onPressed: onReset),
           ]),
           Row(children: [
-            _factor(context, 'Availability', oee.availability, oee.availValid),
-            _factor(context, 'Performance', oee.performance, oee.perfValid),
-            _factor(context, 'Quality', oee.quality, oee.qualValid),
+            _factor(context, 'std.oee.availability', oee.availability, oee.availValid),
+            _factor(context, 'std.oee.performance', oee.performance, oee.perfValid),
+            _factor(context, 'std.oee.quality', oee.quality, oee.qualValid),
           ]),
           if (oee.trend.length >= 2) ...[
             const SizedBox(height: 8),

@@ -168,7 +168,7 @@ class _ConfigEditorState extends State<ConfigEditor> {
             // §3.8b - sets belong to the owning ROOT, whichever module is open.
             if (root != null)
               IconButton(
-                tooltip: context.tr('Parameter sets'),
+                tooltip: context.tr('std.gatedAction.configSet'),
                 icon: const Icon(Icons.inventory_2_outlined),
                 onPressed: app.repo.readOnly
                     ? null
@@ -179,7 +179,7 @@ class _ConfigEditorState extends State<ConfigEditor> {
                 root.exportCurrentConfigEnabled &&
                 s.permits(GatedAction.configSet))
               IconButton(
-                  tooltip: context.tr('Export current values'),
+                  tooltip: context.tr('std.config.export.current'),
                   icon: const Icon(Icons.ios_share_outlined),
                   onPressed: () => showParameterSetExport(
                       context,
@@ -189,7 +189,7 @@ class _ConfigEditorState extends State<ConfigEditor> {
             if (!anyEditable)
               const Chip(
                   avatar: Icon(Icons.lock_outline, size: 16),
-                  label: LText('read-only')),
+                  label: LText('std.common.readOnly')),
           ]),
           LText(note, style: theme.textTheme.bodySmall),
           if (widget.kind == CfgKind.parCfg) _modelLine(context, root),
@@ -269,7 +269,7 @@ class _ConfigEditorState extends State<ConfigEditor> {
           const SizedBox(width: kInlineItemGap),
           OutlinedButton.icon(
               icon: const Icon(Icons.add),
-              label: const LText('New model'),
+              label: const LText('std.config.model.new'),
               onPressed: !widget.app.repo.readOnly &&
                       _node.availableModels.length < _node.modelCapacity &&
                       widget.app.session.permits(GatedAction.configSet) &&
@@ -292,7 +292,7 @@ class _ConfigEditorState extends State<ConfigEditor> {
             child: Row(children: [
               const Icon(Icons.folder_shared_outlined, size: 16),
               const SizedBox(width: 6),
-              Text('${context.tr('Data class')}: $classId',
+              Text('${context.tr('std.config.dataClass')}: $classId',
                   style: Theme.of(context).textTheme.labelSmall),
             ]),
           ),
@@ -346,13 +346,13 @@ class _HistoryBrowserState extends State<HistoryBrowser> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const Icon(Icons.history),
-                LText('Event history',
+                LText('std.module.card.history',
                     style: Theme.of(context).textTheme.titleMedium),
                 for (final k in Severity.values)
                   PresetChip(
                     child: FilterChip(
                       chipAnimationStyle: kFilterChipAnimationStyle,
-                      label: LText(k.name),
+                      label: LText('std.severity.${k.name}'),
                       selected: !_hidden.contains(k),
                       onSelected: (v) => setState(
                           () => v ? _hidden.remove(k) : _hidden.add(k)),
@@ -361,7 +361,7 @@ class _HistoryBrowserState extends State<HistoryBrowser> {
               ]),
           const SizedBox(height: 8),
           if (events.isEmpty)
-            const ListTile(dense: true, title: LText('No matching events'))
+            const ListTile(dense: true, title: LText('std.history.noMatch'))
           else
             for (final e in events.take(50)) _row(context, e),
         ]),
@@ -384,7 +384,7 @@ class _HistoryBrowserState extends State<HistoryBrowser> {
       ),
       title: LText(e.description),
       subtitle: LText(
-          '${e.sourcePath}${e.ioTag.isEmpty ? '' : ' · ${e.ioTag}${e.ioAddress.isEmpty ? '' : ' · ${e.ioAddress}'}'} · ${e.resetClass.name}${e.timestampsSynchronized ? '' : ' · TIME UNSYNCHRONIZED'}'),
+          '${e.sourcePath}${e.ioTag.isEmpty ? '' : ' · ${e.ioTag}${e.ioAddress.isEmpty ? '' : ' · ${e.ioAddress}'}'} · ${context.tr('std.resetClass.${e.resetClass.name}')}${e.timestampsSynchronized ? '' : ' · ${context.tr('std.clock.unsynchronizedChip')}'}'),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (widget.app != null) FaultNoteActions(app: widget.app!, event: e),
         LText(dur, style: Theme.of(context).textTheme.labelLarge),
@@ -418,7 +418,7 @@ class _DecisionPromptState extends State<DecisionPrompt> {
       final accepted = await app.repo.setDecisionAnswer(node.path, option);
       if (!accepted) {
         await app.showReleaseReportAction(
-            node.path, GatedAction.startStop, 'Decision answer blocked');
+            node.path, GatedAction.startStop, 'std.release.decisionBlocked');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -438,7 +438,7 @@ class _DecisionPromptState extends State<DecisionPrompt> {
           Row(children: [
             const Icon(Icons.call_split),
             const SizedBox(width: 8),
-            LText('Operator decision',
+            LText('std.module.card.decision',
                 style: Theme.of(context).textTheme.titleMedium)
           ]),
           const SizedBox(height: 6),

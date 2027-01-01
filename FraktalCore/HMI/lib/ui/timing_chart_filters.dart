@@ -20,11 +20,11 @@ Color timeClassColor(TimeClass c) => switch (c) {
     };
 
 String timeClassLabel(TimeClass c) => switch (c) {
-      TimeClass.work => 'Work',
-      TimeClass.waitUpstream => 'Wait ↑ (starved)',
-      TimeClass.waitDownstream => 'Wait ↓ (blocked)',
-      TimeClass.waitOperator => 'Wait operator',
-      TimeClass.waitExternal => 'Wait external',
+      TimeClass.work => 'std.timing.work',
+      TimeClass.waitUpstream => 'std.timing.waitUpstream',
+      TimeClass.waitDownstream => 'std.timing.waitDownstream',
+      TimeClass.waitOperator => 'std.timing.waitOperator',
+      TimeClass.waitExternal => 'std.timing.waitExternal',
     };
 
 /// One horizontal duration bar: average as a fill, maximum as a tick, both as
@@ -123,7 +123,7 @@ class _TimingChartFiltersState<T> extends State<TimingChartFilters<T>> {
                 chipAnimationStyle: kFilterChipAnimationStyle,
                 onPressed: () => setState(_hidden.clear),
                 label: LText(
-                  'Show all',
+                  'std.timing.showAll',
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
               ),
@@ -147,7 +147,7 @@ class _TimingChartFiltersState<T> extends State<TimingChartFilters<T>> {
           }
         }),
         tooltip: context.tr(
-          shown ? 'Filter out of the chart' : 'Add to the chart',
+          shown ? 'std.timing.filterOut' : 'std.timing.addBack',
         ),
         label: Row(
           mainAxisSize: MainAxisSize.min,

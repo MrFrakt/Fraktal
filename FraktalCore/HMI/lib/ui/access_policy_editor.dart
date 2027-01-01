@@ -196,11 +196,11 @@ class _AccessPolicyEditorState extends State<_AccessPolicyEditor> {
               ],
               if (_classes.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                LText('Data classes',
+                LText('std.access.dataClasses',
                     style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 4),
                 const LText(
-                    'A value in a class needs its class level, or its own higher one.'),
+                    'std.access.dataClassesHelp'),
                 const SizedBox(height: 10),
                 for (var i = 0; i < _classes.length; i++) ...[
                   Row(children: [
@@ -218,7 +218,7 @@ class _AccessPolicyEditorState extends State<_AccessPolicyEditor> {
                               'class-${_classes[i].classId}-${forWrite ? 'write' : 'read'}'),
                           initialValue: _classLevels[i][forWrite ? 1 : 0],
                           decoration: InputDecoration(
-                            labelText: context.tr(forWrite ? 'Write' : 'Read'),
+                            labelText: context.tr(forWrite ? 'std.access.write' : 'std.access.read'),
                             border: const OutlineInputBorder(),
                           ),
                           items: [

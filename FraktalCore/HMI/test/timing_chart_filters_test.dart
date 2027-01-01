@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fraktal_hmi/domain/types.dart';
+import 'package:fraktal_hmi/localization/default_catalogs.dart';
 import 'package:fraktal_hmi/localization/localization_controller.dart';
 import 'package:fraktal_hmi/localization/localized_text.dart';
 import 'package:fraktal_hmi/ui/cycle_trend_view.dart';
@@ -58,7 +59,7 @@ Future<void> _pump(WidgetTester tester, Widget chart) async {
 }
 
 Finder _chip(TimeClass c) => find.ancestor(
-    of: find.text(timeClassLabel(c)), matching: find.byType(FilterChip));
+    of: find.text(standardEnglish[timeClassLabel(c)]!), matching: find.byType(FilterChip));
 
 CustomPainter _trendPainter(WidgetTester tester) => tester
     .widget<CustomPaint>(find.byWidgetPredicate((w) =>

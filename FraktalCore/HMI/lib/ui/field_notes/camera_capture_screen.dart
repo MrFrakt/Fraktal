@@ -325,7 +325,7 @@ class _CameraScreenState extends State<_CameraScreen>
       if (bytes.length > MediaLimits.maxVideoBytes) {
         setState(() {
           _busy = false;
-          _error = context.tr('The video is larger than {limit} MiB.',
+          _error = context.tr('std.notes.videoTooLarge',
               {'limit': MediaLimits.maxVideoBytes ~/ (1024 * 1024)});
         });
         return;
@@ -358,10 +358,10 @@ class _CameraScreenState extends State<_CameraScreen>
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: LText(widget.video ? 'Record video' : 'Take photo'),
+        title: LText(widget.video ? 'std.notes.recordVideo' : 'std.notes.takePhoto'),
         leading: IconButton(
           key: const Key('camera.close'),
-          tooltip: context.tr('Cancel'),
+          tooltip: context.tr('std.common.cancel'),
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -391,7 +391,7 @@ class _CameraScreenState extends State<_CameraScreen>
                 child: Text(
                   _recording
                       ? '${remaining.inSeconds.clamp(0, 60)} s'
-                      : context.tr('Up to {s} s, no sound',
+                      : context.tr('std.notes.videoLimit',
                           {'s': MediaLimits.maxVideoDurationMs ~/ 1000}),
                   style: const TextStyle(color: Colors.white, fontSize: 18),
                 ),

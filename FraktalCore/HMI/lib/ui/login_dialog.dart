@@ -144,7 +144,7 @@ class _LoginDialogState extends State<_LoginDialog> {
         actions: [
           TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context, false),
-            child: const LText('Cancel'),
+            child: const LText('std.common.cancel'),
           ),
           FilledButton(
             key: const Key('login-submit'),

@@ -43,6 +43,40 @@ void main() {
     });
   }
 
+  test('no text carries a letter that was lost when its file was saved', () {
+    final lost = RegExp(r'[A-Za-zÀ-ÿ0-9]\?[a-z0-9]|\uFFFD');
+    expect([
+      for (final texts in [
+        standardEnglish,
+        standardSpanish,
+        projectEnglish,
+        projectSpanish,
+      ])
+        for (final e in texts.entries)
+          if (lost.hasMatch(e.value)) '${e.key}: ${e.value}',
+    ], isEmpty);
+  });
+
+  test('a site text stored under its English sentence still applies', () async {
+    final controller = LocalizationController(
+        store: MemoryCatalogStore(), enabledLanguages: {'es'}, activeLanguage: 'es');
+    final sentence = controller.resolve('std.mode.select');
+    // FNV-1a of 'Select mode', the key an export gave the sentence itself.
+    var hash = 0x811c9dc5;
+    for (final code in 'Select mode'.codeUnits) {
+      hash = ((hash ^ code) * 0x01000193) & 0xffffffff;
+    }
+    await controller.importCsv(
+      CatalogScope.standard,
+      'es',
+      CatalogCsv.encode(scope: CatalogScope.standard, locale: 'es', values: {
+        'std.auto.${hash.toRadixString(16).padLeft(8, '0')}': 'Elegir modo',
+      }),
+    );
+    expect(sentence, 'Seleccionar modo');
+    expect(controller.resolve('std.mode.select'), 'Elegir modo');
+  });
+
   test('a language without texts is offered only after a catalog import',
       () async {
     final store = MemoryCatalogStore();

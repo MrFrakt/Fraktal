@@ -46,7 +46,7 @@ class _ModelCreationDialogState extends State<_ModelCreationDialog> {
     if (!RegExp(r'^[!-~]{1,80}$').hasMatch(code) ||
         widget.root.availableModels.contains(code)) {
       setState(() => _error = context
-          .tr('Enter a unique model code (1–80 characters, no spaces).'));
+          .tr('std.config.model.uniqueCode'));
       return;
     }
     setState(() {
@@ -68,7 +68,7 @@ class _ModelCreationDialogState extends State<_ModelCreationDialog> {
     }
     setState(() {
       _busy = false;
-      _error = context.tr('Refused by the PLC');
+      _error = context.tr('std.config.set.refused');
     });
   }
 
@@ -79,7 +79,7 @@ class _ModelCreationDialogState extends State<_ModelCreationDialog> {
         widget.app.permitsLocal(GatedAction.dataWrite) &&
         root.availableModels.length < root.modelCapacity;
     return AlertDialog(
-      title: const LText('New model'),
+      title: const LText('std.config.model.new'),
       content: SizedBox(
           width: 440,
           child: Column(
@@ -87,28 +87,28 @@ class _ModelCreationDialogState extends State<_ModelCreationDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const LText(
-                    'Creates an inactive copy. Edit its values, then use Changeover to activate it.'),
+                    'std.config.model.copyNote'),
                 const SizedBox(height: 16),
                 TouchTextField(
                     controller: _code,
                     enabled: !_busy,
                     maxLength: 80,
                     decoration: InputDecoration(
-                        labelText: context.tr('New model code'),
+                        labelText: context.tr('std.config.model.code'),
                         border: const OutlineInputBorder())),
                 const SizedBox(height: 8),
                 if (widget.sourceSet.isNotEmpty)
-                  Text('${context.tr('Model set')}: ${widget.sourceSet}')
+                  Text('${context.tr('std.config.set.model')}: ${widget.sourceSet}')
                 else
                   DropdownButtonFormField<int>(
                       initialValue: _source,
                       decoration: InputDecoration(
-                          labelText: context.tr('Copy values from')),
+                          labelText: context.tr('std.config.model.source')),
                       items: [
                         DropdownMenuItem(
                             value: 0,
                             child: Text(
-                                '${root.modelCode} (${context.tr('running')})')),
+                                '${root.modelCode} (${context.tr('std.config.model.running')})')),
                         for (var i = 0; i < root.availableModels.length; i++)
                           DropdownMenuItem(
                               value: i + 1,
@@ -119,7 +119,7 @@ class _ModelCreationDialogState extends State<_ModelCreationDialog> {
                           : (value) => setState(() => _source = value ?? 0)),
                 const SizedBox(height: 12),
                 Text(
-                    '${root.availableModels.length} / ${root.modelCapacity} ${context.tr('models')}'),
+                    '${root.availableModels.length} / ${root.modelCapacity} ${context.tr('std.config.model.plural')}'),
                 if (_error.isNotEmpty)
                   Text(_error,
                       style: TextStyle(
@@ -128,7 +128,7 @@ class _ModelCreationDialogState extends State<_ModelCreationDialog> {
       actions: [
         TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const LText('Cancel')),
+            child: const LText('std.common.cancel')),
         FilledButton(
             key: const ValueKey('create-model-confirm'),
             onPressed: permitted && !_busy ? _create : null,
@@ -137,7 +137,7 @@ class _ModelCreationDialogState extends State<_ModelCreationDialog> {
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2))
-                : const LText('Create')),
+                : const LText('std.config.model.create')),
       ],
     );
   }

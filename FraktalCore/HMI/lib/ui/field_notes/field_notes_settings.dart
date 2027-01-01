@@ -33,23 +33,19 @@ Future<bool> confirmAllowCamera(BuildContext context) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const LText('Allow camera on this panel?'),
+      title: const LText('std.notes.cameraAllowTitle'),
       content: const SizedBox(
         width: 480,
         child: LText(
-            'Technicians can then take photos and record video for field '
-            'notes. Follow your plant\'s photo policy: no people, no '
-            'screens with personal data. Photos can be blurred before '
-            'they are saved; videos cannot, and are recorded without '
-            'sound.'),
+            'std.notes.cameraAllowHelp'),
       ),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const LText('Cancel')),
+            child: const LText('std.common.cancel')),
         FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const LText('Allow camera')),
+            child: const LText('std.notes.cameraAllow')),
       ],
     ),
   );
@@ -98,19 +94,17 @@ class _FieldNotesSettingsState extends State<FieldNotesSettings> {
               value: app.notes.captureEnabled,
               onChanged: cameraPlatformSupported ? _setCapture : null,
               secondary: const Icon(Icons.photo_camera_outlined),
-              title: const LText('Camera for field notes'),
+              title: const LText('std.notes.cameraSetting'),
               subtitle: LText(cameraPlatformSupported
-                  ? 'Photo and video capture on this panel. Viewing notes '
-                      'never needs it.'
-                  : 'This platform has no camera support; photos can be '
-                      'chosen from files.'),
+                  ? 'std.notes.cameraSettingHelp'
+                  : 'std.notes.cameraUnsupported'),
             ),
             ListTile(
               leading: const Icon(Icons.sd_storage_outlined),
-              title: const LText('Media storage on this panel'),
+              title: const LText('std.notes.storage'),
               subtitle: used == null
                   ? null
-                  : LText('{used} MiB used of {quota} MiB', args: {
+                  : LText('std.notes.storageUsed', args: {
                       'used': (used / (1024 * 1024)).toStringAsFixed(1),
                       'quota': quotaMiB,
                     }),
@@ -135,17 +129,17 @@ class _FieldNotesSettingsState extends State<FieldNotesSettings> {
               ),
             ),
             const SizedBox(height: 8),
-            LText('Who may add notes (all panels)',
+            LText('std.notes.levels',
                 style: theme.textTheme.labelLarge),
             _LevelRow(
               key: const Key('settings.faultNotesLevel'),
-              label: 'Fault notes',
+              label: 'std.notes.levelFault',
               value: app.content.faultNotesLevel,
               onChanged: (l) => app.content.setNoteLevels(faultNotes: l),
             ),
             _LevelRow(
               key: const Key('settings.guidanceNotesLevel'),
-              label: 'Guidance step notes',
+              label: 'std.notes.levelGuidance',
               value: app.content.guidanceNotesLevel,
               onChanged: (l) => app.content.setNoteLevels(guidanceNotes: l),
             ),
@@ -170,14 +164,14 @@ class _LevelRow extends StatelessWidget {
     return ListTile(
       title: LText(label),
       subtitle: value == ModuleContentController.defaultNoteLevel
-          ? const LText('Default')
+          ? const LText('std.common.default')
           : null,
       trailing: DropdownButton<AccessLevel>(
         value: value,
         items: [
           for (final level in AccessLevel.values)
             if (level != AccessLevel.none)
-              DropdownMenuItem(value: level, child: LText(level.name)),
+              DropdownMenuItem(value: level, child: LText('std.accessLevel.${level.name}')),
         ],
         onChanged: (l) {
           if (l != null) onChanged(l);

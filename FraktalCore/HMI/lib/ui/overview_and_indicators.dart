@@ -50,13 +50,13 @@ class CurrentStepCard extends StatelessWidget {
             // resolved for the default surfaces and goes white on a dark theme.
             if (step.starved)
               Chip(
-                  label: const LText('STARVED'),
+                  label: const LText('std.step.starved'),
                   backgroundColor: const Color(0xFFBBDEFB),
                   labelStyle: TextStyle(
                       color: foregroundOn(context, const Color(0xFFBBDEFB)))),
             if (step.blocked)
               Chip(
-                  label: const LText('BLOCKED'),
+                  label: const LText('std.step.blocked'),
                   backgroundColor: const Color(0xFFE1BEE7),
                   labelStyle: TextStyle(
                       color: foregroundOn(context, const Color(0xFFE1BEE7)))),
@@ -130,13 +130,13 @@ class StepParetoView extends StatelessWidget {
             const Icon(Icons.bar_chart),
             const SizedBox(width: 8),
             Expanded(
-              child: LText('Step Pareto (Avg, Max marker)',
+              child: LText('std.timing.stepPareto',
                   style: Theme.of(context).textTheme.titleMedium,
                   overflow: TextOverflow.ellipsis),
             ),
           ]),
           const SizedBox(height: 8),
-          if (sorted.isEmpty) const LText('Every time class is filtered out'),
+          if (sorted.isEmpty) const LText('std.timing.allFiltered'),
           for (final s in sorted) _bar(context, s, maxMs),
           const SizedBox(height: 8),
           legend,
@@ -521,7 +521,7 @@ class _MessageListButtonState extends State<_MessageListButton> {
         padding: const EdgeInsets.only(left: 8),
         child: ActionChip(
           key: const Key('alarmBar.more'),
-          tooltip: context.tr('Show all active messages'),
+          tooltip: context.tr('std.alarm.showAllActive'),
           label: LText('+${widget.count - 1}',
               style: TextStyle(
                   color: widget.labelColor, fontWeight: FontWeight.w600)),
@@ -558,7 +558,7 @@ class _MessageListButtonState extends State<_MessageListButton> {
               if (canAdd)
                 IconButton(
                   key: const Key('alarmBar.addNote'),
-                  tooltip: context.tr('Add note'),
+                  tooltip: context.tr('std.notes.add'),
                   icon: const Icon(Icons.add_comment_outlined),
                   onPressed: () {
                     _menu.close();
@@ -598,22 +598,22 @@ class ConnectionChip extends StatelessWidget {
     if (state == LinkState.live) return const SizedBox.shrink();
     final (label, color, icon) = switch (state) {
       LinkState.live => (
-          'Live',
+          'std.link.live',
           okColor(context),
           Icons.cloud_done_outlined
         ),
       LinkState.connecting => (
-          'Connecting',
+          'std.link.connecting',
           warningColor(context),
           Icons.cloud_sync_outlined
         ),
       LinkState.stale => (
-          'Stale',
+          'std.link.stale',
           warningColor(context),
           Icons.cloud_off_outlined
         ),
       LinkState.down => (
-          'Offline',
+          'std.link.offline',
           Theme.of(context).colorScheme.error,
           Icons.cloud_off
         ),
@@ -818,11 +818,13 @@ class StationCard extends StatelessWidget {
                   label: LText(r.modeActive?.name.toUpperCase() ?? '-')),
               Chip(
                   visualDensity: VisualDensity.compact,
-                  label: LText('Good ${r.goodCount}')),
+                  label: LText('std.counter.good',
+                      args: {'count': r.goodCount})),
               if (r.nokCount > 0)
                 Chip(
                     visualDensity: VisualDensity.compact,
-                    label: LText('NOK ${r.nokCount}')),
+                    label: LText('std.counter.nok',
+                        args: {'count': r.nokCount})),
             ]),
             if (tile != null && !tile!.isEmpty) ...[
               const SizedBox(height: 8),

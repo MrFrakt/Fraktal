@@ -278,7 +278,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                     if (isAdmin) TopBarLogoSetting(content: app.content),
                     if (isAdmin) ...[
                       const Divider(height: 40),
-                      _sectionLabel('Field notes'),
+                      _sectionLabel('std.notes.title'),
                       FieldNotesSettings(app: app),
                     ],
                     if (isAdmin && widget.onEditAccess != null)

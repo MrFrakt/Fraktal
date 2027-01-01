@@ -67,7 +67,7 @@ class Shell extends StatelessWidget {
                     child: Row(children: [
                       const Icon(Icons.visibility_outlined, size: 18),
                       const SizedBox(width: 8),
-                      Text(context.tr('read-only'),
+                      Text(context.tr('std.common.readOnly'),
                           style: TextStyle(
                               color: Theme.of(context).colorScheme.onSurface)),
                     ]))),
@@ -139,7 +139,7 @@ class Shell extends StatelessWidget {
                   value: 'view',
                   height: metrics.touchTarget,
                   child: LText(
-                      app.showFieldbus ? 'Show modules' : 'Show fieldbus')),
+                      app.showFieldbus ? 'std.nav.showModules' : 'std.nav.showFieldbus')),
               PopupMenuItem(
                   value: 'overview',
                   height: metrics.touchTarget,
@@ -166,9 +166,9 @@ class Shell extends StatelessWidget {
             child: ViewSwitch<bool>(
               options: const [
                 ViewSwitchOption(
-                    value: false, icon: Icons.account_tree, label: 'Modules'),
+                    value: false, icon: Icons.account_tree, label: 'std.nav.modules'),
                 ViewSwitchOption(
-                    value: true, icon: Icons.lan_outlined, label: 'Fieldbus'),
+                    value: true, icon: Icons.lan_outlined, label: 'std.nav.fieldbus'),
               ],
               value: app.showFieldbus,
               onChanged: app.setFieldbusView,
@@ -177,7 +177,7 @@ class Shell extends StatelessWidget {
         else
           IconButton(
             tooltip:
-                context.tr(app.showFieldbus ? 'Show modules' : 'Show fieldbus'),
+                context.tr(app.showFieldbus ? 'std.nav.showModules' : 'std.nav.showFieldbus'),
             icon: Icon(
                 app.showFieldbus ? Icons.account_tree : Icons.lan_outlined),
             onPressed: () => app.setFieldbusView(!app.showFieldbus),
@@ -204,7 +204,7 @@ class Shell extends StatelessWidget {
                   ? null
                   : () => showLoginDialog(context, app),
               icon: const Icon(Icons.login),
-              label: const LText('Login'))
+              label: const LText('std.login.title'))
         else if (s.level == AccessLevel.none)
           IconButton(
             tooltip: context.tr('std.login.title'),
@@ -219,11 +219,11 @@ class Shell extends StatelessWidget {
                 : () => app.repo
                     .logout(app.rootOf(app.selectedPath ?? '')?.path ?? ''),
             icon: const Icon(Icons.logout),
-            label: LText('${s.user} (${s.level.name})'),
+            label: LText('${s.user} (${context.tr('std.accessLevel.${s.level.name}')})'),
           )
         else
           IconButton(
-            tooltip: context.tr('Logout {user} ({level})', {
+            tooltip: context.tr('std.access.logoutUser', {
               'user': s.user,
               'level': context.tr('std.access.${s.level.name}'),
             }),

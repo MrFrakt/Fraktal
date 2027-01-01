@@ -47,7 +47,7 @@ class NoteBadge extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final ink = color ?? scheme.primary;
     return Tooltip(
-      message: context.tr('{n} field note(s)', {'n': count}),
+      message: context.tr('std.notes.count', {'n': count}),
       child: InkWell(
         key: const Key('notes.badge'),
         onTap: onTap,
@@ -78,10 +78,10 @@ String _when(DateTime utc) {
 String _scopeLabel(BuildContext context, FieldNoteEntry e) =>
     switch (e.scope.kind) {
       FieldNoteScopeKind.faultInstance =>
-        context.tr('This module: {path}', {'path': e.subject.sourcePath}),
-      FieldNoteScopeKind.faultType => context.tr('Every module of type {type}',
+        context.tr('std.notes.scopeModule', {'path': e.subject.sourcePath}),
+      FieldNoteScopeKind.faultType => context.tr('std.notes.scopeType',
           {'type': context.trLabel(e.subject.typeKey)}),
-      FieldNoteScopeKind.guidanceStep => context.tr('This step'),
+      FieldNoteScopeKind.guidanceStep => context.tr('std.notes.thisStep'),
     };
 
 /// The note viewer: every entry, newest first, with photo carousel and video
@@ -131,14 +131,14 @@ Future<void> showNotesSheet(
                             key: const Key('notes.add'),
                             onPressed: add,
                             icon: const Icon(Icons.add_comment_outlined),
-                            label: const LText('Add note'),
+                            label: const LText('std.notes.add'),
                           ),
                       ]),
                     ),
                     const Divider(height: 1),
                     Expanded(
                       child: list.isEmpty
-                          ? const Center(child: LText('No field notes yet.'))
+                          ? const Center(child: LText('std.notes.none'))
                           : ListView.separated(
                               padding: const EdgeInsets.all(12),
                               itemCount: list.length,
@@ -183,7 +183,7 @@ class NoteEntryCard extends StatelessWidget {
     final theme = Theme.of(context);
     final mayEdit = app.notes.mayEdit(entry, session);
     final author = entry.createdBy.isEmpty
-        ? context.tr(entry.first.level.name)
+        ? context.tr('std.accessLevel.${entry.first.level.name}')
         : entry.createdBy;
     return Card(
       key: ValueKey('note.${entry.id}'),
@@ -204,7 +204,7 @@ class NoteEntryCard extends StatelessWidget {
             Expanded(
               child: Text(
                 '$author · ${_when(entry.createdAtUtc)}'
-                '${entry.revisions.length > 1 ? ' · ${context.tr('edited {when}', {
+                '${entry.revisions.length > 1 ? ' · ${context.tr('std.notes.edited', {
                         'when': _when(r.editedAtUtc)
                       })}' : ''}',
                 style: theme.textTheme.labelLarge
@@ -214,7 +214,7 @@ class NoteEntryCard extends StatelessWidget {
             if (mayEdit)
               PopupMenuButton<String>(
                 key: Key('note.menu.${entry.id}'),
-                tooltip: context.tr('More'),
+                tooltip: context.tr('std.nav.more'),
                 onSelected: (action) => _reported(
                     context,
                     () => switch (action) {
@@ -224,12 +224,12 @@ class NoteEntryCard extends StatelessWidget {
                         }),
                 itemBuilder: (context) => [
                   const PopupMenuItem(
-                      value: 'text', child: const LText('Edit text')),
+                      value: 'text', child: const LText('std.notes.editText')),
                   if (entry.kind == FieldNoteEntryKind.photo)
                     const PopupMenuItem(
-                        value: 'drawing', child: const LText('Edit drawing')),
+                        value: 'drawing', child: const LText('std.notes.editDrawing')),
                   const PopupMenuItem(
-                      value: 'delete', child: const LText('Delete')),
+                      value: 'delete', child: const LText('std.common.delete')),
                 ],
               ),
           ]),
@@ -257,9 +257,8 @@ class NoteEntryCard extends StatelessWidget {
       BuildContext context, Future<void> Function() action) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final full = context
-        .tr('The media store on this panel is full. Ask an administrator '
-            'to raise the quota or remove old notes.');
-    final failed = context.tr('The note could not be saved.');
+        .tr('std.notes.storeFull');
+    final failed = context.tr('std.notes.saveFailed');
     try {
       await action();
     } on MediaQuotaExceeded {
@@ -274,7 +273,7 @@ class NoteEntryCard extends StatelessWidget {
     final text = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const LText('Edit text'),
+        title: const LText('std.notes.editText'),
         content: SizedBox(
           width: 480,
           child: TouchTextField(
@@ -287,10 +286,10 @@ class NoteEntryCard extends StatelessWidget {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const LText('Cancel')),
+              child: const LText('std.common.cancel')),
           FilledButton(
               onPressed: () => Navigator.pop(context, controller.text),
-              child: const LText('Save')),
+              child: const LText('std.common.save')),
         ],
       ),
     );
@@ -325,17 +324,16 @@ class NoteEntryCard extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const LText('Delete this note?'),
+        title: const LText('std.notes.deleteTitle'),
         content: const LText(
-            'The note is hidden at once. Its record and media are kept for '
-            '180 days, then removed.'),
+            'std.notes.deleteHelp'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const LText('Cancel')),
+              child: const LText('std.common.cancel')),
           FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const LText('Delete')),
+              child: const LText('std.common.delete')),
         ],
       ),
     );
@@ -416,7 +414,7 @@ class _MediaTile extends StatelessWidget {
       final bytes = await app.notes.readMedia(ref);
       if (bytes == null) return;
       await FilePicker.saveFile(
-        dialogTitle: context.mounted ? context.tr('Save video to file') : null,
+        dialogTitle: context.mounted ? context.tr('std.notes.saveVideo') : null,
         // A peer-synced id can be shorter than eight characters (L3).
         fileName: 'field-note-${entry.id.substring(0, math.min(8, entry.id.length))}.mp4',
         bytes: bytes,
@@ -478,14 +476,14 @@ class _PhotoCarouselState extends State<_PhotoCarousel> {
             builder: (context, snap) {
               if (snap.hasError) {
                 return const Center(
-                    child: LText('This photo could not be read.',
+                    child: LText('std.notes.photoUnreadable',
                         style: TextStyle(color: Colors.white)));
               }
               final bytes = snap.data;
               if (bytes == null) {
                 return snap.connectionState == ConnectionState.done
                     ? const Center(
-                        child: LText('This photo is not on this panel yet.',
+                        child: LText('std.notes.photoAbsent',
                             style: TextStyle(color: Colors.white)))
                     : const Center(child: CircularProgressIndicator());
               }
@@ -528,7 +526,7 @@ class _VideoScreenState extends State<_VideoScreen> {
       final bytes = await widget.app.notes.readMedia(widget.ref);
       if (!mounted) return;
       if (bytes == null) {
-        setState(() => _error = 'This video is not on this panel yet.');
+        setState(() => _error = 'std.notes.videoAbsent');
         return;
       }
       final video =
@@ -538,7 +536,7 @@ class _VideoScreenState extends State<_VideoScreen> {
         return;
       }
       if (video == null) {
-        setState(() => _error = 'This panel cannot play the video.');
+        setState(() => _error = 'std.notes.videoUnplayable');
         return;
       }
       try {
@@ -596,7 +594,7 @@ class _VideoScreenState extends State<_VideoScreen> {
               IconButton(
                 iconSize: 40,
                 color: Colors.white,
-                tooltip: context.tr(c.value.isPlaying ? 'Pause' : 'Play'),
+                tooltip: context.tr(c.value.isPlaying ? 'std.notes.pause' : 'std.notes.play'),
                 icon: Icon(c.value.isPlaying ? Icons.pause : Icons.play_arrow),
                 onPressed: () => c.value.isPlaying ? c.pause() : c.play(),
               ),
@@ -725,7 +723,7 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
   Future<void> _enableCaptureAndTakePhoto() async {
     if (!await confirmAllowCamera(context) || !mounted) return;
     if (!widget.app.setMediaCaptureEnabled(true)) {
-      setState(() => _error = context.tr('Only an admin can switch the camera on.'));
+      setState(() => _error = context.tr('std.notes.adminOnlyCamera'));
       return;
     }
     setState(() {});
@@ -797,8 +795,7 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
         setState(() {
           _busy = false;
           _error = context
-              .tr('The media store on this panel is full. Ask an administrator '
-                  'to raise the quota or remove old notes.');
+              .tr('std.notes.storeFull');
         });
       }
     } on Object catch (error) {
@@ -827,7 +824,7 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (widget.scopes.length > 1) ...[
-                  LText('Show this note on', style: theme.textTheme.labelLarge),
+                  LText('std.notes.scope', style: theme.textTheme.labelLarge),
                   const SizedBox(height: 6),
                   SegmentedButton<NoteScopeOption>(
                     key: const Key('notes.scope'),
@@ -848,7 +845,7 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
                   maxLines: 5,
                   maxLength: FieldNotesBook.maxTextLength,
                   decoration: InputDecoration(
-                    labelText: context.tr('What did you find or do?'),
+                    labelText: context.tr('std.notes.textHint'),
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -866,13 +863,13 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
                         key: const Key('notes.takePhoto'),
                         onPressed: _busy ? null : _takePhoto,
                         icon: const Icon(Icons.photo_camera_outlined),
-                        label: const LText('Take photo'),
+                        label: const LText('std.notes.takePhoto'),
                       ),
                       OutlinedButton.icon(
                         key: const Key('notes.recordVideo'),
                         onPressed: _busy ? null : _recordVideo,
                         icon: const Icon(Icons.videocam_outlined),
-                        label: const LText('Record video'),
+                        label: const LText('std.notes.recordVideo'),
                       ),
                     ] else if (cameraPlatformSupported)
                       // Shown even while capture is off, so the option is
@@ -883,13 +880,13 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
                             ? null
                             : _enableCaptureAndTakePhoto,
                         icon: const Icon(Icons.photo_camera_outlined),
-                        label: const LText('Take photo'),
+                        label: const LText('std.notes.takePhoto'),
                       ),
                     OutlinedButton.icon(
                       key: const Key('notes.pickPhoto'),
                       onPressed: _busy ? null : _pickPhoto,
                       icon: const Icon(Icons.image_outlined),
-                      label: const LText('Choose photo'),
+                      label: const LText('std.notes.choosePhoto'),
                     ),
                   ]),
                 if (!widget.app.notes.captureEnabled)
@@ -897,24 +894,22 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
                     padding: const EdgeInsets.only(top: 8),
                     child: LText(
                         _mayEnableCapture
-                            ? 'Camera capture is switched off on this panel. '
-                                'Take photo switches it on.'
-                            : 'Camera capture is switched off on this panel. '
-                                'An admin can switch it on in Settings.',
+                            ? 'std.notes.cameraOffAdmin'
+                            : 'std.notes.cameraOff',
                         style: theme.textTheme.bodySmall),
                   ),
                 if (_nearQuota)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: LText(
-                        'The media store on this panel is over 80 % full.',
+                        'std.notes.storeNearlyFull',
                         style: theme.textTheme.bodySmall),
                   ),
                 if (!widget.app.notes.media.isPersistent && attachment != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: LText(
-                        'This browser may clear stored photos and videos.',
+                        'std.notes.browserMayClear',
                         style: theme.textTheme.bodySmall),
                   ),
                 if (_error != null)
@@ -930,7 +925,7 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
         TextButton(
           key: const Key('notes.cancel'),
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: const LText('Cancel'),
+          child: const LText('std.common.cancel'),
         ),
         FilledButton(
           key: const Key('notes.save'),
@@ -940,7 +935,7 @@ class _AddNoteDialogState extends State<_AddNoteDialog> {
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2))
-              : const LText('Save note'),
+              : const LText('std.notes.save'),
         ),
       ],
     );
@@ -972,14 +967,14 @@ class _AttachmentPreview extends StatelessWidget {
       const SizedBox(width: 12),
       Expanded(
         child: Text(switch (attachment) {
-          _PhotoAttachment() => context.tr('Photo ready'),
+          _PhotoAttachment() => context.tr('std.notes.photoReady'),
           _VideoAttachment(:final video) => context
-              .tr('Video, {s} s', {'s': (video.durationMs / 1000).round()}),
+              .tr('std.notes.videoReady', {'s': (video.durationMs / 1000).round()}),
         }),
       ),
       IconButton(
         key: const Key('notes.removeAttachment'),
-        tooltip: context.tr('Remove'),
+        tooltip: context.tr('std.common.remove'),
         icon: const Icon(Icons.delete_outline),
         onPressed: onRemove,
       ),
