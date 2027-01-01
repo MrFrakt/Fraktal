@@ -1,0 +1,196 @@
+// Unit template: modes, sequences and the start condition of a station. Four FRK_UnitFrame calls carry the shared Unit
+// lifecycle; everything between them is this station's own logic.
+FUNCTION_BLOCK "FB_TemplateStationUnit"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Abort {ExternalWritable := 'False'} : Bool;
+    ParCmd {ExternalWritable := 'False'} : "ST_TemplateStationParCmd";
+    ParentIndex {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;
+    Startup {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+VAR_OUTPUT
+    Busy {ExternalWritable := 'False'} : Bool;
+    Done {ExternalWritable := 'False'} : Bool;
+    Error {ExternalWritable := 'False'} : Bool;
+    Aborted {ExternalWritable := 'False'} : Bool;
+    Held {ExternalWritable := 'False'} : Bool;
+    ErrorID {ExternalWritable := 'False'} : DWord;
+    Timing {ExternalWritable := 'False'} : "ST_ModuleTiming";
+    OutCmd {ExternalWritable := 'False'} : "ST_TemplateStationOutCmd";
+    OutImm {ExternalWritable := 'False'} : "ST_TemplateStationOutImm";
+END_VAR
+VAR_IN_OUT
+    DeviceHal : "ST_TemplateDeviceHal";
+END_VAR
+VAR
+    // ---- Unit contract: copy this block unchanged into a new Unit.
+    Status {ExternalWritable := 'False'} : "ST_ModuleStatus";
+    Core {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_Core";
+    Nameplate {ExternalWritable := 'False'} : "ST_Nameplate";
+    RunStyle {ExternalWritable := 'False'} : DInt;
+    SupportedRunStylesPublished {ExternalWritable := 'False'} : Array[0..2] of Bool;
+    HostEvents {ExternalWritable := 'False'} : "FRK_HostEvents";
+    Unit {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_Unit";
+    Frame {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FRK_UnitFrame";
+    HmiRequest : "ST_HmiRequest";
+    Access {ExternalWritable := 'False'} : "FRK_Access";
+    HmiResponse {ExternalWritable := 'False'} : "ST_HmiResponse";
+    ConfigRev {ExternalWritable := 'False'} : UDInt;
+    Part {ExternalWritable := 'False'} : "ST_PartContext";
+    Decision {ExternalWritable := 'False'} : "ST_DecisionRequest";
+    DecisionAnswer {ExternalWritable := 'False'} : Int;
+    History {ExternalWritable := 'False'} : Array[1..16] of "ST_Diagnostic";
+    HistoryHead {ExternalWritable := 'False'} : Int;
+    AlarmLog {ExternalWritable := 'False'} : "FRK_AlarmLog";
+    ModeActivePublished {ExternalWritable := 'False'} : DInt;
+    RunningPublished {ExternalWritable := 'False'} : Bool;
+    StopPendingPublished {ExternalWritable := 'False'} : Bool;
+    SupportedModesPublished {ExternalWritable := 'False'} : Array[0..6] of Bool;
+    GoodCount {ExternalWritable := 'False'} : UDInt;
+    NokCount {ExternalWritable := 'False'} : UDInt;
+    ReworkCount {ExternalWritable := 'False'} : UDInt;
+    NokReason {ExternalWritable := 'False'} : DInt;
+    StateFlags {ExternalWritable := 'False'} : Array[1..12] of "ST_StateFlag";
+    StateFlagCount {ExternalWritable := 'False'} : Int;
+    // ---- Configuration: copy this block into a Unit with configuration fields.
+    ConfigPersist {ExternalWritable := 'False'} : "ST_ConfigPersistStatus";
+    Model {ExternalWritable := 'False'} : "ST_ModelId";
+    AvailableModelCount {ExternalWritable := 'False'} : Int;
+    AvailableModels {ExternalWritable := 'False'} : Array[1..4] of "ST_ModelId";
+    // ---- Step chart and cycle profile: copy this block unchanged into a Unit with chains.
+    SequenceViewEnabled {ExternalWritable := 'False'} : Bool;
+    SequenceStepCount {ExternalWritable := 'False'} : Int;
+    SequenceAnnotationCount {ExternalWritable := 'False'} : Int;
+    Pending {ExternalWritable := 'False'} : "ST_Diagnostic";
+    CurrentStep {ExternalWritable := 'False'} : "ST_StepRecord";
+    CurrentStepElapsed {ExternalWritable := 'False'} : Time;
+    CurrentStepTimedOut {ExternalWritable := 'False'} : Bool;
+    SequenceSteps {ExternalWritable := 'False'} : Array[1..8] of "ST_SequenceStep";
+    ActiveSteps {ExternalWritable := 'False'} : Array[0..1] of "ST_SequenceCursor";
+    SequenceAnnotations {ExternalWritable := 'False'} : Array[1..4] of "ST_SequenceAnnotation";
+    Profiler {ExternalWritable := 'False'} : "FRK_Profiler";
+    Starved {ExternalWritable := 'False'} : Bool;
+    Blocked {ExternalWritable := 'False'} : Bool;
+    // ---- This station.
+    ParCfg {ExternalWritable := 'False'} : "ST_TemplateStationParCfg";
+    ConfigStage {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_TemplateStationParCfg";
+    ConfigDefault {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_TemplateStationParCfg";
+    Group {ExternalWritable := 'False'} : "FB_TemplateGroupEM";
+    Home {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FB_TemplateStationHome";
+    Auto {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "FB_TemplateStationAuto";
+    RequiresHome {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_Diagnostic";
+END_VAR
+VAR_TEMP
+    InstancePath : WString[254];
+    Active : Bool;
+    Restart : Bool;
+    Delta : Time;
+    CyclesBefore : UDInt;
+    ConfigApplied : Int;
+END_VAR
+VAR CONSTANT
+    MODE_AUTO : DInt := 0;
+    MODE_MANUAL : DInt := 1;
+    MODE_HOME : DInt := 2;
+END_VAR
+BEGIN
+    IF #Startup OR NOT #Core.Named THEN
+        #InstancePath := GetInstancePath(SIZE := 0);
+        "FRK_SetIdentity"(Core := #Core, Status := #Status, InstancePath := #InstancePath,
+            ModuleType := 1, TypeId := 1, Capabilities := DWORD#16#00000000,
+            ParentIndex := #ParentIndex, TypeKey := 'project.moduleType.templateStation');
+        #Status.DisplayNameKey := 'project.templateStation.name';
+        #Status.DescriptionKey := 'project.templateStation.description';
+        // Synthetic identity of the example machine; replace it with the real nameplate.
+        #Nameplate.ManufacturerName := 'Example Machines';
+        #Nameplate.ProductDesignation := 'TemplateStation';
+        #Nameplate.SerialNumber := 'SN-0001';
+        #Nameplate.SoftwareVersion := '0.1.0';
+        #Nameplate.ProductUri := WSTRING#'urn:example-machines:templateStation:SN-0001';
+        #SupportedModesPublished[#MODE_AUTO] := TRUE;
+        #SupportedModesPublished[#MODE_MANUAL] := TRUE;
+        #SupportedModesPublished[#MODE_HOME] := TRUE;
+        #RequiresHome.ReasonCode := 2003;
+        #RequiresHome.SourcePath := STRING_TO_WSTRING(#Status.Name);
+        #RequiresHome.Description := WSTRING#'project.templateStation.requiresHome';
+    END_IF;
+
+    // 1 ---- Mailbox, access, run command edge; Start, Stop, mode and reset requests;
+    // the mode change and the release after a reset. A manual command goes to the module
+    // it names, a configuration request to every field call of this Unit and its modules.
+    // Start release: AUTO may only start from the home position.
+    "FRK_UnitFrameOpen"(Startup := #Startup, Abort := #Abort, InitialMode := #MODE_MANUAL, Timeout := #ParCfg.Timeout,
+        StartPermit := #Unit.Mode <> #MODE_AUTO OR #Group.OutImm.IsClear, StartDiagnostic := #RequiresHome,
+        Core := #Core, Status := #Status, Unit := #Unit, Frame := #Frame, HmiRequest := #HmiRequest,
+        HmiResponse := #HmiResponse, Access := #Access, AlarmLog := #AlarmLog, ConfigRev := #ConfigRev,
+        SupportedModes := #SupportedModesPublished, SupportedRunStyles := #SupportedRunStylesPublished,
+        SequenceViewEnabled := #SequenceViewEnabled, StateFlags := #StateFlags, StateFlagCount := #StateFlagCount,
+        ConfigPersist := #ConfigPersist, Model := #Model,
+        AvailableModelCount := #AvailableModelCount, AvailableModels := #AvailableModels);
+    // Project policy: each accepted Start and each reset restarts the chains.
+    #Restart := #Core.EvCommandStart OR #Unit.EvReset;
+    IF #Core.EvCommandStart THEN
+        #OutCmd.HomeCompleted := FALSE;
+    END_IF;
+    // The Unit's own configuration field, after the request is staged.
+    "FRK_CfgTime"(Startup := #Startup, Key := 'timeout', Item := 'ParCfg/Timeout', Label := 'project.templateStation.timeout',
+        Revision := 1, Schema := 1, MinimumMs := 100, MaximumMs := 600000, RequiresReady := TRUE, ModelScoped := FALSE, Core := #Core, Status := #Status,
+        Value := #ParCfg.Timeout, Stage := #ConfigStage.Timeout, Default := #ConfigDefault.Timeout);
+    #ConfigApplied := "FRK_CfgApply"(Core := #Core, Status := #Status);
+    IF #ConfigApplied = 1 THEN
+        #ParCfg := #ConfigStage;
+    ELSIF #ConfigApplied = 2 THEN
+        #ParCfg := #ConfigDefault;
+    END_IF;
+
+    // The children: apply the release, run every scan.
+    "FRK_ChildRelease"(Core := #Group.Core, Execute := #Group.Execute);
+    #Group(ParentIndex := #Core.RegIndex, Startup := #Startup, Abort := #Abort OR #Unit.AbortReq, DeviceHal := #DeviceHal);
+
+    // 2 ---- The children ran: answer the configuration or manual request, route an abort.
+    #Active := "FRK_UnitFrameAfterChildren"(Startup := #Startup, Abort := #Abort, Core := #Core, Status := #Status, Unit := #Unit,
+        Frame := #Frame, Access := #Access, HmiResponse := #HmiResponse, AlarmLog := #AlarmLog, Part := #Part,
+        SequenceStepCount := #SequenceStepCount, ConfigPersist := #ConfigPersist, ConfigRev := #ConfigRev, Model := #Model);
+    // Mode logic. A chain runs only in its own mode; the Unit ends the run.
+    IF #Active AND #Unit.Mode <> #MODE_AUTO AND #Unit.Mode <> #MODE_HOME THEN
+        "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 2008, Description := WSTRING#'project.templateStation.unsupportedMode');
+    END_IF;
+    #Delta := DINT_TO_TIME(UDINT_TO_DINT(#Core.DeltaMs));
+    #Home(Run := #Core.Exec = 1 AND #Unit.Mode = #MODE_HOME AND NOT "FRK_Registry".Fault, Reset := #Restart,
+        OwnerIndex := #Core.RegIndex, Delta := #Delta, Group := #Group);
+    "FRK_SeqOwnerStatus"(Seq := #Home.Seq, Core := #Core, Status := #Status);
+    #CyclesBefore := #Auto.Cycles;
+    #Auto(Run := #Core.Exec = 1 AND #Unit.Mode = #MODE_AUTO AND NOT "FRK_Registry".Fault, Reset := #Restart,
+        OwnerIndex := #Core.RegIndex, Delta := #Delta, StopRequested := #Unit.StopReq, Group := #Group);
+    "FRK_SeqOwnerStatus"(Seq := #Auto.Seq, Core := #Core, Status := #Status);
+    #OutCmd.CycleCount := #Auto.Cycles;
+    IF #Core.Exec = 1 AND #Unit.Mode = #MODE_HOME AND #Home.Seq.Done THEN
+        #OutCmd.HomeCompleted := TRUE;
+        "FRK_Complete"(Core := #Core, Status := #Status);
+    ELSIF #Core.Exec = 1 AND #Unit.Mode = #MODE_AUTO AND #Auto.Seq.Done THEN
+        "FRK_Complete"(Core := #Core, Status := #Status);
+    END_IF;
+
+    // 3 ---- Command lifecycle end; alarm capture of the Unit and every module it serves.
+    // Each completed AUTO cycle produces one untracked good piece.
+    "FRK_UnitFrameEnd"(CompletedGoodCycle := #Auto.Cycles <> #CyclesBefore, Startup := #Startup, ConfigRev := #ConfigRev, Timeout := #ParCfg.Timeout, Core := #Core, Status := #Status,
+        Unit := #Unit, AlarmLog := #AlarmLog, Decision := #Decision, DecisionAnswer := #DecisionAnswer, Pending := #Pending,
+        SequenceViewEnabled := #SequenceViewEnabled, SequenceStepDef := #Frame.SequenceStepDef, SequenceSteps := #SequenceSteps,
+        ActiveSteps := #ActiveSteps, SequenceAnnotations := #SequenceAnnotations, SequenceStepCount := #SequenceStepCount,
+        SequenceAnnotationCount := #SequenceAnnotationCount, CurrentStep := #CurrentStep, Profiler := #Profiler,
+        Busy => #Busy, Done => #Done, Error => #Error, Aborted => #Aborted, Held => #Held, ErrorID => #ErrorID, Timing => #Timing,
+        CurrentStepElapsed => #CurrentStepElapsed, CurrentStepTimedOut => #CurrentStepTimedOut, Starved => #Starved, Blocked => #Blocked);
+
+    // 4 ---- Acknowledge the request and publish the Unit state.
+    "FRK_UnitFrameFinish"(Startup := #Startup, ConfigRev := #ConfigRev, Core := #Core, Status := #Status, Unit := #Unit,
+        Access := #Access, HmiResponse := #HmiResponse, AlarmLog := #AlarmLog, Part := #Part, History := #History,
+        HistoryHead := #HistoryHead, HostEvents := #HostEvents, HostSeenSequence := #Frame.HostSeenSequence,
+        HostDoneSeen := #Frame.HostDoneSeen, RunStyle := #RunStyle, Timeout := #ParCfg.Timeout, EngineeringSlots := #Frame.EngineeringSlots,
+        ModeActive => #ModeActivePublished, Running => #RunningPublished, StopPending => #StopPendingPublished,
+        GoodCount => #GoodCount, NokCount => #NokCount, ReworkCount => #ReworkCount, NokReason => #NokReason);
+
+    // Derived every scan, never latched: homed means the Group is clear now.
+    #OutImm.Homed := "FRK_State"(Idx := 1, Key := 'project.templateStation.homed', Ok := #Group.OutImm.IsClear,
+        Flags := #StateFlags, Count := #StateFlagCount, Touched := #Frame.StateTouched);
+END_FUNCTION_BLOCK

@@ -7,7 +7,7 @@ explains it.
 
 | File | Content |
 |---|---|
-| `ScrewdriverDemo.L5X` | The project, exported by Studio 5000. It extends starter 0.2.13 and uses the released library 0.2.9 unchanged. |
+| `ScrewdriverDemo.L5X` | The project, exported by Studio 5000. It extends starter 0.2.14 and uses the released library 0.2.10 unchanged. |
 | `texts/project-texts.en.csv` | The texts that this example adds, for the import in the HMI |
 
 | Routine in `FRK_CellOwner` | Content |

@@ -1,0 +1,526 @@
+// 43 checks of the three templates, from the device to the station. Main calls the
+// function last. Results are in "GDB_TemplateStationTest". Run it on a simulated controller only.
+FUNCTION "F_TemplateStationCheck" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    No : DInt;
+    Ok : Bool;
+END_VAR
+BEGIN
+    "GDB_TemplateStationTest".Checks := "GDB_TemplateStationTest".Checks + 1;
+    IF NOT #Ok THEN
+        "GDB_TemplateStationTest".Failures := "GDB_TemplateStationTest".Failures + 1;
+        IF #No >= 1 AND #No <= 43 THEN
+            "GDB_TemplateStationTest".Failed[#No] := TRUE;
+        END_IF;
+    END_IF;
+END_FUNCTION
+
+// A request through the station's mailbox, the way the HMI sends it.
+// Kind: 3 mode, 5 Start, 6 Stop, 9 reset, 11 manual command, 19 write a setting.
+FUNCTION "F_TemplateStationPost" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Kind : DInt;
+    Value : DInt;
+    Path : String;
+END_VAR
+BEGIN
+    "TemplateStation".HmiRequest.Kind := #Kind;
+    "TemplateStation".HmiRequest.IntValue := #Value;
+    "TemplateStation".HmiRequest.TargetPath := STRING_TO_WSTRING(#Path);
+    "GDB_TemplateStationTest".Sequence := "GDB_TemplateStationTest".Sequence + 1;
+    "TemplateStation".HmiRequest.Sequence := "GDB_TemplateStationTest".Sequence;
+END_FUNCTION
+
+FUNCTION "F_TemplateStationTests" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+END_VAR
+VAR_TEMP
+    Index : DInt;
+END_VAR
+VAR CONSTANT
+    LIMIT_MS : UDInt := 10000;
+END_VAR
+BEGIN
+    IF #Startup THEN
+        "Station".DeviceHal.SwitchOut := TRUE;      // the station starts out of its home position
+        "Station".DeviceHal.OnFb := TRUE;
+        "GDB_TemplateStationTest".PhaseStartMs := "FRK_Clock".NowMs;
+    END_IF;
+    IF #Startup OR "GDB_TemplateStationTest".Done THEN
+        RETURN;
+    END_IF;
+    IF "GDB_TemplateStationTest".Phase <> "GDB_TemplateStationTest".PhasePrevious THEN
+        "GDB_TemplateStationTest".PhasePrevious := "GDB_TemplateStationTest".Phase;
+        "GDB_TemplateStationTest".PhaseStartMs := "FRK_Clock".NowMs;
+    END_IF;
+    "GDB_TemplateStationTest".PhaseMs := "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := "GDB_TemplateStationTest".PhaseStartMs);
+    IF "GDB_TemplateStationTest".PhaseMs > #LIMIT_MS THEN
+        "GDB_TemplateStationTest".Stuck := "GDB_TemplateStationTest".Phase;
+        "GDB_TemplateStationTest".Failures := "GDB_TemplateStationTest".Failures + 1;
+        "GDB_TemplateStationTest".Done := TRUE;
+        RETURN;
+    END_IF;
+    CASE "GDB_TemplateStationTest".Phase OF
+        // ---- A refused Start says why.
+        0:
+            IF "GDB_TemplateStationTest".PhaseMs >= 500 THEN
+                "F_TemplateStationCheck"(No := 1, Ok := NOT "FRK_Registry".Fault AND "FRK_Registry".Count = 3 AND "TemplateStation".Status.Name = 'TemplateStation' AND "TemplateStation".Group.Status.Name = 'TemplateStation.Group' AND "TemplateStation".Group.Device.Status.Name = 'TemplateStation.Group.Device');   // every module is registered under its owner
+                "F_TemplateStationCheck"(No := 2, Ok := "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "TemplateStation".ModeActivePublished = 1 AND NOT "TemplateStation".RunningPublished);   // idle in MANUAL after the start
+                "F_TemplateStationCheck"(No := 3, Ok := "TemplateStation".Group.Device.OutImm.IsOn AND NOT "TemplateStation".Group.OutImm.IsClear AND NOT "TemplateStation".OutImm.Homed);   // the states follow the device, which is on here
+                "F_TemplateStationPost"(Kind := 3, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 1;
+            END_IF;
+        1:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".ModeActivePublished = 0 THEN
+                "F_TemplateStationPost"(Kind := 5, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 2;
+            END_IF;
+        2:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence THEN
+                "F_TemplateStationCheck"(No := 4, Ok := NOT "TemplateStation".HmiResponse.Accepted AND NOT "TemplateStation".RunningPublished AND "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0);   // AUTO does not start away from home
+                "GDB_TemplateStationTest".Seen := FALSE;
+                FOR #Index := 1 TO 24 DO
+                    IF #Index <= "TemplateStation".HmiResponse.Report.Count THEN
+                        IF "TemplateStation".HmiResponse.Report.Reasons[#Index].Description = WSTRING#'project.templateStation.requiresHome' THEN
+                            "GDB_TemplateStationTest".Seen := TRUE;
+                        END_IF;
+                    END_IF;
+                END_FOR;
+                "F_TemplateStationCheck"(No := 5, Ok := "GDB_TemplateStationTest".Seen);   // the answer names the condition
+                "F_TemplateStationPost"(Kind := 3, Value := 1, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 3;
+            END_IF;
+        // ---- Control module: both commands, both faults.
+        3:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".ModeActivePublished = 1 THEN
+                "TemplateStation".Group.Device.Command := 2;
+                "TemplateStation".Group.Device.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 4;
+            END_IF;
+        4:
+            IF "TemplateStation".Group.Device.Done THEN
+                "F_TemplateStationCheck"(No := 6, Ok := NOT "Station".DeviceHal.SwitchOut AND NOT "TemplateStation".Group.Device.OutImm.IsOn AND "TemplateStation".Group.Device.OutCmd.Confirmed);   // SWITCH_OFF switches off
+                "TemplateStation".Group.Device.Execute := FALSE;
+                "Station".SimBlocked := TRUE;
+                "GDB_TemplateStationTest".Phase := 5;
+            END_IF;
+        5:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "TemplateStation".Group.Device.Command := 1;
+                "TemplateStation".Group.Device.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 6;
+            END_IF;
+        6:
+            IF "TemplateStation".Group.Device.Error THEN
+                "F_TemplateStationCheck"(No := 7, Ok := "TemplateStation".Group.Device.Error AND "TemplateStation".Group.Device.ErrorID = DWORD#29001 AND "TemplateStation".Group.Device.Status.Diagnostic.ReasonCode = 29001);   // no feedback: own reason code
+                "F_TemplateStationCheck"(No := 8, Ok := "TemplateStation".Group.Device.Status.Diagnostic.SourcePath = WSTRING#'TemplateStation.Group.Device' AND "TemplateStation".Group.Device.Status.Diagnostic.Description = WSTRING#'project.reason.templateDeviceNotOn');   // with own path and text
+                "F_TemplateStationCheck"(No := 9, Ok := NOT "Station".DeviceHal.SwitchOut);   // the fault leaves the output off
+                "TemplateStation".Group.Device.Execute := FALSE;
+                "Station".SimBlocked := FALSE;
+                "GDB_TemplateStationTest".Phase := 7;
+            END_IF;
+        7:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "TemplateStation".Group.Device.Command := 1;
+                "TemplateStation".Group.Device.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 8;
+            END_IF;
+        8:
+            IF "TemplateStation".Group.Device.Done THEN
+                "F_TemplateStationCheck"(No := 10, Ok := "Station".DeviceHal.SwitchOut AND "TemplateStation".Group.Device.OutImm.IsOn AND "TemplateStation".Group.Device.OutCmd.Confirmed);   // SWITCH_ON switches on, and the output stays on
+                "TemplateStation".Group.Device.Execute := FALSE;
+                "Station".SimBlocked := TRUE;
+                "GDB_TemplateStationTest".Phase := 9;
+            END_IF;
+        9:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "TemplateStation".Group.Device.Command := 2;
+                "TemplateStation".Group.Device.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 10;
+            END_IF;
+        10:
+            IF "TemplateStation".Group.Device.Error THEN
+                "F_TemplateStationCheck"(No := 11, Ok := "TemplateStation".Group.Device.Error AND "TemplateStation".Group.Device.ErrorID = DWORD#29002 AND "TemplateStation".Group.Device.Status.Diagnostic.ReasonCode = 29002 AND NOT "Station".DeviceHal.SwitchOut);   // the other direction has its own code
+                "TemplateStation".Group.Device.Execute := FALSE;
+                "Station".SimBlocked := FALSE;
+                "GDB_TemplateStationTest".Phase := 11;
+            END_IF;
+        // ---- Control module: the interlock holds, it does not fault.
+        11:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND NOT "Station".DeviceHal.OnFb THEN
+                "Station".SimAreaOpen := TRUE;
+                "TemplateStation".Group.Device.Command := 1;
+                "TemplateStation".Group.Device.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 12;
+            END_IF;
+        12:
+            IF "GDB_TemplateStationTest".PhaseMs >= 2500 THEN
+                "F_TemplateStationCheck"(No := 12, Ok := "TemplateStation".Group.Device.Held AND "TemplateStation".Group.Device.Busy AND NOT "TemplateStation".Group.Device.Error AND NOT "Station".DeviceHal.SwitchOut);   // held for longer than the time limit, output off
+                "F_TemplateStationCheck"(No := 13, Ok := "TemplateStation".Group.Device.Status.Diagnostic.ReasonCode = 2003 AND "TemplateStation".Group.Device.Status.Diagnostic.Description = WSTRING#'std.interlock.areaSafe' AND "TemplateStation".Group.Device.Status.Diagnostic.SourcePath = WSTRING#'TemplateStation.Group.Device');   // the reason is the interlock
+                "Station".SimAreaOpen := FALSE;
+                "GDB_TemplateStationTest".Phase := 13;
+            END_IF;
+        13:
+            IF "Station".DeviceHal.SwitchOut AND NOT "Station".DeviceHal.OnFb THEN
+                "Station".SimAreaOpen := TRUE;
+                "GDB_TemplateStationTest".Phase := 14;
+            END_IF;
+        14:
+            IF "TemplateStation".Group.Device.Held THEN
+                "F_TemplateStationCheck"(No := 14, Ok := NOT "Station".DeviceHal.SwitchOut AND "TemplateStation".Group.Device.Busy);   // lost during the move: output off, held
+                "Station".SimAreaOpen := FALSE;
+                "GDB_TemplateStationTest".Phase := 15;
+            END_IF;
+        15:
+            IF "TemplateStation".Group.Device.Done THEN
+                "F_TemplateStationCheck"(No := 15, Ok := "Station".DeviceHal.SwitchOut AND "TemplateStation".Group.Device.OutCmd.Confirmed);   // the command goes on by itself
+                "TemplateStation".Group.Device.Execute := FALSE;
+                "Station".SimAreaOpen := TRUE;
+                "GDB_TemplateStationTest".Phase := 16;
+            END_IF;
+        16:
+            IF NOT "Station".DeviceHal.SwitchOut THEN
+                "Station".SimAreaOpen := FALSE;
+                "GDB_TemplateStationTest".Phase := 17;
+            END_IF;
+        17:
+            IF "GDB_TemplateStationTest".PhaseMs >= 500 THEN
+                "F_TemplateStationCheck"(No := 16, Ok := NOT "Station".DeviceHal.SwitchOut AND NOT "TemplateStation".Group.Device.OutImm.IsOn AND "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0);   // after Done only a new command switches on again
+                "Station".SimBlocked := TRUE;
+                "TemplateStation".Group.Device.Command := 1;
+                "TemplateStation".Group.Device.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 18;
+            END_IF;
+        // ---- Control module: abort, manual and unknown commands.
+        18:
+            IF "Station".DeviceHal.SwitchOut THEN
+                "Station".Abort := TRUE;
+                "GDB_TemplateStationTest".Phase := 19;
+            END_IF;
+        19:
+            IF "GDB_TemplateStationTest".PhaseMs >= 100 THEN
+                "F_TemplateStationCheck"(No := 17, Ok := NOT "Station".DeviceHal.SwitchOut AND NOT "TemplateStation".Group.Device.Busy AND NOT "TemplateStation".Group.Device.Error);   // an abort switches off
+                "TemplateStation".Group.Device.Execute := FALSE;
+                "Station".Abort := FALSE;
+                "Station".SimBlocked := FALSE;
+                "F_TemplateStationPost"(Kind := 9, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 20;
+            END_IF;
+        20:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 200 THEN
+                "F_TemplateStationPost"(Kind := 11, Value := 99, Path := 'TemplateStation.Group.Device');
+                "GDB_TemplateStationTest".Phase := 21;
+            END_IF;
+        21:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence THEN
+                "F_TemplateStationCheck"(No := 18, Ok := NOT "TemplateStation".HmiResponse.Accepted AND NOT "Station".DeviceHal.SwitchOut);   // an unpublished manual command is refused
+                "Station".SimAreaOpen := TRUE;
+                "GDB_TemplateStationTest".Phase := 22;
+            END_IF;
+        22:
+            IF "GDB_TemplateStationTest".PhaseMs >= 100 THEN
+                "F_TemplateStationPost"(Kind := 11, Value := 1, Path := 'TemplateStation.Group.Device');
+                "GDB_TemplateStationTest".Phase := 23;
+            END_IF;
+        23:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence THEN
+                "F_TemplateStationCheck"(No := 19, Ok := NOT "TemplateStation".HmiResponse.Accepted AND NOT "Station".DeviceHal.SwitchOut);   // so is a manual command against the interlock
+                "Station".SimAreaOpen := FALSE;
+                "GDB_TemplateStationTest".Phase := 24;
+            END_IF;
+        24:
+            IF "GDB_TemplateStationTest".PhaseMs >= 100 THEN
+                "F_TemplateStationPost"(Kind := 11, Value := 1, Path := 'TemplateStation.Group.Device');
+                "GDB_TemplateStationTest".Phase := 25;
+            END_IF;
+        25:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".Group.Device.OutImm.IsOn AND "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "F_TemplateStationCheck"(No := 20, Ok := "Station".DeviceHal.SwitchOut AND NOT "TemplateStation".Group.Device.Execute);   // a published one runs and releases itself
+                "TemplateStation".Group.Device.Command := 99;
+                "TemplateStation".Group.Device.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 26;
+            END_IF;
+        26:
+            IF "TemplateStation".Group.Device.Error THEN
+                "F_TemplateStationCheck"(No := 21, Ok := "TemplateStation".Group.Device.Error AND "TemplateStation".Group.Device.ErrorID = DWORD#2008 AND "TemplateStation".Group.Device.Status.Diagnostic.ReasonCode = 2008);   // a command it does not have is refused
+                "TemplateStation".Group.Device.Execute := FALSE;
+                "F_TemplateStationPost"(Kind := 9, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 27;
+            END_IF;
+        // ---- Control module: the editable setting.
+        27:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 200 THEN
+                "TemplateStation".HmiRequest.NameValue := 'templateDevice.settleTime';
+                "TemplateStation".HmiRequest.TextValue := WSTRING#'400';
+                "F_TemplateStationPost"(Kind := 19, Value := 1, Path := 'TemplateStation.Group.Device');
+                "GDB_TemplateStationTest".Phase := 28;
+            END_IF;
+        28:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence THEN
+                "F_TemplateStationCheck"(No := 22, Ok := "TemplateStation".HmiResponse.Accepted AND "TemplateStation".Group.Device.ParCfg.SettleTime = T#400ms);   // a value inside its limits is taken
+                "TemplateStation".Group.Device.Command := 1;
+                "TemplateStation".Group.Device.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 29;
+            END_IF;
+        29:
+            IF "TemplateStation".Group.Device.Done THEN
+                "F_TemplateStationCheck"(No := 23, Ok := "GDB_TemplateStationTest".PhaseMs >= 400);   // and is used
+                "TemplateStation".Group.Device.Execute := FALSE;
+                "GDB_TemplateStationTest".Phase := 30;
+            END_IF;
+        30:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "TemplateStation".HmiRequest.NameValue := 'templateDevice.settleTime';
+                "TemplateStation".HmiRequest.TextValue := WSTRING#'9000';
+                "F_TemplateStationPost"(Kind := 19, Value := 1, Path := 'TemplateStation.Group.Device');
+                "GDB_TemplateStationTest".Phase := 31;
+            END_IF;
+        31:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence THEN
+                "F_TemplateStationCheck"(No := 24, Ok := NOT "TemplateStation".HmiResponse.Accepted AND "TemplateStation".HmiResponse.Diagnostic = WSTRING#'std.error.recipeSchemaInvalid' AND "TemplateStation".Group.Device.ParCfg.SettleTime = T#400ms);   // a value outside its limits is refused, the old one stays
+                "GDB_TemplateStationTest".Phase := 32;
+            END_IF;
+        32:
+            IF "GDB_TemplateStationTest".PhaseMs >= 100 THEN
+                "TemplateStation".HmiRequest.NameValue := 'templateDevice.settleTime';
+                "TemplateStation".HmiRequest.TextValue := WSTRING#'0';
+                "F_TemplateStationPost"(Kind := 19, Value := 1, Path := 'TemplateStation.Group.Device');
+                "GDB_TemplateStationTest".Phase := 33;
+            END_IF;
+        // ---- Equipment module: the whole job.
+        33:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "TemplateStation".Group.Command := 1;
+                "TemplateStation".Group.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 34;
+            END_IF;
+        34:
+            IF "TemplateStation".Group.Device.OutImm.IsOn THEN
+                "F_TemplateStationCheck"(No := 25, Ok := "TemplateStation".Group.Busy AND NOT "TemplateStation".Group.OutImm.IsClear);   // the state follows the child
+                "GDB_TemplateStationTest".Phase := 35;
+            END_IF;
+        35:
+            IF "TemplateStation".Group.Done THEN
+                "F_TemplateStationCheck"(No := 26, Ok := "TemplateStation".Group.OutCmd.Confirmed AND "TemplateStation".Group.OutImm.IsClear AND NOT "Station".DeviceHal.SwitchOut);   // RUN switches on, waits and switches off
+                "TemplateStation".Group.Execute := FALSE;
+                "GDB_TemplateStationTest".Phase := 36;
+            END_IF;
+        // ---- Equipment module: the child's hold and fault are passed on.
+        36:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "Station".SimAreaOpen := TRUE;
+                "TemplateStation".Group.Command := 1;
+                "TemplateStation".Group.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 37;
+            END_IF;
+        37:
+            IF "GDB_TemplateStationTest".PhaseMs >= 500 THEN
+                "F_TemplateStationCheck"(No := 27, Ok := "TemplateStation".Group.Held AND NOT "TemplateStation".Group.Error AND NOT "Station".DeviceHal.SwitchOut AND "TemplateStation".Group.Status.Diagnostic.SourcePath = WSTRING#'TemplateStation.Group.Device');   // held with the child, which it names
+                "Station".SimAreaOpen := FALSE;
+                "GDB_TemplateStationTest".Phase := 38;
+            END_IF;
+        38:
+            IF "TemplateStation".Group.Device.OutImm.IsOn AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "Station".SimAreaOpen := TRUE;
+                "GDB_TemplateStationTest".Phase := 39;
+            END_IF;
+        39:
+            IF "TemplateStation".Group.Held AND NOT "TemplateStation".Group.Device.OutImm.IsOn THEN
+                "F_TemplateStationCheck"(No := 28, Ok := NOT "Station".DeviceHal.SwitchOut AND "TemplateStation".Group.Busy);   // the interlock during the dwell: output off, held
+                "Station".SimAreaOpen := FALSE;
+                "GDB_TemplateStationTest".Phase := 40;
+            END_IF;
+        40:
+            IF "Station".DeviceHal.SwitchOut THEN
+                "GDB_TemplateStationTest".Phase := 41;
+            END_IF;
+        41:
+            IF "TemplateStation".Group.Done THEN
+                "F_TemplateStationCheck"(No := 29, Ok := "TemplateStation".Group.OutCmd.Confirmed AND "TemplateStation".Group.OutImm.IsClear);   // the job starts again and ends
+                "TemplateStation".Group.Execute := FALSE;
+                "Station".SimBlocked := TRUE;
+                "GDB_TemplateStationTest".Phase := 42;
+            END_IF;
+        42:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "TemplateStation".Group.Command := 1;
+                "TemplateStation".Group.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 43;
+            END_IF;
+        43:
+            IF "TemplateStation".Group.Error THEN
+                "F_TemplateStationCheck"(No := 30, Ok := "TemplateStation".Group.Error AND "TemplateStation".Group.ErrorID = DWORD#29001 AND "TemplateStation".Group.Status.Diagnostic.ReasonCode = 29001 AND "TemplateStation".Group.Status.Diagnostic.SourcePath = WSTRING#'TemplateStation.Group.Device');   // the child's fault, with its code and path
+                "F_TemplateStationCheck"(No := 31, Ok := NOT "Station".DeviceHal.SwitchOut);   // output off
+                "TemplateStation".Group.Execute := FALSE;
+                "Station".SimBlocked := FALSE;
+                "F_TemplateStationPost"(Kind := 9, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 44;
+            END_IF;
+        // ---- Equipment module: manual command, abort and setting.
+        44:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 200 THEN
+                "F_TemplateStationPost"(Kind := 11, Value := 2, Path := 'TemplateStation.Group');
+                "GDB_TemplateStationTest".Phase := 45;
+            END_IF;
+        45:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 100 THEN
+                "F_TemplateStationCheck"(No := 32, Ok := "TemplateStation".HmiResponse.Accepted AND "TemplateStation".Group.OutCmd.Confirmed AND "TemplateStation".Group.OutImm.IsClear);   // CLEAR by hand
+                "TemplateStation".Group.Command := 1;
+                "TemplateStation".Group.Execute := TRUE;
+                "GDB_TemplateStationTest".Phase := 46;
+            END_IF;
+        46:
+            IF "TemplateStation".Group.Device.OutImm.IsOn AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "Station".Abort := TRUE;
+                "GDB_TemplateStationTest".Phase := 47;
+            END_IF;
+        47:
+            IF "GDB_TemplateStationTest".PhaseMs >= 100 THEN
+                "F_TemplateStationCheck"(No := 33, Ok := NOT "Station".DeviceHal.SwitchOut AND NOT "TemplateStation".Group.Busy AND NOT "TemplateStation".Group.Error);   // an abort during the dwell switches off
+                "TemplateStation".Group.Execute := FALSE;
+                "Station".Abort := FALSE;
+                "GDB_TemplateStationTest".Phase := 48;
+            END_IF;
+        48:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 200 THEN
+                "TemplateStation".HmiRequest.NameValue := 'templateGroup.dwell';
+                "TemplateStation".HmiRequest.TextValue := WSTRING#'20000';
+                "F_TemplateStationPost"(Kind := 19, Value := 1, Path := 'TemplateStation.Group');
+                "GDB_TemplateStationTest".Phase := 49;
+            END_IF;
+        49:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence THEN
+                "F_TemplateStationCheck"(No := 34, Ok := NOT "TemplateStation".HmiResponse.Accepted AND "TemplateStation".Group.ParCfg.Dwell = T#250ms);   // a dwell above its limit is refused
+                "GDB_TemplateStationTest".Phase := 50;
+            END_IF;
+        // ---- Unit: HOME, repeating AUTO, Stop at the end of a cycle.
+        50:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 200 THEN
+                "F_TemplateStationPost"(Kind := 3, Value := 2, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 51;
+            END_IF;
+        51:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".ModeActivePublished = 2 THEN
+                "F_TemplateStationPost"(Kind := 5, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 52;
+            END_IF;
+        52:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".OutCmd.HomeCompleted THEN
+                "F_TemplateStationCheck"(No := 35, Ok := "TemplateStation".OutImm.Homed AND NOT "TemplateStation".Error);   // HOME ends in the home position
+                "GDB_TemplateStationTest".Phase := 53;
+            END_IF;
+        53:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 200 THEN
+                "F_TemplateStationPost"(Kind := 3, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 54;
+            END_IF;
+        54:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".ModeActivePublished = 0 THEN
+                "GDB_TemplateStationTest".CycleBase := "TemplateStation".OutCmd.CycleCount;
+                "GDB_TemplateStationTest".GoodBase := "TemplateStation".GoodCount;
+                "F_TemplateStationPost"(Kind := 5, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 55;
+            END_IF;
+        55:
+            IF "TemplateStation".OutCmd.CycleCount >= "GDB_TemplateStationTest".CycleBase + 3 THEN
+                "F_TemplateStationCheck"(No := 36, Ok := "TemplateStation".RunningPublished AND NOT "TemplateStation".Error AND "TemplateStation".GoodCount - "GDB_TemplateStationTest".GoodBase = "TemplateStation".OutCmd.CycleCount - "GDB_TemplateStationTest".CycleBase);   // AUTO repeats and counts each part
+                "GDB_TemplateStationTest".Phase := 56;
+            END_IF;
+        56:
+            IF "TemplateStation".Group.Device.OutImm.IsOn THEN
+                "GDB_TemplateStationTest".CycleBase := "TemplateStation".OutCmd.CycleCount;
+                "F_TemplateStationPost"(Kind := 6, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 57;
+            END_IF;
+        57:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND NOT "TemplateStation".RunningPublished THEN
+                "F_TemplateStationCheck"(No := 37, Ok := "TemplateStation".OutCmd.CycleCount = "GDB_TemplateStationTest".CycleBase + 1 AND "TemplateStation".OutImm.Homed AND NOT "TemplateStation".Error);   // Stop finishes the cycle
+                "GDB_TemplateStationTest".Phase := 58;
+            END_IF;
+        // ---- Unit: one reset recovers from a fault, and nothing restarts by itself.
+        58:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 200 THEN
+                "F_TemplateStationPost"(Kind := 5, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 59;
+            END_IF;
+        59:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".Group.Device.OutImm.IsOn AND "TemplateStation".Group.Device.Status.State = 0 THEN
+                "Station".SimBlocked := TRUE;
+                "GDB_TemplateStationTest".Phase := 60;
+            END_IF;
+        60:
+            IF "TemplateStation".Error THEN
+                "F_TemplateStationCheck"(No := 38, Ok := "TemplateStation".Error AND "TemplateStation".ErrorID = DWORD#29002 AND "TemplateStation".Status.Diagnostic.ReasonCode = 29002 AND "TemplateStation".Status.Diagnostic.SourcePath = WSTRING#'TemplateStation.Group.Device');   // the station shows the fault of the device
+                "F_TemplateStationCheck"(No := 39, Ok := NOT "Station".DeviceHal.SwitchOut);   // output off
+                "Station".SimBlocked := FALSE;
+                "F_TemplateStationPost"(Kind := 9, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 61;
+            END_IF;
+        61:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "GDB_TemplateStationTest".PhaseMs >= 500 THEN
+                "F_TemplateStationCheck"(No := 40, Ok := "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "TemplateStation".Status.Diagnostic.ReasonCode = 0 AND NOT "TemplateStation".RunningPublished AND NOT "Station".DeviceHal.SwitchOut);   // one reset, and it waits for a Start
+                "GDB_TemplateStationTest".Phase := 62;
+            END_IF;
+        62:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 200 THEN
+                "F_TemplateStationPost"(Kind := 3, Value := 2, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 63;
+            END_IF;
+        63:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".ModeActivePublished = 2 THEN
+                "F_TemplateStationPost"(Kind := 5, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 64;
+            END_IF;
+        64:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".OutCmd.HomeCompleted THEN
+                "GDB_TemplateStationTest".Phase := 65;
+            END_IF;
+        65:
+            IF "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND "GDB_TemplateStationTest".PhaseMs >= 200 THEN
+                "F_TemplateStationPost"(Kind := 3, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 66;
+            END_IF;
+        66:
+            IF "TemplateStation".HmiResponse.AckSequence = "GDB_TemplateStationTest".Sequence AND "TemplateStation".HmiResponse.Accepted AND "TemplateStation".ModeActivePublished = 0 THEN
+                "GDB_TemplateStationTest".CycleBase := "TemplateStation".OutCmd.CycleCount;
+                "GDB_TemplateStationTest".GoodBase := "TemplateStation".GoodCount;
+                "F_TemplateStationPost"(Kind := 5, Value := 0, Path := 'TemplateStation');
+                "GDB_TemplateStationTest".Phase := 67;
+            END_IF;
+        67:
+            IF "TemplateStation".OutCmd.CycleCount >= "GDB_TemplateStationTest".CycleBase + 2 THEN
+                "F_TemplateStationCheck"(No := 41, Ok := "TemplateStation".RunningPublished AND NOT "TemplateStation".Error);   // AUTO runs again after HOME
+                "GDB_TemplateStationTest".Phase := 68;
+            END_IF;
+        // ---- Unit: an abort ends the run.
+        68:
+            IF "Station".DeviceHal.SwitchOut THEN
+                "Station".Abort := TRUE;
+                "GDB_TemplateStationTest".Phase := 69;
+            END_IF;
+        69:
+            IF "TemplateStation".Aborted THEN
+                "GDB_TemplateStationTest".Phase := 70;
+            END_IF;
+        70:
+            IF "GDB_TemplateStationTest".PhaseMs >= 300 THEN
+                "F_TemplateStationCheck"(No := 42, Ok := NOT "TemplateStation".RunningPublished AND NOT "Station".DeviceHal.SwitchOut AND NOT "TemplateStation".Group.Device.Busy);   // everything stops, output off
+                "Station".Abort := FALSE;
+                "GDB_TemplateStationTest".Phase := 71;
+            END_IF;
+        71:
+            IF "GDB_TemplateStationTest".PhaseMs >= 500 THEN
+                "F_TemplateStationCheck"(No := 43, Ok := "TemplateStation".Status.State = 0 AND "TemplateStation".Group.Status.State = 0 AND "TemplateStation".Group.Device.Status.State = 0 AND NOT "TemplateStation".RunningPublished AND NOT "Station".DeviceHal.SwitchOut);   // and does not start again by itself
+                "GDB_TemplateStationTest".Phase := 72;
+            END_IF;
+        ELSE
+            "GDB_TemplateStationTest".Done := TRUE;
+    END_CASE;
+END_FUNCTION

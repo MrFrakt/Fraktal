@@ -377,7 +377,9 @@ The compiler accepts a Unit as a child of an EM; `plc_lint.py` rule A1 reports i
 
 ### Siemens TIA Portal
 
-`FB_PusherEM` in the TIA starter does the same job. It has the fixed call order
+`FB_PusherEM` in the TIA starter does the same job. To start a new type, copy the
+[equipment module template](../../../FraktalCore/PLC/Siemens/Tests/Templates/README.md),
+which brings its tests. Both have the fixed call order
 of a CM ([Siemens](CONTROL_MODULES.md#per-brand)), with the children
 between the command start and the steps, and one more call after them:
 

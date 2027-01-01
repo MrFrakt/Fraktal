@@ -18,8 +18,10 @@ It reads only the export: no declaration, no generator (Part III §2.5).
   ``Status.TypeKey`` names (``FRK_T_<Segment>Unit``/``Em``): the controller
   derives that name to annotate the type, so a type renamed without its key
   makes the reader refuse the whole manifest.
-* G-CM-KEY: a ControlModule's ``TypeKey`` is one the released registrar can
-  annotate. It refuses any other, and with it the station's whole manifest.
+* G-CM-KEY: the released registrar can annotate every ControlModule. Since
+  runtime 0.2.10 the type key is the project's own, and the size of the leaf
+  type's ``Catalog`` must be one the registrar knows; before, the type key had
+  to be one of four. It refuses any other, and with it the whole manifest.
 * G-CALLS: the lines a hand-written module needs that Studio Verify does not
   ask for: the six outputs of ``FRK_ModuleEndV1`` copied to the commander, a
   child's abort, hold, adoption and release, the refusal of an unknown command,
@@ -76,8 +78,17 @@ def module_types(root) -> dict[str, dict[str, tuple[str, str]]]:
             if members.get("Status", ("", ""))[0] in status}
 
 
+def registrar_sizes(root) -> set[int]:
+    """The CM command list sizes in the seed table of this file's
+    FRK_NativeRegisterModuleV1 (0: no commands); empty before runtime 0.2.10."""
+    return {int(row.find("DataValueMember[@Name='CatalogSize']").get("Value"))
+            for aoi in root.iter("AddOnInstructionDefinition") if aoi.get("Name") == "FRK_NativeRegisterModuleV1"
+            for row in aoi.iter("Structure") if row.find("DataValueMember[@Name='CatalogSize']") is not None
+            and row.find("DataValueMember[@Name='Tier']").get("Value") == str(CM)}
+
+
 def registrar_keys(root) -> set[str]:
-    """The leaf type keys in the seed table of this file's FRK_NativeRegisterModuleV1."""
+    """The leaf type keys in the seed table of a registrar before runtime 0.2.10."""
     import re
     return {key for aoi in root.iter("AddOnInstructionDefinition")
             if aoi.get("Name") == "FRK_NativeRegisterModuleV1"
@@ -128,7 +139,7 @@ def check(path: Path) -> tuple[list[tuple[str, int]], list[str]]:
     """(discovered (path, tier) rows, findings) for one exported L5X."""
     root = ET.parse(path).getroot()
     modules = module_types(root)
-    leaf_keys = registrar_keys(root)
+    leaf_keys, leaf_sizes = registrar_keys(root), registrar_sizes(root)
     rows, findings = [], []
 
     def walk(data, kind, where, parent_tier):
@@ -160,6 +171,14 @@ def check(path: Path) -> tuple[list[tuple[str, int]], list[str]]:
         elif tier == CM and leaf_keys and type_key not in leaf_keys:
             findings.append(f"G-CM-KEY: {where} has TypeKey {type_key!r}; the registrar knows only "
                             f"{', '.join(sorted(leaf_keys))} and refuses the whole manifest")
+        elif tier == CM and leaf_sizes:
+            size = int(modules[kind].get("Catalog", ("", "0"))[1] or 0)
+            if size not in leaf_sizes:
+                findings.append(f"G-CM-KEY: {where} publishes into {kind}, whose Catalog has {size} rows; the registrar "
+                                f"knows only {', '.join(map(str, sorted(leaf_sizes)))} and refuses the whole manifest")
+            if not 1 <= len(type_key.encode("utf-8")) <= 160:
+                findings.append(f"G-CM-KEY: {where} has no TypeKey of 1 to 160 characters; "
+                                "the registrar refuses the whole manifest")
         for member, (data_type, dimension) in modules[kind].items():
             if member == "Status" or data_type not in modules:
                 continue
@@ -221,6 +240,23 @@ def _st_text(root) -> str:
     return re.sub(r"//.*", "", text)
 
 
+def catalogued(root) -> set[str]:
+    """The path of every published module whose type has a Catalog."""
+    modules, found = module_types(root), set()
+
+    def walk(kind, where):
+        if "Catalog" in modules[kind]:
+            found.add(where)
+        for member, (data_type, _) in modules[kind].items():
+            if data_type in modules:
+                walk(data_type, f"{where}.{member}")
+    tags = root.find("Controller/Tags")
+    for tag in ([] if tags is None else tags.findall("Tag")):
+        if tag.get("DataType") in modules:
+            walk(tag.get("DataType"), tag.get("Name"))
+    return found
+
+
 def registration(path: Path) -> list[str]:
     """G-REGISTRY: every discovered module registered exactly once, with its
     own Status; nothing registered that the tree does not publish."""
@@ -242,6 +278,15 @@ def registration(path: Path) -> list[str]:
         if modules.count(where) != 1:
             findings.append(f"G-REGISTRY: {where} is registered {modules.count(where)} times; "
                             "registration needs exactly one")
+    # what a CM registers as its command list is its own: the registrar takes the
+    # annotations of its leaf type from that array's size
+    catalogs = dict(re.findall(r"FRK_NativeRegisterModuleV1\(\s*\w+\s*,\s*\w+\s*,\s*\w+\s*,\s*([\w.]+)\.Status\s*,"
+                               r"\s*([\w.]+)\s*,", text))
+    published = catalogued(root)
+    for where, tier in rows:
+        if tier == CM and where in catalogs and (catalogs[where] == f"{where}.Catalog") != (where in published):
+            findings.append(f"G-REGISTRY: {where} is registered with the command list {catalogs[where]}; it needs "
+                            + (f"{where}.Catalog" if where in published else "an empty one"))
     for where in sorted(set(roots + modules) - {w for w, _ in rows}):
         findings.append(f"G-REGISTRY: {where} is registered but publishes no module")
     return findings

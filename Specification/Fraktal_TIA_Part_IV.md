@@ -1012,6 +1012,7 @@ derived work are compiled and exercised.
 | T-LENGTH | an in-out `String` or `WString` parameter carries no length: STEP 7 V20 refuses it at import (measured) |
 | T-COLLIDE | no two identifiers in one block differ only in case (constants vs. parameters: `BUSY`/`Busy`), and no reserved word (`dt`, …) is used as a name |
 | T-OWNIO | a block never reads its own output nor writes its own input (TIA §3.3) |
+| T-REASON | a `FRK_ReasonRegister` call names a reason, an operator action and a consequence, a priority and category from 0 to 2, and never makes a safety reason shelvable; two calls in one block do not name the same code (literals only) |
 | T-TYPEFILE | one `TYPE` per `.udt` file, nothing before the keyword |
 
 ### TIA §5.4 Import, compile, download and CI
@@ -1178,6 +1179,15 @@ generator emits the reason constants and the catalog lookup FC from it. The
 Fraktal alarm log is PLC data published through the Self-Description Service.
 Projecting it to STEP 7 Program_Alarm/ProDiag (S7-1500) is an optional,
 binding-qualified projection, never the source.
+
+A project reason carries the same record. The module that owns the code calls
+`FRK_ReasonRegister` at startup with its operator action, consequence, priority,
+category and shelvability; the register holds 32 records per CPU. It refuses an
+incomplete record, a standard reason and a shelvable safety reason. The kernel then
+rates every diagnostic with this code from the record, and each root lists the
+records in its manifest as `AlarmLog/MetaCount` and `AlarmLog/Meta/Meta[n]/...`. The
+HMI holds the standard records itself. A generated Unit with the expanded frame has
+no register.
 
 ### TIA §8.13 Signal tower
 *Binds Core §8.13.* Unchanged from TC3 §8.13: semantic outputs only; the project

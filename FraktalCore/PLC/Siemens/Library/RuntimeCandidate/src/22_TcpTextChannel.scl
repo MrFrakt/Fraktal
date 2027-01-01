@@ -1,4 +1,5 @@
-// A real TCP connection behind ST_TextChannel. It carries whole lines and knows no make.
+// A TCP client behind ST_TextChannel, for a device that talks in lines of text. It carries
+// whole lines and knows no make: the protocol belongs in your connector.
 // The connection needs no configuration in the network view: TCON takes it from Connection.
 FUNCTION_BLOCK "FB_TcpTextChannel"
 { S7_Optimized_Access := 'TRUE' }
@@ -8,6 +9,7 @@ VAR_INPUT
     Port {ExternalWritable := 'False'} : UInt := 4000;
     ConnectionId {ExternalWritable := 'False'} : Word := W#16#0001;       // unique in the CPU
     InterfaceId {ExternalWritable := 'False'} : HW_ANY := 64;             // hardware identifier of the PROFINET interface
+    LineEnd {ExternalWritable := 'False'} : String[2] := '$R';            // ends each line sent: '$R', '$L' or '$R$L'
 END_VAR
 VAR_IN_OUT
     Channel : "ST_TextChannel";
@@ -19,15 +21,18 @@ VAR
     Receive {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : TRCV;
     Connection {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : TCON_IP_v4;
     State {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Int;
-    TxData {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[0..80] of Char;
+    Released {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;       // the connector let go of the last attempt
+    TxData {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[0..81] of Char;
     RxData {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Array[0..255] of Char;
+    RxLength {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;       // characters in RxData
+    RxNext {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : DInt;         // the first of them not read yet
+    AfterReturn {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;    // the last character was a carriage return
     TxLength {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UInt;
     Sending {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
     Partial {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : String[254];
 END_VAR
 VAR_TEMP
     Count : UInt;
-    Length : DInt;
     Index : DInt;
     Letter : Char;
 END_VAR
@@ -37,7 +42,7 @@ VAR CONSTANT
     OPEN : Int := 2;
     CLOSING : Int := 3;
     WAITING : Int := 4;
-    LINE_END : Char := '$R';
+    LINE_RETURN : Char := '$R';
     LINE_FEED : Char := '$L';
 END_VAR
 BEGIN
@@ -54,14 +59,25 @@ BEGIN
     #Connect(REQ := #State = #CONNECTING, ID := #ConnectionId, CONNECT := #Connection);
     #Disconnect(REQ := #State = #CLOSING, ID := #ConnectionId);
     #Send(REQ := #Sending, ID := #ConnectionId, LEN := #TxLength, DATA := #TxData);
-    #Receive(EN_R := #State = #OPEN, ID := #ConnectionId, LEN := 0, ADHOC := TRUE, DATA := #RxData);
+    // While a line waits for the connector, nothing more is taken: TCP makes the device wait.
+    #Receive(EN_R := #State = #OPEN AND #RxNext >= #RxLength, ID := #ConnectionId, LEN := 0, ADHOC := TRUE, DATA := #RxData);
 
+    IF NOT #Channel.OpenReq THEN
+        #Released := TRUE;
+    END_IF;
     CASE #State OF
         #CLOSED:
+            // Nothing of the old connection reaches the next one.
             #Partial := '';
+            #RxLength := 0;
+            #RxNext := 0;
+            #AfterReturn := FALSE;
             #Sending := FALSE;
+            #Channel.TxReq := FALSE;
+            #Channel.RxNew := FALSE;
             #Channel.Fault := FALSE;
             IF #Channel.OpenReq THEN
+                #Released := FALSE;
                 #State := #CONNECTING;
             END_IF;
         #CONNECTING:
@@ -81,7 +97,7 @@ BEGIN
             END_IF;
         #WAITING:
             // The next attempt starts with a new request, so a dead address is not hammered.
-            IF NOT #Channel.OpenReq THEN
+            IF #Released THEN
                 #State := #CLOSED;
             END_IF;
         ELSE
@@ -93,31 +109,37 @@ BEGIN
         #Sending := FALSE;
     ELSIF #State = #OPEN AND #Channel.TxReq AND NOT #Sending AND NOT #Send.BUSY THEN
         Strg_TO_Chars(Strg := #Channel.Tx, pChars := 0, Cnt => #Count, Chars := #TxData);
-        #TxData[UINT_TO_INT(#Count)] := #LINE_END;
-        #TxLength := #Count + 1;
+        #TxLength := #Count;
+        FOR #Index := 1 TO LEN(#LineEnd) DO
+            #TxData[UINT_TO_INT(#TxLength)] := #LineEnd[#Index];
+            #TxLength := #TxLength + 1;
+        END_FOR;
         #Channel.TxReq := FALSE;
         #Sending := TRUE;
     END_IF;
 
-    // Cut the received characters into lines. The connector asks for one answer at a time.
-    IF #Receive.NDR AND #Receive.RCVD_LEN > 0 THEN
-        // The received length is a UDInt, so it is converted as one: no digit gets lost.
-        #Length := UDINT_TO_DINT(#Receive.RCVD_LEN);
-        FOR #Index := 0 TO #Length - 1 DO
-            IF #Index <= 255 THEN
-                #Letter := #RxData[#Index];
-                IF #Letter = #LINE_END THEN
-                    #Channel.Rx := #Partial;
-                    #Channel.RxNew := TRUE;
-                    #Partial := '';
-                ELSIF #Letter = #LINE_FEED THEN
-                    ;                               // some devices send both characters
-                ELSIF LEN(#Partial) >= 254 THEN
-                    #Channel.Fault := TRUE;
-                ELSE
-                    #Partial := CONCAT(IN1 := #Partial, IN2 := CHAR_TO_STRING(#Letter));
-                END_IF;
-            END_IF;
-        END_FOR;
+    IF #Receive.NDR THEN
+        #RxLength := UDINT_TO_DINT(#Receive.RCVD_LEN);
+        #RxNext := 0;
     END_IF;
+    // Cut the received characters into lines, one line at a time. A carriage return, a line
+    // feed or both together end a line, whatever LineEnd says. After a line that is too long
+    // nothing more is handed over: its text would be wrong.
+    WHILE #State = #OPEN AND #RxNext < #RxLength AND #RxNext <= 255 AND NOT #Channel.RxNew
+        AND NOT #Channel.Fault DO
+        #Letter := #RxData[#RxNext];
+        #RxNext := #RxNext + 1;
+        IF #Letter = #LINE_FEED AND #AfterReturn THEN
+            ;                                       // the second half of one line end
+        ELSIF #Letter = #LINE_RETURN OR #Letter = #LINE_FEED THEN
+            #Channel.Rx := #Partial;
+            #Channel.RxNew := TRUE;
+            #Partial := '';
+        ELSIF LEN(#Partial) >= 254 THEN
+            #Channel.Fault := TRUE;
+        ELSE
+            #Partial := CONCAT(IN1 := #Partial, IN2 := CHAR_TO_STRING(#Letter));
+        END_IF;
+        #AfterReturn := #Letter = #LINE_RETURN;
+    END_WHILE;
 END_FUNCTION_BLOCK

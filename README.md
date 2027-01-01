@@ -38,6 +38,7 @@ The HMI uses the published model, so adding an equipment module does not require
 | `FraktalCore/PLC/TwinCAT/tools/` | Public source checks, graph readers and native verification helpers |
 | `FraktalCore/PLC/Siemens/Library/` | TIA Portal runtime sources (SCL) |
 | `FraktalCore/PLC/Siemens/Starter/` | The TIA Portal starter: the same Cell, Pusher and Cylinder, with its tests and hand-authoring guide |
+| `FraktalCore/PLC/Siemens/Tests/Templates/` | Copy templates for a new control module, equipment module or Unit in TIA Portal |
 | `FraktalCore/PLC/Siemens/tools/` | The standalone TIA source lint |
 | `FraktalCore/PLC/Allen-Bradley/Library/` | The released Allen-Bradley runtime library (L5X) |
 | `FraktalCore/PLC/Allen-Bradley/Starter/` | The Studio 5000 starter (L5X) and its hand-authoring guide |

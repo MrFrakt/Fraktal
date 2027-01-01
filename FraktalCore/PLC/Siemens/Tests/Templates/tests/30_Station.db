@@ -1,0 +1,13 @@
+// The device's channels: written by the simulator or by the I/O block of the station.
+DATA_BLOCK "Station"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+VAR
+    DeviceHal {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : "ST_TemplateDeviceHal";
+    SimAreaOpen {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;      // TRUE: the interlock is lost
+    SimBlocked {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;       // TRUE: the feedback no longer changes
+    Abort {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : Bool;
+END_VAR
+BEGIN
+END_DATA_BLOCK

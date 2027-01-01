@@ -406,6 +406,235 @@ BEGIN
     END_CASE;
 END_FUNCTION
 
+// The shortest text that reads back as exactly this number, as a person would write it:
+// 2.5, not 2.5000000000000000E+0. FRK_DecimalFormat gives the seventeen digits.
+FUNCTION "FRK_CfgNumberText" : WString
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Number : LReal;
+    SinglePrecision : Bool;
+END_VAR
+VAR_TEMP
+    Source : WString[80];
+    Text : WString[80];
+    Digits : Array[0..17] of Int;
+    First : Int;
+    Index : Int;
+    Last : Int;
+    Precision : Int;
+    Limit : Int;
+    Exponent : Int;
+    Shown : Int;
+    Negative : Bool;
+    Back : LReal;
+    Ok : Bool;
+END_VAR
+BEGIN
+    #Source := "FRK_DecimalFormat"(Number := #Number);
+    #FRK_CfgNumberText := #Source;
+    #First := 1;
+    IF #Number < 0.0 THEN #First := 2; END_IF;
+    // Digit, point, sixteen digits, E, exponent. Zero and an invalid number are shorter.
+    IF LEN(#Source) < #First + 19 THEN RETURN; END_IF;
+    #Exponent := 0;
+    #Negative := FALSE;
+    FOR #Index := #First + 19 TO LEN(#Source) DO
+        IF #Source[#Index] = WCHAR#'-' THEN
+            #Negative := TRUE;
+        ELSIF #Source[#Index] >= WCHAR#'0' AND #Source[#Index] <= WCHAR#'9' THEN
+            #Exponent := #Exponent * 10 + UINT_TO_INT(WCHAR_TO_UINT(#Source[#Index]) - UINT#48);
+        END_IF;
+    END_FOR;
+    IF #Negative THEN #Exponent := -#Exponent; END_IF;
+    // Fifteen digits hold every LREAL a person types, six every REAL; seventeen and
+    // nine hold any.
+    #Precision := 15;
+    #Limit := 17;
+    IF #SinglePrecision THEN #Precision := 6; #Limit := 9; END_IF;
+    WHILE #Precision <= #Limit DO
+        #Digits[0] := 0;
+        #Digits[1] := UINT_TO_INT(WCHAR_TO_UINT(#Source[#First]) - UINT#48);
+        FOR #Index := 2 TO 17 DO
+            #Digits[#Index] := UINT_TO_INT(WCHAR_TO_UINT(#Source[#First + #Index]) - UINT#48);
+        END_FOR;
+        #Shown := #Exponent;
+        IF #Precision < 17 THEN
+            #Ok := #Digits[#Precision + 1] >= 5;
+            FOR #Index := #Precision + 1 TO 17 DO #Digits[#Index] := 0; END_FOR;
+            #Index := #Precision;
+            WHILE #Ok DO
+                #Digits[#Index] := #Digits[#Index] + 1;
+                #Ok := #Digits[#Index] = 10;
+                IF #Ok THEN #Digits[#Index] := 0; #Index := #Index - 1; END_IF;
+            END_WHILE;
+            IF #Digits[0] = 1 THEN #Digits[0] := 0; #Digits[1] := 1; #Shown := #Shown + 1; END_IF;
+        END_IF;
+        #Last := 17;
+        WHILE #Last > 1 AND #Digits[#Last] = 0 DO #Last := #Last - 1; END_WHILE;
+        #Text := WSTRING#'';
+        IF #Number < 0.0 THEN #Text := WSTRING#'-'; END_IF;
+        IF #Shown >= -5 AND #Shown < 0 THEN
+            #Text := CONCAT(IN1 := #Text, IN2 := WSTRING#'0.');
+            FOR #Index := #Shown + 1 TO -1 DO #Text := CONCAT(IN1 := #Text, IN2 := WSTRING#'0'); END_FOR;
+        ELSIF #Shown >= 0 AND #Shown <= 14 AND #Last < #Shown + 1 THEN
+            #Last := #Shown + 1;
+        END_IF;
+        FOR #Index := 1 TO #Last DO
+            #Text := CONCAT(IN1 := #Text, IN2 := WCHAR_TO_WSTRING(UINT_TO_WCHAR(INT_TO_UINT(#Digits[#Index]) + UINT#48)));
+            IF #Index < #Last AND (#Index = #Shown + 1 AND #Shown >= 0 AND #Shown <= 14 OR #Index = 1 AND (#Shown < -5 OR #Shown > 14)) THEN
+                #Text := CONCAT(IN1 := #Text, IN2 := WSTRING#'.');
+            END_IF;
+        END_FOR;
+        IF #Shown < -5 OR #Shown > 14 THEN
+            #Text := CONCAT(IN1 := #Text, IN2 := WSTRING#'E');
+            #Text := CONCAT(IN1 := #Text, IN2 := INT_TO_WSTRING(#Shown));
+        END_IF;
+        #Ok := "FRK_DecimalDecode"(Text := #Text, SinglePrecision := #SinglePrecision, Value := #Back);
+        IF #Ok AND #Back = #Number THEN
+            #FRK_CfgNumberText := #Text;
+            RETURN;
+        END_IF;
+        #Precision := #Precision + 1;
+    END_WHILE;
+END_FUNCTION
+
+// A REAL member, with the code of its engineering unit (Core E_EngUnit; 0 = none).
+FUNCTION "FRK_CfgReal" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Key : String;
+    Item : String;
+    Label : String;
+    Revision : UDInt;
+    Schema : UInt;
+    Minimum : LReal;
+    Maximum : LReal;
+    UnitCode : DInt;
+    RequiresReady : Bool;
+    ModelScoped : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Value : Real;
+    Stage : Real;
+    Default : Real;
+END_VAR
+VAR_TEMP
+    Action : Int;
+END_VAR
+BEGIN
+    #Action := "FRK_CfgField"(Startup := #Startup, Key := #Key, Item := #Item, Label := #Label, Revision := #Revision, Schema := #Schema,
+        ValueType := 0, Storage := 5, Minimum := #Minimum,
+        Maximum := #Maximum, RequiresReady := #RequiresReady, ModelScoped := #ModelScoped, Core := #Core, Status := #Status);
+    IF #Action = 0 THEN RETURN; END_IF;
+    // A limit such as 0.1 has no exact REAL. The limit itself stays an allowed value.
+    "FRK_ConfigScratch".Minimum := MIN(IN1 := #Minimum, IN2 := REAL_TO_LREAL(LREAL_TO_REAL(#Minimum)));
+    "FRK_ConfigScratch".Maximum := MAX(IN1 := #Maximum, IN2 := REAL_TO_LREAL(LREAL_TO_REAL(#Maximum)));
+    CASE #Action OF
+        1:
+            IF "FRK_CfgFieldRestore"(DefaultText := "FRK_CfgNumberText"(Number := REAL_TO_LREAL(#Default), SinglePrecision := TRUE), Core := #Core, Status := #Status) THEN
+                #Stage := LREAL_TO_REAL("FRK_ConfigScratch".Value.Decimal);
+            ELSE
+                #Stage := #Default;
+            END_IF;
+        2:
+            "FRK_CfgFieldRewrite"(DefaultText := "FRK_CfgNumberText"(Number := REAL_TO_LREAL(#Default), SinglePrecision := TRUE), Core := #Core, Status := #Status);
+        3:
+            "FRK_ConfigScratch".Entry.UnitCode := #UnitCode;
+            "FRK_ConfigScratch".Entry.ValueText := "FRK_CfgNumberText"(Number := REAL_TO_LREAL(#Value), SinglePrecision := TRUE);
+            "FRK_CfgFieldEmit"(Status := #Status);
+        6:
+            #Stage := #Value;
+            "FRK_ConfigScratch".Entry.ValueText := "FRK_CfgNumberText"(Number := REAL_TO_LREAL(#Value), SinglePrecision := TRUE);
+            IF "FRK_CfgSetField"(Core := #Core, Status := #Status) THEN
+                #Stage := LREAL_TO_REAL("FRK_ConfigScratch".Value.Decimal);
+            END_IF;
+        7:
+            "FRK_CfgSetCommit"(Status := #Status);
+        4:
+            IF "FRK_CfgFieldWrite"(Status := #Status) THEN
+                #Value := LREAL_TO_REAL("FRK_ConfigScratch".Value.Decimal);
+            END_IF;
+        5:
+            #Stage := #Value;
+            IF "FRK_CfgFieldPrepare"(Core := #Core, Status := #Status) THEN
+                #Stage := LREAL_TO_REAL("FRK_ConfigScratch".Value.Decimal);
+            END_IF;
+        ELSE
+            RETURN;
+    END_CASE;
+END_FUNCTION
+
+// A LREAL member, with the code of its engineering unit (Core E_EngUnit; 0 = none).
+FUNCTION "FRK_CfgLReal" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    Startup : Bool;
+    Key : String;
+    Item : String;
+    Label : String;
+    Revision : UDInt;
+    Schema : UInt;
+    Minimum : LReal;
+    Maximum : LReal;
+    UnitCode : DInt;
+    RequiresReady : Bool;
+    ModelScoped : Bool;
+END_VAR
+VAR_IN_OUT
+    Core : "FRK_Core";
+    Status : "ST_ModuleStatus";
+    Value : LReal;
+    Stage : LReal;
+    Default : LReal;
+END_VAR
+VAR_TEMP
+    Action : Int;
+END_VAR
+BEGIN
+    #Action := "FRK_CfgField"(Startup := #Startup, Key := #Key, Item := #Item, Label := #Label, Revision := #Revision, Schema := #Schema,
+        ValueType := 0, Storage := 6, Minimum := #Minimum,
+        Maximum := #Maximum, RequiresReady := #RequiresReady, ModelScoped := #ModelScoped, Core := #Core, Status := #Status);
+    CASE #Action OF
+        1:
+            IF "FRK_CfgFieldRestore"(DefaultText := "FRK_CfgNumberText"(Number := #Default, SinglePrecision := FALSE), Core := #Core, Status := #Status) THEN
+                #Stage := "FRK_ConfigScratch".Value.Decimal;
+            ELSE
+                #Stage := #Default;
+            END_IF;
+        2:
+            "FRK_CfgFieldRewrite"(DefaultText := "FRK_CfgNumberText"(Number := #Default, SinglePrecision := FALSE), Core := #Core, Status := #Status);
+        3:
+            "FRK_ConfigScratch".Entry.UnitCode := #UnitCode;
+            "FRK_ConfigScratch".Entry.ValueText := "FRK_CfgNumberText"(Number := #Value, SinglePrecision := FALSE);
+            "FRK_CfgFieldEmit"(Status := #Status);
+        6:
+            #Stage := #Value;
+            "FRK_ConfigScratch".Entry.ValueText := "FRK_CfgNumberText"(Number := #Value, SinglePrecision := FALSE);
+            IF "FRK_CfgSetField"(Core := #Core, Status := #Status) THEN
+                #Stage := "FRK_ConfigScratch".Value.Decimal;
+            END_IF;
+        7:
+            "FRK_CfgSetCommit"(Status := #Status);
+        4:
+            IF "FRK_CfgFieldWrite"(Status := #Status) THEN
+                #Value := "FRK_ConfigScratch".Value.Decimal;
+            END_IF;
+        5:
+            #Stage := #Value;
+            IF "FRK_CfgFieldPrepare"(Core := #Core, Status := #Status) THEN
+                #Stage := "FRK_ConfigScratch".Value.Decimal;
+            END_IF;
+        ELSE
+            RETURN;
+    END_CASE;
+END_FUNCTION
+
 // A BOOL member, stored as 'true' or 'false'.
 FUNCTION "FRK_CfgBool" : Void
 { S7_Optimized_Access := 'TRUE' }
@@ -630,6 +859,7 @@ BEGIN
                     "FRK_ConfigUnit"(Scope := #Status.Name, Policy := #ModePolicy, ModelCount := #Count, ReadLevel := #Access.Policy.Required[0],
                         Readable := #Access.CurrentLevel >= #Access.Policy.Required[0], Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
                     "FRK_EngineeringManifest"(Scope := #Status.Name, Access := #Access, Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
+                    "FRK_ReasonManifest"(Scope := #Status.Name, Access := #Access, Cursor := "FRK_CfgRoute".Cursor, Page := "FRK_CfgRoute".Page);
                     IF "FRK_SetRuntime".Used[#Root] THEN
                         "FRK_ConfigAppend"(Scope := #Status.Name, Item := 'Features/ExportCurrentConfig', ValueText := WSTRING#'true', ValueType := 2,
                             ReadLevel := #Access.Policy.Required[0], Readable := #Access.CurrentLevel >= #Access.Policy.Required[0],

@@ -1,0 +1,22 @@
+// State and results of F_TemplateStationTests. Passed: Done, Checks = 43, Failures = 0.
+DATA_BLOCK "GDB_TemplateStationTest"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+VAR
+    Done {ExternalWritable := 'False'} : Bool;
+    Checks {ExternalWritable := 'False'} : DInt;
+    Failures {ExternalWritable := 'False'} : DInt;
+    Stuck {ExternalWritable := 'False'} : DInt := -1;                 // the phase that did not finish in time
+    Failed {ExternalWritable := 'False'} : Array[1..43] of Bool;
+    Phase {ExternalWritable := 'False'} : DInt;
+    PhasePrevious {ExternalWritable := 'False'} : DInt;
+    PhaseStartMs {ExternalWritable := 'False'} : UDInt;
+    PhaseMs {ExternalWritable := 'False'} : UDInt;
+    Sequence {ExternalWritable := 'False'} : UDInt;
+    CycleBase {ExternalWritable := 'False'} : UDInt;
+    GoodBase {ExternalWritable := 'False'} : UDInt;
+    Seen {ExternalWritable := 'False'} : Bool;
+END_VAR
+BEGIN
+END_DATA_BLOCK

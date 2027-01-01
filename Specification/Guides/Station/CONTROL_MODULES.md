@@ -705,12 +705,14 @@ and the lifecycle is inherited.
 ### Siemens TIA Portal
 
 There is no base class. A module is a function block that calls the runtime
-functions in a fixed order. Copy a shipped module and keep the order:
+functions in a fixed order. Copy the
+[control module template](../../../FraktalCore/PLC/Siemens/Tests/Templates/README.md),
+a complete small CM with its simulation and tests, and keep the order:
 
 | Order | Call | Purpose |
 |---|---|---|
 | 1 | `FRK_SetIdentity`, and the command list in `#Frame.Catalog` | Name, type key, commands; once at startup |
-| 2 | `FRK_CfgTime`, `FRK_CfgDInt`, `FRK_CfgBool`, then `FRK_CfgApply` | Editable values |
+| 2 | `FRK_CfgTime`, `FRK_CfgDInt`, `FRK_CfgReal`, `FRK_CfgLReal`, `FRK_CfgBool`, then `FRK_CfgApply` | Editable values |
 | 3 | `FRK_ManualFor`, `FRK_ManualCondition` | Conditions of a manual command, if any |
 | 4 | **`FRK_ModuleOpen`** | Take the command, start the scan, turn an abort into `Aborted` |
 | 5 | `FRK_Start` | Accept or refuse the command, set its time limit |
@@ -745,26 +747,41 @@ ELSE "FRK_Start"(Core := #Core, Status := #Status, Supported := FALSE, Timeout :
   and the same permit gates the output.
 - **Faults.** `FRK_Fault` takes the code and the text key. A code the runtime
   knows gets its catalogue priority. A project code gets medium priority and the
-  process category. To choose another, set them directly after your `FRK_Fault`
-  call, before `FRK_ModuleClose`; the alarm takes them over:
+  process category until you register it.
+- **Operator action and consequence.** Register each project code once, in the
+  module that raises it. The call stands outside every `IF` and works at startup only:
 
   ```scl
-  "FRK_Fault"(Core := #Core, Status := #Status, ReasonCode := 20102, Description := WSTRING#'project.reason.vacuumSensorStuck');
-  #Status.Diagnostic.Severity := 2;   // 0 low, 1 medium, 2 high
-  #Status.Diagnostic.Category := 2;   // 0 process, 1 safety, 2 system
+  "FRK_ReasonRegister"(Startup := #Startup, ReasonCode := 20102,
+      OperatorAction := 'project.reason.vacuumSensorStuck.action',
+      Consequence := 'project.reason.vacuumSensorStuck.consequence',
+      Priority := 2,    // 0 low, 1 medium, 2 high
+      Category := 2,    // 0 process, 1 safety, 2 system
+      Shelvable := FALSE);
   ```
 
-  A timeout named with `FRK_TimeoutDiagnostic` is raised inside `FRK_ModuleClose`, so a
-  project code there stays medium.
-- **Operator action.** There is no call to register an action or a consequence
-  for a project code, and the alarm log has no place for them. Put the most
-  useful instruction in the fault text itself.
+  From then on every fault, timeout and event with this code has that priority and
+  category, and the HMI shows the action and the consequence. Write the three texts
+  in the CSV file, as above. One CPU holds up to 32 project records. The call refuses
+  an incomplete record, a code the runtime already describes, and a safety reason
+  marked as shelvable; `"FRK_Reasons".Refused` then holds the code.
 - **Faults of a manual command.** The module returns to ready by itself when the
   command ends in a fault. The alarm stays and blocks until the operator resets it.
 - **Texts.** Project texts are imported into the HMI by CSV, as above.
 - **Limits.** 12 commands and 12 derived states per module, 16 manual
   conditions, and 16 modules on one CPU in the standard registry. Editable
-  values are times, whole numbers and yes/no values.
+  values are times, whole numbers, decimal numbers and yes/no values, 32 on one CPU.
+- **Decimal values.** `FRK_CfgReal` and `FRK_CfgLReal` take the limits as `LReal`, and
+  the code of the engineering unit, for example 17 for newton metre
+  (0 is no unit; the numbers are in `E_EngUnit`):
+
+  ```scl
+  "FRK_CfgReal"(Startup := #Startup, Key := 'gripper.torque', Item := 'ParCfg/Torque', Label := 'project.gripper.torque',
+      Revision := 1, Schema := 1, Minimum := 0.1, Maximum := 9.3, UnitCode := 17, RequiresReady := TRUE, ModelScoped := FALSE,
+      Core := #Core, Status := #Status, Value := #ParCfg.Torque, Stage := #ConfigStage.Torque, Default := #ConfigDefault.Torque);
+  ```
+
+  A `Real` holds about seven digits. Use `LReal` when a value needs more.
 - **Sources.** ASCII only, one type per `.udt` file. The number in front of a
   file name sets the generation order.
 - **Checks.** `python tools/tia_lint.py Library/RuntimeCandidate/src Starter`
@@ -782,13 +799,35 @@ The library modules are Add-On Instructions and are not edited. A module of your
 own is a **routine** that calls the released kernel: begin first, end last, your
 steps between.
 
-**A CM cannot have a type key of its own.** The library registers only four:
-`std.moduleType.cylinder`, `digitalInput`, `airPressure` and `twoHand`. With any
-other key the project passes Studio 5000 Verify, but registration
-fails (the lint reports the key, rule G-CM-KEY) and the HMI finds **no module at all** on that controller. A CM with
-commands therefore uses `std.moduleType.cylinder`, with two commands at most. The
-name, the command labels and the fault codes are your own; only the type is shown
-as a cylinder. An EM can have its own type key and up to eight commands.
+**Give your CM its own type key**, such as `project.moduleType.clamp`, and import
+its text into the HMI. A CM and an EM can each have up to eight commands. This
+needs runtime 0.2.10 or later; before it, a CM had to use one of four library
+keys and could have two commands.
+
+The registrar recognizes a CM by the size of its command list, so publish the CM
+into one of these released types:
+
+| Commands | Type | Pass to the registrar |
+|---|---|---|
+| 1 or 2 | `FRK_T_CanonicalLeafTypedCommands2V61S3b` | its own `Catalog` and the number of commands |
+| 3 to 8 | `FRK_T_CanonicalLeafTypedCommands8V61S3b` | its own `Catalog` and the number of commands |
+| None | `FRK_T_CanonicalLeafTypedCommands0V61S3b` | `NativeEmptyCatalog` and 0 |
+
+With any other command list the project still passes Studio 5000 Verify, but
+registration fails and the HMI finds **no module at all** on that controller. The
+lint reports it (rule G-CM-KEY). On the controller, look at `ErrorCode` of the
+registrars `NativeModule<n>`: the one that is not 0 names the module and the cause.
+
+| `ErrorCode` | Cause |
+|---|---|
+| 1 | `Status.Name` is empty or too long, or the manifest has no module row left |
+| 2 | `Status.TypeKey` is empty, or too long for the type name made from it |
+| 3 | `CatalogCount` does not fit the `Catalog` array |
+| 4 | A CM whose command list is not one of the sizes above |
+| 5 | Too many different module types |
+| 6 | The Unit at the start of `Status.Name` is not registered |
+| 7 | A display name key, type key or command label is empty or too long |
+| 8 | The Unit's key table is full |
 
 ```iecst
 FRK_ModuleBeginV1(NativeR1PusherBegin, NativeR1PusherCore, Cell.Pusher.Status, FRK_Cell_CtxPusher.Execute,
@@ -819,30 +858,54 @@ tags where the Pusher commands its cylinder. Inside the steps:
 | Name your own timeout | Test `Core.ActiveMs` against your limit and set `Core.FaultReason`. Keep `TimeoutMs` longer; it gives the general reason 2001 |
 
 For a hold, write `Core.HoldReason := <code>` between begin and end, on every scan
-of the wait. It stops the time limit, **not your steps**.
+of the wait. It stops the time limit, **not your steps**. To stop them too, state
+the reason before the steps and run the steps only without one:
+
+```iecst
+IF ClampPressureOk = 0 THEN
+    NativeR1ClampCore.HoldReason := 10110;
+END_IF;
+IF (NativeR1ClampCore.Dispatch <> 0) AND (NativeR1ClampCore.HoldReason = 0) THEN
+    CASE NativeR1ClampCore.Step OF
+```
+
+Do not state the reason inside a step that this test skips: the hold would then
+end and start again on alternate scans.
 
 **After the end call, write three things yourself.** The lint reports a missing
-copy of the first point, but not the other two:
+copy of the first point, but not of the other two:
 
 1. Copy `Busy`, `Done`, `Error`, `ErrorID`, `Aborted` and `Held` to the module's
    command record, a tag of type `FRK_T_NativeCommandV1`.
 2. Fill the fault text. The kernel sets the number and leaves the text empty. Copy
    the block of the `Pusher` routine that calls `FRK_Cell_CanonicalDiagnostic`.
-3. Take your output back. The kernel reports `Aborted` by itself, but it does not
-   know your output. An output that only the steps write **stays on** after an
-   abort, after a fault and during a hold:
+3. Take your output back. The kernel does not know your output, so one that only
+   the steps write **stays on** after an abort, after a fault and during a hold.
+   The end block says when to act, in the same scan (runtime 0.2.10):
+
+| Output of `FRK_ModuleEndV1` | On when | Use it for |
+|---|---|---|
+| `WithdrawOutputs` | The command faulted, was aborted or is held | An output that the steps latch |
+| `OutputPermit` | The command runs and is not held | An output that is on only while the module works |
 
 ```iecst
-IF (NativeR1ClampEnd.Aborted <> 0) OR (NativeR1ClampEnd.Error <> 0) THEN
+NativeR1ClampEnd.ParentWithdraw := NativeR1GripperEnd.WithdrawOutputs;
+FRK_ModuleEndV1(NativeR1ClampEnd, NativeR1ClampCore, Cell.Gripper.Clamp.Status, Cell.Gripper.Clamp.Timing,
+    FRK_Cell_HeaderRevision4);
+IF NativeR1ClampEnd.WithdrawOutputs <> 0 THEN
     FRK_Cell_ClampRequest := 0;  (* the steps write the request *)
 END_IF;
 FRK_Cell_ClampCloseOutput := FRK_Cell_ClampRequest;
-IF NativeR1ClampEnd.Held <> 0 THEN
-    FRK_Cell_ClampCloseOutput := 0;
-END_IF;
 ```
 
-This example drops the output. Write the value that is safe for your device.
+- The first line is optional. With it, the CM also withdraws when its parent
+  faults, is aborted or is held. The CM must run after its parent in the scan, or
+  it follows one scan later.
+- After a hold, the step must write its request again. Write the request in the
+  step on every scan, not only when the step starts.
+- `WithdrawOutputs` stays on until the next command starts, or until the
+  commander releases the faulted or aborted one.
+- This example drops the output. Write the value that is safe for your device.
 
 **A fault text needs these edits**, because a Logix string is built in code:
 
@@ -871,7 +934,7 @@ place:
 
 | For | Edit |
 |---|---|
-| The published data | A member in the parent's data type, of type `FRK_T_CanonicalLeafTypedCommands2V61S3b`. Its initial values are the name, the type key, `ModuleType` 3, the command list, and the number and label of each timing row |
+| The published data | A member in the parent's data type, of the released type for its number of commands (see above). Its initial values are the name, the type key, `ModuleType` 3, the command list, and the number and label of each timing row |
 | Discovery by the HMI | `FRK_NativeRegistration/Main`: a registration stage, and the registrar's `Restart` in stage 0. The tag `FRK_Cell_HeaderRevision<n>` has the registration number minus one |
 | Manual commands | `FRK_NativeMailbox/Main`: the `CASE` that turns the registration number into `FRK_Cell_MailRoute`, then a branch for your route in the release report, in the manual command and in the report's source path |
 | | `FRK_CellOwner/Main`: the block that runs a manual command in mode 1 |
@@ -884,8 +947,8 @@ The [hand-authoring page](../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AU
 covers the smallest case, a digital input without commands. When a released
 module can do the job, use it instead.
 
-These steps were followed for a clamp with two commands and two faults of its
-own. The project passed the lint and Studio 5000 Verify, and ran on an emulated
+These steps were followed for a clamp with its own type key, eight commands and
+two faults of its own. The project passed the lint and Studio 5000 Verify, and ran on an emulated
 controller. It has not run on a physical controller or with the HMI's screens.
 
 Check an export with the lint command in the

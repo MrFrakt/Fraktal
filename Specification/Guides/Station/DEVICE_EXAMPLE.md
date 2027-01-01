@@ -461,14 +461,17 @@ Five points to know before you build your own:
 
 - **Call order in `Main`:** inputs, connector, Unit, outputs. Call the connector in
   every scan, also when no command runs. Otherwise the link looks dead.
-- **A fault text has no separate action.** A project cannot register one here, so
-  write what to do into the text itself.
+- **The example writes what to do into the fault text itself.** A project can also
+  register an operator action and a consequence for each code, with
+  [`FRK_ReasonRegister`](CONTROL_MODULES.md#siemens-tia-portal).
 - **One jump per step.** The sequence step has one way forward and one jump. To
   retry or reject after a bad screw, AUTO chooses the target first and then jumps.
 - **The part record belongs to the Unit.** The sequence only says what happened to
   the part, and the Unit writes torque, angle and verdict.
-- **Real TCP is not tested.** `FB_TcpTextChannel` uses the communication blocks of
-  the CPU and compiles, but it has not been connected to a device.
+- **The TCP connection comes from the library.** `FB_TcpTextChannel`
+  ([how to use it](../../../FraktalCore/PLC/Siemens/Library/RuntimeCandidate/TEXT_CHANNEL.md)) is tested
+  against an independent program over TCP on a simulated CPU. It has not been connected
+  to a real screwdriver controller.
 
 ## The same device on Allen-Bradley
 
@@ -483,9 +486,10 @@ connected.
 
 ### One device, three modules
 
-A control module on Allen-Bradley has at most two commands of its own, and the
-screwdriver needs four. An equipment module may have up to eight, but it must not
-contain device logic. So the device is divided:
+The screwdriver needs four commands. Until library 0.2.10 a control module on
+Allen-Bradley could have only two of its own, and this example was made then. An
+equipment module may have up to eight, but it must not contain device logic. So
+the device is divided:
 
 | Module | Commands | Owns |
 |---|---|---|
@@ -496,12 +500,12 @@ contain device logic. So the device is divided:
 A Unit commands only the equipment module. In MANUAL you can command all three, but
 only one at a time.
 
-**The HMI shows both control modules with the type "Cylinder".** The released
-library accepts four types of control module: cylinder, digital input, air pressure
-and two-hand start. A type of your own stops the registration, and then the HMI does
-not find the station. Of the four, only the cylinder has two commands. The names,
-commands, states and fault texts are those of the screwdriver; only the type label
-and its symbol are wrong. The equipment module has its own type, "Screwdriver".
+Today [one control module can have up to eight commands](CONTROL_MODULES.md#allen-bradley-studio-5000),
+so a new device of this kind can also be a single module. The division still works
+well: the connection and the motion are easier to test apart.
+
+Each module has its own type, so the HMI shows "Screwdriver", "Screwdriver
+controller" and "Screwdriver spindle".
 
 ### Where the parts are
 

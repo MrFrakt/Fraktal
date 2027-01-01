@@ -1,0 +1,34 @@
+// What to do about a project fault (NA-TIA, Core section 8.9). Rendered from
+// Framework/Core/reason_register.scl.in for a station whose Units use the entry calls.
+//
+// The standard reasons carry an operator action, a consequence, a priority and a
+// category. A module gives its own reasons the same record, once each at startup:
+//   "FRK_ReasonRegister"(Startup := #Startup, ReasonCode := 20301,
+//       OperatorAction := '<text key of what to do>',
+//       Consequence := '<text key of what happens if nobody does>',
+//       Priority := 1, Category := 0, Shelvable := FALSE);
+// Priority is E_Severity (0 low, 1 medium, 2 high), Category is E_Category (0 process,
+// 1 safety, 2 system). From then on every fault and event with this code has that
+// priority and category, whichever module reports it, and each root lists the record in
+// its manifest, where the HMI reads it.
+
+// The record of a registered project reason; 0 when there is none.
+FUNCTION "FRK_ReasonIndex" : Int
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    ReasonCode : DInt;
+END_VAR
+VAR_TEMP
+    Index : Int;
+END_VAR
+BEGIN
+    #FRK_ReasonIndex := 0;
+    IF #ReasonCode = 0 OR "FRK_Reasons".Count < 1 OR "FRK_Reasons".Count > 32 THEN RETURN; END_IF;
+    FOR #Index := 1 TO "FRK_Reasons".Count DO
+        IF "FRK_Reasons".Rows[#Index].ReasonCode = #ReasonCode THEN
+            #FRK_ReasonIndex := #Index;
+            RETURN;
+        END_IF;
+    END_FOR;
+END_FUNCTION

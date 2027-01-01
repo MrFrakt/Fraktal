@@ -1,0 +1,21 @@
+// Simulated device: the feedback follows the output after the travel time.
+FUNCTION_BLOCK "FB_TemplateDeviceSim"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+VAR_INPUT
+    TravelTime {ExternalWritable := 'False'} : Time := T#100ms;
+    Blocked {ExternalWritable := 'False'} : Bool;              // TRUE: the feedback no longer changes
+END_VAR
+VAR_IN_OUT
+    Hal : "ST_TemplateDeviceHal";
+END_VAR
+VAR
+    ChangeMs {ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'} : UDInt;       // when output and feedback were last equal
+END_VAR
+BEGIN
+    IF #Hal.SwitchOut = #Hal.OnFb THEN
+        #ChangeMs := "FRK_Clock".NowMs;
+    ELSIF NOT #Blocked AND "FRK_Elapsed"(NewMs := "FRK_Clock".NowMs, OldMs := #ChangeMs) >= DINT_TO_UDINT(TIME_TO_DINT(#TravelTime)) THEN
+        #Hal.OnFb := #Hal.SwitchOut;
+    END_IF;
+END_FUNCTION_BLOCK
