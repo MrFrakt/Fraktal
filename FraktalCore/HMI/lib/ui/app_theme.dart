@@ -271,6 +271,10 @@ class PresetSwitchListTile extends StatelessWidget {
 }
 
 /// The picker's collections; stored selections remain indices into kThemes.
+/// The fixed-width font. A browser build has only the fonts it brings, and a
+/// family that is not among them silently becomes Roboto.
+const String kMonoFont = kIsWeb ? 'RobotoMono' : 'monospace';
+
 enum ThemeGroup { standard, modern, inspired }
 
 /// One selectable theme: a localised display-key, a Material seed, a brightness,
@@ -374,7 +378,7 @@ class FraktalThemeSpec {
     );
     if (skin?.luminous ?? false) {
       theme = theme.copyWith(
-        textTheme: theme.textTheme.apply(fontFamily: 'monospace'),
+        textTheme: theme.textTheme.apply(fontFamily: kMonoFont),
       );
     }
     if (trueBlack) {

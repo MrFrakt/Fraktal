@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <FileVersion>1.0.0.0</FileVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{af7549a2-61b5-5b87-b021-3c4bc62a4dcf}</ProjectGuid>
+    <SubObjectsSortedByName>True</SubObjectsSortedByName>
+    <Name>TcpChannelTests</Name>
+    <ProgramVersion>3.1.4026.24</ProgramVersion>
+    <Application>{dfb52af1-a336-5cf7-89fb-d38193f19eb0}</Application>
+    <TypeSystem>{701ad8cd-8f4a-58d4-bf31-d91f416b4419}</TypeSystem>
+    <Implicit_Task_Info>{6b4b3d02-0e8d-5931-8f39-c54d8d023c07}</Implicit_Task_Info>
+    <Implicit_KindOfTask>{4dce3b7d-dfb3-5d35-8eff-25bfe66c2069}</Implicit_KindOfTask>
+    <Implicit_Jitter_Distribution>{3bf219d3-7d48-5d33-a46e-7d583ef98273}</Implicit_Jitter_Distribution>
+    <LibraryReferences>{8a13d355-0ff8-5398-b5f9-badadf1f7fb4}</LibraryReferences>
+    <DefaultNamespace>TcpChannelTests</DefaultNamespace>
+    <Company>fraktal-automation</Company>
+    <Title>TcpChannelTests</Title>
+    <ProjectVersion>0.1.0.0</ProjectVersion>
+    <Released>false</Released>
+    <Author>fraktal-automation</Author>
+    <Description>Text channel TcUnit test over TCP - not for a machine (Core 5.7).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FB_TcpTextChannel.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="TcpChannelTests\FB_TcpTextChannel_Tests.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="TcpChannelTests\PRG_TcpChannelTestRunner.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="TcpChannelTests\PlcTask.TcTTO">
+      <SubType>Code</SubType>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <PlaceholderReference Include="Tc2_Standard">
+      <DefaultResolution>Tc2_Standard, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_Standard</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc2_System">
+      <DefaultResolution>Tc2_System, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_System</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc2_TcpIp">
+      <DefaultResolution>Tc2_TcpIp, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_TcpIp</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc2_Utilities">
+      <DefaultResolution>Tc2_Utilities, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc2_Utilities</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Tc3_Module">
+      <DefaultResolution>Tc3_Module, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Tc3_Module</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="Fraktal_Core">
+      <DefaultResolution>Fraktal_Core, 0.29.1.0 (fraktal-automation)</DefaultResolution>
+      <Namespace>Fraktal_Core</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="TcUnit">
+      <DefaultResolution>TcUnit, * (www.tcunit.org)</DefaultResolution>
+      <Namespace>TcUnit</Namespace>
+    </PlaceholderReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="TcpChannelTests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="TcpChannelTests.tmc">
+      <SubType>Content</SubType>
+    </None>
+  </ItemGroup>
+  <ProjectExtensions />
+</Project>

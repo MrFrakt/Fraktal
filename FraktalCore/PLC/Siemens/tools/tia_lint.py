@@ -3,7 +3,7 @@ TIA. One rule id per invariant; a violation prints `path:line: RULE message` and
 the exit code is the number of violations (capped at 1 for shells that want 0/1
 use --exit-one).
 
-    python tia_lint.py [paths...]        (default: Spikes, Starter, the runtime candidate, the copy templates and the generated fixtures)
+    python tia_lint.py [paths...]        (default: Spikes, Starter, the runtime candidate, the copy templates, the tests, the examples and the generated fixtures)
 
 This tool checks native source using Python's standard library.
 """
@@ -447,11 +447,30 @@ def check_reasons(path: pathlib.Path, block: Block) -> list[Finding]:
         if given.get("Category") == "1" and given.get("Shelvable", "").upper() == "TRUE":
             out.append(Finding(path, line, "T-REASON", "a safety reason is never shelvable"))
         code = given.get("ReasonCode")
-        if code == "0":
-            out.append(Finding(path, line, "T-REASON", "reason 0 means no fault"))
+        if re.fullmatch(r"[+-]?\d+", code or "") and int(code) < 10000:
+            out.append(Finding(path, line, "T-REASON", "a project reason is 10000 or more; the bands below belong to the standard"))
         elif code in seen:
             out.append(Finding(path, line, "T-REASON", "reason %s is registered twice" % code))
         seen.add(code)
+    return out
+
+
+def check_reason_register(found: list[tuple[pathlib.Path, Block]]) -> list[Finding]:
+    """T-REASON over one station: the register holds 32 records, and a code that two
+    modules register keeps only the record of the last one."""
+    out, owners = [], {}
+    for path, block in found:
+        for call in REASON_CALL_RE.finditer(block.body):
+            code = re.search(r"\bReasonCode\s*:=\s*\+?(\d+)\s*[,)]", call[0])
+            if not code:
+                continue
+            number, line = int(code[1]), line_of(block, call.start())
+            if number not in owners:
+                owners[number] = block.name
+                if len(owners) > 32:
+                    out.append(Finding(path, line, "T-REASON", "the register holds 32 project reasons; this is number %d" % len(owners)))
+            elif owners[number] != block.name:
+                out.append(Finding(path, line, "T-REASON", "reason %d is registered by %s already" % (number, owners[number])))
     return out
 
 
@@ -871,6 +890,9 @@ def lint(paths: list[pathlib.Path], *, project_only: bool = False) -> list[Findi
             findings += check_typefile(f, text)
         parsed.append((f, parse_blocks(text)))
         sources.append(text)
+    for p in paths:
+        findings += check_reason_register([(f, b) for f, blocks in parsed if f == p or p in f.parents
+                                           for b in blocks if b.kind == "FUNCTION_BLOCK"])
     # The released library is known even when only a project folder is linted
     # (--project-only): its module FBs, tiers and block names drive T-CYCLIC,
     # T-TIER and T-LIB exactly as when the library is linted alongside.
@@ -931,7 +953,8 @@ def main(argv: list[str]) -> int:
     paths = [pathlib.Path(a) for a in argv if not a.startswith("--")]
     if not paths:
         defaults = ("Spikes", "Starter", "Library/RuntimeCandidate/src", "Tests/Templates",
-                    "Tests/Generator/generated", "Examples/PressDemo/generated")
+                    "Tests/Limits", "Tests/TextChannel", "Tests/Generator/generated",
+                    "Examples/PressDemo/generated", "Examples/ScrewdriverDemo")
         paths = [root / name for name in defaults if (root / name).is_dir()]
     if not paths:
         print("usage: tia_lint.py [--project-only] <source file or directory> [...]")

@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
   <POU Name="FB_TcpChannelTc3" Id="{119475c3-2c7f-4f95-9ed2-50ad9e793352}" SpecialFunc="None">
-    <Declaration><![CDATA[// [TC3] SKELETON — I_ByteChannel over Tc2_TcpIp (TF6310), TC3 §3.15. Structure and
-// building blocks named; bodies are TODO for the integrator, who MUST verify FB
-// signatures, the TF6310 license, and the TcpIpServer prerequisite against Beckhoff
-// InfoSys for the pinned TwinCAT version. Until implemented, State() = CLOSED.
+    <Declaration><![CDATA[// [TC3] PLACEHOLDER: never opens, State() = CLOSED. The working channel is
+// FB_TcpTextChannel in Examples/TcpChannel, a source file to copy into the project:
+// inside this library it would make every project depend on TF6310 (TC3 §3.15).
 FUNCTION_BLOCK FB_TcpChannelTc3 IMPLEMENTS I_ByteChannel
 VAR
     // Tc2_TcpIp building blocks (uncomment when the library is referenced):

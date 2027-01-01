@@ -1,8 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fraktal_hmi/localization/catalog_csv.dart';
 import 'package:fraktal_hmi/localization/catalog_store.dart';
 import 'package:fraktal_hmi/localization/default_catalogs.dart';
 import 'package:fraktal_hmi/localization/localization_controller.dart';
+import 'package:fraktal_hmi/localization/localized_text.dart';
+import 'package:fraktal_hmi/ui/language_settings.dart';
 
 /// Every shipped language carries every operator text. Without this check a new
 /// key reads in English on a Spanish panel and nothing says so.
@@ -66,5 +69,50 @@ void main() {
     await restarted.load();
     restarted.configure(enabled: ['es'], active: 'de');
     expect(restarted.activeLanguage, 'de');
+  });
+
+  LocalizationController withGerman() => LocalizationController(
+      store: MemoryCatalogStore(), enabledLanguages: {'es'}, activeLanguage: 'es');
+  Future<void> importGerman(LocalizationController controller) =>
+      controller.importCsv(
+        CatalogScope.standard,
+        'de',
+        CatalogCsv.encode(
+          scope: CatalogScope.standard,
+          locale: 'de',
+          values: const {'std.common.save': 'Speichern'},
+        ),
+      );
+
+  test('removing the catalog of the active language switches to another one',
+      () async {
+    final controller = withGerman();
+    await importGerman(controller);
+    controller.setActiveLanguage('de');
+    await controller.importPortableOverrides(
+        const {'schemaVersion': 1, 'standard': {}, 'project': {}});
+    expect(controller.activeLanguage, 'es');
+  });
+
+  testWidgets('an imported language is shown as chosen and cannot be unchecked',
+      (tester) async {
+    final controller = withGerman();
+    await importGerman(controller);
+    await tester.pumpWidget(LocalizationScope(
+      controller: controller,
+      child: MaterialApp(
+        home: FirstLanguageSelection(
+          controller: controller,
+          initialEnabled: const {'es'},
+          initialActive: 'es',
+          onContinue: (_, __) {},
+        ),
+      ),
+    ));
+    final german = tester
+        .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+        .singleWhere((tile) => (tile.subtitle! as LText).data == 'de');
+    expect(german.value, isTrue);
+    expect(german.onChanged, isNull);
   });
 }

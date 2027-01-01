@@ -63,7 +63,8 @@ whole. Separately licensed dependencies and vendor software retain their terms.
 Bundled open62541 remains MPL-2.0 at
 [its existing license](FraktalCore/HMI/native/opcua/third_party/open62541/LICENSE).
 The HMI's symbol font, a subset of Noto Sans CJK, remains under the SIL Open Font License 1.1 at
-[its license](FraktalCore/HMI/assets/fonts/OFL.txt).
+[its license](FraktalCore/HMI/assets/fonts/OFL.txt). Roboto Mono remains under the Apache License 2.0 at
+[its license](FraktalCore/HMI/assets/fonts/RobotoMono-LICENSE.txt).
 Flutter/Dart dependencies retain their package notices. Historical external
 artifacts, quoted license texts and evidence do not acquire new authorship or
 lose their original notices.

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <GVL Name="PL_TemplateDeviceReasons" Id="{f5663557-c01d-50ee-80a6-d614db44e723}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+// Reason codes of this type. Replace the block: take a free one from 10000 up and
+// record it, see "Reserve the reason codes" in Guides/Station/CONTROL_MODULES.md.
+VAR_GLOBAL CONSTANT
+    NOT_SWITCHED_ON  : DINT := 29001;   // no feedback within MoveTimeout
+    NOT_SWITCHED_OFF : DINT := 29002;   // feedback still there after MoveTimeout
+END_VAR]]></Declaration>
+  </GVL>
+</TcPlcObject>

@@ -24,7 +24,7 @@ Use the appropriate Unit, EM and CM base classes. Wire children once through the
 
 The four data-contract sections distinguish configuration, command parameters, command results and current derived state. Put configuration schema versions first, publish derived state every scan, and use the standard diagnostics rather than copying them into an application output record.
 
-For a new module type, the copy template in `scaffold/FB_TemplateCM` includes a skeleton and tests. It is intentionally outside the compiled library and its initial tests require implementation. Read [its guide](scaffold/FB_TemplateCM/SKELETON.md) before adapting it.
+For a new module type, copy the template of its tier: a control module, an equipment module or a Unit. Each works as it is and brings its tests. Read [the template guide](Tests/Templates/README.md) before adapting one.
 
 ## Write a sequence
 

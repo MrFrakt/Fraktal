@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_TemplateGroupEM" Id="{5af29f33-b22d-5a35-bf4d-a788b70061e0}" SpecialFunc="None">
+    <Declaration><![CDATA[// Equipment module template: one job, done by commanding its child.
+// Device knowledge (outputs, sensors, timeouts) stays in the child.
+FUNCTION_BLOCK FB_TemplateGroupEM EXTENDS FB_EquipmentModuleBase
+VAR_INPUT
+    Command : E_TemplateGroupCommand;
+    ParCfg  : ST_TemplateGroupParCfg;
+    ParCmd  : ST_TemplateGroupParCmd;
+END_VAR
+VAR_OUTPUT
+    Device : FB_TemplateDeviceCM;
+    OutCmd : ST_TemplateGroupOutCmd;
+    OutImm : ST_TemplateGroupOutImm;
+END_VAR
+VAR
+    _staged : ST_TemplateGroupParCfg;
+    _dwell : TON;
+END_VAR
+VAR CONSTANT
+    MAX_DWELL : TIME := T#10S;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[Cyclic();]]></ST></Implementation>
+    <Method Name="Setup" Id="{c316a6bb-0041-5f20-bd05-43a93be57c61}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Name : STRING(80);
+    HalRef : REFERENCE TO ST_TemplateDeviceHal;
+    Recipe : I_RecipeProvider;
+END_VAR
+VAR
+    Ok : BOOL;
+    Initial : ST_ModelId;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_M_SetName(Name);
+_M_SetPresentation(DisplayNameKey := 'project.templateGroup.name',
+    DescriptionKey := 'project.templateGroup.description', TypeKey := 'project.moduleType.templateGroup');
+Ok := Device.Setup(Name := CONCAT(Name, '.Device'), HalRef := HalRef, Recipe := Recipe);
+Ok := _M_Register(Child := Device) AND Ok;
+Ok := _M_UseCommand(pCommand := ADR(Command), Size := SIZEOF(Command)) AND Ok;
+_M_PublishCommand(Value := TO_DINT(E_TemplateGroupCommand.RUN), Label := 'project.templateGroup.run');
+_M_PublishCommand(Value := TO_DINT(E_TemplateGroupCommand.CLEAR), Label := 'project.templateGroup.clear');
+Ok := _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(_staged), Size := SIZEOF(ParCfg),
+    RecipeKey := 'TemplateGroupEM', Provider := Recipe) AND Ok;
+Initial.ModelCode := 'DEFAULT';
+Setup := PrepareRecipe(Model := Initial) AND Ok;
+IF Setup THEN CommitRecipe(); END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_ValidateRecipe" Id="{0c3c601a-5ef3-5367-8b8b-466113ad67e6}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_ValidateRecipe : BOOL]]></Declaration>
+      <Implementation><ST><![CDATA[_M_ValidateRecipe := SUPER^._M_ValidateRecipe();
+IF _staged.Dwell > MAX_DWELL THEN
+    _M_Fault(E_Reason.RECIPE_INVALID, 'std.error.recipeSchemaInvalid');
+    _M_ValidateRecipe := FALSE;
+END_IF]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{d9b99011-49b8-5e24-9406-aec4d9066e02}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+OutCmd.Confirmed := FALSE;
+_dwell(IN := FALSE);]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCyclic" Id="{5c4c3b8f-d888-5de9-9fee-7255c21139ab}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCyclic : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCyclic := SUPER^.OnCyclic();
+OutImm.IsClear := _M_State(Idx := 1, Key := 'project.templateGroup.isClear', Ok := NOT Device.OutImm.IsOn);]]></ST></Implementation>
+    </Method>
+    <Method Name="_M_Dispatch" Id="{fe0bb83e-e666-55f0-b643-da302daa5b37}">
+      <Declaration><![CDATA[METHOD PROTECTED _M_Dispatch]]></Declaration>
+      <Implementation><ST><![CDATA[IF Command = E_TemplateGroupCommand.RUN THEN
+    _M_TagCommand(Id := TO_DINT(E_TemplateGroupCommand.RUN), Label := 'project.templateGroup.run');
+ELSIF Command = E_TemplateGroupCommand.CLEAR THEN
+    _M_TagCommand(Id := TO_DINT(E_TemplateGroupCommand.CLEAR), Label := 'project.templateGroup.clear');
+ELSE
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'project.templateGroup.unsupportedCommand');
+    RETURN;
+END_IF
+IF Device.Error THEN
+    _M_RollupFault();                    // the operator sees the child's own fault
+    // With more children: IF Other.Busy THEN Other.M_ReleaseCommand(); END_IF
+    RETURN;
+END_IF
+IF _M_RollupHold() THEN RETURN; END_IF
+CASE _step OF
+    10:
+        IF Command = E_TemplateGroupCommand.CLEAR THEN
+            _step := 40;
+        ELSE
+            Device.Abort := FALSE;
+            Device.Command := E_TemplateDeviceCommand.SWITCH_ON;
+            Device.Execute := TRUE;
+            _step := 20;
+        END_IF
+    20:
+        IF Device.Done THEN
+            Device.Execute := FALSE;     // one scan low before the next command of this child
+            _step := 30;
+        END_IF
+    30:
+        _dwell(IN := TRUE, PT := ParCfg.Dwell);
+        IF _dwell.Q THEN
+            _dwell(IN := FALSE);
+            _step := 40;
+        END_IF
+    40:
+        IF Device.State = E_ExecState.READY THEN
+            Device.Abort := FALSE;
+            Device.Command := E_TemplateDeviceCommand.SWITCH_OFF;
+            Device.Execute := TRUE;
+            _step := 50;
+        END_IF
+    50:
+        IF Device.Done THEN
+            Device.Execute := FALSE;
+            OutCmd.Confirmed := TRUE;
+            _M_Complete();
+        END_IF
+ELSE
+    _M_Fault(E_Reason.STEP_STALLED, 'std.error.undefinedStep');
+END_CASE]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

@@ -17,6 +17,68 @@ by hand. Start at [Choose your PLC](../QUICK_START.md). How far each brand is
 qualified is in
 [Features by PLC brand](../../COMPATIBILITY.md#features-by-plc-brand).
 
+## Less code in your own modules
+
+On TwinCAT 3, a module registers its recipe and its command once in `Setup`,
+and the base class loads the recipe and takes the manual commands. On Siemens, a
+Unit needs four framework calls instead of eight, and an equipment module three.
+On Allen-Bradley, a control module of your own has its own type name and up to
+eight commands. Modules written before keep working on all three. The starters
+that carry this are in [Versions and compatibility](../../COMPATIBILITY.md).
+
+## Templates to copy
+
+A control module, an equipment module and a Unit, small and complete, to copy
+into your project and rename:
+[TwinCAT 3](../../../FraktalCore/PLC/TwinCAT/Tests/Templates/README.md),
+[Siemens](../../../FraktalCore/PLC/Siemens/Tests/Templates/README.md) and
+[Allen-Bradley](../../../FraktalCore/PLC/Allen-Bradley/Templates/README.md).
+Each set has its own tests and works as it is. On Allen-Bradley, two small
+Python tools rename the copy, add a Unit to your station and make one more value
+editable from the HMI.
+
+## The Siemens library as one file
+
+The Siemens runtime library is also a TIA Portal V20 global library, in one
+file to open in TIA Portal instead of 170 sources to import. It matches starter
+0.3.0. The [release](https://github.com/MrFrakt/Fraktal/releases/tag/library-tia-v0.2.0)
+holds the file and the steps.
+
+## Talk to a device over TCP
+
+A text channel connects the PLC to a device that talks in lines of text, such as
+a screwdriver controller or a scale. On
+[TwinCAT 3](../../../FraktalCore/PLC/TwinCAT/Examples/TcpChannel/README.md) it is
+a source file to copy, and it needs Beckhoff's TF6310. On
+[Siemens](../../../FraktalCore/PLC/Siemens/Library/RuntimeCandidate/TEXT_CHANNEL.md)
+it is part of the runtime library. Both were tested over TCP with a test program
+in place of the device.
+
+## HMI without internet, and in Spanish
+
+The browser HMI opens without internet: the gateway serves its drawing engine and
+fonts. Fault reasons and the standard texts are in Spanish, and the language list
+shows only languages that have texts. An imported Chinese, Japanese or Korean
+translation still loads its fonts from the internet.
+
+## Corrections after a code review
+
+A review of the code found errors, and these are corrected in the sources:
+
+- **TwinCAT 3:** a manual command now reaches every hook of a module in its first
+  scan. A command to a cylinder or separator before `Setup` is refused; before, it
+  stopped the PLC. The libraries still read Core 0.29.1.0 and Modules 0.18.7.0, so
+  **the same numbers in starter 0.2.5 do not have these corrections**. The next
+  TwinCAT release gets new numbers.
+- **Siemens:** the text channel no longer sends its whole buffer for an empty line
+  without a line end. A refused command in the scan of an abort raises one event
+  instead of two. The register of project reasons refuses the codes that belong to
+  the standard.
+- **Allen-Bradley:** the example in
+  [Develop a control module](../Station/CONTROL_MODULES.md) also withdraws its
+  output when the interlock is lost after the command is done. Check the modules you
+  copied from it.
+
 ## Three sequence languages on every brand
 
 Every starter carries its AUTO chain in a text, a chart and a ladder form:

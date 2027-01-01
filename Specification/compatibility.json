@@ -235,12 +235,12 @@
     },
     {
       "base_project": "starter-tia 0.3.0",
-      "libraries": "Fraktal/TIA 0.2.0 source candidate (Library/RuntimeCandidate, 164 sources)",
+      "libraries": "Fraktal/TIA 0.2.0 source candidate (Library/RuntimeCandidate, 170 sources)",
       "engineering_tool": "TIA Portal V20; S7-PLCSIM Advanced, CPU 1516-3 PN/DP V3.0",
       "hmi": "0.1.0 source tree",
       "gateway": "not used",
       "transport": "S7 Web API (s7web://)",
-      "verified": "On 2026-12-31, the short frame: FRK_UnitFrameOpen and FRK_UnitFrameAfterChildren replace six calls of the Unit, FRK_ModuleOpen, FRK_ModuleAfterChildren and FRK_ModuleClose the calls of a module. The members the HMI reads are unchanged. TIA V20 compiled ten projects with no software errors or warnings. On an isolated PLCSIM CPU 1516, each AUTO rendition passed the 62 S1-S9 checks, the optional Unit services 93 checks over four starts, the hold timing 7, the two-root project 8 and the hand-authoring project 4. The live HMI test passed over direct s7web:// with HOME, 11 AUTO cycles and a graceful stop. Nothing ran on a physical CPU. Evidence: Specification/Siemens/Evidence/TIA_STARTER_0_3_0_NATIVE_2026-12-31.md."
+      "verified": "On 2026-12-31, the short frame: FRK_UnitFrameOpen and FRK_UnitFrameAfterChildren replace six calls of the Unit, FRK_ModuleOpen, FRK_ModuleAfterChildren and FRK_ModuleClose the calls of a module. The members the HMI reads are unchanged. TIA V20 compiled ten projects with no software errors or warnings. On an isolated PLCSIM CPU 1516, each AUTO rendition passed the 62 S1-S9 checks, the optional Unit services 93 checks over four starts, the hold timing 7, the two-root project 8 and the hand-authoring project 4. The live HMI test passed over direct s7web:// with HOME, 11 AUTO cycles and a graceful stop. Nothing ran on a physical CPU. Evidence: Specification/Siemens/Evidence/TIA_STARTER_0_3_0_NATIVE_2026-12-31.md. Those runs used the library of 164 sources. On 2027-01-01, with the corrected library of 170 sources, the SCL rendition passed the 62 checks and the optional Unit services their 93 again, and Starter.zap20 was built from it. Evidence: Specification/Siemens/Evidence/TIA_REVIEW_FIXES_NATIVE_2027-01-01.md."
     },
     {
       "base_project": "starter-ab 0.2.0",

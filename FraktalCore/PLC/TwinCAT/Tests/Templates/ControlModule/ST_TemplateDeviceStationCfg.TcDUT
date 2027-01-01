@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <DUT Name="ST_TemplateDeviceStationCfg" Id="{2edff0e3-4cc4-5fba-b76d-214d9c122a26}">
+    <Declaration><![CDATA[// Settings of this station, editable on the HMI and kept across a restart.
+TYPE ST_TemplateDeviceStationCfg :
+STRUCT
+    SchemaVersion : UINT := 1;
+    SettleTime    : TIME := T#0MS;      // wait after the feedback before Done
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

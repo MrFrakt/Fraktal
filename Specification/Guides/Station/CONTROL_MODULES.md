@@ -123,10 +123,10 @@ In TwinCAT, always create the four structures `ParCfg`, `ParCmd`, `OutCmd` and
 fails without them. Add every new file to the project, and to each test project
 that compiles the same sources; rule P1 finds a file you forgot.
 
-The TwinCAT library has a
-[copy template](../../../FraktalCore/PLC/TwinCAT/scaffold/FB_TemplateCM/SKELETON.md)
-to start from. It covers the command, the HAL, the configuration and the first
-tests; add the other parts from this guide.
+In TwinCAT, start from the
+[control module template](../../../FraktalCore/PLC/TwinCAT/Tests/Templates/README.md).
+It is a complete small CM with two commands, two faults, an interlock, an editable
+setting, a simulation and its tests. Copy it, rename it and replace the device logic.
 
 A command number is part of the contract with the HMI and with retained data.
 Add new ones at the end, and never reuse an old number.
@@ -763,8 +763,10 @@ ELSE "FRK_Start"(Core := #Core, Status := #Status, Supported := FALSE, Timeout :
   From then on every fault, timeout and event with this code has that priority and
   category, and the HMI shows the action and the consequence. Write the three texts
   in the CSV file, as above. One CPU holds up to 32 project records. The call refuses
-  an incomplete record, a code the runtime already describes, and a safety reason
-  marked as shelvable; `"FRK_Reasons".Refused` then holds the code.
+  an incomplete record, a code below 10000 or one the runtime already describes, and a
+  safety reason marked as shelvable. The station then logs one event at startup, with
+  the code of the last record it refused. `tia_lint.py` finds the same mistakes earlier,
+  and a code that two modules register.
 - **Faults of a manual command.** The module returns to ready by itself when the
   command ends in a fault. The alarm stays and blocks until the operator resets it.
 - **Texts.** Project texts are imported into the HMI by CSV, as above.
@@ -797,7 +799,9 @@ only, so test a new type on your own hardware before you rely on it.
 
 The library modules are Add-On Instructions and are not edited. A module of your
 own is a **routine** that calls the released kernel: begin first, end last, your
-steps between.
+steps between. The routine `Device` of the
+[copy templates](../../../FraktalCore/PLC/Allen-Bradley/Templates/README.md) is a
+complete one, with two faults, an interlock and a simulation.
 
 **Give your CM its own type key**, such as `project.moduleType.clamp`, and import
 its text into the HMI. A CM and an EM can each have up to eight commands. This
@@ -892,7 +896,7 @@ copy of the first point, but not of the other two:
 NativeR1ClampEnd.ParentWithdraw := NativeR1GripperEnd.WithdrawOutputs;
 FRK_ModuleEndV1(NativeR1ClampEnd, NativeR1ClampCore, Cell.Gripper.Clamp.Status, Cell.Gripper.Clamp.Timing,
     FRK_Cell_HeaderRevision4);
-IF NativeR1ClampEnd.WithdrawOutputs <> 0 THEN
+IF (NativeR1ClampEnd.WithdrawOutputs <> 0) OR (ClampPressureOk = 0) THEN
     FRK_Cell_ClampRequest := 0;  (* the steps write the request *)
 END_IF;
 FRK_Cell_ClampCloseOutput := FRK_Cell_ClampRequest;
@@ -901,6 +905,10 @@ FRK_Cell_ClampCloseOutput := FRK_Cell_ClampRequest;
 - The first line is optional. With it, the CM also withdraws when its parent
   faults, is aborted or is held. The CM must run after its parent in the scan, or
   it follows one scan later.
+- **Test your interlock here too**, as `ClampPressureOk` above. After `Done` no
+  command runs, so the module is not held and `WithdrawOutputs` stays off. Without
+  the test, the output **stays on** when the interlock is lost after `Done`. With it, the
+  output comes back only with a new command.
 - After a hold, the step must write its request again. Write the request in the
   step on every scan, not only when the step starts.
 - `WithdrawOutputs` stays on until the next command starts, or until the

@@ -259,7 +259,8 @@ def catalogued(root) -> set[str]:
 
 def registration(path: Path) -> list[str]:
     """G-REGISTRY: every discovered module registered exactly once, with its
-    own Status; nothing registered that the tree does not publish."""
+    own Status; nothing registered that the tree does not publish, and no
+    more than the released manifest holds."""
     import re
     root = ET.parse(path).getroot()
     rows, _ = check(path)
@@ -268,7 +269,8 @@ def registration(path: Path) -> list[str]:
     def calls(kind):
         return re.findall(rf"FRK_NativeRegister{kind}V1\(\s*\w+\s*,\s*\w+\s*,\s*\w+\s*,\s*([\w.]+)\.Status\b", text)
     roots, modules = calls("Root"), calls("Module")
-    findings = []
+    views = len(re.findall(r"\bFRK_NativeRegisterViewV1\(", text))
+    findings = [f"G-REGISTRY: the station has {excess}" for excess in l5x.capacity(len(roots), len(modules), views)]
     for where, _tier in rows:
         # A root registers as the root and as its first module row.
         expected_roots = 0 if "." in where else 1
@@ -289,6 +291,31 @@ def registration(path: Path) -> list[str]:
                             + (f"{where}.Catalog" if where in published else "an empty one"))
     for where in sorted(set(roots + modules) - {w for w, _ in rows}):
         findings.append(f"G-REGISTRY: {where} is registered but publishes no module")
+    return findings + text_keys(root, text)
+
+
+def text_keys(root, text: str) -> list[str]:
+    """The text keys a root registers with: numbered 1, 2, 3 and so on, and none empty."""
+    import re
+    findings = []
+    for keys, where, count in re.findall(r"FRK_NativeRegisterRootV1\(\s*\w+\s*,\s*\w+\s*,\s*(\w+)\s*,\s*([\w.]+)\.Status\s*,"
+                                         r"\s*\w+\s*,\s*\w+\s*,\s*(\d+)\s*\)", text):
+        tag = root.find(f"Controller/Tags/Tag[@Name='{keys}']")
+        try:
+            array = tag.find("Data[@Format='Decorated']/Array")
+            if array is not None:
+                rows = [(int(row.find(".//DataValueMember[@Name='NumericKey']").get("Value")),
+                         int(row.find(".//DataValueMember[@Name='LEN']").get("Value"))) for row in array.findall("Element")]
+            else:
+                values = l5x.decode_l5k(root, tag, keys, l5x.ascii_payload)
+                rows = [(int(values[f"{keys}/[{n}]/NumericKey"]), int(values[f"{keys}/[{n}]/PortableKey/LEN"])) for n in range(int(count))]
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            findings.append(f"G-REGISTRY: the text keys {keys} of {where} cannot be read ({error})")
+            continue
+        wrong = [n + 1 for n in range(int(count)) if n >= len(rows) or rows[n][0] != n + 1 or not 1 <= rows[n][1] <= 160]
+        if wrong:
+            findings.append(f"G-REGISTRY: {where} registers {count} text keys, but row {wrong[0]} of {keys} has no number or "
+                            "no text; the registrar refuses the whole manifest")
     return findings
 
 

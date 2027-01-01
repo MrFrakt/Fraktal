@@ -11,6 +11,7 @@ END_VAR
 VAR_OUTPUT
     LastCommand : DINT;
     LastManual  : BOOL;
+    AtStart     : DINT;      // Command as OnCommandStart saw it
 END_VAR
 VAR
     _staged : ST_ClampParCfg;
@@ -38,7 +39,14 @@ END_VAR]]></Declaration>
       <Implementation><ST><![CDATA[TestBadBindings := NOT _M_UseCommand(pCommand := ADR(tooWide), Size := SIZEOF(tooWide))
     AND NOT _M_UseCommand(pCommand := 0, Size := 4)
     AND NOT _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := 0, Size := SIZEOF(ParCfg),
+        RecipeKey := 'BoundCM', Provider := 0)
+    AND NOT _M_UseRecipe(pParCfg := ADR(ParCfg), pStaged := ADR(ParCfg), Size := SIZEOF(ParCfg),
         RecipeKey := 'BoundCM', Provider := 0);]]></ST></Implementation>
+    </Method>
+    <Method Name="OnCommandStart" Id="{ad7da04a-bcec-5b30-a770-3bb393420c4f}">
+      <Declaration><![CDATA[METHOD PROTECTED OnCommandStart : DINT]]></Declaration>
+      <Implementation><ST><![CDATA[OnCommandStart := SUPER^.OnCommandStart();
+AtStart := TO_DINT(Command);]]></ST></Implementation>
     </Method>
     <Method Name="_M_ValidateRecipe" Id="{be51a51b-3020-4365-9535-60a80e15d43a}">
       <Declaration><![CDATA[METHOD PROTECTED _M_ValidateRecipe : BOOL]]></Declaration>

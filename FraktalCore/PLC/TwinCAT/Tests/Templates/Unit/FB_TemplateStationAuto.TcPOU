@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4026.24">
+  <POU Name="FB_TemplateStationAuto" Id="{304f8e8f-07bc-58aa-a9b1-da9e7205a983}" SpecialFunc="None">
+    <Declaration><![CDATA[// AUTO repeats: the last step counts the part and ends the cycle, where a
+// requested Stop takes effect.
+FUNCTION_BLOCK FB_TemplateStationAuto EXTENDS FB_SequenceBase
+VAR
+    {attribute 'OPC.UA.DA' := '0'}
+    _group : REFERENCE TO FB_TemplateGroupEM;
+END_VAR]]></Declaration>
+    <Implementation><ST><![CDATA[;]]></ST></Implementation>
+    <Method Name="Setup" Id="{10a46402-689c-5b03-87c5-262e1893c65c}">
+      <Declaration><![CDATA[METHOD Setup : BOOL
+VAR_INPUT
+    Host : I_SequenceHost;
+END_VAR
+VAR_IN_OUT
+    Group : FB_TemplateGroupEM;
+END_VAR]]></Declaration>
+      <Implementation><ST><![CDATA[_group REF= Group;
+Setup := M_Attach(Host := Host) AND __ISVALIDREF(_group);]]></ST></Implementation>
+    </Method>
+    <Method Name="M_Run" Id="{b68e3bde-d34b-586c-b9f5-9122b7a52d56}">
+      <Declaration><![CDATA[METHOD M_Run]]></Declaration>
+      <Implementation><ST><![CDATA[CASE _step OF
+    0:
+        M_Step(StepNo := 0, StepName := 'project.step.sequenceStart', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        _retVal := E_StepResult.ADVANCE;
+        M_Advance(OnAdvance := 100, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+    100:
+        M_Step(StepNo := 100, StepName := 'project.step.templateRun', Awaits := _group,
+            AwaitingLabel := 'Group.RUN', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        IF M_TryIssue(Steppable := TRUE) THEN
+            _group.Abort := FALSE;
+            _group.Command := E_TemplateGroupCommand.RUN;
+            _group.Execute := TRUE;
+        END_IF
+        IF _group.Done THEN
+            _group.Execute := FALSE;
+            _retVal := E_StepResult.ADVANCE;
+        END_IF
+        M_Advance(OnAdvance := 999, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+    999:
+        M_Step(StepNo := 999, StepName := 'project.step.sequenceComplete', Awaits := 0,
+            AwaitingLabel := '', TimeClass := E_TimeClass.WORK, ExpectedTime := T#0S, Branch := 0);
+        M_CountGood();
+        IF M_EndOfCycle() THEN _retVal := E_StepResult.ADVANCE; END_IF
+        M_Advance(OnAdvance := 100, OnJump1 := -1, OnJump2 := -1, OnJump3 := -1);
+ELSE
+    M_Fault(Reason := E_Reason.STEP_STALLED, DescriptionKey := 'std.error.undefinedStep');
+END_CASE]]></ST></Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

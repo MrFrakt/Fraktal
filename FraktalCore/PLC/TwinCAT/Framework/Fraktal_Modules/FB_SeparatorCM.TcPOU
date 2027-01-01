@@ -178,6 +178,10 @@ END_VAR]]></Declaration>
     _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedSeparatorCommand');
     RETURN;
 END_IF
+IF NOT __ISVALIDREF(_hal) THEN
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.deviceConnectionNotConfigured');
+    RETURN;
+END_IF
 IF Command = E_SeparatorCommand.SEPARATE THEN
     _M_TagCommand(Id := 1, Label := 'std.command.separate');      // S8.11.4(a)
 ELSE

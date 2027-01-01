@@ -260,6 +260,10 @@ END_VAR]]></Declaration>
     _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.unsupportedCylinderCommand');
     RETURN;
 END_IF
+IF NOT __ISVALIDREF(_hal) THEN
+    _M_Fault(E_Reason.UNSUPPORTED_COMMAND, 'std.error.deviceConnectionNotConfigured');
+    RETURN;
+END_IF
 IF Command = E_CylinderCommand.EXTEND THEN
     _M_TagCommand(Id := 1, Label := 'std.command.extend');       // §8.11.4(a)
     IF _directionPermitsConfigured THEN

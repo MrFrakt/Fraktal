@@ -312,7 +312,7 @@ class _FieldbusTreeState extends State<FieldbusTree> {
       ),
       title: Text(c.name,
           style: TextStyle(
-              fontFamily: 'monospace',
+              fontFamily: kMonoFont,
               fontWeight: c.faultActive ? FontWeight.w700 : FontWeight.w500,
               color:
                   c.faultActive ? Theme.of(context).colorScheme.error : null)),

@@ -53,6 +53,7 @@ The guides explain every part and the choices behind it:
 [equipment module](../../../../../Specification/Guides/Station/EQUIPMENT_MODULES.md#siemens-tia-portal),
 [Unit](../../../../../Specification/Guides/Station/UNITS.md#siemens-tia-portal).
 
-Two things are left out on purpose. The runtime has no place yet for an operator
-action and a consequence of a project fault, so each fault text says what to check.
+Two things are left out on purpose. No template calls `FRK_ReasonRegister`, which gives a
+project fault its operator action and consequence; each fault text says what to check, and
+the control module guide shows the call.
 The sequences are in SCL only; the starter shows the same chain in GRAPH and ladder.

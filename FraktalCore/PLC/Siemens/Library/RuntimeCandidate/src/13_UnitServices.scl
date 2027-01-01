@@ -2705,7 +2705,8 @@ VAR_TEMP
     Request : "ST_HmiRequest";
 END_VAR
 BEGIN
-    IF #Unit.FollowStart AND NOT #Unit.ModePending AND NOT #Unit.Clearing THEN
+    // In the scan of a mode change the Start condition was still judged for the old mode.
+    IF #Unit.FollowStart AND NOT #Unit.ModePending AND NOT #Unit.Clearing AND NOT #Core.EvModeChanged THEN
         #Unit.FollowStart := FALSE;
         #Request.Kind := 5;
         "FRK_UnitOperation"(Core := #Core, Unit := #Unit, Status := #Status, Policy := #Policy, Access := #Access, Supported := #Supported, Request := #Request, Response := "FRK_UnitScratch".Response, Trusted := TRUE);

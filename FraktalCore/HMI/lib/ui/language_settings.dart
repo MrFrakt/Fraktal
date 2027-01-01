@@ -32,10 +32,18 @@ class _FirstLanguageSelectionState extends State<FirstLanguageSelection> {
   late final Set<String> _enabled;
   late String _active;
 
+  /// Importing a catalog is the choice: such a language is always offered.
+  bool _imported(String language) =>
+      !shippedLanguages.contains(language) &&
+      widget.controller.hasTexts(language);
+
   @override
   void initState() {
     super.initState();
-    _enabled = widget.initialEnabled.where(widget.controller.hasTexts).toSet();
+    _enabled = {
+      ...widget.initialEnabled.where(widget.controller.hasTexts),
+      ...availableLanguages.keys.where(_imported),
+    };
     if (_enabled.isEmpty) {
       _enabled.add(widget.controller.hasTexts(widget.initialActive)
           ? widget.initialActive
@@ -80,7 +88,9 @@ class _FirstLanguageSelectionState extends State<FirstLanguageSelection> {
                             value: _enabled.contains(language.key),
                             title: LText(language.value),
                             subtitle: LText(language.key),
-                            onChanged: (checked) => setState(() {
+                            onChanged: _imported(language.key)
+                                ? null
+                                : (checked) => setState(() {
                               if (checked == true) {
                                 _enabled.add(language.key);
                               } else if (_enabled.length > 1) {

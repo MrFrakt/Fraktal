@@ -1284,7 +1284,7 @@ class VisionModuleTab extends StatelessWidget {
                 child: SelectableText(
                   result == null || '$result'.isEmpty ? '—' : '$result',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontFamily: 'monospace',
+                        fontFamily: kMonoFont,
                       ),
                 ),
               ),
@@ -1373,7 +1373,7 @@ class CodeReaderModuleTab extends StatelessWidget {
             SelectableText(
               code == null || '$code'.isEmpty ? '—' : '$code',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontFamily: 'monospace',
+                    fontFamily: kMonoFont,
                     fontWeight: FontWeight.w600,
                   ),
             ),
@@ -1451,7 +1451,7 @@ class RfidModuleTab extends StatelessWidget {
             SelectableText(
               uid == null || '$uid'.isEmpty ? '—' : '$uid',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontFamily: 'monospace',
+                    fontFamily: kMonoFont,
                     fontWeight: FontWeight.w600,
                   ),
             ),
