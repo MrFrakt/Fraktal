@@ -3,6 +3,22 @@ import 'package:fraktal_hmi/data/line_engine.dart';
 import 'package:fraktal_hmi/domain/types.dart';
 
 void main() {
+  test('a lost receipt is retried without duplicating the host event', () {
+    final line = LineEngine(epoch: DateTime.utc(2027))..loseAck = true;
+    for (var i = 0; i < 200; i++) {
+      line.scan();
+    }
+    final events = line.mes.history;
+    expect(events, isNotEmpty);
+    expect(line.loseAck, isFalse);
+    expect(
+        events
+            .map((tx) =>
+                (tx.event.stationPath.split('.').first, tx.event.sequence))
+            .toSet()
+            .length,
+        events.length);
+  });
   for (final model in ['A3', 'B4']) {
     test('$model circulates 1,000 jobs without duplicating a process', () {
       final line = LineEngine(epoch: DateTime.utc(2027), model: model);

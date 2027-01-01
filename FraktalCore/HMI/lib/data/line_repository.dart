@@ -48,6 +48,8 @@ class LineRepository extends SimRepository {
         line.missRead = true;
       case 'reject':
         line.rejectNext = true;
+      case 'ack':
+        line.loseAck = true;
       case 'online':
         line.mes.online = true;
       case 'offline':

@@ -76,6 +76,9 @@ class LineEngine {
   String? fault, robot;
   bool jammed = false;
   int _jamTicks = 0;
+  bool loseAck = false;
+  int _retryAt = 0;
+  int _confirmedUntil = 0;
   bool get blocked => requestedModel != null;
   bool get healthy => fault == null;
   final Map<String, int> _readerWait = {};
@@ -156,8 +159,7 @@ class LineEngine {
               steps: defs,
               repeats: false,
               duration: (s, _) => s.nominal,
-              nextStep: (s, _) =>
-                  s.stepNo == 340 && model == 'A3' ? 500 : null,
+              nextStep: (s, _) => s.stepNo == 340 && model == 'A3' ? 500 : null,
               holds: (s) =>
                   s.stepNo == 30 &&
                   role == 'leakPosition' &&
@@ -216,8 +218,18 @@ class LineEngine {
     _frozen
       ..clear()
       ..addAll(stopped);
-    for (var i = 0; i < 3; i++) {
-      if (!mes.deliver()) break;
+    if (tick >= _retryAt && mes.online && mes.pendingCount > 0) {
+      if (loseAck && _retryAt == 0) {
+        loseAck = false;
+        mes.deliver(loseAcknowledgement: true);
+        _retryAt = tick + 12;
+      } else {
+        if (_retryAt > 0) _confirmedUntil = tick + 12;
+        _retryAt = 0;
+        for (var i = 0; i < 3; i++) {
+          if (!mes.deliver()) break;
+        }
+      }
     }
     if (requestedModel != null &&
         _made.isEmpty &&
@@ -466,6 +478,13 @@ class LineEngine {
       'miss': _readerWait.isNotEmpty || missRead,
       'reject': rejectNext,
       'offline': !mes.online,
+      'ack': _retryAt > 0
+          ? 'retry'
+          : loseAck
+              ? 'armed'
+              : tick < _confirmedUntil
+                  ? 'confirmed'
+                  : '',
       'pending': mes.pendingCount,
       'ok': completed['Conveyor'] ?? 0,
       'nok': rejects['Conveyor'] ?? 0,

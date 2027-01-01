@@ -10,6 +10,7 @@ typedef ScrewTarget = ({int x, int y});
 
 abstract final class AutomaticLine {
   static const schemaVersion = 1;
+  static const legacyRoots = {'StationA', 'ConveyorB', 'PackerC'};
 
   /// Ordered millimetres in the nest frame, +X downstream and +Y to the rear.
   static const recipes = <String, List<ScrewTarget>>{

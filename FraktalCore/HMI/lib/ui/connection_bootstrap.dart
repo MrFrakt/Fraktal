@@ -136,7 +136,7 @@ class _ConnectionBootstrapState extends State<ConnectionBootstrap> {
     var settings = loadedSettings ??
         ConnectionSettings(endpoint: defaultConnectionEndpoint());
     const hosted = bool.fromEnvironment('fraktal.simulationOnly');
-    const oldDemo = {'StationA', 'ConveyorB', 'PackerC'};
+    const oldDemo = AutomaticLine.legacyRoots;
     if (hosted || (settings.transport == ConnectionTransport.simulation &&
         settings.selectedUnitPaths.length == oldDemo.length &&
         settings.selectedUnitPaths.toSet().containsAll(oldDemo))) {
