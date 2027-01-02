@@ -181,3 +181,30 @@ class _ThemePreview extends StatelessWidget {
     );
   }
 }
+
+/// The control-size choice. Side by side where three labels fit on a line,
+/// one under the other on a phone.
+class ControlScalePicker extends StatelessWidget {
+  final ControlScale selected;
+  final ValueChanged<ControlScale>? onChanged;
+  const ControlScalePicker({super.key, required this.selected, this.onChanged});
+
+  static const _sizes = [
+    (ControlScale.compact, Icons.density_small, 'std.settings.sizeCompact'),
+    (ControlScale.medium, Icons.density_medium, 'std.settings.sizeMedium'),
+    (ControlScale.large, Icons.density_large, 'std.settings.sizeLarge'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<ControlScale>(
+        direction: isNarrowScreen(context) ? Axis.vertical : Axis.horizontal,
+        segments: [
+          for (final (scale, icon, label) in _sizes)
+            ButtonSegment(value: scale, icon: Icon(icon), label: LText(label)),
+        ],
+        selected: {selected},
+        showSelectedIcon: false,
+        onSelectionChanged:
+            onChanged == null ? null : (chosen) => onChanged!(chosen.first),
+      );
+}

@@ -9,6 +9,12 @@ class ClusterContentInvalid implements Exception {
   String toString() => 'ClusterContentInvalid($path)';
 }
 
+/// This panel's own content changed after the one to apply was worked out, so
+/// applying it would undo that change. Nothing was changed.
+class ClusterContentChanged implements Exception {
+  const ClusterContentChanged();
+}
+
 class _ClusterParts {
   final documents = <String, List<ModuleDocument>>{};
   final policies = <String, Map<ModuleSection, AccessLevel>>{};
@@ -219,22 +225,31 @@ extension ModuleContentCluster on ModuleContentController {
   /// Makes [content] this panel's customization, whole: all of it is stored or
   /// nothing changes. Every layout it replaces can be brought back from the
   /// module's own history, where [author] and [comment] name the change.
-  Future<void> applyClusterContent(
+  ///
+  /// [replaces] is the hash of this panel's content that [content] was worked
+  /// out from; throws [ClusterContentChanged] when it is another one by now.
+  /// Returns the hash of what the panel holds with [content] applied and
+  /// nothing else. An edit made meanwhile comes after it, and differs from it.
+  Future<String> applyClusterContent(
     Map<String, Object?> content,
     Map<String, Uint8List> blobs, {
+    required String replaces,
     required String author,
     required String comment,
   }) async {
     final parts = _parseCluster(content, blobs);
     final texts = (content['localization'] as Map? ?? const {});
-    final before = localization.exportPortableOverrides();
+    late final String applied;
+    // Texts first, then the rest: both stay closed to other changes until all
+    // of it is stored. Nothing holds the content and then waits for the texts.
     await localization.importPortableOverrides({
       'schemaVersion': 1,
       'standard': texts['standard'] ?? const {},
       'project': texts['project'] ?? const {},
-    });
-    try {
-      await _commit(() {
+    }, within: (importTexts) => _commit(() {
+        if (canonicalHash(clusterContent()) != replaces) {
+          throw const ClusterContentChanged();
+        }
         for (final MapEntry(:key, :value) in _layouts.entries.toList()) {
           String text(List<ModuleTabDefinition>? tabs) =>
               jsonEncode([for (final tab in tabs ?? const []) tab.toJson()]);
@@ -261,10 +276,10 @@ extension ModuleContentCluster on ModuleContentController {
           localization.registerProjectDefault(
               document.titleKey, document.titleDefault);
         }
-      });
-    } on Object {
-      await localization.importPortableOverrides(before);
-      rethrow;
-    }
+      }, also: () async {
+        await importTexts();
+        applied = canonicalHash(clusterContent());
+      }));
+    return applied;
   }
 }

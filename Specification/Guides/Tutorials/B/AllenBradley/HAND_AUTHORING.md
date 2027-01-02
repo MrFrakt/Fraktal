@@ -12,7 +12,7 @@ python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_native_lint.py C:\Fraktal\
 
 Renaming the root from `Cell` to `Line` is not a Studio procedure: it touches about 127 names and the root's text pool, so it is an edit of the exported L5X. It is written out, without screenshots, in [the starter's hand-authoring notes](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/HAND_AUTHORING.md#rename-the-root-instance).
 
-Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; step 3 was taken again with starter 0.2.14. A written comparison explains, step by step, why the others also hold for 0.2.14. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
+Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; step 3 and every step from *Open the registration* to *Online* were taken again with starter 0.2.15. A written comparison explains, step by step, why the others also hold for 0.2.15. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
 Code is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.
 
@@ -348,6 +348,19 @@ FRK_M_DigitalInputR8RevL1(NativeR1PartPresent, Cell.Pusher.PartPresent,
 ### 23. Insert stage 6
 
 **Do:** Renumber the view registrar from 6 to 7 and its successor from 7 to 8, then insert the new stage 6 above it.
+
+**Enter:**
+
+**New stage 6**
+
+```text
+6:
+    FRK_NativeRegisterModuleV1(NativeModule4, NativeManifest, FRK_Cell_MfLocalization, Cell.Pusher.PartPresent.Status,
+        NativeEmptyCatalog, 0, FRK_TaskPeriodUs);
+    IF (NativeModule4.Done <> 0) OR (NativeModule4.Error <> 0) THEN
+        NativeRegistrationStage := 7;
+    END_IF;
+```
 
 **Expect:** Stage 6 registers Cell.Pusher.PartPresent with the empty catalogue and moves to 7 on Done or Error; stage 7 registers the view and moves to 8. An Error leaves the manifest truncated and the seal refuses it.
 

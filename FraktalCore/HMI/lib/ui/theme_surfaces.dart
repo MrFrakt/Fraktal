@@ -10,6 +10,12 @@ import 'theme_chrome.dart';
 /// Unit-card spacing for inline chips, badges and actions, including wrap runs.
 const kInlineItemGap = 8.0;
 
+/// A phone held upright: too narrow for three labelled buttons side by side or
+/// for the longest choice of a list on one line.
+bool isNarrowScreen(BuildContext context) =>
+    MediaQuery.sizeOf(context).width <
+    MediaQuery.textScalerOf(context).scale(600);
+
 /// `console`: the dark operations dashboard - borderless slate panels on a deep
 /// canvas, depth from shadow and a top-edge reflection rather than outlines.
 enum SurfaceFinish {

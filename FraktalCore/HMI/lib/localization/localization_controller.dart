@@ -187,8 +187,12 @@ class LocalizationController extends ChangeNotifier {
         'project': _copyOverrides(_projectOverrides),
       };
 
+  /// With [within] the import is one step of a larger one: [within] is given
+  /// the import to run, no other change gets in before it returns, and when it
+  /// fails the texts are what they were.
   Future<void> importPortableOverrides(Object? source,
-      {bool merge = false}) async {
+      {bool merge = false,
+      Future<void> Function(Future<void> Function() import)? within}) async {
     if (source is! Map || source['schemaVersion'] != 1) {
       throw const FormatException('Invalid localization profile');
     }
@@ -201,7 +205,7 @@ class LocalizationController extends ChangeNotifier {
       }
       _mergeOverrides(_standardOverrides, standard);
       _mergeOverrides(_projectOverrides, project);
-    });
+    }, within: within);
   }
 
   Future<void> importCsv(
@@ -246,16 +250,25 @@ class LocalizationController extends ChangeNotifier {
   /// overlap, so the snapshot is always the durable state: a failed save
   /// restores exactly what is on disk, and a later success is never
   /// overwritten by an earlier failure's rollback.
-  Future<void> _commit(void Function() change) => _writes.run(() async {
+  Future<void> _commit(void Function() change,
+          {Future<void> Function(Future<void> Function() import)? within}) =>
+      _writes.run(() async {
         final beforeStandard = _copyOverrides(_standardOverrides);
         final beforeProject = _copyOverrides(_projectOverrides);
-        change();
+        var stored = false;
+        Future<void> save() => store.save(<String, Object?>{
+              'schemaVersion': 1,
+              'standard': _copyOverrides(_standardOverrides),
+              'project': _copyOverrides(_projectOverrides),
+            });
+        Future<void> import() async {
+          change();
+          await save();
+          stored = true;
+        }
+
         try {
-          await store.save(<String, Object?>{
-            'schemaVersion': 1,
-            'standard': _copyOverrides(_standardOverrides),
-            'project': _copyOverrides(_projectOverrides),
-          });
+          await (within == null ? import() : within(import));
         } on Object {
           _standardOverrides
             ..clear()
@@ -263,6 +276,8 @@ class LocalizationController extends ChangeNotifier {
           _projectOverrides
             ..clear()
             ..addAll(beforeProject);
+          // The texts were stored, the rest of the larger step was not.
+          if (stored) await save();
           rethrow;
         }
         _leaveRemovedLanguage();

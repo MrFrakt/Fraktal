@@ -85,9 +85,13 @@ python FraktalCore/PLC/Allen-Bradley/tools/fraktal_ab_template_copy.py FraktalCo
   views together. The tool refuses a station that would exceed them.
 - Add-On Instructions of your own in the station are no problem.
 - Check the size: the starter with one more Unit takes 86% of a 1756-L81E.
-- **Measure the scan time.** On the emulator the starter with one more Unit
-  **failed** our limit of 5 ms, which was set for one Unit: its longest scan was
-  5.10 ms in the 10 ms task, without an overrun.
+- **Measure the scan time.** On the emulator the longest scan of the starter with
+  one more Unit was 5.10 ms in the 10 ms task, without an overrun. That passed our
+  test limit for two Units, 6 ms. It had failed the 5 ms that we set for one Unit.
+  [Period and size](../../../../Specification/Guides/Station/UNITS.md#allen-bradley-period-and-size)
+  says what to do when a station needs more.
+- A station from a starter before 0.2.15 does not read its period from the task.
+  The new Unit does. Your first Unit still counts in 10 ms, so leave the period there.
 - Give the new Unit its own HMI accounts, and start the gateway with a second
   `--write-root`.
 - The tool changes nothing in the file you name. It writes a new one, or refuses

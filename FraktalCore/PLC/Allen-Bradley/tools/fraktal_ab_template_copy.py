@@ -194,6 +194,7 @@ def copy(text: str, names: Names) -> str:
 
 SHARED = ("NativeManifest", "NativeBegin", "NativeEmptyCatalog", "NativeRegistrationStage", "NativeSealStart", "NativeSeal",
           "USE_SIMULATION")
+PERIOD = ("FRK_TaskPeriodMs", "FRK_TaskPeriodUs")  # one for the station; starters before 0.2.15 have none
 STAGE = re.compile(r"    (\d+):")
 NEXT = "NativeRegistrationStage := {};"
 
@@ -271,7 +272,8 @@ def add_unit(station: str, unit: str) -> str:
         return re.sub(r"\bNativeRoot1\b", f"NativeRoot{module + 1}", text)
     codes = lambda all_tags: {int(c) for name, tag in all_tags.items() if name.endswith("_AlarmMetadata")
                               for c in re.findall(r'Name="ReasonCode"[^>]*? Value="(2\d{4})"', tag)}
-    new_tags = {renumber(n): renumber(t) for n, t in _items(unit, "Tag").items() if n not in SHARED}
+    new_tags = {renumber(n): renumber(t) for n, t in _items(unit, "Tag").items()
+                if n not in SHARED and not (n in PERIOD and n in tags)}
     taken = sorted(set(new_tags) & set(tags)) + sorted(map(str, codes(new_tags) & codes(tags)))
     if taken:
         raise ValueError(f"the station already uses {', '.join(taken[:3])}; choose other names or reason codes")
@@ -286,7 +288,9 @@ def add_unit(station: str, unit: str) -> str:
     new_programs = {n: renumber(p) for n, p in _items(unit, "Program").items()}
 
     before, stages, seal = _stages(_main(programs["FRK_NativeRegistration"])[2])
-    _, extra, _ = _stages(_main(new_programs["FRK_NativeRegistration"])[2])
+    reads, extra, _ = _stages(_main(new_programs["FRK_NativeRegistration"])[2])
+    if PERIOD[0] in new_tags:  # the station does not read its period from the task yet
+        before = reads[:next(n for n, line in enumerate(reads) if line.startswith("IF S:FS"))] + before
     is_view = lambda stage: "FRK_NativeRegisterViewV1" in stage[0]
     at = next((n for n, stage in enumerate(stages) if n > 1 and is_view(stage)), len(stages))
     restarts = [line for line in extra[0] if ".Restart := 1;" in line]

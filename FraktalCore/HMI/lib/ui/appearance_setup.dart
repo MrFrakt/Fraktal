@@ -88,28 +88,10 @@ class _AppearanceSetupScreenState extends State<AppearanceSetupScreen> {
                       ),
                       const SizedBox(height: 24),
                       _label(context, 'std.settings.controlSize'),
-                      SegmentedButton<ControlScale>(
-                        segments: [
-                          ButtonSegment(
-                              value: ControlScale.compact,
-                              icon: const Icon(Icons.density_small),
-                              label: LText(
-                                  context.tr('std.settings.sizeCompact'))),
-                          ButtonSegment(
-                              value: ControlScale.medium,
-                              icon: const Icon(Icons.density_medium),
-                              label:
-                                  LText(context.tr('std.settings.sizeMedium'))),
-                          ButtonSegment(
-                              value: ControlScale.large,
-                              icon: const Icon(Icons.density_large),
-                              label:
-                                  LText(context.tr('std.settings.sizeLarge'))),
-                        ],
-                        selected: {_scale},
-                        showSelectedIcon: false,
-                        onSelectionChanged: (sel) {
-                          setState(() => _scale = sel.first);
+                      ControlScalePicker(
+                        selected: _scale,
+                        onChanged: (scale) {
+                          setState(() => _scale = scale);
                           _preview();
                         },
                       ),

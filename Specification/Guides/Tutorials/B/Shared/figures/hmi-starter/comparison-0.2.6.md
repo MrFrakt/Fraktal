@@ -91,9 +91,9 @@ The chapter was walked again with starter 0.2.6 and the released HMI 0.2.2-alpha
 
 ## Newer HMI source in the repository
 
-On 1 January 2027, after the release of HMI 0.2.2-alpha, the repository's HMI source received an automatic line as its built-in simulation. The chapter does not use that source. It uses the released HMI 0.2.2-alpha and says so, and that release shows what the pictures show. No picture was taken again, and no step changed.
+On 1 January 2027, after the release of HMI 0.2.2-alpha, the repository's HMI source received an automatic line as its built-in simulation. On 2 January 2027 two corrections followed: edits of HMI panels that share their settings are no longer lost, and two setup pages fit a narrow phone. The chapter does not use that source. It uses the released HMI 0.2.2-alpha and says so, and that release shows what the pictures show. No picture was taken again, and no step changed.
 
-Twelve files that the chapter's list binds changed. The list now names their newer content, so that a later change is noticed again. They were compared by reading the code. The newer source was not run with the starter.
+21 files that the chapter's list binds changed. The list now names their newer content, so that a later change is noticed again. They were compared by reading the code. The two setup pages were also drawn at 1280 pixels wide before and after the correction, in English and Spanish, and every pixel was the same. The newer source was not run with the starter.
 
 | Files | Change | With the TwinCAT starter |
 |---|---|---|
@@ -101,6 +101,8 @@ Twelve files that the chapter's list binds changed. The list now names their new
 | `content_store_web.dart`, `connection_settings_store_web.dart`, `catalog_store_web.dart` | The online demo keeps its data under names of its own. | Not used: the chapter runs the Windows HMI. |
 | `connection_bootstrap.dart` | Settings of the older simulation move to the new one. | No difference for a PLC connection. |
 | `default_catalogs.dart` | New texts for the line. No existing text changed. | No difference in the existing texts. |
+| `content_sync.dart`, `module_content_cluster.dart`, `module_content_controller.dart`, `localization_controller.dart` | An edit made on one HMI panel while it takes over another panel's change is kept and sent on. | Not used: the chapter runs one HMI, and nothing is shared with another panel. |
+| `access_setup.dart`, `appearance_setup.dart`, `settings_dialog.dart`, `theme_picker.dart`, `theme_surfaces.dart` | Below 600 pixels of width, a long choice takes two lines and the three control sizes stand one under the other. | No difference: the pictures are 1440 pixels wide. The chapter does not open the settings dialog. |
 | `app_state.dart`, `mode_bar.dart`, `held_manual_button.dart` | The mode bar and the manual buttons follow the nearest Unit above the selected module, not the root. | No difference: `Cell` is the root and the only Unit. |
 | `module_detail.dart` | As above. In addition, the current step on the Overview page gets a closed row, `MES trace history`, when the PLC has published events for a host. | **A difference is expected.** The library publishes such an event at each change of mode, so the row should appear on the Overview page of `Cell` once a mode was changed. |
 

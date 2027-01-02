@@ -6,7 +6,7 @@ The starter is distributed as `Starter.L5X` only. Studio turns it into a new `.A
 
 Before you start: install Studio 5000 Logix Designer v38 and FactoryTalk Logix Echo. In the Logix Echo Dashboard, add one emulated 1756-L81E controller at revision 38 in slot 0 and start it. Copy the repository's `FraktalCore/PLC/Allen-Bradley/Starter` folder to your disk, and create the folder for your project, `C:\Fraktal\Projects` below. The paths below use `C:\Fraktal\Source\Fraktal` as the place of the repository copy; replace it with yours. Keep the Studio project outside the repository, and download only to the one emulated controller whose serial number you identified.
 
-Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; steps 2 and 4 were taken again with starter 0.2.14. A written comparison explains, step by step, why the others also hold for 0.2.14. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#connect-the-generic-hmi).
+Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; steps 2, 4, 12, 13 and 14 were taken again with starter 0.2.15. A written comparison explains, step by step, why the others also hold for 0.2.15. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#connect-the-generic-hmi).
 
 Code is the native [starter](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.
 
@@ -132,7 +132,7 @@ Starter
 
 **Do:** Double-click Main.
 
-**Expect:** From line 10, Main sets the simulation inputs. With USE_SIMULATION set, FRK_Cell_FaultCylinder and FRK_Cell_HoldCylinder reach the cylinder; without it they stay at 0. From line 19, Main tells the cylinder whether its end sensors are simulated or real. The ELSE branch is where you map real sensors and the area-safe condition.
+**Expect:** From line 13, Main sets the simulation inputs. With USE_SIMULATION set, FRK_Cell_FaultCylinder and FRK_Cell_HoldCylinder reach the cylinder; without it they stay at 0. From line 22, Main tells the cylinder whether its end sensors are simulated or real. The ELSE branch is where you map real sensors and the area-safe condition.
 
 <a id="ab-starter-013"></a>
 
@@ -140,7 +140,7 @@ Starter
 
 **Do:** Scroll down in Main.
 
-**Expect:** JSR(Pusher, 0) runs the equipment module, FRK_NativeUnitV1 runs the released Unit, and the manual commands follow from line 35.
+**Expect:** JSR(Pusher, 0) runs the equipment module, FRK_NativeUnitV1 runs the released Unit, and the manual commands follow from line 38.
 
 <a id="ab-starter-014"></a>
 

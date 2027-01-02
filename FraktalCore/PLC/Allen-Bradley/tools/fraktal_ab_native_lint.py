@@ -26,6 +26,8 @@ It reads only the export: no declaration, no generator (Part III §2.5).
   ask for: the six outputs of ``FRK_ModuleEndV1`` copied to the commander, a
   child's abort, hold, adoption and release, the refusal of an unknown command,
   a manual command's abort, and every registrar's ``Restart``.
+* G-PERIOD: the task that runs the registration has a period in whole
+  milliseconds. The timers count in them, so 2.5 ms would count as 2.
 * Identity is read from the tag's initial data: Decorated where the file
   carries it, otherwise its L5K data decoded against the file's own types
   (Studio exports a large tag, such as a whole root, in L5K only). A
@@ -255,6 +257,14 @@ def catalogued(root) -> set[str]:
         if tag.get("DataType") in modules:
             walk(tag.get("DataType"), tag.get("Name"))
     return found
+
+
+def period(path: Path) -> list[str]:
+    """G-PERIOD: whole milliseconds, for the task that runs the registration."""
+    tasks = ET.parse(path).getroot().iter("Task")
+    return [f"G-PERIOD: task {task.get('Name')} has a period of {task.get('Rate')} ms; the timers count whole milliseconds"
+            for task in tasks if any(s.get("Name") == "FRK_NativeRegistration" for s in task.iter("ScheduledProgram"))
+            and task.get("Type") == "PERIODIC" and (float(task.get("Rate") or 0) < 1 or float(task.get("Rate")) % 1)]
 
 
 def registration(path: Path) -> list[str]:
@@ -654,7 +664,7 @@ def source_rules(path: Path) -> list[str]:
 if __name__ == "__main__":
     import sys
     rows, findings = check(Path(sys.argv[1]))
-    findings += registration(Path(sys.argv[1])) + symbols(Path(sys.argv[1]))
+    findings += registration(Path(sys.argv[1])) + symbols(Path(sys.argv[1])) + period(Path(sys.argv[1]))
     for name in sys.argv[1:3]:
         findings += source_rules(Path(name))
     if len(sys.argv) > 2:

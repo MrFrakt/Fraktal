@@ -162,6 +162,9 @@ class ContentSync extends ChangeNotifier {
   /// Hash of this panel's content as it stood at the last version. It is
   /// compared with the panel itself, never with another one.
   String _seen = '';
+
+  /// The present version has not been sent to the other panels.
+  bool _unsent = false;
   Timer? _settling;
   bool _disposed = false;
 
@@ -207,7 +210,9 @@ class ContentSync extends ChangeNotifier {
   /// it now catches up at a later heartbeat.
   Future<void> _publish() async {
     if (!cluster.enabled || _asking) return;
-    if (!await _queue.run(_record)) return;
+    await _queue.run(_record);
+    // Another panel's change can come in first and make this one a version.
+    if (!_unsent) return;
     unawaited(cluster.beat());
     await _push();
   }
@@ -241,8 +246,8 @@ class ContentSync extends ChangeNotifier {
             for (final path in removedPaths(state.content, now))
               path: at.millisecondsSinceEpoch,
         },
-        at));
-    return true;
+        at), hash);
+    return _unsent = true;
   }
 
   /// A store that came up empty lost its content; nobody deleted it. Such a
@@ -256,9 +261,11 @@ class ContentSync extends ChangeNotifier {
         .any((part) => empty(now, part) && !empty(before, part));
   }
 
-  Future<void> _keep(ContentHistory state) async {
+  /// [seen] is the hash of this panel's content as [state] accounts for it. It
+  /// is never taken here: an edit made by now is not in [state] yet.
+  Future<void> _keep(ContentHistory state, String seen) async {
     _state = state;
-    _seen = canonicalHash(content.clusterContent());
+    _seen = seen;
     try {
       await store.save({...state.toJson(), 'seen': _seen});
     } on Object catch (error) {
@@ -305,7 +312,10 @@ class ContentSync extends ChangeNotifier {
 
   // --- asking ----------------------------------------------------------------
 
-  Future<void> _push() => cluster.forEachPeer(_pushTo);
+  Future<void> _push() {
+    _unsent = false;
+    return cluster.forEachPeer(_pushTo);
+  }
 
   Future<void> _pushTo(HmiPanel peer) async {
     final state = _state;
@@ -366,7 +376,22 @@ class ContentSync extends ChangeNotifier {
   }
 
   /// One offer taken into this panel. Runs inside the queue.
-  Future<_Step> _take(HmiPanel peer, Map<Object?, Object?> offer) async {
+  Future<_Step> _take(HmiPanel peer, Map<Object?, Object?> offer) =>
+      _untilUnchanged(() => _takeOnce(peer, offer));
+
+  /// Runs [step] again when this panel's content was changed while it ran, so
+  /// that the change is brought in instead of being overwritten.
+  static Future<T> _untilUnchanged<T>(Future<T> Function() step) async {
+    while (true) {
+      try {
+        return await step();
+      } on ClusterContentChanged {
+        continue;
+      }
+    }
+  }
+
+  Future<_Step> _takeOnce(HmiPanel peer, Map<Object?, Object?> offer) async {
     await _record();
     final draft = _Draft(_state!);
     var step = await _tryStep(draft, peer, offer);
@@ -375,21 +400,27 @@ class ContentSync extends ChangeNotifier {
     return step == _Step.review ? _Step.waiting : step;
   }
 
-  /// Shows and stores [draft]. FALSE when that was refused.
+  /// Shows and stores [draft]. FALSE when that was refused. Throws
+  /// [ClusterContentChanged] when this panel was changed since [_record].
   Future<bool> _finish(_Draft draft) async {
     if (identical(draft.state, _state)) return true;
+    var seen = _seen;
     if (draft.from case (final peer, final version)?) {
       try {
-        await content.applyClusterContent(draft.state.content, draft.blobs,
+        seen = await content.applyClusterContent(
+            draft.state.content, draft.blobs,
+            replaces: seen,
             author: version.author,
             comment: localization
                 .resolve('std.panels.revisionFrom', {'name': peer.name}));
+      } on ClusterContentChanged {
+        rethrow;
       } on Object catch (error) {
         debugPrint('[Fraktal/Cluster] stage=content-not-stored error=$error');
         return false;
       }
     }
-    await _keep(draft.state);
+    await _keep(draft.state, seen);
     return true;
   }
 
@@ -524,7 +555,7 @@ class ContentSync extends ChangeNotifier {
     if (_asking) return false;
     _asking = true;
     try {
-      final done = await _queue.run(() async {
+      final done = await _queue.run(() => _untilUnchanged(() async {
         await _record();
         final draft = _Draft(_state!);
         final steps = <(HmiPanel, _Step)>[];
@@ -546,10 +577,12 @@ class ContentSync extends ChangeNotifier {
           _note(peer, stored ? step.standing : ContentStanding.failed);
         }
         return stored;
-      });
+      }));
       if (!done) return false;
     } finally {
       _asking = _joining = false;
+      // An edit made meanwhile was not published.
+      _changed();
     }
     unawaited(cluster.beat());
     await _push();

@@ -86,11 +86,11 @@ Future<void> loadHmiFonts() async {
   }
 
   final roboto = [
-    for (final weight in ['regular', 'medium', 'bold', 'light', 'italic'])
-      '$material/roboto-$weight.ttf',
+    for (final weight in ['Regular', 'Medium', 'Bold', 'Light', 'Italic'])
+      '$material/Roboto-$weight.ttf',
   ];
   await family('Roboto', roboto);
-  await family('MaterialIcons', ['$material/materialicons-regular.otf']);
+  await family('MaterialIcons', ['$material/MaterialIcons-Regular.otf']);
   final segoe = [
     for (final file in ['segoeui', 'seguisb', 'segoeuib', 'segoeuil'])
       '$windows/Fonts/$file.ttf',
@@ -125,7 +125,7 @@ String? _materialFontsDir() {
     dir = dir.parent;
   }
   for (final path in candidates) {
-    if (File('$path/materialicons-regular.otf').existsSync()) return path;
+    if (File('$path/MaterialIcons-Regular.otf').existsSync()) return path;
   }
   return null;
 }
