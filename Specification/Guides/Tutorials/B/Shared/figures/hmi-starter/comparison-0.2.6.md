@@ -89,6 +89,23 @@ The chapter was walked again with starter 0.2.6 and the released HMI 0.2.2-alpha
 | `camera_capture_screen.dart`, `capture_scratch_stub.dart` | The camera of the field notes: MP4 video in a browser, and memory released after a capture. | The chapter never opens the field notes. |
 | `app_theme.dart`, `custom_module_tabs.dart`, `fieldbus_tree.dart`, `module_io_signals.dart`, `sequence_module_tab.dart` | A browser build brings its own fonts. | The Windows HMI uses the same fonts as before; on the sequence chart it names the symbol font only as a fallback. |
 
+## Newer HMI source in the repository
+
+On 1 January 2027, after the release of HMI 0.2.2-alpha, the repository's HMI source received an automatic line as its built-in simulation. The chapter does not use that source. It uses the released HMI 0.2.2-alpha and says so, and that release shows what the pictures show. No picture was taken again, and no step changed.
+
+Twelve files that the chapter's list binds changed. The list now names their newer content, so that a later change is noticed again. They were compared by reading the code. The newer source was not run with the starter.
+
+| Files | Change | With the TwinCAT starter |
+|---|---|---|
+| `sim_repository.dart`, `sim_sequence.dart`, `repository_factory.dart` | The built-in simulation shows the automatic line. | Not used: the chapter connects to a PLC. |
+| `content_store_web.dart`, `connection_settings_store_web.dart`, `catalog_store_web.dart` | The online demo keeps its data under names of its own. | Not used: the chapter runs the Windows HMI. |
+| `connection_bootstrap.dart` | Settings of the older simulation move to the new one. | No difference for a PLC connection. |
+| `default_catalogs.dart` | New texts for the line. No existing text changed. | No difference in the existing texts. |
+| `app_state.dart`, `mode_bar.dart`, `held_manual_button.dart` | The mode bar and the manual buttons follow the nearest Unit above the selected module, not the root. | No difference: `Cell` is the root and the only Unit. |
+| `module_detail.dart` | As above. In addition, the current step on the Overview page gets a closed row, `MES trace history`, when the PLC has published events for a host. | **A difference is expected.** The library publishes such an event at each change of mode, so the row should appear on the Overview page of `Cell` once a mode was changed. |
+
+A reader who builds the HMI from the newer source should therefore expect that extra row on the Overview page of `Cell`, from step `hmi-starter-012a` on. This follows from the code and was not seen on a screen. When an HMI release contains it, those pictures need a new look.
+
 ## Limits
 
 Nothing was compared on a physical controller. The pictures come from a development PC with a local usermode runtime and a simulated cylinder.

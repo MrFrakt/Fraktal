@@ -1,6 +1,6 @@
 # Operate the starter with the generic HMI
 
-This shared chapter operates the same three-module starter through the real PLC connection. Finish [the TwinCAT native checkpoint](../TwinCAT/STARTER.md) before starting. Other brands can reuse the HMI actions after their own native authoring and connection profiles are released.
+This shared chapter operates the same three-module starter through the real PLC connection. Finish [the TwinCAT native checkpoint](../TwinCAT/STARTER.md) before starting. Use the HMI release that the pictures show, [0.2.2-alpha](https://github.com/MrFrakt/Fraktal/releases/tag/hmi-v0.2.2-alpha): a newer one, or one built from the source, can look different. Other brands can reuse the HMI actions after their own native authoring and connection profiles are released.
 
 The browser demo is a richer Dart simulation. Its pictures do not prove that a native PLC performed these commands. Captures for this chapter must use the production HMI connected to the identified isolated starter, with the version and source kind recorded.
 
