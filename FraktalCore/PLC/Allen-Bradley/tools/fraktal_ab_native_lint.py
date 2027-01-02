@@ -300,6 +300,9 @@ def text_keys(root, text: str) -> list[str]:
     findings = []
     for keys, where, count in re.findall(r"FRK_NativeRegisterRootV1\(\s*\w+\s*,\s*\w+\s*,\s*(\w+)\s*,\s*([\w.]+)\.Status\s*,"
                                          r"\s*\w+\s*,\s*\w+\s*,\s*(\d+)\s*\)", text):
+        if int(count) < 1:
+            findings.append(f"G-REGISTRY: {where} registers no text keys; the registrar refuses the whole manifest")
+            continue
         tag = root.find(f"Controller/Tags/Tag[@Name='{keys}']")
         try:
             array = tag.find("Data[@Format='Decorated']/Array")

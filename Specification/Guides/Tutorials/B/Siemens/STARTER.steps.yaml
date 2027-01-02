@@ -38,7 +38,7 @@
     ],
     "forbidden_text": []
   },
-  "introduction": "This chapter builds the TIA starter by hand in TIA Portal V20, downloads it to a simulated CPU, takes a first look in a watch table and prepares the CPU web server for the generic HMI. It does not commission physical I/O or safety.\n\nThis chapter builds starter 0.3.0 from its sources; there is no TIA project archive to download. You need TIA Portal V20 and S7-PLCSIM Advanced, and the repository's `Starter` and `Library/RuntimeCandidate` folders on your disk. Take both from the repository at the version this wiki names: the starter download holds only the `Starter` folder, and the library there has 170 source files. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of that copy; replace it with wherever you cloned or unpacked the repository. Keep the TIA project outside the repository.\n\nThe chapter uses PLCSIM Advanced in its PLCSIM (Softbus) mode, which TIA Portal reaches without any network setting. The generic HMI cannot use Softbus: it reaches the CPU web server over the PLCSIM virtual Ethernet adapter (TCP/IP), set up as *Connect the generic HMI* in the starter README describes. Download only to the one simulated instance you identified.\n\nEvery action below has a stable capture ID. The chapter shows starter 0.3.0. Pictures that look the same on 0.2.2 were kept; a comparison report says why each one still holds. Nobody new to the project has followed this chapter yet. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi); the [illustrated HMI chapter](STARTER_HMI.md) then connects the HMI and operates the starter.\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Siemens/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
+  "introduction": "This chapter builds the TIA starter by hand in TIA Portal V20, downloads it to a simulated CPU, takes a first look in a watch table and prepares the CPU web server for the generic HMI. It does not commission physical I/O or safety.\n\nThis chapter builds starter 0.3.0 from its sources; there is no TIA project archive to download. You need TIA Portal V20 and S7-PLCSIM Advanced, and the repository's `Starter` and `Library/RuntimeCandidate` folders on your disk. Take both from the repository at the tag [`library-tia-v0.2.0`](https://github.com/MrFrakt/Fraktal/tree/library-tia-v0.2.0). That version has the 170 library files the pictures show; a newer one has more. With Git, run `git clone --branch library-tia-v0.2.0 https://github.com/MrFrakt/Fraktal`. Without Git, download the [source code of that tag](https://github.com/MrFrakt/Fraktal/archive/refs/tags/library-tia-v0.2.0.zip) as a ZIP file. The starter download is not enough: it holds only the `Starter` folder. The paths below use `C:\\Fraktal\\Source\\Fraktal` as the place of that copy; replace it with wherever you cloned or unpacked the repository. Keep the TIA project outside the repository.\n\nThe chapter uses PLCSIM Advanced in its PLCSIM (Softbus) mode, which TIA Portal reaches without any network setting. The generic HMI cannot use Softbus: it reaches the CPU web server over the PLCSIM virtual Ethernet adapter (TCP/IP), set up as *Connect the generic HMI* in the starter README describes. Download only to the one simulated instance you identified.\n\nEvery action below has a stable capture ID. The chapter shows starter 0.3.0. Pictures that look the same on 0.2.2 were kept; a comparison report says why each one still holds. Nobody new to the project has followed this chapter yet. To connect the HMI after the last step, continue with *Connect the generic HMI* in the [starter README](../../../../../FraktalCore/PLC/Siemens/Starter/README.md#connect-the-generic-hmi); the [illustrated HMI chapter](STARTER_HMI.md) then connects the HMI and operates the starter.\n\nCode is the native [starter](../../../../../FraktalCore/PLC/Siemens/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.",
   "troubleshooting": {
     "label": "TIA starter README",
     "path": "../../../../../FraktalCore/PLC/Siemens/Starter/README.md"
@@ -160,7 +160,7 @@
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_AccessPolicies.db": "a86094a40af1b2953a13ba5bc25950506fb5be059bd4128b615599f394d59a7e",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_AccessStorage.db": "1c968a3ce294f6c8ebd5657420d2489c5be6cea120b43ef7bdccf0553e70c79f",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_Carriers.db": "b95f63fae89d88edc9a11d3f7c20a64d90a131530ba55f063b81db85ba82e7bc",
-    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_CfgRoute.db": "d57f0a94dce243801bb80d25c4cd9dc777aa479e08b3aa0098c8d1b481462d41",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_CfgRoute.db": "f6c138aeb6052e46afdde9cc37621597f3ac31f41f6948f1add1b4b7a1390223",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ConfigRuntime.db": "82f10d7eb3e7fe6f2f3e161c6e969755a65c09a5001155b9dd25a009e94093e9",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ConfigScratch.db": "31609783c03dc8568266a2a64f1c0eff9fc0742606c85a5d19135d0eeacb8365",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/05_FRK_ConfigStore.db": "08ee394e2d99a081d6fe808665990b1d0f813356591d1b1038af737a43ff6d58",
@@ -201,7 +201,7 @@
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_SequenceOwners.db": "d5d47be6e371f12181216b835c40abdf01ea850df886f41206444efd1a97d6d3",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/08_FRK_Views.db": "01aab4e3b73230a6e1bff2ddd0dda2894a70ea18f7d97ebd95de0abc3f76ac74",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/10_Registry.scl": "e36a7a2e210544343fea6c15de0fdd50f998a28b15725356d2895a2d4335ac2e",
-    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12_CommandKernel.scl": "06aeecb8c7b97812ad1c575e33b50447811e665972e47eb9c8c91ec392dc479f",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12_CommandKernel.scl": "3ca47a93b4b504890f0f8170ac31e8446065265f0c932719021178b94529553e",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/12a_StateServices.scl": "6a0526aace7aac4b0eca801ad8f701b1bb950f26441c789a930a3e9d291d91c9",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/13_UnitServices.scl": "aa8c4174251e1d05ea0febae7481558b52375d8c7a3a074946ac4a2094a57eb9",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_AccessCommission.scl": "c7407181f831a98f8aa5a59c3341d1bede4af848dc37d184d951c0a68d7a0b6a",
@@ -212,7 +212,7 @@
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ProductionServices.scl": "69f0b3473b730412885fe9a36757255bf4d97124bcc1b5079591e319d6453c4c",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_RegistryFaults.scl": "986bdc30e3f8986b1594aa466d039f60f808bf13bbdd8091982356e1e78cdc6f",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_ShiftServices.scl": "b43dd98b1cce217bfd1e4bce480f36916e7ff900c244d7693ba1fb37859db210",
-    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitConfig.scl": "919936a7c04c8e59d46a51521c4f45be07528044be6dd3c12664c41423b83c7a",
+    "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitConfig.scl": "3279102e89a1ad50629fc0437eefecc1029b0ab0d3b344b09b1ef99d97ab70ad",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitFrame.scl": "8d05bbdf5de27ccc261f9c4f26c5443efdc1abe46dafb6681cf27642d055cff3",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/14_UnitSets.scl": "254afc221b072fa62813596e2cd4991969fef0ef37c26711b4a856e1bf781884",
     "FraktalCore/PLC/Siemens/Library/RuntimeCandidate/src/16_SequenceServices.scl": "d8557ca7c6919383be61709165c7b6d172e9bf9e1ba6909f2268d382afa31b4a",
@@ -3608,7 +3608,7 @@
       }
     },
     "report": "Specification/Guides/Tutorials/B/Siemens/figures/tia-starter/comparison-0.3.0.md",
-    "report_sha256": "c8fcd3b8f27d67cd6e961014d9efb4786d316ef891c1c6cb180384aa8017a93a",
+    "report_sha256": "9e7fb9551747cbd6286d2b4633179ceefeda7d15c1fa864ef8a181223ef2b498",
     "unchanged_steps": [
       "tia-starter-001",
       "tia-starter-002",
@@ -3660,7 +3660,7 @@
       "reviewer": "MrFrakt",
       "reviewer_kind": "human",
       "date": "2027-01-01",
-      "report_sha256": "c8fcd3b8f27d67cd6e961014d9efb4786d316ef891c1c6cb180384aa8017a93a"
+      "report_sha256": "9e7fb9551747cbd6286d2b4633179ceefeda7d15c1fa864ef8a181223ef2b498"
     }
   }
 }

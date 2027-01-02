@@ -8,8 +8,9 @@ VAR
     _w    : BOOL;
     _cmOk : BOOL;
     _cm, _bad, _failed : FB_ProbeBoundCM;
-    _cylinder  : FB_CylinderCM;          // Setup is never called on these two
+    _cylinder  : FB_CylinderCM;          // Setup is never called on these three
     _separator : FB_SeparatorCM;
+    _analog    : FB_AnalogOutputCM;
     _em, _em2 : FB_ProbeBoundEM;
     _pr   : FB_LocalRecipeProvider;
     _r1, _r2, _r3, _r4, _r5, _r6, _r7, _r8 : ST_ClampParCfg;
@@ -166,6 +167,11 @@ _separator.Command := E_SeparatorCommand.OPEN_CLOSE;
 _separator.Execute := TRUE;
 _separator();
 AssertTrue(Condition := _separator.Error, Message := 'the separator too');
+_analog.Command := E_AnalogOutputCommand.SET;
+_analog.Execute := TRUE;
+_analog();
+AssertTrue(Condition := _analog.Error AND NOT _analog.Done,
+    Message := 'the analog output does not claim a value it could not write');
 TEST_FINISHED();]]></ST></Implementation>
     </Method>
   </POU>

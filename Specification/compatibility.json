@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-31",
+  "updated": "2027-01-01",
   "versioning": {
     "rule": "Every deliverable carries its own semantic version and its own tag. A base project (starter) is versioned separately per PLC brand, because each one is a different native project released on its own schedule. The HMI and the gateway are versioned separately from each other and from the PLC side.",
     "tags": {
@@ -19,11 +19,11 @@
   "components": {
     "starter-tc3": {
       "name": "TwinCAT base project (Cell, Pusher, Cylinder)",
-      "version": "0.2.5",
-      "status": "Qualified on an isolated TwinCAT 3.1.4026.24 x64 usermode runtime, including the hand-authoring exercise and the HMI walkthrough over direct ADS and through the gateway. 0.2.1 adds commissioning user provisioning, so an operator can log in and command from the HMI. 0.2.2 carries the AUTO chain in ST, SFC and ladder. 0.2.3 moves to Core 0.28.0.0 and Modules 0.18.5.0, whose FB_CylinderCM drops its coils on a both-sensors fault and on an interlock lost after DONE, and no longer restores a coil after an abort or a fault. 0.2.4 moves to Core 0.29.0.0 and Modules 0.18.6.0: a hold pauses the move timeout, a lost access policy is restored, and the starter's text keys are the ones every binding shares. 0.2.5 moves to Core 0.29.1.0 and Modules 0.18.7.0, whose base class applies manual commands and stages recipes; the starter's own code is unchanged.",
+      "version": "0.2.6",
+      "status": "Qualified on an isolated TwinCAT 3.1.4026.24 x64 usermode runtime, including the hand-authoring exercise and the HMI walkthrough over direct ADS and through the gateway. 0.2.1 adds commissioning user provisioning, so an operator can log in and command from the HMI. 0.2.2 carries the AUTO chain in ST, SFC and ladder. 0.2.3 moves to Core 0.28.0.0 and Modules 0.18.5.0, whose FB_CylinderCM drops its coils on a both-sensors fault and on an interlock lost after DONE, and no longer restores a coil after an abort or a fault. 0.2.4 moves to Core 0.29.0.0 and Modules 0.18.6.0: a hold pauses the move timeout, a lost access policy is restored, and the starter's text keys are the ones every binding shares. 0.2.5 moves to Core 0.29.1.0 and Modules 0.18.7.0, whose base class applies manual commands and stages recipes; the starter's own code is unchanged. 0.2.6 moves to Core 0.29.2.0 and Modules 0.18.8.0: a manual command is seen by every hook, a refused recipe is always named, and a cylinder, separator or analog output without wiring refuses its command; the starter's own code is unchanged.",
       "requires": {
-        "Fraktal_Core": "0.29.1.0",
-        "Fraktal_Modules": "0.18.7.0",
+        "Fraktal_Core": "0.29.2.0",
+        "Fraktal_Modules": "0.18.8.0",
         "TwinCAT XAE/XAR": "3.1.4026.24 x64"
       }
     },
@@ -98,7 +98,7 @@
     ]
   },
   "modules": {
-    "note": "Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.10. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), the Siemens clamp moves two of these cylinders, and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).",
+    "note": "Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.10. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), the Siemens clamp moves two of these cylinders, and the digital input has no debounce. The Allen-Bradley analog input is an instruction beside the library, in `Templates/AnalogInput.L5X`, and the HMI does not show its live value. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).",
     "legend": {
       "starter": "In the starter: it works in the project you copy",
       "starter-limited": "In the starter, with the limit the note states",
@@ -108,7 +108,7 @@
     },
     "types": {
       "FB_AirPressureMonitorCM": { "tia": "library", "ab": "library" },
-      "FB_AnalogInputCM": { "tia": "library", "ab": "no" },
+      "FB_AnalogInputCM": { "tia": "library", "ab": "library-limited" },
       "FB_AnalogOutputCM": { "tia": "no", "ab": "no" },
       "FB_AxisCM": { "tia": "no", "ab": "no" },
       "FB_ClampEM": { "tia": "library-limited", "ab": "no" },
@@ -196,6 +196,15 @@
       "gateway": "0.2.1 source tree",
       "transport": "ADS (ads://)",
       "verified": "0.2.4 repinned to Core 0.29.1.0 and Modules 0.18.7.0 (IMPLEMENTATION_NOTES §200). On 2026-12-31 all ten TwinCAT solutions compiled with 0 errors and 0 warnings, and on the local usermode runtime StarterTests passed 15/15, Core/Modules 425/425, the Press bench 9/9 and the screwdriver example 28/28. The HMI walkthrough was not repeated on this version."
+    },
+    {
+      "base_project": "starter-tc3 0.2.6",
+      "libraries": "Fraktal_Core 0.29.2.0, Fraktal_Modules 0.18.8.0",
+      "engineering_tool": "TwinCAT 3.1.4026.29 x64; the test PC's usermode runtime",
+      "hmi": "0.2.1 source tree",
+      "gateway": "0.2.1 source tree",
+      "transport": "ADS (ads://)",
+      "verified": "0.2.5 repinned to Core 0.29.2.0 and Modules 0.18.8.0 (IMPLEMENTATION_NOTES §205). On 2027-01-01 all 11 TwinCAT solutions compiled with 0 errors and 0 warnings, and on the usermode runtime StarterTests passed 15/15, Core/Modules 440/440, the Press bench 9/9, the screwdriver example 28/28 and the text channel 17/17. The HMI walkthrough was not repeated on this version."
     },
     {
       "base_project": "starter-tia 0.1.0",
@@ -405,7 +414,7 @@
       { "feature": "Signal tower with lamp test", "tc3": "library", "tia": "library", "ab": "no", "note": "The lamp test runs from the HMI." },
       { "feature": "Line data shared by several Units", "tc3": "library", "tia": "library-limited", "ab": "no", "note": "Siemens: checked between Units of one controller only." },
       { "feature": "Shift calendar and per-shift targets", "tc3": "library", "tia": "library", "ab": "no", "note": "Five shifts with their own times and part targets." },
-      { "feature": "Analog input and analog output modules", "tc3": "library", "tia": "library-limited", "ab": "no", "note": "Scaling, two-point adjustment, tare and stable measuring; a bounded output. Siemens: the analog input only." },
+      { "feature": "Analog input and analog output modules", "tc3": "library", "tia": "library-limited", "ab": "library-limited", "note": "Scaling, two-point adjustment, tare and stable measuring; a bounded output. Siemens: the analog input only. Allen-Bradley: the analog input only, without its live value on the HMI." },
       { "feature": "Axis module with named positions", "tc3": "library", "tia": "no", "ab": "no", "note": "Homing, absolute and relative moves, jogging and taught positions." },
       { "feature": "Robot module", "tc3": "library", "tia": "no", "ab": "no", "note": "With a Staubli VAL3 connector and a simulated robot." },
       { "feature": "Process curve monitor", "tc3": "library", "tia": "no", "ab": "no", "note": "Windows and envelopes judged while the process runs, with the curve shown on the HMI." }

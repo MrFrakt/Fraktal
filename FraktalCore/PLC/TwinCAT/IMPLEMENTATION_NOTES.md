@@ -7267,3 +7267,23 @@ now refuse it with `std.error.deviceConnectionNotConfigured`, as the other modul
 
 **Tests.** Core/Modules 438 -> 440, and two tests have one more check each. All failed on the
 old library. The library versions are not stepped here: that is left to the next library release.
+
+## 205. Core 0.29.2.0, Modules 0.18.8.0 and starter 0.2.6 (2027-01-01)
+
+The version step that §204 left to the next library release. Both libraries are patches: no
+published or persistent layout changed and a project has nothing to rewrite. Core carries the
+module base of §204, Modules its wiring checks and the one below.
+
+**Missing wiring, one more.** A `SET` on `FB_AnalogOutputCM` before `Setup` skipped the channel
+and still reported `Done` with the target in `OutCmd.Applied`. It is now refused with
+`std.error.deviceConnectionNotConfigured`, as on the cylinder and the separator.
+
+**Press bench.** `FB_PressDemoUnit.CommitRecipe` with nothing staged reset the degradation watch.
+It now changes nothing. An edit of the live recipe still reaches the watch through `OnCyclic`.
+
+**Starter 0.2.6.** `Fraktal_Starter` and `StarterTests` pin the new pair and the nameplate reads
+`starter-tc3-v0.2.6`. Its own code is that of 0.2.5. The project version, still 0.2.0.0, now
+follows the starter.
+
+**Tests.** Two existing tests have one more check each; both failed on the old code. Counts stay
+440 and 9. Results: `Specification/Evidence/2027-01-01_TC3_LIBRARIES_0.29.2_0.18.8.md`.

@@ -2,9 +2,9 @@
 
 This is the first native starter walkthrough: open the unmodified project, inspect its composition, build it and bring it online on an isolated simulator. It does not commission physical I/O. [Copying and renaming the project](RENAME.md) and the first developer modification are separate chapters.
 
-Complete the [prerequisites and first-project checks](../../../FIRST_PROJECT_GUIDE.md) first. Install the exact Core and Modules libraries named in the starter manifest, in that order. Prepare the copied project at `C:\Fraktal\Projects\Starter`, use the qualified TwinCAT XAE Shell 64-bit with TwinCAT XAE 3.1.4026.24 x64 profile (the same steps apply in Visual Studio 2026 with the TwinCAT integration), and identify an isolated usermode runtime with no physical I/O links. Source lint alone does not qualify native 4024 execution.
+Complete the [prerequisites and first-project checks](../../../FIRST_PROJECT_GUIDE.md) first. Install the exact Core and Modules libraries named in the starter manifest, in that order. Prepare the copied project at `C:\Fraktal\Projects\Starter`, use the qualified TwinCAT XAE Shell 64-bit with TwinCAT XAE 3.1.4026 x64 profile (the same steps apply in Visual Studio 2026 with the TwinCAT integration), and identify an isolated usermode runtime with no physical I/O links. Source lint alone does not qualify native 4024 execution.
 
-Every action below has a stable capture ID. No second person has repeated this chapter on a clean machine yet. At the final idle checkpoint continue with [the shared HMI walkthrough](../Shared/STARTER_HMI.md).
+Every action below has a stable capture ID. The pictures that show a version were taken with starter 0.2.6 and TwinCAT 4026.29. The others were taken with starter 0.2.4 and TwinCAT 4026.24; a written comparison explains why they still hold. No second person has repeated this chapter on a clean machine yet. At the final idle checkpoint continue with [the shared HMI walkthrough](../Shared/STARTER_HMI.md).
 
 Code is the native [starter project](../../../../../FraktalCore/PLC/TwinCAT/Starter/README.md). The screenshot manifest is the authored step list; this Markdown is its readable projection. Regenerate it with the public capture tool when the step text changes.
 
@@ -156,7 +156,7 @@ TwinCAT OS (x64)
 
 **Do:** Select Fraktal_Core in Library Manager.
 
-**Expect:** The effective Core version is 0.29.1.0.
+**Expect:** The effective Core version is 0.29.2.0.
 
 <a id="tc3-starter-014"></a>
 
@@ -164,7 +164,7 @@ TwinCAT OS (x64)
 
 **Do:** Select Fraktal_Modules in Library Manager.
 
-**Expect:** The effective Modules version is 0.18.7.0.
+**Expect:** The effective Modules version is 0.18.8.0.
 
 ## Read the system code
 

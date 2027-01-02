@@ -2,7 +2,7 @@
 
 <!-- Generated from the TwinCAT library declarations by tools/module_catalog.py; brand availability comes from Specification/compatibility.json. Edit those sources, never this file. -->
 
-The TwinCAT libraries Fraktal_Core 0.29.1.0 and Fraktal_Modules 0.18.7.0 ship these types. A station composes its machine from them: each type already carries the command handshake, its diagnostics and its published data, so a project adds only its sequences and wiring. Every type is available on TwinCAT 3; the other brands' columns say where the same type is in their public version.
+The TwinCAT libraries Fraktal_Core 0.29.2.0 and Fraktal_Modules 0.18.8.0 ship these types. A station composes its machine from them: each type already carries the command handshake, its diagnostics and its published data, so a project adds only its sequences and wiring. Every type is available on TwinCAT 3; the other brands' columns say where the same type is in their public version.
 
 - **Starter**: In the starter: it works in the project you copy.
 - **Starter ◐**: In the starter, with the limit the note states.
@@ -10,12 +10,12 @@ The TwinCAT libraries Fraktal_Core 0.29.1.0 and Fraktal_Modules 0.18.7.0 ship th
 - **Library ◐**: In the public library, with the limit the note states.
 - **—**: Not in the public version.
 
-Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.10. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), the Siemens clamp moves two of these cylinders, and the digital input has no debounce. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).
+Every type is in the public TwinCAT library. Siemens and Allen-Bradley carry the types marked here: Siemens as function blocks in the runtime library, Allen-Bradley as add-on instructions in Fraktal_AB_Runtime 0.2.10. A type marked ◐ is simpler than the TwinCAT one: the cylinder has a move time limit but no valve timing (settling, pulsing, minimum output), the Siemens clamp moves two of these cylinders, and the digital input has no debounce. The Allen-Bradley analog input is an instruction beside the library, in `Templates/AnalogInput.L5X`, and the HMI does not show its live value. For a type that is not in your brand's library, write the module by hand with the [Control Module guide](../../../../Specification/Guides/Station/CONTROL_MODULES.md).
 
 | Type | Kind | Extends | Commands | Reason codes | Siemens TIA | Allen-Bradley |
 |---|---|---|---|---|:-:|:-:|
 | [`FB_AirPressureMonitorCM`](#fb_airpressuremonitorcm) | Control Module | `FB_ControlModuleBase` | — | 10601 | Library | Library |
-| [`FB_AnalogInputCM`](#fb_analoginputcm) | Control Module | `FB_ControlModuleBase` | MEASURE | 10701, 10702, 10703, 10704, 10705 | Library | — |
+| [`FB_AnalogInputCM`](#fb_analoginputcm) | Control Module | `FB_ControlModuleBase` | MEASURE | 10701, 10702, 10703, 10704, 10705 | Library | Library ◐ |
 | [`FB_AnalogOutputCM`](#fb_analogoutputcm) | Control Module | `FB_ControlModuleBase` | SET | 10801, 10802 | — | — |
 | [`FB_AxisCM`](#fb_axiscm) | Control Module | `FB_ControlModuleBase` | HOME, MOVE_TO, JOG_POS, JOG_NEG, MOVE_REL, STEP_POS, STEP_NEG | 10201, 10202, 10203, 10204, 10205, 10206, 10207, 10208, 10209 | — | — |
 | [`FB_ConfigurableCylinderCM`](#fb_configurablecylindercm) | Control Module | `FB_ControlModuleBase` | TO_HOME, TO_WORK | 10111, 10112, 10113, 10115, 10116 | — | — |

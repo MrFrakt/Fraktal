@@ -1158,7 +1158,8 @@ def _forgotten_calls(path: Path, name: str, declaration: str, text: str,
                      is_module) -> list[Finding]:
     """M1: the calls a hand-written module needs that no compiler asks for."""
     code = _without_comments(text)
-    methods = {m.group(1): (_without_comments(body.group(1)), _line_of(text, m.start()))
+    # IEC names ignore case, so methods are looked up in lower case
+    methods = {m.group(1).lower(): (_without_comments(body.group(1)), _line_of(text, m.start()))
                for m in METHOD_BLOCK.finditer(text)
                if (body := METHOD_IMPL.search(m.group(2)))}
     out: list[Finding] = []
@@ -1170,18 +1171,22 @@ def _forgotten_calls(path: Path, name: str, declaration: str, text: str,
                                f"{name} never registers its child {child}: it gets no cyclic call, "
                                "abort, reset or diagnosis"))
     for hook in ("PrepareRecipe", "CommitRecipe", "AbortRecipe"):
-        if children and hook in methods and f"SUPER^.{hook}" not in methods[hook][0]:
-            out.append(Finding(path, methods[hook][1], "M1",
+        if children and hook.lower() in methods \
+                and f"super^.{hook}".lower() not in methods[hook.lower()][0].lower():
+            out.append(Finding(path, methods[hook.lower()][1], "M1",
                                f"{name}.{hook} must call SUPER^.{hook}, or its children keep the old model"))
     # the dispatch and every method of this module it reaches
-    reached, todo = set(), ["_M_Dispatch"]
+    reached, todo = set(), ["_m_dispatch"]
     while todo:
         if (method := todo.pop()) in methods and method not in reached:
             reached.add(method)
-            todo += re.findall(r"(?<![\w.^])(\w+)\s*\(", methods[method][0])
+            todo += re.findall(r"(?:(?<![\w.^])|(?<=\bthis\^\.))(\w+)\s*\(", methods[method][0].lower())
+    # a module without its wiring is refused under the same reason: that is not this check
+    refusal = re.compile(r"E_Reason\.UNSUPPORTED_COMMAND\b"
+                         r"(?!\s*,\s*(?:\w+\s*:=\s*)?'std\.error\.deviceConnectionNotConfigured')", re.I)
     if reached and re.search(r"\bCommand\s*:\s*E_\w+", declaration) \
-            and not any("E_Reason.UNSUPPORTED_COMMAND" in methods[m][0] for m in reached):
-        out.append(Finding(path, methods["_M_Dispatch"][1], "M1",
+            and not any(refusal.search(methods[m][0]) for m in reached):
+        out.append(Finding(path, methods["_m_dispatch"][1], "M1",
                            f"{name} never refuses an unknown Command with E_Reason.UNSUPPORTED_COMMAND"))
     if "_M_PublishCommand" in code and re.search(r"\bCommand\s*:\s*E_\w+", declaration) \
             and not re.search(r"\b(?:_M_UseCommand|_manualReq)\b", code):
