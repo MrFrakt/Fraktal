@@ -27,7 +27,7 @@ class LineRepository extends SimRepository {
       _access[n.path] = const AccessSession();
       _rings[n.path] = [];
     }
-    for (final n in [...AutomaticLine.roots, ...AutomaticLine.positions]) {
+    for (final n in AutomaticLine.roots) {
       _units[n.path] = _Unit(n.path, const [UnitMode.auto, UnitMode.manual])
         ..running = true;
     }
@@ -97,12 +97,9 @@ class LineRepository extends SimRepository {
     }
   }
 
-  Iterable<_Unit> _branch(String p) =>
-      _units.values.where((u) => u.path == p || u.path.startsWith('$p.'));
   void _run(String p, bool value) {
-    for (final u in _branch(p)) {
-      u.running = value && u.mode == UnitMode.auto;
-    }
+    final unit = _units[p]!;
+    unit.running = value && unit.mode == UnitMode.auto;
   }
 
   @override
@@ -138,12 +135,10 @@ class LineRepository extends SimRepository {
     if (unit == null ||
         !unit.modes.contains(mode) ||
         !_accessFor(unitPath).permits(GatedAction.modeChange)) return false;
-    for (final u in _branch(unitPath)) {
-      if (u.mode != mode) {
-        u.mode = mode;
-        u.running = false;
-        _manual.removeWhere((key, _) => key.startsWith('${u.path}.'));
-      }
+    if (unit.mode != mode) {
+      unit.mode = mode;
+      unit.running = false;
+      _manual.removeWhere((key, _) => key.startsWith('$unitPath.'));
     }
     _publish();
     return true;
@@ -235,11 +230,13 @@ class LineRepository extends SimRepository {
     final p = n.path, root = SimRepository._rootOfPath(p);
     final u = _units[p], owner = _owningUnit(p)!;
     final domain = _domainOf(root)!;
-    final on = owner.running && _units[root]!.running;
+    final on = owner.running;
     final isRoot = p == root;
     final candidates = line.stops.values.where((s) =>
         s.path.startsWith('$p.') || p == s.path || p.startsWith('${s.path}.'));
-    final s = line.stops['${owner.path}.Dock'] ??
+    final dock = line.stops['${p.split('.').take(2).join('.')}.Dock'];
+    final position = dock != null && p == dock.wp;
+    final s = dock ??
         (root == 'Conveyor' && p.contains('.') && !p.contains('.Entry')
             ? line.stops[p.split('.').take(2).join('.')]
             : null) ??
@@ -248,7 +245,7 @@ class LineRepository extends SimRepository {
         candidates.where((v) => v.chain.running).firstOrNull ??
         candidates.where((v) => v.uid != null).firstOrNull ??
         candidates.firstOrNull;
-    final chain = u == null || s?.dock != true ? null : s!.chain;
+    final station = u == null ? null : line.stations[p];
     final a = s?.action ?? '';
     final busy = on &&
         (u != null ||
@@ -310,8 +307,8 @@ class LineRepository extends SimRepository {
           actualVelocity: on && moving ? t - start : 0);
     }
     final job = s?.job;
-    final good = isRoot ? line.completed[p] ?? 0 : s?.good ?? 0;
-    final nok = isRoot ? line.rejects[p] ?? 0 : s?.nok ?? 0;
+    final good = line.completed[p] ?? 0;
+    final nok = line.rejects[p] ?? 0;
     if (u != null) {
       u.good = good;
       u.nok = nok;
@@ -354,21 +351,22 @@ class LineRepository extends SimRepository {
         controlPower: u == null ? null : _linePower(p),
         step: u == null
             ? null
-            : chain?.currentInfo(
+            : station?.info(
                     starved: !holding, blocked: s?.released == true) ??
                 const StepInfo(),
-        sequenceViewEnabled: chain != null,
-        sequenceSteps: chain?.rows ?? const [],
-        sequenceStepCount: chain?.steps.length ?? 0,
-        currentStepElapsed: chain?.currentElapsed ?? Duration.zero,
-        currentStepTimedOut: chain?.currentTimedOut ?? false,
-        stepStats: chain?.stats ?? const [],
-        cycle: chain?.lastProfile,
-        cycleHistory: chain?.history ?? const [],
-        lastCycleTime: chain?.lastCycleTime ?? Duration.zero,
-        minCycleTime: chain?.bestCycleTime ?? Duration.zero,
+        sequenceViewEnabled: station != null,
+        sequenceSteps: station?.rows ?? const [],
+        sequenceStepCount: station?.rows.length ?? 0,
+        currentStepElapsed: station?.elapsed ?? Duration.zero,
+        currentStepTimedOut: station?.timedOut ?? false,
+        stepStats: station?.stats ?? const [],
+        cycle: station?.lastProfile,
+        cycleHistory: station?.history ?? const [],
+        lastCycleTime: station?.lastCycleTime ?? Duration.zero,
+        minCycleTime: station?.bestCycleTime ?? Duration.zero,
+        commandTimings: position ? dock.timing.rows : const [],
         motion: motion,
-        part: u != null || reader
+        part: u != null || position || reader
             ? PartFacet(
                 uid: job?.serial ?? s?.uid ?? '',
                 present: holding,

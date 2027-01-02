@@ -4368,6 +4368,8 @@ const standardSpanish = <String, String>{
 };
 
 const projectEnglish = <String, String>{
+  'project.line.positions': 'Process at the work positions',
+  'project.line.process': 'Process carrier',
   'project.line.trace': 'MES trace history',
   'project.line.drain': 'Finishing current batch',
   'project.line.offline': 'MES offline • results queued',
@@ -5152,6 +5154,8 @@ const projectEnglish = <String, String>{
 /// Shipped project translation for the demo. Imported project CSV values still
 /// take precedence, so integrators can change terminology without PLC edits.
 const projectSpanish = <String, String>{
+  'project.line.positions': 'Procesar en las posiciones de trabajo',
+  'project.line.process': 'Procesar portapiezas',
   'project.line.trace': 'Historial de trazabilidad MES',
   'project.line.drain': 'Finalizando el lote actual',
   'project.line.offline': 'MES sin conexión • resultados en cola',

@@ -30,7 +30,8 @@ void main() {
       expect(node.typeKey, isNotEmpty);
       if (parent != null) {
         expect(path, '$parent.${node.name}');
-        if (node.isUnit) expect(seen[parent]!.isUnit, isTrue);
+        // The demo teaches one structure: only a station is a Unit.
+        expect(node.isUnit, isFalse, reason: path);
       }
       if (node.type == ModuleType.controlModule) expect(node.children, isEmpty);
       seen[path] = node;
@@ -65,6 +66,19 @@ void main() {
       expect(conveyor.find('Conveyor.$lift')!.children.map((n) => n.name),
           ['Entry', 'Lift', 'OnDeck', 'Exit']);
     }
+  });
+
+  test('every work position is an equipment module of its station', () {
+    for (final root in AutomaticLine.roots) {
+      expect(root.type, ModuleType.unit);
+    }
+    for (final wp in AutomaticLine.positions) {
+      expect(wp.type, ModuleType.equipmentModule, reason: wp.path);
+      expect(wp.children.every((n) => n.type == ModuleType.equipmentModule),
+          isTrue);
+    }
+    expect(AutomaticLine.positionsOf('Station1000').length, 3);
+    expect(AutomaticLine.positionsOf('Conveyor'), isEmpty);
   });
 
   test('one robot handles three distinct two-cylinder chambers', () {

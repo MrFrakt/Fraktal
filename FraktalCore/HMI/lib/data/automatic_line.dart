@@ -63,8 +63,11 @@ abstract final class AutomaticLine {
         _device('$path.Exit', _sensor),
       ]);
 
+  /// A work position does one finite job on one carrier inside its station's
+  /// sequence, so it is an EM (Core §3.5). Mode, start and stop belong to the
+  /// station, which is the only Unit here.
   static ModuleNode _position(String path, String role, ModuleNode process) =>
-      _unit(path, role, [_stop('$path.Dock', reader: true), process]);
+      _equipment(path, role, [_stop('$path.Dock', reader: true), process]);
 
   static ModuleNode _electrical(String path) {
     final test = '$path.Electrical';
@@ -158,8 +161,14 @@ abstract final class AutomaticLine {
     _leakStation('Station1000'),
   ]);
 
-  static Iterable<ModuleNode> get positions =>
-      roots.expand((root) => root.children).where((node) => node.isUnit);
+  static final positions = List<ModuleNode>.unmodifiable(roots
+      .expand((root) => root.children)
+      .where((node) => node.typeKey.endsWith('Position')));
+
+  static List<ModuleNode> positionsOf(String root) => [
+        for (final wp in positions)
+          if (wp.path.startsWith('$root.')) wp,
+      ];
 
   static final readerStops = Set<String>.unmodifiable({
     for (final wp in positions)
