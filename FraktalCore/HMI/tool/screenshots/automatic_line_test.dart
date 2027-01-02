@@ -1,5 +1,6 @@
 // flutter test tool/screenshots/automatic_line_test.dart
 import 'dart:io';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fraktal_hmi/data/sim_repository.dart';
 import 'package:fraktal_hmi/domain/types.dart';
@@ -36,7 +37,7 @@ void main() {
       await d.tapText('MES trace history');
       await d.settle();
       await d.capture('station-overview');
-      await d.open('Station900.WP1', tab: 'statistics');
+      await d.open('Station900', tab: 'statistics');
       await d.capture('cycle-analysis');
       await d.open('Station900.WP1.Fasten.AxisX', tab: 'overview');
       await d.capture('custom-view');
@@ -45,13 +46,16 @@ void main() {
       await d.fieldbus();
       await d.capture('fieldbus');
       await d.overview();
-      const path = 'Station1000.WP1';
-      await d.open(path, tab: 'sequence');
-      await d.capture('nested-unit');
+      await d.open('Station1000', tab: 'sequence');
+      await d.capture('station-sequence');
       sim.scenario('jam');
       await d.until('clamp obstruction', () => sim.line.jammed);
       final wp = sim.line.faultTarget!.replaceAll('.Dock', '');
-      await d.open(wp, tab: 'sequence');
+      await d.open('Station1000', tab: 'sequence');
+      final row = find.text('N${wp.substring(wp.length - 1)}030');
+      await tester.dragUntilVisible(
+          row, find.byType(ListView).last, const Offset(0, -200));
+      await Scrollable.ensureVisible(row.evaluate().single, alignment: 0.4);
       await d.advance(const Duration(milliseconds: 1200));
       await d.capture('stall-pending');
       await d.until('timeout', () => sim.line.fault != null);
@@ -65,7 +69,7 @@ void main() {
       d.app.clearRelease();
       sim.scenario('clear');
       await sim.operatorReset('Station1000');
-      await sim.setMode(wp, UnitMode.manual);
+      await sim.setMode('Station1000', UnitMode.manual);
       await d.settle();
       await d.open('$wp.Chamber.Clamp', tab: 'overview');
       expect(find.text('Unit not in MANUAL'), findsNothing);

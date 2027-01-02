@@ -4,6 +4,7 @@ library;
 import '../domain/types.dart';
 import 'automatic_line.dart';
 import 'line_mes.dart';
+import 'line_station.dart';
 import 'line_transport.dart';
 import 'sim_sequence.dart';
 
@@ -22,6 +23,7 @@ class LineStop {
   bool released = false;
   int good = 0, nok = 0;
   List<MeasRecord> records = const [];
+  final timing = PositionTiming();
   Verdict verdict = Verdict.none;
   String get wp => path.substring(0, path.length - 5);
   bool get dock => AutomaticLine.readerStops.contains(path);
@@ -64,6 +66,14 @@ class LineEngine {
   final LineTransport transport;
   late final LineMes mes = LineMes(transport, clock: () => now, capacity: 256);
   final stops = <String, LineStop>{};
+  late final stations = {
+    for (final root in AutomaticLine.roots)
+      if (AutomaticLine.positionsOf(root.path).isNotEmpty)
+        root.path: LineStation([
+          for (final wp in AutomaticLine.positionsOf(root.path))
+            stops['${wp.path}.Dock']!.chain
+        ])
+  };
   final _moving = <_Travel>[];
   final _made = <String, Set<String>>{};
   final _rejected = <String>{};
@@ -259,6 +269,9 @@ class LineEngine {
         }
       }
     }
+    for (final station in stations.entries) {
+      if (_processing('${station.key}.')) station.value.advance(lineTick);
+    }
     for (final p in route.reversed) {
       final s = stops[p]!;
       if (s.uid == null || !_processing(p)) continue;
@@ -364,6 +377,7 @@ class LineEngine {
         return;
       }
       if (!s.chain.advance(lineTick)) return;
+      s.timing.add(s.chain.lastCycleTime);
       final bad = s.role == 'visionPosition' && rejectNext;
       if (bad) rejectNext = false;
       s.verdict = bad ? Verdict.nok : Verdict.ok;
@@ -383,7 +397,9 @@ class LineEngine {
     if (failed ||
         const ['lidPosition', 'fasteningPosition', 'leakPosition']
             .contains(s.role)) {
-      _count(p.split('.').first, failed);
+      final root = p.split('.').first;
+      _count(root, failed);
+      stations[root]!.completed();
     }
     s.released = true;
   }
