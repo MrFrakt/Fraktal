@@ -228,7 +228,7 @@ def add_value(text: str, like: str, member: str, key: str, label: str, minimum: 
     # the texts: three keys for the manifest and one for a live source, and the same slices for the pages
     locale, count = plain(name("MfLocalization")), None
     registration = re.compile(rf"(FRK_NativeRegisterRootV1\(NativeRoot\d+, NativeManifest, {name('MfLocalization')}, {unit}\.Status,\s*"
-                              r"\d+, )(\d+), (\d+)\)")
+                              r"(?:\d+|FRK_TaskPeriodUs),\s*)(\d+),\s*(\d+)\)")
 
     def root(body):
         nonlocal count

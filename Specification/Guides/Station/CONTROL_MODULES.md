@@ -837,7 +837,7 @@ registrars `NativeModule<n>`: the one that is not 0 names the module and the cau
 
 ```iecst
 FRK_ModuleBeginV1(NativeR1PusherBegin, NativeR1PusherCore, Cell.Pusher.Status, FRK_Cell_CtxPusher.Execute,
-    FRK_Cell_CtxPusher.Abort, FRK_Cell_CtxPusher.ParCmd_Command, 10);
+    FRK_Cell_CtxPusher.Abort, FRK_Cell_CtxPusher.ParCmd_Command, FRK_TaskPeriodMs);
 ...
 IF NativeR1PusherCore.Dispatch <> 0 THEN
     IF NativeR1PusherCore.EvCommandStart <> 0 THEN

@@ -190,6 +190,10 @@ class _AccessSetupScreenState extends State<AccessSetupScreen> {
           DropdownButtonFormField<AccessLevel>(
             key: key,
             initialValue: value,
+            isExpanded: true,
+            // On a phone the longest choice takes two lines.
+            isDense: !isNarrowScreen(context),
+            itemHeight: null,
             decoration: InputDecoration(
               labelText: context.tr(label),
               border: const OutlineInputBorder(),

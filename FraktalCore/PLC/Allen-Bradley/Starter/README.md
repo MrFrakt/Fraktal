@@ -8,7 +8,7 @@ Cell                     Unit   program FRK_CellOwner: the Unit, its HOME and AU
    └─ Cylinder           CM     NativeR1PusherCylinder, an instance of the released FRK_M_CylinderR9RevL1
 ```
 
-The profile is **Studio 5000 Logix Designer v38**, a **1756-L81E** (ControlLogix 5580) at firmware 38, with one periodic task, `MainTask`, at **10 ms** (watchdog 500 ms). The bench is FactoryTalk Logix Echo emulating that controller. `Starter.L5X` was emitted by Fraktal's private generator and exported by Studio; you change it in Studio, without the generator.
+The profile is **Studio 5000 Logix Designer v38**, a **1756-L81E** (ControlLogix 5580) at firmware 38, with one periodic task, `MainTask`, at **10 ms** (watchdog 500 ms). You can [change the period](../../../../Specification/Guides/Station/UNITS.md#allen-bradley-period-and-size) in one place. The bench is FactoryTalk Logix Echo emulating that controller. `Starter.L5X` was emitted by Fraktal's private generator and exported by Studio; you change it in Studio, without the generator.
 
 ## What is in the folder
 
@@ -56,7 +56,7 @@ The controller tag `Cell` is the published root (external access Read Only). Its
 ## Connect the generic HMI
 
 1. Start a gateway instance for the controller: `cip://<host>?slot=<slot>&serial=<serial>` ([CIP transport](../../../../Specification/OPCUA_TRANSPORT.md#allen-bradley-cip-transport-fraktalab)). Without a write root it is read-only and refuses every command before the controller sees it.
-2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-ab-v0.2.14`.
+2. Verify exactly `Cell`, `Cell.Pusher` and `Cell.Pusher.Cylinder`, with tiers Unit, EM and CM. The nameplate is synthetic: Example Machines, Fraktal Starter, SN-0001, `starter-ab-v0.2.15`.
 3. Confirm MANUAL, READY, a retracted cylinder and the simulation notice (`USE_SIMULATION`, a LOW event) before issuing a command.
 
 A write-enabled gateway needs an authenticated principal and least-privilege roles (Part III §11.2.1). The starter ships with an empty PLC user table and every PLC access gate at level 0, so the controller refuses nothing on access grounds: authentication is the gateway's.
@@ -94,7 +94,8 @@ Keep the working starter as a checkpoint in version control, and change one thin
 | Nameplate | Initial values of `Cell.Nameplate`. |
 | Dwell default | Initial value of `NativeR1PusherParCfg.Dwell` (ms). |
 | Cylinder timeout default | Initial value of `NativeR1PusherCylinderParCfg.MoveTimeout` (ms). |
-| Cylinder speed and task period | Initial values of `NativeR1PusherCylinder.Par_Speed` and `Par_TaskPeriodMs`. |
+| Task period | **Period** in the properties of `MainTask`, in whole milliseconds, and nowhere else: the station reads it from the task into `FRK_TaskPeriodMs` and `FRK_TaskPeriodUs`, and every timer uses them. See [period and size](../../../../Specification/Guides/Station/UNITS.md#allen-bradley-period-and-size). |
+| Speed of the simulated cylinder | Initial value of `NativeR1PusherCylinder.Par_Speed`, in percent of the stroke **per scan**. |
 | DEFAULT | The starter’s single local model. Its downloaded values live in the module configuration records. |
 | Simulation | Controller constant `USE_SIMULATION`. TRUE feeds and announces simulation. FALSE runs the cylinder on real I/O: `Main` sets `Par_RealIo` and holds motion, with both coils off, until you map the I/O (next row). |
 | The cylinder’s I/O | `Main` in `FRK_CellOwner`, the `ELSE` branch under *Real I/O*: replace the three zeros with your extended sensor, retracted sensor and area-safe condition. At the end of `Main`, copy `NativeR1PusherCylinder.OutExtend` and `OutRetract` to the outputs. [Deploy to a real controller](../../../../Specification/Guides/AB_FIRST_DEPLOYMENT.md) says what the cylinder does on real I/O. |

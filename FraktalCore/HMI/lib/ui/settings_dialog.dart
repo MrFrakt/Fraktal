@@ -184,28 +184,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                     _sectionLabel('std.settings.touch'),
                     // Control size: bigger targets for high-density panels and
                     // for gloved operation. Same gate as the theme.
-                    SegmentedButton<ControlScale>(
-                      segments: [
-                        ButtonSegment(
-                            value: ControlScale.compact,
-                            icon: const Icon(Icons.density_small),
-                            label:
-                                LText(context.tr('std.settings.sizeCompact'))),
-                        ButtonSegment(
-                            value: ControlScale.medium,
-                            icon: const Icon(Icons.density_medium),
-                            label:
-                                LText(context.tr('std.settings.sizeMedium'))),
-                        ButtonSegment(
-                            value: ControlScale.large,
-                            icon: const Icon(Icons.density_large),
-                            label: LText(context.tr('std.settings.sizeLarge'))),
-                      ],
-                      selected: {app.controlScale},
-                      showSelectedIcon: false,
-                      onSelectionChanged: themeOk
-                          ? (sel) => app.setControlScale(sel.first)
-                          : null,
+                    ControlScalePicker(
+                      selected: app.controlScale,
+                      onChanged: themeOk ? app.setControlScale : null,
                     ),
                     const SizedBox(height: 6),
                     LText('std.settings.sizeHelp',

@@ -8,7 +8,7 @@ Write access is a gateway setting, not PLC code. This chapter enables it only fo
 
 Not covered here: the Pusher's manual Push and Retract. They need a login, and the starter ships with no PLC users. *Register a first user and command the Pusher* adds a user and walks them.
 
-Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; steps 3, 12 and 16 were taken again with starter 0.2.14. A written comparison explains, step by step, why the others also hold for 0.2.14. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
+Every action below has a stable capture ID. The screenshots were taken with starter 0.2.12 on a development host, not on a clean capture machine; steps 3, 12 and 16 were taken again with starter 0.2.15. A written comparison explains, step by step, why the others also hold for 0.2.15. The owner reviewed and approved the pictures and the comparison. Nobody new to the project has followed this chapter yet. Click a picture to open it at full size.
 
 **Problem?** [AB starter troubleshooting](../../../../../FraktalCore/PLC/Allen-Bradley/Starter/README.md#troubleshooting).
 

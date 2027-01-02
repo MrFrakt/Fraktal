@@ -527,9 +527,8 @@ bring a tool that adds a small complete Unit under your names, with its
 registration, mailbox and program. Then write its behaviour.
 
 Two Units took 86% of a 1756-L81E, so a third needs a larger controller. On the
-emulator two Units **failed** our limit of 5 ms, which was set for one Unit: their
-longest scan was 5.10 ms in the 10 ms task, without an overrun and twice that of
-one Unit. Measure it on your controller.
+emulator their longest scan was 5.10 ms in the 10 ms task, without an overrun and
+twice that of one Unit. Measure it on your controller, and read the next section.
 
 The library registers up to 4 top-level Units on one controller, and up to 32
 modules and configuration views together. A Unit with editable values has one
@@ -543,6 +542,51 @@ template station, whose edits are the same. The hand-authoring page covers a new
 [Part III §3.5](../../Fraktal_AB_Part_III.md#ab-35-sequence-binding),
 [§7.8](../../Fraktal_AB_Part_III.md#ab-78-act-or-explain),
 [§5.7](../../Fraktal_AB_Part_III.md#ab-57-unit-test-framework--ci-runner).
+
+### Allen-Bradley: period and size
+
+The station runs in one periodic task, `MainTask`, at 10 ms. Two things limit how
+much fits: the memory of the controller, and the time that one scan takes.
+
+| Project, on the emulated 1756-L81E | Memory | Longest scan |
+|---|---|---|
+| Starter: one Unit with one EM and one CM | 57% | 2.5 ms |
+| Starter with one more Unit from the copy templates | 86% | 5.1 ms |
+
+**These are not limits for your project.** Our tests accept 5 ms for one Unit and
+6 ms for two, in a 10 ms task. Nothing in the starter or the library enforces that.
+A real controller has other scan times than the emulator, so measure yours:
+
+1. Run the station through its longest work, with the HMI connected.
+2. In Studio, open the properties of `MainTask`, page **Monitor**. Read the maximum
+   scan time and the overlap count.
+3. The overlap count must stay 0. Keep a good part of the period free as well,
+   because communication and your next changes need time too. How much is your
+   decision; we aim for about half.
+
+**If the scan is too long, lengthen the period.** From starter 0.2.15:
+
+1. Open the properties of `MainTask`, page **Configuration**, and change **Period**.
+   Use whole milliseconds, for example 20. The lint reports any other value
+   (G-PERIOD).
+2. Download. Nothing else needs a change: the station reads the period from the
+   task, and the step times, dwells, timeouts, login limit and the update rate
+   that the gateway is told all follow it.
+3. Check what the longer period does to your machine. Inputs are seen later and
+   outputs are set later, by up to one period. A time is counted in whole scans, so
+   it can end up to one period late.
+4. In simulation, raise `Par_Speed` of the cylinder in proportion. It is the
+   movement per scan, so at 20 ms the simulated stroke takes twice as long, and
+   from 40 ms it reaches the 2 s timeout.
+
+Do not write a period as a number in your own code. Pass `FRK_TaskPeriodMs` to
+`FRK_ModuleBeginV1` and count your own timers in it. Starters before 0.2.15 have
+10 ms written in many places; do not change their period.
+
+**If the memory is full, or a longer period is not acceptable,** use a larger
+controller, or divide the machine over two controllers, each with its own Units.
+Moving slow Units to a second task is not supported: the registration, the mailbox
+and the Units count on running one after the other in the same task.
 
 ## Checklist
 

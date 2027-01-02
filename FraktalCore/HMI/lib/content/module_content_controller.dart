@@ -10,6 +10,7 @@ import '../diagnostics/hmi_log.dart';
 import '../domain/types.dart';
 import '../localization/localization_controller.dart';
 import 'bundle_merge.dart';
+import 'canonical_json.dart';
 import 'content_store.dart';
 import 'ids.dart';
 import 'module_image_codec.dart';
@@ -1173,12 +1174,14 @@ class ModuleContentController extends ChangeNotifier {
   /// Steps never overlap, so the snapshot taken here is the state on disk:
   /// when the store refuses the write the panel is put back to exactly what
   /// it last stored, and a later success can never be rolled back by an
-  /// earlier failure.
-  Future<void> _commit(void Function() mutate, {bool notify = true}) =>
+  /// earlier failure. [also] is stored in the same step.
+  Future<void> _commit(void Function() mutate,
+          {bool notify = true, Future<void> Function()? also}) =>
       _writes.run(() async {
         final before = _ContentSnapshot.of(this);
         try {
           mutate();
+          await also?.call();
           await _persist();
         } on Object {
           before.restore(this);

@@ -44,7 +44,7 @@ character bytes require their own edits.
 
    ```iecst
    FRK_NativeRegisterModuleV1(NativeModule4, NativeManifest, FRK_Cell_MfLocalization,
-       Cell.Pusher.PartPresent.Status, NativeEmptyCatalog, 0, 10000);
+       Cell.Pusher.PartPresent.Status, NativeEmptyCatalog, 0, FRK_TaskPeriodUs);
    IF (NativeModule4.Done <> 0) OR (NativeModule4.Error <> 0) THEN
        NativeRegistrationStage := 7;
    END_IF;
